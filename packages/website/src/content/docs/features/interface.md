@@ -797,7 +797,7 @@ Removed, with no replacement planned:
   density, and the standup and activity panels. A card opens in the task drawer instead
   of a popover. See
   [Removed from the redesigned board](/features/board/#removed-from-the-redesigned-board-on-purpose).
-- **Schedule**: Focus chain, CP only, task-name placement, progress pills and sprint bands. See
+- **Schedule**: Focus chain, CP only, task-name placement and progress pills. See
   [Removed from the redesigned Schedule page](/features/schedule/view/#removed-from-the-redesigned-page).
 
 The notice's state is the `shell_change_notice_pending` field on `GET /api/v1/auth/me/`.

@@ -42,6 +42,13 @@ export interface ScheduleModeChipProps {
   baselineName?: string;
   /** `Amend` once the plan is committed (#3260). */
   word?: AuthorModeWord;
+  /**
+   * Drop the hint out of Read and Author's "vs …" from the drawn chip. The mode, and in Read
+   * the baseline it protects, stay; the accessible name is the same either way.
+   */
+  compact?: boolean;
+  /** Extra classes for the host toolbar (hit-target cushion). */
+  className?: string;
 }
 
 export function ScheduleModeChip({
@@ -50,6 +57,8 @@ export function ScheduleModeChip({
   onShowCheatsheet,
   baselineName,
   word = 'Author',
+  compact = false,
+  className = '',
 }: ScheduleModeChipProps) {
   const isRead = mode === 'read';
   // Derived, never spelled — the same rule 326(b)/339(b) reason as the menu row
@@ -115,7 +124,7 @@ export function ScheduleModeChip({
               {readBaseline}
             </span>
           )}
-          {secondary && (
+          {secondary && !compact && (
             // A baseline name is user-authored and unbounded, so the readout is
             // capped and truncated with the full value on `title` (rule 255); the
             // accessible name above already carries it whole.
@@ -150,6 +159,7 @@ export function ScheduleModeChip({
         isRead
           ? 'border-neutral-border bg-neutral-surface-raised text-neutral-text-secondary hover:bg-neutral-row-hover'
           : 'border-brand-primary/30 bg-brand-primary/8 text-brand-primary hover:bg-brand-primary/12',
+        className,
       ].join(' ')}
       items={[
         {

@@ -26,6 +26,19 @@ describe('ScheduleCoachBar', () => {
     );
   }
 
+  it('names the menu that brings it back', () => {
+    render(
+      <ScheduleCoachBar
+        onDismiss={() => {}}
+        onShowCheatsheet={() => {}}
+        restoreFrom="the More menu"
+      />,
+    );
+    expect(
+      screen.getByRole('button', { name: /bring it back from the More menu$/ }),
+    ).toBeInTheDocument();
+  });
+
   it('hands focus to the fallback when it is removed while holding it', () => {
     // The `T4` path: the last row is deleted by someone else and the bar goes.
     const { rerender } = render(<Host bar />);

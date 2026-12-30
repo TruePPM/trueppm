@@ -51,6 +51,13 @@ describe('ScheduleLegendV2 (#4796)', () => {
     expect(swatch('near-critical').className).toContain('dark:border-[color:var(--legend-dark)]');
   });
 
+  it('names sprint windows only while they are painted', () => {
+    const { rerender } = render(<ScheduleLegendV2 placement="bar" baselineShown={false} />);
+    expect(screen.queryByText(/window/)).toBeNull();
+    rerender(<ScheduleLegendV2 placement="bar" baselineShown={false} sprintWindowWord="PI" />);
+    expect(screen.getByText('PI window')).toBeInTheDocument();
+  });
+
   it('names only marks on screen: no Baseline entry when no baseline is drawn', () => {
     render(<ScheduleLegendV2 placement="timeline-header" baselineShown={false} />);
     const list = screen.getByRole('list', { name: 'Schedule legend' });

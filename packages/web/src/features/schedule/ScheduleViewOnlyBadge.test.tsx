@@ -10,7 +10,7 @@
  * broken-product conclusion the badge exists to prevent.
  */
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { ScheduleViewOnlyBadge } from './ScheduleViewOnlyBadge';
 
 describe('ScheduleViewOnlyBadge', () => {
@@ -41,6 +41,15 @@ describe('ScheduleViewOnlyBadge', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
     rerender(<ScheduleViewOnlyBadge canLinkDependencies />);
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('keeps whom to ask within reach when only the badge has room', async () => {
+    render(<ScheduleViewOnlyBadge canLinkDependencies baselineName="Baseline v1" compact />);
+    const badge = screen.getByRole('button', { name: 'Links only' });
+    act(() => badge.focus());
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'You can link tasks here. Ask the project owner for edit rights to change their content. Baseline: Baseline v1.',
+    );
   });
 
   it('names the active baseline plainly, and nothing when there is none (#3757)', () => {

@@ -136,7 +136,9 @@ This section describes the redesigned Schedule page, the default from 0.5. You w
 
 In 0.5 the redesigned Schedule page will put a smaller set of controls in its toolbar, and every action of the current toolbar that does not get a control of its own will move into its **More** menu. A few display options are removed rather than moved; they are listed under [Removed from the redesigned page](#removed-from-the-redesigned-page). The redesigned toolbar will hold:
 
-- **Filter**, **Zoom** and **Add task** will always stay in the bar.
+- **Filter**, **Zoom** and **+ Item** will always stay in the bar. With a row focused, a sentence beside **+ Item** will say where the new row lands, as in the current toolbar. Where there is no room to draw it, it is the button's tooltip, and a screen reader hears it at every width.
+- What you may change will be stated beside **+ Item**. If you can edit, a mode chip reads **Author** (**Amend** once the plan is committed) or **Read only** with the baseline it protects, and its menu switches mode and opens **Keyboard shortcuts…**. If you cannot, a **View only** badge says to ask the project owner for edit rights; **Links only** means you can link tasks but not change them. Where only the badge fits, hover over it or focus it for the sentence.
+- After your first structural change, a count will appear (**3 changes this session**). It opens the list of what you moved, grouped, added or reordered, newest first. **Undo** there reverses the newest change that can be undone; use it again for the one before.
 - **Today** and **Baseline** will sit in the bar when the window has room, and move into the **More** menu as it narrows. **Baseline** will only appear when the project has a baseline to draw.
 - **Group**, **Columns**, **Expand all**, **Dependency links** (show or hide the arrows) and **Export** will live in the **More** menu. Its button will say how many actions it holds, and a control that moved there for lack of room will be listed under **Moved here: no room at this width**.
 - The rest of the current toolbar's actions will be in the **More** menu too, each under the same role as today:
@@ -145,10 +147,10 @@ In 0.5 the redesigned Schedule page will put a smaller set of controls in its to
   - **Export**: **Share this schedule…** beside the exports.
   - **Baselines**: **Capture baseline** and **Baselines…** (the baseline manager).
   - **Bring work in**: **Import from MS Project…** and **Import from spreadsheet (CSV/Excel)…**.
-  - **View**: **Grid** or **Timeline** (the layout), **Comfortable rows**, **Enter creates a new row** and **How-to bar**, which the current toolbar keeps in its layout switch and in **Display → Outline**. The fiscal or calendar quarter button, shown at quarter zoom when the fiscal year does not start in January, will sit beside **Zoom**.
-  - **Project**: **Recently deleted…** and **Switch to Read mode** / **Switch to Author mode** (**Switch to Amend mode** once the plan is committed, see [Plan state and Amend](/features/schedule-build-mode/#plan-state-and-amend)). The redesigned bar has no mode chip, so this row is how you change mode there.
+  - **View**: **Grid** or **Timeline** (the layout), **Comfortable rows**, **Enter creates a new row** and **How-to bar**, which the current toolbar keeps in its layout switch and in **Display → Outline**. **Sprint windows** is there too when the project has sprints, and is the same setting as **Display → Chart → Sprint windows**. The fiscal or calendar quarter button, shown at quarter zoom when the fiscal year does not start in January, will sit beside **Zoom**.
+  - **Project**: **Recently deleted…** and **Switch to Read mode** / **Switch to Author mode** (**Switch to Amend mode** once the plan is committed, see [Plan state and Amend](/features/schedule-build-mode/#plan-state-and-amend)). The mode chip in the bar does the same; on a phone, where the chip is not shown, this row is how you change mode.
 
-The toolbar will measure itself rather than switch at fixed screen sizes: it gives up room one step at a time until everything fits, so the exact width at which a control moves depends on your project and on whether the side rail is open. Zoom will first shrink to a single **Month ▾**-style button, then the legend will move into the timeline header, and **Add task** will become a `+` button only when nothing else is left to give up. Nothing in the bar is ever cut off. Filter chips give up room before any control does: they fold to **+N more** first.
+The toolbar will measure itself rather than switch at fixed screen sizes: it gives up room one step at a time until everything fits, so the exact width at which a control moves depends on your project and on whether the side rail is open. The sentences beside the controls will shorten first. Zoom will then shrink to a single **Month ▾**-style button, then the legend will move into the timeline header, and **+ Item** will become a `+` button only when nothing else is left to give up. Nothing in the bar is ever cut off. Filter chips give up room before any control does: they fold to **+N more** first.
 
 The toolbar will be a single stop for the `Tab` key. Use the left and right arrow keys, `Home` and `End` to move between its controls, and `Escape` to close the **More** menu. Inside a menu, the up and down arrow keys move between rows, and every row is 44 pixels tall.
 
@@ -158,7 +160,7 @@ Below 768 pixels wide the same toolbar will sit above the phone's schedule list,
 
 ### Legend and the critical path
 
-The legend will always be on screen on the desktop chart. It names up to four marks, each as a swatch drawn the way the chart draws it, plus a word, so that none of them depends on color alone:
+The legend will always be on screen on the desktop chart. It names only the marks that are on the chart, each as a swatch drawn the way the chart draws it, plus a word, so that none of them depends on color alone:
 
 | Mark | Looks like |
 |---|---|
@@ -166,6 +168,7 @@ The legend will always be on screen on the desktop chart. It names up to four ma
 | Near-critical | A dashed orange outline (amber in dark mode) around the bar: its total float is more than zero and at or under the project's near-critical threshold |
 | Baseline | The pale bar behind a task, shown only while baseline bars are on |
 | Today | A vertical line |
+| Sprint window | A violet hatched band behind the bars, shown only while **Sprint windows** is on |
 
 The near-critical threshold is the one set in project settings (10 working days unless changed). Near-critical outlines will appear once the project's settings have loaded, never from a guessed threshold. A selected bar will get a dotted ring, so you can still tell it apart from a critical one.
 
@@ -193,6 +196,8 @@ A project will open in the grid layout with the item list taking 40% of the char
 
 On a window too narrow for even the last set (below about 1060px), the list will take a little more than 40% instead of cutting names short. Turn a hidden column on from **More** → **Columns**; your choice sticks, including through a window resize. Turning a column on or off, or resizing one, never changes which other columns are shown, and resizing a column will change that column's width only, so the list may then take more than 40%. While **Mode** is hidden, rows will not show their delivery-mode chip.
 
+This opening state will be applied once, when the project opens: the phase that holds today is open and the others are folded. After that the folds are yours. Adding or deleting a task, whether you or someone else does it, will leave them alone, and a row you add will stay in view.
+
 The 40% split and the column cut-offs apply to the grid layout only. The timeline layout will keep its fixed-width list of ID, task and delivery mode at every window size.
 
 It will also open on a 12-week window that starts about two weeks before today, so today sits in the left fifth of the chart. Only the phase that contains today will be expanded; the others stay folded one caret away. A phase shows its first ten children and a **N more** button that reveals the rest. Turning a column on or off overrides the column default, dragging the divider overrides the 40% split, and a zoom or divider position you leave on a project [comes back with it](#what-the-schedule-remembers).
@@ -213,8 +218,8 @@ them. Until 0.6 you can
   critical path. The nearest view is **Filter** → **Critical only** with **Only
   matching rows** on. **Critical only** is also the current toolbar's **Critical
   path** bar filter, and a link that carries it will still work.
-- Display options for where task names sit on the bar (**name placement**),
-  **progress pills** and **sprint bands**.
+- Display options for where task names sit on the bar (**name placement**)
+  and **progress pills**.
 
 The redesigned toolbar will keep the page's actions, gathered into one overflow
 menu.

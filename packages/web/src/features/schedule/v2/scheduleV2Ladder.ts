@@ -3,8 +3,8 @@
  *
  * Pass 2 cuts the v1 toolbar's eleven equal-weight controls to three tiers:
  *
- * - **Primary** — Filter, Zoom, Add task. Never fold. Zoom may *collapse* to a
- *   select-style trigger that still shows the current tier, and Add task may
+ * - **Primary** — Filter, Zoom, Add item. Never fold. Zoom may *collapse* to a
+ *   select-style trigger that still shows the current tier, and Add item may
  *   collapse to an icon button that keeps its accessible name, but neither
  *   ever leaves the bar.
  * - **Inline** — Today, Baseline. In the bar at 1440, demoted
@@ -22,27 +22,39 @@
  * to "+N more" before the first rung is spent.
  *
  * **Order.** The design's ladder reads "1024 folds Baseline;
- * 768 folds Today and Zoom becomes a select; 390 makes Add task an icon". Rule
+ * 768 folds Today and Zoom becomes a select; 390 makes Add item an icon". Rule
  * 343 (d) is binding over a design's interleaving: every collapse is spent
  * before any demotion, because a collapse costs a glance and a demotion costs a
- * hunt. So Zoom collapses and the legend relocates first, then the two inline
- * commands demote in the design's relative order, and Add task — tier A —
+ * hunt. The readouts shorten first, then Zoom collapses and the legend relocates, then the two inline
+ * commands demote in the design's relative order, and Add item — tier A —
  * collapses last (rule 343 (e): tier A concedes last or never). The widths the
  * design names are where its own strings landed; the loop measures, so the
  * real thresholds move with the project's strings, the rail and edit rights.
  */
 
+import type { SentenceDensity } from '../toolbar/toolbarLadder';
+
 export type Placement = 'bar' | 'overflow';
 
 /** Where every width-sensitive part of the v2 toolbar stands right now. */
 export interface ScheduleV2Composition {
+  /**
+   * The sentence saying where Add item will put the row. `none` keeps it for a screen
+   * reader only.
+   */
+  insertTarget: SentenceDensity;
+  /**
+   * The mode chip, the rights badge, the plan state and the session's change count.
+   * `short` drops their explanations and keeps the fact itself.
+   */
+  readouts: 'full' | 'short';
   /** `segmented`: −/tier/+/Fit inline; `select`: one `Month ▾` trigger. */
   zoom: 'segmented' | 'select';
   /** Toolbar row, or relocated into the timeline header. Never hidden. */
   legend: 'bar' | 'timeline-header';
   baseline: Placement;
   today: Placement;
-  /** `labeled`: "+ Add task"; `icon`: a `+` button named "Add task". */
+  /** `labeled`: "+ Item"; `icon`: `+`. The button is named "Add item" either way. */
   addTask: 'labeled' | 'icon';
 }
 
@@ -56,6 +68,8 @@ export interface ScheduleV2Rung {
 }
 
 export const SCHEDULE_V2_BASE: Readonly<ScheduleV2Composition> = {
+  insertTarget: 'full',
+  readouts: 'full',
   zoom: 'segmented',
   legend: 'bar',
   baseline: 'bar',
@@ -65,6 +79,32 @@ export const SCHEDULE_V2_BASE: Readonly<ScheduleV2Composition> = {
 
 export const SCHEDULE_V2_LADDER: readonly ScheduleV2Rung[] = [
   // --- Collapses: nothing leaves the bar. -------------------------------
+  // The readouts shorten before any control changes shape (rule 343 e), so moving
+  // the outline cursor, which changes the sentence, never moves a button.
+  {
+    id: 'insert-short',
+    kind: 'collapse',
+    estimate: 110,
+    apply: (c) => {
+      c.insertTarget = 'short';
+    },
+  },
+  {
+    id: 'insert-none',
+    kind: 'collapse',
+    estimate: 88,
+    apply: (c) => {
+      c.insertTarget = 'none';
+    },
+  },
+  {
+    id: 'readouts-short',
+    kind: 'collapse',
+    estimate: 160,
+    apply: (c) => {
+      c.readouts = 'short';
+    },
+  },
   {
     id: 'zoom-select',
     kind: 'collapse',

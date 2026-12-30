@@ -6,6 +6,7 @@ import {
   useState,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
@@ -21,6 +22,12 @@ import { useDemotionAnnounce } from '../toolbar/useDemotionAnnounce';
 import { FilterBar } from '@/components/filters/shared/FilterBar';
 import type { ViewFilters } from '@/components/filters/shared/useViewFilters';
 import { TOOLBAR_FLEX_ATTR } from '../toolbar/toolbarLadder';
+import { ROW_VOCABULARY } from '../rowVocabulary';
+import { describeInsertTarget, type InsertTarget } from '../buildMode/insertTarget';
+import {
+  INSERT_TARGET_STATEMENT_ID,
+  ScheduleInsertTargetStatement,
+} from '../ScheduleInsertTargetStatement';
 import {
   demotedCommands,
   overflowCommandCount,
@@ -68,7 +75,7 @@ export interface V2ActionSection {
  * inset box resolves against the padding box and comes out `2×border` short).
  * The control keeps its 32px visual height, so the measured ladder's widths
  * are unchanged; the cushion only adds hit area above and below, and to the
- * sides of a control narrower than 44px (the icon-only Add task).
+ * sides of a control narrower than 44px (the icon-only Add item).
  */
 export const HIT_TARGET =
   "relative before:absolute before:left-1/2 before:top-1/2 before:h-11 before:w-[max(100%,2.75rem)] before:-translate-x-1/2 before:-translate-y-1/2 before:content-['']";
@@ -281,6 +288,9 @@ export function ladderSignature(
     | 'baselineLabel'
     | 'filter'
     | 'filterViewOnlyCount'
+    | 'insertTarget'
+    | 'readoutsKey'
+    | 'sprintWindowsDrawn'
   >,
   zoomLevel: string,
 ): string {
@@ -297,6 +307,9 @@ export function ladderSignature(
     p.filter.status,
     `${p.filter.matching}/${p.filter.total}`,
     p.filterViewOnlyCount,
+    p.insertTarget && describeInsertTarget(p.insertTarget),
+    p.readoutsKey,
+    p.sprintWindowsDrawn,
     zoomLevel,
   ].join('|');
 }
@@ -311,6 +324,14 @@ export interface ScheduleToolbarV2Props {
   planState?: (compact: boolean) => ReactNode;
   /** Changes when the readout's own width can change. */
   planStateKey?: string;
+  /** Whether this reader may edit, and in which mode (`access`), and the changes made so far (`trail`). */
+  readouts?: (part: 'access' | 'trail', compact: boolean) => ReactNode;
+  /** Changes when the width of either readout can change. */
+  readoutsKey?: string;
+  /** The row Add item acts after. Absent on a phone, where it opens the form. */
+  insertTarget?: InsertTarget;
+  /** Set to the More button, which outlives everything that hands focus back to it. */
+  moreButtonRef?: RefObject<HTMLButtonElement | null>;
   /** False when there is no baseline to draw: the toggle is then absent. */
   baselineAvailable: boolean;
   baselineShown: boolean;
@@ -358,6 +379,10 @@ export interface ScheduleToolbarV2Props {
    */
   displayOptions?: ScheduleDisplayOptions;
   onToggleDisplayOption?: (key: ScheduleDisplayOptionKey) => void;
+  /** The sprint window switch. Absent when the project has no window to paint. */
+  sprintWindows?: { label: string; shown: boolean; onToggle: () => void };
+  /** The legend is carrying its Sprint window entry; a width input. */
+  sprintWindowsDrawn?: boolean;
 }
 
 /** v1's Display → Outline rows, under the names it gives them. */
@@ -394,6 +419,9 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
   useLayoutEffect(() => {
     overflowTriggerRef.current =
       ref.current?.querySelector<HTMLElement>('[data-testid="schedule-v2-overflow"]') ?? null;
+    if (props.moreButtonRef) {
+      props.moreButtonRef.current = overflowTriggerRef.current as HTMLButtonElement | null;
+    }
   });
   useDemotionAnnounce({
     toolbarRef: ref,
@@ -521,6 +549,16 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
             checked: displayOptions[key],
             onSelect: () => onToggleDisplayOption(key),
           })),
+          ...(props.sprintWindows
+            ? [
+                {
+                  kind: 'checkbox',
+                  label: props.sprintWindows.label,
+                  checked: props.sprintWindows.shown,
+                  onSelect: props.sprintWindows.onToggle,
+                } as V2MenuItem,
+              ]
+            : []),
         ]
       : [];
   const sectionRows = (position: V2ActionSection['position']): V2MenuItem[] =>
@@ -570,6 +608,12 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
   });
   // A phone gives active chips a row of their own; there is no room beside the actions.
   const filterOwnRow = props.phone === true && props.filter.entries.length > 0;
+  const { insertTarget } = props;
+  const insertSentence = insertTarget ? describeInsertTarget(insertTarget) : null;
+  // Enter SAVES a row that has no name yet, so Add item has nothing to add after it.
+  // `aria-disabled`, not `disabled`: this bar has one tab stop, and it may be on this button.
+  const addBlocked = insertTarget?.kind === 'unnamed';
+  const shortReadouts = c.readouts === 'short';
 
   return (
     <div
@@ -605,20 +649,32 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
           <QuarterModeControl className={HIT_TARGET} />
         </div>
       )}
-      {props.planState?.(step > 0 || props.phone === true)}
+      {props.planState?.(shortReadouts || props.phone === true)}
+      {props.readouts?.('access', shortReadouts)}
       {props.canAddTask && (
         <button
           type="button"
-          className={`${BTN} border-brand-primary bg-brand-primary text-white dark:text-navy-900 hover:bg-brand-primary/90`}
-          onClick={props.onAddTask}
+          // not a placeholder (rule 122 scope): blocked while the new row has no name (boundary)
+          className={`${BTN} border-brand-primary bg-brand-primary text-white dark:text-navy-900 hover:bg-brand-primary/90 aria-disabled:cursor-not-allowed aria-disabled:opacity-50`}
+          onClick={addBlocked ? undefined : props.onAddTask}
           disabled={props.createPending}
-          aria-label={c.addTask === 'icon' ? 'Add task' : undefined}
+          aria-disabled={addBlocked || undefined}
+          aria-describedby={insertSentence ? INSERT_TARGET_STATEMENT_ID : undefined}
+          title={insertSentence ?? undefined}
+          aria-label={ROW_VOCABULARY.create.toolbarLabel}
           data-testid="schedule-v2-add-task"
         >
-          <span aria-hidden="true">+</span>
-          {c.addTask === 'labeled' && <span>Add task</span>}
+          {c.addTask === 'labeled' ? ROW_VOCABULARY.create.toolbarButton : '+'}
         </button>
       )}
+      {insertTarget && (
+        <ScheduleInsertTargetStatement
+          target={insertTarget}
+          hasEditRights={props.canAddTask}
+          density={c.insertTarget}
+        />
+      )}
+      {props.readouts?.('trail', shortReadouts)}
       {c.today === 'bar' && (
         <button
           type="button"

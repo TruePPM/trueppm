@@ -97,7 +97,7 @@ describe('ScheduleToolbarV2 (#4796)', () => {
   it('renders the primary and inline controls and an overflow named with its count', () => {
     render(<ScheduleToolbarV2 {...props()} />);
     expect(screen.getByRole('button', { name: 'Filter' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Add task/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add item/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Today' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Baseline' })).toHaveAttribute(
       'aria-pressed',
@@ -111,10 +111,10 @@ describe('ScheduleToolbarV2 (#4796)', () => {
     );
   });
 
-  it('omits Baseline and Add task when they have nothing to act on', () => {
+  it('omits Baseline and Add item when they have nothing to act on', () => {
     render(<ScheduleToolbarV2 {...props({ baselineAvailable: false, canAddTask: false })} />);
     expect(screen.queryByRole('button', { name: 'Baseline' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Add task/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Add item/ })).toBeNull();
   });
 
   it('is a single tab stop with roving focus', () => {
@@ -202,7 +202,7 @@ describe('ScheduleToolbarV2 (#4796)', () => {
     expect(HIT_TARGET).toContain('before:w-[max(100%,2.75rem)]');
     expect(HIT_TARGET).not.toMatch(/before:-?inset/);
     render(<ScheduleToolbarV2 {...props()} />);
-    for (const name of ['Filter', 'Add task', 'Today', 'Baseline']) {
+    for (const name of ['Filter', 'Add item', 'Today', 'Baseline']) {
       const btn = screen.getByRole('button', { name: new RegExp(`^${name}`) });
       expect(btn.className, name).toContain('before:h-11');
       expect(btn.className, name).toContain('h-8');
@@ -389,5 +389,59 @@ describe('ScheduleToolbarV2 view settings (#4758)', () => {
     unmount();
     fiscal.month = 1;
     useScheduleStore.setState({ zoomLevel: 'week' });
+  });
+});
+
+describe('what the bar states beside its controls (#4758)', () => {
+  const after = { kind: 'after', taskId: 't1', wbs: '1.1', landsAfterWbs: '1.1' } as const;
+  const unnamed = { kind: 'unnamed', taskId: 't1', wbs: '1.2' } as const;
+
+  it('describes Add item with where the row will go', () => {
+    render(<ScheduleToolbarV2 {...props({ insertTarget: after })} />);
+    expect(screen.getByRole('button', { name: /Add item/ })).toHaveAccessibleDescription(
+      /adds a row after 1\.1/,
+    );
+  });
+
+  it('blocks Add item while the new row has no name, and stays a tab stop', () => {
+    const onAddTask = vi.fn();
+    render(<ScheduleToolbarV2 {...props({ insertTarget: unnamed, onAddTask })} />);
+    const add = screen.getByRole('button', { name: /Add item/ });
+    expect(add).toHaveAttribute('aria-disabled', 'true');
+    expect(add).toBeEnabled();
+    fireEvent.click(add);
+    expect(onAddTask).not.toHaveBeenCalled();
+  });
+
+  it('draws the access and trail readouts, and hands out the More button', () => {
+    const moreButtonRef = createRef<HTMLButtonElement>();
+    render(
+      <ScheduleToolbarV2
+        {...props({ moreButtonRef, readouts: (part, compact) => <i>{`${part}:${compact}`}</i> })}
+      />,
+    );
+    expect(screen.getByText('access:false')).toBeInTheDocument();
+    expect(screen.getByText('trail:false')).toBeInTheDocument();
+    expect(moreButtonRef.current).toBe(screen.getByRole('button', { name: /^More schedule/ }));
+  });
+
+  it('switches sprint windows from View, only when there are some', () => {
+    const onToggle = vi.fn();
+    const view = { displayOptions: DEFAULT_DISPLAY_OPTIONS, onToggleDisplayOption: vi.fn() };
+    const { rerender } = render(<ScheduleToolbarV2 {...props(view)} />);
+    const more = () => screen.getByRole('button', { name: /^More schedule/ });
+    fireEvent.click(more());
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Sprint windows' })).toBeNull();
+    fireEvent.click(more());
+    rerender(
+      <ScheduleToolbarV2
+        {...props({ ...view, sprintWindows: { label: 'Sprint windows', shown: false, onToggle } })}
+      />,
+    );
+    fireEvent.click(more());
+    const item = screen.getByRole('menuitemcheckbox', { name: 'Sprint windows' });
+    expect(item).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(item);
+    expect(onToggle).toHaveBeenCalledOnce();
   });
 });

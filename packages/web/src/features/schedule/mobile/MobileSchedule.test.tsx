@@ -284,7 +284,7 @@ describe('MobileSchedule', () => {
       makeTask({ id: 'c', wbs: '3', name: 'Handover', isMilestone: true }),
     ];
 
-    it('draws the legend above the list and leaves Add task to the toolbar', () => {
+    it('draws the legend above the list and leaves Add item to the toolbar', () => {
       renderSchedule({ tasks, v2: v2() });
       expect(screen.getByRole('list', { name: 'Schedule legend' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Task$/ })).not.toBeInTheDocument();

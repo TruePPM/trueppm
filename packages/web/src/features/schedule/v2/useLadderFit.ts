@@ -22,10 +22,18 @@ export function useLadderFit(
   const costs = useRef<Array<number | undefined>>([]);
   const lastMeasure = useRef<{ step: number; content: number } | null>(null);
   const adjustments = useRef(0);
+  const costsFor = useRef(inventorySignature);
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    // What a rung saves belongs to the inventory it was measured on.
+    if (costsFor.current !== inventorySignature) {
+      costsFor.current = inventorySignature;
+      costs.current = [];
+      lastMeasure.current = null;
+      adjustments.current = 0;
+    }
     const content = measureToolbarContent(el);
     const available = el.clientWidth;
     if (available <= 0) {
@@ -36,7 +44,9 @@ export function useLadderFit(
     const prev = lastMeasure.current;
     if (prev?.step === step - 1 && costs.current[step - 1] === undefined) {
       const saved = prev.content - content;
-      if (saved > 0) costs.current[step - 1] = saved;
+      // Zero counts: a rung whose content is absent (no sentence, no trail) saves nothing,
+      // and charging it the estimate would hold the bar collapsed with room to spare.
+      if (saved >= 0) costs.current[step - 1] = saved;
     }
     lastMeasure.current = { step, content };
     const next = nextFitStep({
