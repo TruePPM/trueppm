@@ -150,7 +150,7 @@ with a token, run the export from a signed-in session instead (see
 [workspace settings](/administration/workspace-settings/) and
 [backup and restore](/administration/backup-restore/)). The narrower exports stay
 available to a token that holds the scope: the risk-register CSV, the MS Project XML
-export, the bug-report export, a status-update PDF and, new in 0.5, the product backlog CSV.
+export, the bug-report export, a status-update PDF and the product backlog CSV (which ships in 0.5).
 A refused call will return `403`
 with a message saying API tokens cannot do this.
 
