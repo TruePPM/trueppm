@@ -209,6 +209,24 @@ version_gt() {
   if [ "$a_min" -gt "$b_min" ]; then echo 1; else echo 0; fi
 }
 
+# Is a declared version still unreleased? `X.Y` above the highest shipped, or a
+# full target (#3229) that no tag at or past it has released yet. This is the rule
+# mask_pending_targets applies to a callout, so a declaration, its banner and its
+# badge turn over on the same tag. With no tags a full target counts as pending.
+is_pending() { # is_pending <declared> <highest X.Y> <newest tag>; prints 1 or 0
+  local v="$1" highest="$2" newest="$3" xy
+  xy="$(cut -d. -f1,2 <<<"${v%%-*}")"
+  if [ "$(version_gt "$xy" "$highest")" = "1" ]; then echo 1; return; fi
+  case "$v" in *.*.*) ;; *) echo 0; return ;; esac
+  [ -z "$newest" ] && { echo 1; return; }
+  # newest_tag keeps the first of two equal tags, so equality is ruled out first.
+  if [ "${newest#v}" != "$v" ] && [ "$(printf '%s\n' "v$v" "$newest" | newest_tag)" = "v$v" ]; then
+    echo 1
+  else
+    echo 0
+  fi
+}
+
 # Read tag names on stdin, print the newest one (#4106). `sort -V` is wrong for
 # prereleases (it puts beta.10 before beta.4 only by luck and ranks rc below
 # stable inconsistently), so the order is explicit: X.Y.Z first, then a stable
@@ -534,7 +552,7 @@ for m in re.finditer(r"\bbadge\s*:", src):
     owner = innermost(m.start())
     if owner is None:
         continue
-    ver = re.search(r"0\.[0-9]+", src[m.end() : m.end() + 200])
+    ver = re.search(r"0\.[0-9]+(?:\.[0-9]+(?:-(?:alpha|beta|rc)\.[0-9]+)?)?", src[m.end() : m.end() + 200])
     badges.setdefault(owner, ver.group(0) if ver else "?")
 
 for m in re.finditer(r"""\bslug\s*:\s*["'`]([^"'`]+)["'`]""", src):
@@ -548,8 +566,8 @@ PYEOF
 # a badge that outlives its release are the same misinformation, and the second
 # is the one a release actually produces.
 BADGE_VIOLATIONS=0
-badge_check() { # badge_check <sidebar_file> <docs_root> <highest_shipped>
-  local sidebar="$1" docs_root="$2" highest="$3"
+badge_check() { # badge_check <sidebar_file> <docs_root> <highest_shipped> [newest_tag]
+  local sidebar="$1" docs_root="$2" highest="$3" newest="${4:-}"
   BADGE_VIOLATIONS=0
 
   if [ ! -f "$sidebar" ]; then
@@ -584,7 +602,7 @@ badge_check() { # badge_check <sidebar_file> <docs_root> <highest_shipped>
     declared=""
     if [ -n "$page" ]; then
       declared="$(sed -n '1,/^---[[:space:]]*$/{ /^documentedFor:/p; }' "$page" 2>/dev/null \
-        | sed -n 1p | sed -E 's/^documentedFor:[[:space:]]*["'"'"']?([0-9]+\.[0-9]+).*/\1/')"
+        | sed -n 1p | sed -E 's/^documentedFor:[[:space:]]*["'"'"']?([0-9]+\.[0-9]+(\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?)?).*/\1/')"
     fi
 
     # Forward: a page in a badged tree that declares an unshipped version must
@@ -593,7 +611,7 @@ badge_check() { # badge_check <sidebar_file> <docs_root> <highest_shipped>
     for d in $BADGE_DIRS; do
       case "$slug" in "$d"/*) want=1 ;; esac
     done
-    if [ -n "$want" ] && [ -n "$declared" ] && [ "$(version_gt "$declared" "$highest")" = "1" ]; then
+    if [ -n "$want" ] && [ -n "$declared" ] && [ "$(is_pending "$declared" "$highest" "$newest")" = "1" ]; then
       if [ -z "$badge" ]; then
         echo "VIOLATION: $sidebar: '$slug' has no badge, but the page declares documentedFor: $declared (unshipped)" >&2
         echo "    Add   badge: { text: \"$declared\", variant: \"caution\" }   to its sidebar entry."
@@ -622,7 +640,7 @@ badge_check() { # badge_check <sidebar_file> <docs_root> <highest_shipped>
     elif [ "$badge" != "$declared" ]; then
       echo "VIOLATION: $sidebar: '$slug' is badged $badge but the page declares documentedFor: $declared" >&2
       BADGE_VIOLATIONS=$((BADGE_VIOLATIONS + 1))
-    elif [ "$(version_gt "$badge" "$highest")" != "1" ]; then
+    elif [ "$(is_pending "$badge" "$highest" "$newest")" != "1" ]; then
       echo "VIOLATION: $sidebar: '$slug' is badged $badge, which has shipped" >&2
       echo "    Delete the badge — $badge is released, so the nav now understates the product."
       BADGE_VIOLATIONS=$((BADGE_VIOLATIONS + 1))
@@ -793,7 +811,7 @@ $extra"
     [ -z "$f" ] && continue
     # Read the key only from the front-matter block (line 1 to the closing ---).
     declared="$(sed -n '1,/^---[[:space:]]*$/{ /^documentedFor:/p; }' "$f" 2>/dev/null \
-      | sed -n 1p | sed -E 's/^documentedFor:[[:space:]]*["'"'"']?([0-9]+\.[0-9]+).*/\1/')"
+      | sed -n 1p | sed -E 's/^documentedFor:[[:space:]]*["'"'"']?([0-9]+\.[0-9]+(\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?)?).*/\1/')"
     # EVERY version named by a pre-release banner on the page, not just the
     # first: a page can legitimately carry banners for two versions, and taking
     # only the first made the pairing check depend on document order.
@@ -811,8 +829,16 @@ $extra"
     done < <(grep -oE "$title_re" "$f" 2>/dev/null | grep -oEi "$target_re" || true)
 
     # Pre-release pairing: an unshipped declaration needs a matching banner.
-    if [ -n "$declared" ] && [ "$(version_gt "$declared" "$highest")" = "1" ]; then
-      if [ -z "$callout_vers" ]; then
+    if [ -n "$declared" ] && [ "$(is_pending "$declared" "$highest" "$newest_release")" = "1" ]; then
+      if [[ "$declared" == *.*.* ]]; then
+        # A full target needs a banner naming that same target: a bare
+        # "Ships in 0.X" banner is swept at the first tag of 0.X, too early.
+        if ! grep -oE "$title_re" "$f" 2>/dev/null | grep -oEi "$target_re" \
+            | awk '{ print $NF }' | grep -qxF "$declared"; then
+          echo "VIOLATION: $f declares documentedFor: $declared (unshipped) but carries no \"Ships in $declared\" callout" >&2
+          fm_violations=$((fm_violations + 1))
+        fi
+      elif [ -z "$callout_vers" ]; then
         echo "VIOLATION: $f declares documentedFor: $declared (unshipped) but carries no \"Ships in $declared\" callout" >&2
         echo "    A reader on $highest would take this page as describing their install."
         fm_violations=$((fm_violations + 1))
@@ -1029,7 +1055,7 @@ $extra"
 
   # Sidebar badge pairing (#2908) — only when a sidebar path is supplied.
   if [ -n "$sidebar" ]; then
-    if ! badge_check "$sidebar" "$docs_root" "$highest"; then
+    if ! badge_check "$sidebar" "$docs_root" "$highest" "$newest_release"; then
       return 2
     fi
     violations=$((violations + BADGE_VIOLATIONS))
@@ -1779,14 +1805,14 @@ for any task with a start.' || return 1
   # matters — that the badge cannot outlive the release, which is the failure a
   # tag actually produces. `getting-started/` because that is BADGE_DIRS.
   badge_case() { # badge_case <name> <expect-pass|expect-fail> <page-fm> <sidebar-entry>
-    local name="$1" expect="$2" fm="$3" entry="$4"
+    local name="$1" expect="$2" fm="$3" entry="$4" case_tags="${5:-}"
     local dir="$tmp/bg-$name"
     mkdir -p "$dir/getting-started"
     cp "$docs/overview/roadmap.md" "$dir/"
     printf '%s\n' "$fm" > "$dir/getting-started/page.md"
     printf 'export default { sidebar: [ { label: "Getting Started", items: [ %s ] } ] };\n' \
       "$entry" > "$dir/astro.config.mjs"
-    if run_scan "$dir/roadmap.md" "$dir" "" "$dir/astro.config.mjs" >/dev/null 2>&1; then
+    if run_scan "$dir/roadmap.md" "$dir" "" "$dir/astro.config.mjs" "" "$case_tags" >/dev/null 2>&1; then
       if [ "$expect" = "$expect_pass_val" ]; then
         echo "SELF-TEST OK: badge $name accepted."
       else
@@ -1841,6 +1867,35 @@ Available today.'
   # callout, instead of leaving the nav understating the product.
   badge_case "badge-outlived-its-release" expect-fail "$shipped_page" \
     '{ slug: "getting-started/page", badge: { text: "0.2", variant: "caution" } }' || return 1
+
+  # A full target (#3229): declaration, banner and badge hold together until a tag
+  # at or past it, although 0.2 itself is already Shipped.
+  local target_page bare_banner_page target_badge
+  target_page='---
+title: Try it
+documentedFor: "0.2.0-beta.2"
+---
+
+:::note[Ships in 0.2.0-beta.2]
+Not in the latest release.
+:::'
+  bare_banner_page='---
+title: Try it
+documentedFor: "0.2.0-beta.2"
+---
+
+:::note[Ships in 0.2]
+Not in the latest release.
+:::'
+  target_badge='{ slug: "getting-started/page", badge: { text: "0.2.0-beta.2", variant: "caution" } }'
+  badge_case "full-target-pending" expect-pass "$target_page" "$target_badge" v0.2.0-beta.1 || return 1
+  badge_case "full-target-released" expect-fail "$target_page" "$target_badge" v0.2.0-beta.2 || return 1
+  badge_case "full-target-passed" expect-fail "$target_page" "$target_badge" v0.2.0 || return 1
+  badge_case "full-target-unbadged" expect-fail "$target_page" \
+    '{ slug: "getting-started/page" }' v0.2.0-beta.1 || return 1
+  badge_case "full-target-badged-bare" expect-fail "$target_page" \
+    '{ slug: "getting-started/page", badge: { text: "0.2", variant: "caution" } }' v0.2.0-beta.1 || return 1
+  badge_case "full-target-bare-banner" expect-fail "$bare_banner_page" "$target_badge" v0.2.0-beta.1 || return 1
 
   # A non-version badge is somebody else's convention, not this gate's business.
   badge_case "non-version-badge-ignored" expect-pass "$plain_page" \
