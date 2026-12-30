@@ -284,7 +284,8 @@ The prompt names the program and how many projects and tasks it holds, so you
 are consenting to a number and not just to a name.
 
 You can also reach the same importer from the sidebar **Import** button (next to
-**New project**): open it, choose the **TruePPM** format, and upload a `.json`
+**New project**), which in the new navigation that ships in 0.5 will be
+**Import a project** on the **Work** page: open it, choose the **TruePPM** format, and upload a `.json`
 seed. Because a native TruePPM export is a whole program, this creates a program
 (which may contain more than one project) and lands you on its overview — the
 round-trip counterpart to **Export to JSON**. The same dialog imports MS Project

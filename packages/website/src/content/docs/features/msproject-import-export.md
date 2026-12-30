@@ -69,7 +69,8 @@ This page is organized by what you want to do. Start with the in-app flow, drop 
 
 The fastest path for migrating a schedule into TruePPM. Two entry points open the same dialog:
 
-- **Sidebar → New project → Import** — for a standalone project you own.
+- **Sidebar → New project → Import** — for a standalone project you own. In the new
+  navigation that ships in 0.5, this will be **Work → Import a project**.
 - **Program settings → Projects → Import project** — to land the new project inside an existing program. Requires program **Admin**.
 
 In the dialog:

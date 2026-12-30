@@ -77,7 +77,8 @@ are fully functional standalone.
 ## Creating a program
 
 Open the sidebar PROGRAMS section and select **+ New program**, or navigate to
-**/programs** and select **+ New program**. Fill in:
+**/programs** and select **+ New program**. In the new navigation that ships in 0.5,
+the button will also be on the **Work** page. Fill in:
 
 - **Name** — display name, e.g. "Phase 2 Modernization".
 - **Key** — the program's name in its link, e.g. `/programs/phase-2-modernization/`.
