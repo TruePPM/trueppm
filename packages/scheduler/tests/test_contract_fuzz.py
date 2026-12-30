@@ -162,14 +162,23 @@ def _assert_schedule_invariants(project: Project, result: object) -> None:
     rejected — see the engine's uniqueness guard), so the task set is preserved and
     every task carries a coherent early window. Asserting these turns "returned
     without raising" from a vacuous pass into a real correctness check (#1511).
+
+    Total float goes negative only behind a deadline (``Task.planned_finish``,
+    ADR-1763). Free float never does, so behind one it is zero and exceeds total float.
     """
     tasks = list(result.tasks)  # type: ignore[attr-defined]
     assert len(tasks) == len(project.tasks), "schedule must neither drop nor invent tasks"
+    has_deadline = any(t.planned_finish is not None for t in project.tasks)
     for t in tasks:
         if t.early_start is not None and t.early_finish is not None:
             assert t.early_start <= t.early_finish, f"{t.id}: early_start after early_finish"
         if t.free_float is not None and t.total_float is not None:
-            assert t.free_float <= t.total_float, f"{t.id}: free_float exceeds total_float"
+            assert timedelta(0) <= t.free_float <= max(t.total_float, timedelta(0)), (
+                f"{t.id}: free_float {t.free_float} outside [0, max(total_float, 0)], "
+                f"total_float {t.total_float}"
+            )
+        if not has_deadline and t.total_float is not None:
+            assert t.total_float >= timedelta(0), f"{t.id}: negative float with no deadline"
 
 
 # ---------------------------------------------------------------------------
@@ -331,6 +340,22 @@ _DIRECT_ARGS: dict[str, Any] = {
 @example(project=_minimal_project(working_days=-1), seed=1)
 @example(project=_minimal_project(pname=None), seed=1)
 @example(project=_minimal_project(tname=5), seed=1)
+# A milestone already behind its deadline: total float is -1 and free float 0, so
+# free float exceeds total float. Mondays only, so the project starts on 01-03 and
+# the last working day that meets the deadline is 12-27.
+@example(
+    project=Project(
+        id="p",
+        name="P",
+        start_date=date(2000, 1, 1),
+        tasks=[
+            Task(id="t0", name="T", duration=timedelta(0), planned_finish=date(2000, 1, 1)),
+        ],
+        dependencies=[],
+        calendar=Calendar(working_days=1),
+    ),
+    seed=None,
+)
 @given(**_DIRECT_ARGS)
 def test_direct_object_api_conforms(project: Project, seed: object) -> None:
     """schedule() and monte_carlo() on a fuzzed Project either return or raise a

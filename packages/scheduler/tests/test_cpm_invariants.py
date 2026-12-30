@@ -1,12 +1,15 @@
 """CPM core property invariants prescribed by test-strategy (#3667).
 
 ``.claude/skills/test-strategy/SKILL.md`` names three invariants that must hold
-for any valid DAG: ``total_float >= 0``, a critical-path task has
+for any valid DAG with no deadline: ``total_float >= 0``, a critical-path task has
 ``total_float == 0``, and project duration equals the latest ``early_finish``
 on the critical path. ``test_contract_fuzz.py`` only ever asserted
-``free_float <= total_float`` and ``early_start <= early_finish`` — this module
+the free-float bound and ``early_start <= early_finish`` — this module
 is the dedicated home for the three invariants above, plus one more that falls
 out of the engine's own ``driving_edges`` output.
+
+A deadline (``Task.planned_finish``, ADR-1763) makes total float negative, and
+``_plausible_projects`` draws none; ``test_deadline_negative_float.py`` covers that case.
 
 All four properties reuse ``_plausible_projects``/``_PLAUSIBLE_ANCHOR`` from
 ``test_contract_fuzz.py`` (imported, not copied) rather than the adversarial
@@ -45,7 +48,7 @@ pytestmark = pytest.mark.fuzz
 
 
 # ---------------------------------------------------------------------------
-# Invariant 1 & 2: is_critical <=> total_float == 0, and total_float never negative
+# Invariant 1 & 2, no deadline: is_critical <=> total_float == 0, total_float >= 0
 # ---------------------------------------------------------------------------
 
 
@@ -93,22 +96,16 @@ def test_critical_path_tasks_have_zero_total_float(project: Project) -> None:
 
 @given(project=_plausible_projects())
 def test_no_negative_total_float(project: Project) -> None:
-    """No task in a clean ``schedule()`` return ever has ``total_float < 0``.
+    """With no deadline, no task in a clean ``schedule()`` return has ``total_float < 0``.
 
-    This engine has no hard finish-no-later-than ("deadline") constraint that
-    is actually consumed by the CPM pass — ``Task.planned_finish`` round-trips
-    but is explicitly documented as reserved-but-inert
-    (``models.Task.planned_finish``), so there is no input shape in this
-    engine's model that legitimately produces negative float the way an
-    external deadline would in a general CPM tool. The invariant is also
-    enforced structurally, not just arithmetically: ``_apply_late_dates``
-    floors every task's late window at its own early window (``late_finish =
-    max(late_finish, early_finish)`` — #3963), and ``_wd_span`` /
-    ``_working_days_between`` clamp a negative span to ``0`` on the way into
-    ``total_float`` as a second, independent floor. So this property should
-    hold for literally any accepted (acyclic, non-degenerate) project — no
-    narrowing of ``_plausible_projects`` is applied. A failure here means one
-    of those two floors regressed.
+    Only a deadline (``Task.planned_finish``, ADR-1763) makes float negative, and
+    ``_plausible_projects`` draws none. The invariant is enforced structurally, not
+    just arithmetically: ``_apply_late_dates`` floors every task's late window at its
+    own early window (``late_finish = max(late_finish, early_finish)`` — #3963), and
+    ``_wd_span`` / ``_working_days_between`` clamp a negative span to ``0`` on the way
+    into ``total_float`` as a second, independent floor. So this property should hold
+    for any accepted project without a deadline. A failure here means one of those two
+    floors regressed.
     """
     try:
         result = schedule(project)

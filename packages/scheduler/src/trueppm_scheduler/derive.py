@@ -201,7 +201,8 @@ class ContributionKind(enum.StrEnum):
     #: A successor's slack in a free-float derivation: how far the task can slip
     #: before it pushes that successor. The smallest one is binding.
     SUCCESSOR_FREE_SLACK = "successor_free_slack"
-    #: Free float falls back to total float when no live successor bounds the slip.
+    #: Free float falls back to total float when no live successor bounds the slip
+    #: (the value is zero when total float is negative).
     TOTAL_FLOAT = "total_float"
     #: The finish is laid forward from the start on the task's calendar: by the
     #: remaining duration, or by the full duration for a completed task.
@@ -1447,10 +1448,11 @@ def _derive_free_float(
     the latest date this task could finish (FS/FF) or start (SS/SF) without
     moving the successor. The slack is the working-day slip from the task's own
     early date to that latest date, measured on the task's own calendar. Free
-    float is the minimum slack, capped at total float; the binding successor is
-    the tightest. (The earlier proxy measured the gap from the *forward*-imposed
-    date to the successor's early date on the successor's calendar, which
-    diverged whenever a calendar-day lag re-landed across non-working days.)
+    float is the minimum slack, capped at total float and never below zero; the
+    binding successor is the tightest. (The earlier proxy measured the gap from
+    the *forward*-imposed date to the successor's early date on the successor's
+    calendar, which diverged whenever a calendar-day lag re-landed across
+    non-working days.)
 
     Each contribution's ``imposed_date`` is the latest allowable date the link
     permits (the inverse constraint) — the date the slack is measured *to*.
@@ -1461,7 +1463,8 @@ def _derive_free_float(
     for succ, dep_type, lag in succs:
         # Skip completed successors, matching engine._compute_floats (#1819): a done
         # task imposes no live constraint, so it is not a free-float term. With all
-        # successors complete, binding stays None and free float falls back to total.
+        # successors complete, binding stays None and free float falls back to total
+        # float (zero when total float is negative).
         if _is_complete(succ):
             continue
         detached = dep_type in _START_FIXED and not _reads_instant(task, dep_type)
@@ -1506,7 +1509,8 @@ def _derive_free_float(
         binding.is_binding = True
     else:
         # No live successor bound the slip (none exist, all are complete, or every
-        # link's slack exceeds total float): free float falls back to total float.
+        # link's slack exceeds total float): free float falls back to total float
+        # (the returned value is zero when total float is negative).
         fallback = DerivationContribution(
             kind=ContributionKind.TOTAL_FLOAT, slack_days=tf_days, is_binding=True
         )

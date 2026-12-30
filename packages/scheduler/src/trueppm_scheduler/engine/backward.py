@@ -579,12 +579,13 @@ def _compute_floats(
     link we find the latest date this task could finish/start that still leaves the
     successor's early date untouched, and take the working-day slip to it. Free
     float is the minimum of those slacks, capped at total float; a task with no
-    live successor falls back to its total float. (Earlier versions inspected FS
-    successors only and let SS/FF/SF tasks report ``free_float == total_float``;
-    that FS-only caveat was removed in #825. Earlier still, the slack was measured
-    from the *forward*-imposed date instead of the inverse constraint — a proxy
-    that diverged whenever a calendar-day lag re-landed across non-working days as
-    the task slipped, #1828.)
+    live successor falls back to its total float (the reported free float is zero
+    when a deadline later makes total float negative, ADR-1763). (Earlier versions
+    inspected FS successors only and let SS/FF/SF tasks report
+    ``free_float == total_float``; that FS-only caveat was removed in #825. Earlier
+    still, the slack was measured from the *forward*-imposed date instead of the
+    inverse constraint — a proxy that diverged whenever a calendar-day lag
+    re-landed across non-working days as the task slipped, #1828.)
 
     Per-task calendars (ADR-0120 D3): every span — total-float and each free-float
     slack — is measured on the task's *own* calendar, because the slip is counted
@@ -671,7 +672,8 @@ def _compute_floats(
         # free float rather than total float. Free float is the working-day slip
         # from this task's own early date to that latest date, minimized over all
         # successors and capped at total float; a task with no live successor falls
-        # back to its total float.
+        # back to its total float. Both are the network values here: the deadline
+        # step afterwards makes free float zero where total float goes negative.
         #
         # The earlier version instead measured the working-day gap between the
         # *forward*-imposed date and the successor's early date. That proxy assumes
@@ -753,7 +755,8 @@ def _free_float_days(
     network logic (ADR-0136) and cannot bound this task's slip, and including it
     would report false-zero free float on the live predecessor (#1819).
 
-    A task with no live successor falls back to its total float.
+    A task with no live successor falls back to ``tf_days``, its network total
+    float; where a deadline later makes total float negative, free float is zero.
 
     ``instant_maps`` is ``(instants, link_instants)``: this task's own slip runs from
     its shown instant, keeping its shown reading, which is the reading a zero-lag link
