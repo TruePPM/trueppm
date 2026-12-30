@@ -1806,6 +1806,44 @@ describe('useScheduleTasks bootstrap projection (#3382)', () => {
     expect(isSlimScheduleCache('proj-1')).toBe(false);
   });
 
+  it('never lands on rows written while the bootstrap was in flight', async () => {
+    // No full read has completed, so only the cache-is-empty re-check protects rows
+    // put there meanwhile (a restored snapshot, an optimistic write).
+    let releaseSlim: () => void = () => undefined;
+    const slimGate = new Promise<void>((resolve) => {
+      releaseSlim = resolve;
+    });
+    getMock.mockImplementation(async (url: string) => {
+      if (url === '/schedule-tasks/') {
+        await slimGate;
+        return { data: { count: 1, results: [slimRow('a', '1')] } };
+      }
+      if (url === '/tasks/') return new Promise(() => undefined);
+      return paginatedResponse([]);
+    });
+    renderHook(() => useScheduleTasks('proj-1', { bootstrap: true }), {
+      wrapper: makeWrapper(qc),
+    });
+    await waitFor(() => expect(getMock).toHaveBeenCalledWith('/schedule-tasks/', expect.anything()));
+    act(() => void qc.setQueryData(['tasks', 'proj-1'], [{ id: 'written' }]));
+    releaseSlim();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(qc.getQueryData(['tasks', 'proj-1'])).toEqual([{ id: 'written' }]);
+    expect(isSlimScheduleCache('proj-1')).toBe(false);
+  });
+
+  it('sends one bootstrap request however many observers mount (the Grid)', async () => {
+    getMock.mockImplementation(async (url: string) => {
+      if (url === '/dependencies/') return paginatedResponse([]);
+      return new Promise(() => undefined);
+    });
+    const wrapper = makeWrapper(qc);
+    renderHook(() => useScheduleTasks('proj-9', { bootstrap: true }), { wrapper });
+    renderHook(() => useScheduleTasks('proj-9', { bootstrap: true }), { wrapper });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(getMock.mock.calls.filter(([url]) => url === '/schedule-tasks/')).toHaveLength(1);
+  });
+
   it('is never requested by a caller that did not opt in (Board, Sprints, task pages)', async () => {
     getMock.mockImplementation(keysetGet({ '': { rows: [makeApiTask('t-1')], next: null } }));
     const { result } = renderHook(() => useScheduleTasks('proj-1'), { wrapper: makeWrapper(qc) });

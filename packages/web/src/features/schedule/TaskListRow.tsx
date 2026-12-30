@@ -1218,7 +1218,7 @@ function TaskLinksCell({
     return (
       <div
         role="gridcell"
-        className="flex items-center shrink-0 overflow-hidden pl-2 text-xs text-neutral-text-disabled"
+        className="flex items-center shrink-0 overflow-hidden pl-2 text-xs text-neutral-text-secondary"
         style={{ width: widthPx }}
         aria-label={label}
         data-testid="links-cell"
