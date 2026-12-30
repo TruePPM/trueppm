@@ -13,9 +13,10 @@ export async function expectScheduleLayout(page: Page, layout: 'Grid' | 'Timelin
 }
 
 /**
- * The project header's state chip for an uncommitted plan (#3129). Scoped to the
- * page's header area by its exact text, which nothing else on those screens prints.
+ * The project header's state chip for an uncommitted plan (#3129). The chip draws an
+ * aria-hidden glyph beside its word, so match the neutral chip that ends in "Draft"
+ * rather than an exact text node.
  */
 export function draftChip(page: Page): Locator {
-  return page.getByText('Draft', { exact: true });
+  return page.locator('[data-tone="neutral"]').filter({ hasText: /Draft$/ });
 }

@@ -27,10 +27,10 @@ import { inbox, railNav } from './fixtures/shell2';
  *   - The hidden file input is `<input type="file" className="sr-only">`
  *     inside AttachmentSection; we scope it to the Attachments region so
  *     any drawer-internal pickers don't collide.
- *   - The bell-count assertion only covers what the server returns
+ *   - The Inbox-count assertion only covers what the server returns
  *     directly: `useUnreadNotificationCount` polls every 30 s and is NOT
  *     invalidated by comment-create on the same page, so we don't try to
- *     observe a bell update after posting a comment in the same test.
+ *     observe an Inbox-count update after posting a comment in the same test.
  *     Panel-side count behaviour (open → list → click → auto-mark-read →
  *     count decrements) is asserted in its own dedicated block.
  *   - NotificationRow.handleNavigate navigates to
@@ -298,7 +298,7 @@ async function bootProjectPage(page: Page, opts: BootOpts = {}): Promise<void> {
       };
       comments.push(newRow);
       // A successful comment with a mention bumps the (test) unread count
-      // so the bell badge test can observe a delta.
+      // so a count test can observe a delta.
       unreadCount += 1;
       return route.fulfill({
         status: 201,
@@ -890,7 +890,7 @@ test.describe('Task collaboration — comments + @mention (#311)', () => {
     });
 
     // The comment appears in the thread with the @-mention highlighted via
-    // its `Mention: @sarah` title attribute. Bell-count update is asserted
+    // its `Mention: @sarah` title attribute. The Inbox-count update is asserted
     // separately in the notification panel tests — the unread-count query
     // is not invalidated by comment-create on purpose (it polls every 30 s).
     const newComment = drawer.getByRole('listitem', {
@@ -909,7 +909,7 @@ test.describe('Task collaboration — comments + @mention (#311)', () => {
 const inboxLink = (page: Page) => railNav(page).getByRole('link', { name: /^Inbox/ });
 
 test.describe('Task collaboration — ack/react are silent signals (#311)', () => {
-  test('clicking the ack button bumps acknowledged_count but not the bell', async ({ page }) => {
+  test('clicking the ack button bumps acknowledged_count but not the Inbox count', async ({ page }) => {
     const existingComment = {
       id: COMMENT_ID,
       task: TASK_ID,
@@ -947,7 +947,7 @@ test.describe('Task collaboration — ack/react are silent signals (#311)', () =
     await expect(inboxLink(page)).toHaveAccessibleName('Inbox');
   });
 
-  test('clicking the 👍 reaction bumps reaction_count but not the bell', async ({ page }) => {
+  test('clicking the 👍 reaction bumps reaction_count but not the Inbox count', async ({ page }) => {
     const existingComment = {
       id: COMMENT_ID,
       task: TASK_ID,
@@ -1248,7 +1248,7 @@ test.describe('Task collaboration — notification panel (#311)', () => {
     await panel.getByRole('menuitem', { name: '1 hour' }).click();
 
     // The snoozed row leaves the default (unread) view — the friendly empty
-    // state takes over — and the bell count clears (snoozed rows don't count).
+    // state takes over — and the Inbox count clears (snoozed rows don't count).
     await expect(panel.getByText(/load calcs/)).toHaveCount(0);
     await expect(panel.getByText(/caught up/i)).toBeVisible();
 

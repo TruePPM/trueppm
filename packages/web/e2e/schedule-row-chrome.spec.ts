@@ -191,7 +191,8 @@ test.describe('Schedule outline row chrome (#3025, #3026)', () => {
     // `toBeVisible` on the narrow surface is the assertion rule 316(c) asks for;
     // a chip clipped to zero width would still pass `toHaveText`.
     await setScheduleLayout(page, 'Timeline');
-    await expect(page.getByRole('columnheader')).toHaveCount(2);
+    // Identity and mode only: shell v2 draws the mode as a column.
+    await expect(page.getByRole('columnheader')).toHaveCount(3);
     const chip = outlineRow(page, 'Mobilization').getByText('2 inside');
     await expect(chip).toBeVisible();
     const box = await chip.boundingBox();

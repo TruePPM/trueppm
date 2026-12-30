@@ -89,6 +89,7 @@ const GRID_COLUMNS = [
   'progress',
   'owner',
   'totalFloat',
+  'freeFloat',
 ] as const;
 
 async function goto(page: Page) {
@@ -106,7 +107,7 @@ test.describe('Grid ↔ Timeline — one row model, two surfaces (#2960)', () =>
   test('defaults to Grid with the full column set', async ({ page }) => {
     await expectScheduleLayout(page, 'Grid');
     await expect(outline(page)).toBeVisible();
-    await expect(page.getByRole('columnheader')).toHaveCount(10);
+    await expect(page.getByRole('columnheader')).toHaveCount(11);
   });
 
   test('Timeline keeps the outline and swaps the data columns for the bar track', async ({
@@ -123,10 +124,12 @@ test.describe('Grid ↔ Timeline — one row model, two surfaces (#2960)', () =>
     // …with the same rows, in the same order, at the same depth, folded the same.
     expect(await rowModel(page)).toEqual(before);
 
-    // Only the columns moved: WBS + Item remain, the six data columns are gone.
-    await expect(page.getByRole('columnheader')).toHaveCount(2);
+    // Only the columns moved: the row's identity and its mode remain (shell v2 draws
+    // the mode as a column), and the data columns are gone.
+    await expect(page.getByRole('columnheader')).toHaveCount(3);
     await expect(page.getByRole('columnheader', { name: 'Work breakdown structure' })).toBeVisible();
     await expect(page.getByRole('columnheader', { name: 'Item' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Delivery mode' })).toBeVisible();
     await expect(page.getByRole('columnheader', { name: 'Start date' })).toHaveCount(0);
     await expect(page.getByRole('columnheader', { name: 'Finish date' })).toHaveCount(0);
     // Links is a Grid column (#3023): on the Timeline the edges are drawn, so a
@@ -144,7 +147,7 @@ test.describe('Grid ↔ Timeline — one row model, two surfaces (#2960)', () =>
     // rule 319(a)), so assert the geometry rather than visibility alone.
     const gridBox = await outline(page).boundingBox();
     await setScheduleLayout(page, 'Timeline');
-    await expect(page.getByRole('columnheader')).toHaveCount(2);
+    await expect(page.getByRole('columnheader')).toHaveCount(3);
     const timelineBox = await outline(page).boundingBox();
 
     expect(gridBox).not.toBeNull();
@@ -158,7 +161,7 @@ test.describe('Grid ↔ Timeline — one row model, two surfaces (#2960)', () =>
     page,
   }) => {
     await setScheduleLayout(page, 'Timeline');
-    await expect(page.getByRole('columnheader')).toHaveCount(2);
+    await expect(page.getByRole('columnheader')).toHaveCount(3);
 
     // The phase's own fold caret — the same control the Grid has, because it is
     // the same markup.
@@ -169,7 +172,7 @@ test.describe('Grid ↔ Timeline — one row model, two surfaces (#2960)', () =>
     await expect(page.locator('[data-row-id="c1"]')).toHaveCount(0);
 
     await setScheduleLayout(page, 'Grid');
-    await expect(page.getByRole('columnheader')).toHaveCount(10);
+    await expect(page.getByRole('columnheader')).toHaveCount(11);
     // Still collapsed: one fold state, not one per surface.
     await expect(page.locator('[data-row-id="ph"]')).toHaveAttribute('aria-expanded', 'false');
     await expect(page.locator('[data-row-id="c1"]')).toHaveCount(0);
@@ -180,7 +183,7 @@ test.describe('Grid ↔ Timeline — one row model, two surfaces (#2960)', () =>
     // it here races the post-reload fetch against the auth re-seed and trips the
     // session-expired modal (CLAUDE.md). Verify the persisted value directly.
     await setScheduleLayout(page, 'Timeline');
-    await expect(page.getByRole('columnheader')).toHaveCount(2);
+    await expect(page.getByRole('columnheader')).toHaveCount(3);
     await expect
       .poll(() => page.evaluate(() => localStorage.getItem('schedule.viewMode')))
       .toBe('timeline');
@@ -274,7 +277,7 @@ test.describe('Grid ↔ Timeline — a viewer gets absence on BOTH surfaces (#29
 
   test('reads the plan on the Timeline with no authoring apparatus offered', async ({ page }) => {
     await setScheduleLayout(page, 'Timeline');
-    await expect(page.getByRole('columnheader')).toHaveCount(2);
+    await expect(page.getByRole('columnheader')).toHaveCount(3);
 
     // The rows are all there — absence must remove what AUTHORS the plan, never
     // what READS it.
@@ -296,7 +299,7 @@ test.describe('Grid ↔ Timeline — a viewer gets absence on BOTH surfaces (#29
 
 test.describe('Grid ↔ Timeline — a coarse pointer on the Timeline (#2960/#2997)', () => {
   // The left-edge lanes are subtracted from no column, so on the Timeline's
-  // ~268px outline they are a large fraction of the name column. The failure
+  // narrow outline they are a large fraction of the name column. The failure
   // mode if the panel's box and its rows disagree about them has no visual
   // symptom — the row content simply overruns the box it is drawn in.
   test.use({ hasTouch: true, isMobile: false, viewport: { width: 1400, height: 900 } });
@@ -304,16 +307,21 @@ test.describe('Grid ↔ Timeline — a coarse pointer on the Timeline (#2960/#29
   test('the outline reserves BOTH left-edge lanes in its own box', async ({ page }) => {
     await goto(page);
     await setScheduleLayout(page, 'Timeline');
-    await expect(page.getByRole('columnheader')).toHaveCount(2);
+    await expect(page.getByRole('columnheader')).toHaveCount(3);
 
-    // The grip is present (this reader can author) and the outline is wider than
-    // the fine-pointer 268px by exactly the lanes it reserves — read from the
-    // shared resolver rather than restated, so #3026 adding a second lane is a
-    // one-line change here instead of a mystery arithmetic failure.
+    // The grip is present (this reader can author) and the outline holds its columns
+    // plus exactly the lanes it reserves — read from the shared resolver rather than
+    // restated, so #3026 adding a second lane is a one-line change here instead of a
+    // mystery arithmetic failure.
     await expect(page.getByTestId('row-reorder-grip').first()).toBeVisible();
     const box = await outline(page).boundingBox();
     expect(box).not.toBeNull();
-    expect(Math.round(box!.width)).toBe(268 + resolveOutlineLeftReserve(true, true));
+    const column = async (name: string) =>
+      (await page.getByRole('columnheader', { name }).boundingBox())!;
+    const first = await column('Work breakdown structure');
+    const last = await column('Delivery mode');
+    expect(Math.round(first.x - box!.x)).toBe(resolveOutlineLeftReserve(true, true));
+    expect(Math.round(box!.x + box!.width)).toBe(Math.round(last.x + last.width));
 
     // …and the rows still fit inside it, which is the thing the shared reserve
     // exists to guarantee.
@@ -326,6 +334,7 @@ test.describe('Grid ↔ Timeline — a coarse pointer on the Timeline (#2960/#29
 test.describe('Grid ↔ Timeline — an empty project (#2960)', () => {
   test('switching to Timeline leaves the blank-project surface intact', async ({ page }) => {
     await setupAuth(page);
+    await setupScheduleColumns(page, [...GRID_COLUMNS]);
     await setupCatchAll(page);
     await setupApiMocks(page, { projects: PROJECTS, projectId: PROJECT_ID, tasks: [] });
     await page.goto(BASE_URL);
@@ -336,9 +345,9 @@ test.describe('Grid ↔ Timeline — an empty project (#2960)', () => {
     // A blank project opens with a live draft row in the outline (#2733) and the
     // fill options to its right. That arrangement is the Grid's already; the
     // Timeline inherits it verbatim rather than dropping half of it.
-    await expect(page.getByRole('columnheader')).toHaveCount(10);
+    await expect(page.getByRole('columnheader')).toHaveCount(11);
     await setScheduleLayout(page, 'Timeline');
-    await expect(page.getByRole('columnheader')).toHaveCount(2);
+    await expect(page.getByRole('columnheader')).toHaveCount(3);
     await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible();
     await expect(page.locator('[data-row-id]')).toHaveCount(0);
   });
