@@ -45,6 +45,7 @@ export {
   deref,
   type SchemaNode,
 } from './openapi-schema';
+export { outlineShape } from './outline-shape';
 export { useFullToolbar, FULL_TOOLBAR_VIEWPORT } from './toolbar-width';
 export { modeChip, toggleAuthorMode, openScheduleCheatsheet } from './schedule-mode';
 export { setupUnscheduled, unscheduledAnswer, type UnscheduledAnswer } from './unscheduled';
