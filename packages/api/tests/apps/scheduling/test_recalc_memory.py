@@ -3,7 +3,8 @@
 The Celery worker's memory limit, not time, is what caps the largest project or
 program a recalculation can schedule, so a regression here is an OOM kill in
 production rather than a slow test. The figures behind the bounds are in the
-commit that added this file and in ``administration/sizing.md``.
+docstrings of ``_PEAK_KIB_PER_TASK`` and ``_PEAK_KIB_PER_TASK_LARGE``; the
+measured process footprint is in ``administration/sizing.md``.
 
 Both checks use ``tracemalloc`` (Python allocations), not RSS: RSS depends on the
 allocator, the host and whatever ran earlier in the process, and would make the
@@ -46,7 +47,7 @@ _PEAK_KIB_PER_TASK = 17
 macOS, Python 3.12.6 / 3.11.10: 12.1 to 12.3 / 12.4 to 12.6 KiB with the current
 deferred columns, 14.8 / 15.2 with the whole task row loaded, and 21.1 / 21.6 with the
 write-back unbatched (Django building every batch's ``CASE WHEN`` tree up front). The
-bound is at least 35% above the current figures, so unrelated growth has room and the
+bound is about 35% above the current figures, so unrelated growth has room and the
 unbatched shape still fails. It does **not** catch a loader going back to the whole row;
 the loader tests and the 10,000-task bound do. Per-task cost falls as the project grows
 (fixed overhead amortizes): at 8,000 tasks it is 5.6 / 5.7 KiB narrowed against
