@@ -846,16 +846,19 @@ describe('Board2Page', () => {
       );
       expect(h.setSprint).toHaveBeenCalledWith(null);
       expect(screen.queryByTestId('added-outside')).toBeNull();
-      await waitFor(() =>
-        expect(document.querySelector('[data-board2-card="New"]')).toHaveFocus(),
-      );
+      await waitFor(() => expect(document.querySelector('[data-board2-card="New"]')).toHaveFocus());
     });
 
-    it('can be dismissed', async () => {
+    it('can be dismissed, handing focus back to what added the card', async () => {
       renderWithRouter(<Board2Page />);
+      const opener = screen.getByRole('button', { name: 'Add card' });
+      act(() => opener.focus());
       await add();
-      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+      const dismiss = screen.getByRole('button', { name: 'Dismiss' });
+      act(() => dismiss.focus());
+      fireEvent.click(dismiss);
       expect(screen.queryByTestId('added-outside')).toBeNull();
+      expect(opener).toHaveFocus();
     });
 
     it('says nothing for a card that goes to the backlog, which every sprint shows', async () => {
@@ -920,9 +923,7 @@ describe('Board2Page', () => {
       openPanel();
       expect(screen.queryByRole('dialog', { name: 'Board columns' })).toBeNull();
       expect(h.retryColumns).toHaveBeenCalledTimes(1);
-      expect(h.toastError).toHaveBeenCalledWith(
-        "Couldn't load this board's columns — try again.",
-      );
+      expect(h.toastError).toHaveBeenCalledWith("Couldn't load this board's columns — try again.");
     });
 
     it('says the columns are still loading, without calling that a failure', () => {

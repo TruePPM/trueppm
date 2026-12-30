@@ -1159,7 +1159,11 @@ export function Board2Page() {
         sprint={selectedSprint}
         iteration={itl.lower}
         onShowAll={showAddedCard}
-        onDismiss={() => setAddedOutside(null)}
+        onDismiss={() => {
+          // Rule 368: the button leaves with the notice, so focus goes back to what added.
+          (addOpener.current as HTMLElement | null)?.focus();
+          setAddedOutside(null);
+        }}
       />
       {formLane === null && addForm}
     </>
