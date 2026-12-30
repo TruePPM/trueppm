@@ -76,10 +76,7 @@ export function TimerChip({
         disabled={isStopping}
         aria-label={`Stop timer and log time on ${taskLabel}`}
         // not a placeholder (rule 122 scope): disabled while the request is pending
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-control md:h-7 md:w-7
-          hover:bg-current/10
-          focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1
-          disabled:cursor-progress disabled:opacity-60"
+        className={`grid h-11 w-11 shrink-0 place-items-center rounded-control md:h-7 md:w-7 hover:bg-current/10 focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:cursor-progress disabled:opacity-60 ${dense ? 'focus:ring-p1-focus' : 'focus:ring-brand-primary'}`}
       >
         {/* Stop glyph — filled square with a punched hole matching the chip tint. */}
         <span
