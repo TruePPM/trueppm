@@ -45,6 +45,7 @@ from trueppm_api.apps.projects.services import (
     reforecast_bound_milestone,
 )
 from trueppm_api.apps.projects.tasks import close_sprint
+from trueppm_api.apps.scheduling.views import _mc_input_seed
 
 pytestmark = pytest.mark.django_db
 
@@ -127,14 +128,19 @@ def _bound(
 
 
 @contextmanager
-def _capturing_engine() -> Iterator[list[tuple[Any, dict[str, Any]]]]:
-    """Record each ``monte_carlo()`` call and still run it."""
+def _capturing_engine(
+    results: list[Any] | None = None,
+) -> Iterator[list[tuple[Any, dict[str, Any]]]]:
+    """Record each ``monte_carlo()`` call (and its result) and still run it."""
     calls: list[tuple[Any, dict[str, Any]]] = []
     real = trueppm_scheduler.monte_carlo
 
     def spy(sched_project: Any, **kwargs: Any) -> Any:
         calls.append((sched_project, kwargs))
-        return real(sched_project, **kwargs)
+        result = real(sched_project, **kwargs)
+        if results is not None:
+            results.append(result)
+        return result
 
     with patch("trueppm_scheduler.monte_carlo", spy):
         yield calls
@@ -146,6 +152,29 @@ def _assert_band(snapshot: ForecastSnapshot | None) -> None:
     # The band is still a range: avg 25, sd 7, sixty points left.
     assert snapshot.p50 == date(2026, 5, 1)
     assert snapshot.p80 is not None and snapshot.p80 > snapshot.p50
+
+
+def _digests() -> list[str]:
+    """Bodies of the forecast-shift notifications sent so far."""
+    return list(
+        Notification.objects.filter(
+            event_type=NotificationEventType.MILESTONE_FORECAST_SHIFTED
+        ).values_list("body", flat=True)
+    )
+
+
+def _reforecast_and_notify(milestone: Task, sprint: Sprint) -> ForecastSnapshot:
+    with capture_on_commit_callbacks(execute=True):
+        snapshot = reforecast_bound_milestone(milestone.pk, broadcast=False)
+        assert snapshot is not None
+        notify_milestone_forecast_shift(snapshot, sprint)
+    return snapshot
+
+
+def _pm(project: Project) -> None:
+    """A member who receives the forecast-shift notification."""
+    owner = User.objects.create_user(username="pm", password="pw")
+    ProjectMembership.objects.create(project=project, user=owner, role=Role.OWNER)
 
 
 def test_linked_stories_are_simulated_from_the_sprint_history(project: Project) -> None:
@@ -176,6 +205,77 @@ def test_linked_stories_are_simulated_from_the_sprint_history(project: Project) 
     assert snapshot.cpm_finish == date(2026, 5, 1)
     # The team pace band is still recorded, and graded from the same history.
     assert (snapshot.velocity_low, snapshot.velocity_high) == (18, 32)
+    assert snapshot.confidence == ForecastConfidence.MEDIUM
+
+
+def test_the_snapshot_takes_the_engines_target_dates_not_the_band(project: Project) -> None:
+    _history(project)
+    milestone, _sprint, _stories = _bound(project)
+    # The same inputs held on the band, so "not the band" is a measured difference.
+    with patch(
+        "trueppm_api.apps.scheduling.milestone_mc.simulate_milestone_forecast",
+        return_value=None,
+    ):
+        band = reforecast_bound_milestone(milestone.pk, broadcast=False)
+    results: list[Any] = []
+
+    with _capturing_engine(results) as calls:
+        snapshot = reforecast_bound_milestone(milestone.pk, broadcast=False)
+
+    assert band is not None and snapshot is not None
+    target = results[0].targets[str(milestone.pk)]
+    assert (snapshot.p50, snapshot.p80) == (target.p50, target.p80)
+    assert (snapshot.p50, snapshot.p80) != (band.p50, band.p80)
+    # The request path's seed: identical inputs must draw identical dates, or a
+    # recompute that changed nothing would read as a shifted forecast.
+    sched_project, kwargs = calls[0]
+    assert kwargs["seed"] == _mc_input_seed(sched_project, kwargs["runs"])
+
+
+def test_a_saturated_simulation_is_low_confidence(project: Project) -> None:
+    """A run out of simulated sprints makes both dates lower bounds, not estimates."""
+    _history(project)
+    milestone, _sprint, _stories = _bound(project)
+    real = trueppm_scheduler.monte_carlo
+
+    def saturating(sched_project: Any, **kwargs: Any) -> Any:
+        result = real(sched_project, **kwargs)
+        result.velocity_saturated_runs = 1
+        return result
+
+    with patch("trueppm_scheduler.monte_carlo", saturating):
+        snapshot = reforecast_bound_milestone(milestone.pk, broadcast=False)
+
+    assert snapshot is not None
+    assert snapshot.basis == ForecastBasis.MONTE_CARLO
+    # MEDIUM for the same history when no run saturates (first test above).
+    assert snapshot.confidence == ForecastConfidence.LOW
+
+
+def test_a_history_the_engine_cannot_use_stays_on_the_band(project: Project) -> None:
+    """Without a pace the engine prices stories at placeholder durations, not sprints."""
+    _closed_sprint(project, points=0, days_ago=30)
+    _closed_sprint(project, points=0, days_ago=15)
+    milestone, _sprint, _stories = _bound(project)
+
+    snapshot = reforecast_bound_milestone(milestone.pk, broadcast=False)
+
+    assert snapshot is not None
+    assert snapshot.basis == ForecastBasis.VELOCITY_BAND
+    assert snapshot.p50 == snapshot.p80 == date(2026, 5, 1)
+
+
+def test_a_milestone_not_yet_dated_still_gets_a_graded_simulation(project: Project) -> None:
+    """A promoted milestone has no early_finish, so no band, until the first CPM pass."""
+    _history(project)
+    milestone, _sprint, _stories = _bound(project)
+    Task.objects.filter(pk=milestone.pk).update(early_finish=None)
+
+    snapshot = reforecast_bound_milestone(milestone.pk, broadcast=False)
+
+    assert snapshot is not None
+    assert snapshot.basis == ForecastBasis.MONTE_CARLO
+    assert snapshot.cpm_finish is None and snapshot.p50 is not None
     assert snapshot.confidence == ForecastConfidence.MEDIUM
 
 
@@ -450,26 +550,51 @@ def test_closing_a_sprint_records_a_simulated_forecast(project: Project) -> None
 
 
 def test_identical_simulated_dates_do_not_notify_again(project: Project) -> None:
-    owner = User.objects.create_user(username="pm", password="pw")
-    ProjectMembership.objects.create(project=project, user=owner, role=Role.OWNER)
+    _pm(project)
     _history(project)
     milestone, sprint, _stories = _bound(project)
 
-    def _digests() -> list[str]:
-        return list(
-            Notification.objects.filter(
-                event_type=NotificationEventType.MILESTONE_FORECAST_SHIFTED
-            ).values_list("body", flat=True)
-        )
-
-    with capture_on_commit_callbacks(execute=True):
-        first = reforecast_bound_milestone(milestone.pk, broadcast=False)
-        notify_milestone_forecast_shift(first, sprint)
-    assert first is not None and first.basis == ForecastBasis.MONTE_CARLO
+    first = _reforecast_and_notify(milestone, sprint)
+    assert first.basis == ForecastBasis.MONTE_CARLO
     assert len(_digests()) == 1
     assert _digests()[0].endswith("Simulated from recent sprints.")
 
-    with capture_on_commit_callbacks(execute=True):
-        again = reforecast_bound_milestone(milestone.pk, broadcast=False)
-        notify_milestone_forecast_shift(again, sprint)
+    _reforecast_and_notify(milestone, sprint)
     assert len(_digests()) == 1
+
+
+def test_a_moved_simulated_date_notifies_again(project: Project) -> None:
+    _pm(project)
+    _history(project)
+    milestone, sprint, stories = _bound(project)
+    first = _reforecast_and_notify(milestone, sprint)
+
+    # Twice the work: the simulation needs more sprints while nothing else moves.
+    Task.objects.filter(pk__in=[s.pk for s in stories]).update(story_points=40)
+    again = _reforecast_and_notify(milestone, sprint)
+
+    assert first.basis == again.basis == ForecastBasis.MONTE_CARLO
+    # Only the simulated dates differ, so they are what must be compared.
+    assert (first.confidence, first.cpm_finish) == (again.confidence, again.cpm_finish)
+    assert (first.p50, first.p80) != (again.p50, again.p80)
+    assert len(_digests()) == 2
+
+
+def test_a_switch_from_the_band_to_simulated_dates_notifies(project: Project) -> None:
+    _pm(project)
+    _history(project)
+    milestone, sprint, stories = _bound(project, linked=False)
+    first = _reforecast_and_notify(milestone, sprint)
+
+    for story in stories:
+        Dependency.objects.create(predecessor=story, successor=milestone, dep_type="FS")
+    again = _reforecast_and_notify(milestone, sprint)
+
+    assert (first.basis, again.basis) == (ForecastBasis.VELOCITY_BAND, ForecastBasis.MONTE_CARLO)
+    assert (first.confidence, first.cpm_finish) == (again.confidence, again.cpm_finish)
+    assert (first.p50, first.p80) != (again.p50, again.p80)
+    # One digest per basis, each saying which produced its dates.
+    assert sorted(body.rsplit(". ", 1)[-1] for body in _digests()) == [
+        "Simulated from recent sprints.",
+        "Velocity-based estimate.",
+    ]
