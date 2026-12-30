@@ -150,6 +150,24 @@ test.describe('shell v2 (shell_v2 flag)', () => {
       );
     });
 
+    test('the account menu reaches the Timesheet, which the rail does not list', async ({
+      page,
+    }) => {
+      await setup(page);
+      await page.goto(`/projects/${PROJECT_ID}/overview`);
+      await expect(page.getByTestId('shell2')).toBeVisible({ timeout: 10_000 });
+      await expect(rail(page).getByRole('link', { name: 'Timesheet' })).toHaveCount(0);
+
+      await rail(page)
+        .getByRole('button', { name: /Account/ })
+        .click();
+      await page
+        .getByRole('dialog', { name: 'User menu' })
+        .getByRole('link', { name: 'Timesheet' })
+        .click();
+      await expect(page).toHaveURL(/\/me\/timesheet$/);
+    });
+
     for (const shellV2 of [true, false]) {
       test(`Export downloads the project summary${shellV2 ? '' : ' in the default shell'} (#1200)`, async ({
         page,

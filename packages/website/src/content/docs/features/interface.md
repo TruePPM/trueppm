@@ -740,7 +740,7 @@ after the upgrade never sees it. The read-only demo does not show it.
 | **Customize views** | **More › Customize views…** |
 | The settings gear in the sidebar | Your account menu: **Workspace settings** for an admin, **General** for your own. |
 | **My Assets** in the sidebar | The link at the top of **My Work**, or ⌘K. |
-| **Timesheet** in the sidebar and top bar | On a phone, **Log time › Open full timesheet**. On a desktop there is no menu entry; open `/me/timesheet`. |
+| **Timesheet** in the sidebar and top bar | Your account menu: **Timesheet**. On a phone, **Log time › Open full timesheet** also gets you there. |
 | Sprint, forecast and critical counts in the top bar | The project header shows the health band and the P80 finish. |
 
 Removed, with no replacement planned:
