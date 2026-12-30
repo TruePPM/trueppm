@@ -334,6 +334,7 @@ test.describe('Sprint band: pending date slips (#5250)', () => {
     await mockRequests(page, []);
     await page.goto(BOARD_URL);
     await expect(page.getByText('Iteration 9').first()).toBeVisible();
-    await expect(page.getByTestId('sprint-slip-count')).toHaveCount(0);
+    // By its words, not the v1 test id, so it still means something on the v2 sprint line.
+    await expect(page.getByText(/date slips? pending/)).toHaveCount(0);
   });
 });

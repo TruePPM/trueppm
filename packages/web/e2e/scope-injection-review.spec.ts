@@ -11,6 +11,7 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupApiMocks, setupAuth, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 const PROJECT_ID = 'e2e-scope-0000-0000-0000-000000000881';
 const BASE_URL = `/projects/${PROJECT_ID}/board`;
@@ -164,8 +165,37 @@ async function setupRoutes(page: import('@playwright/test').Page) {
   );
 }
 
+/** `GET /sprints/{id}/scope-changes/`, which the shell v2 sprint line's chips are counted from. */
+async function mockScopeChanges(page: import('@playwright/test').Page, events: unknown[]) {
+  await page.route('**/api/v1/sprints/sp-active/scope-changes/', (route) =>
+    route.fulfill({
+      json: {
+        summary: {
+          points_added: 0,
+          points_removed: 0,
+          added_mid_sprint_count: events.length,
+          pending_slip_count: 0,
+          total: events.length,
+        },
+        events,
+      },
+    }),
+  );
+}
+
+const PENDING_EVENT = {
+  id: 'sc-1',
+  kind: 'injection',
+  item_name: 'Urgent hotfix',
+  story_points: 3,
+  added_by_name: 'PM',
+  added_at: '2026-04-05T09:00:00Z',
+  goal_impact: false,
+  status: 'pending',
+};
+
 test.describe('Sprint scope-injection approve-gate (#881 / ADR-0102)', () => {
-  test('golden path: banner Review → panel → accept POSTs the accept endpoint', async ({
+  test('golden path: pending chip → sprint card → accept POSTs the accept endpoint', async ({
     page,
   }) => {
     await setupRoutes(page);
@@ -189,21 +219,14 @@ test.describe('Sprint scope-injection approve-gate (#881 / ADR-0102)', () => {
       });
     });
 
+    await mockScopeChanges(page, [PENDING_EVENT]);
     await page.goto(BASE_URL);
 
-    // Banner shows the pending line + Review button (gated, ADMIN sees it).
-    // The "pending acceptance" copy renders in more than one surface (banner,
-    // sprint panel, burndown caption), so scope to the first match rather than
-    // tripping strict mode.
-    await expect(page.getByText(/1 pending acceptance/).first()).toBeVisible();
-    const review = page.getByRole('button', { name: /Review \(1\)/ });
-    await expect(review).toBeVisible();
-    await review.click();
-
-    // Review slide-over opens; accept the single item.
-    const panel = page.getByRole('dialog', { name: /Review pending scope/ });
-    await expect(panel).toBeVisible();
-    await panel.getByRole('button', { name: /Accept Urgent hotfix into the sprint/ }).click();
+    // The sprint line's chip says what is waiting and opens the sprint card on it.
+    await page.getByRole('button', { name: /\+1\s*pending/ }).click();
+    const card = page.getByRole('dialog', { name: 'Iteration 14 details' });
+    await expect(card).toBeVisible();
+    await card.getByRole('button', { name: 'Accept Urgent hotfix' }).click();
 
     await expect.poll(() => acceptHit).toBe(true);
   });
@@ -223,17 +246,22 @@ test.describe('Sprint scope-injection approve-gate (#881 / ADR-0102)', () => {
       }),
     );
 
+    await mockScopeChanges(page, [PENDING_EVENT]);
     await page.goto(BASE_URL);
 
-    // The board opens on the "My tasks" filter; the injected task is unassigned,
-    // so turn the filter off to reveal it.
-    const myTasks = page.getByRole('button', { name: 'My tasks' });
-    await expect(myTasks).toHaveAttribute('aria-pressed', 'true');
-    await myTasks.click();
-
-    // The card renders and the Review affordance is gated off for a Member.
+    // A Member starts on "Mine"; the injected task is unassigned, so clear it to reveal it.
+    // At this width the chip itself is folded into "+1 more", so clear through the toolbar.
+    await page.getByRole('button', { name: 'Clear all' }).click();
     await expect(page.getByText('Urgent hotfix').first()).toBeVisible();
-    await expect(page.getByRole('button', { name: /Review \(/ })).toHaveCount(0);
+
+    // No decide control for a Member on the sprint card.
+    await page.getByRole('button', { name: /\+1\s*pending/ }).click();
+    const sprintCard = page.getByRole('dialog', { name: 'Iteration 14 details' });
+    await expect(
+      sprintCard.getByRole('listitem').filter({ hasText: 'Urgent hotfix' }),
+    ).toBeVisible();
+    await expect(sprintCard.getByRole('button', { name: /^(Accept|Reject) / })).toHaveCount(0);
+    await page.keyboard.press('Escape');
 
     // The pending chip is now an interactive disclosure trigger.
     const chip = page.getByRole('button', { name: /Pending acceptance\. What does this mean\?/ });
@@ -265,6 +293,9 @@ test.describe('Sprint scope-injection approve-gate (#881 / ADR-0102)', () => {
     ['compact density (icon-only chip)', 'compact'],
   ] as const) {
     test(`pending chip hit band is >= 44px square — ${label} (#3509)`, async ({ page }) => {
+      // v1 only: the tappable card chip. Shell v2's card says "Pending acceptance" as plain
+      // text; its tap target is the sprint line's chip, measured below.
+      await pinShellV1(page);
       await page.addInitScript((d) => localStorage.setItem('trueppm.board.density', d), density);
       await setupRoutes(page);
       await page.route(`**/api/v1/projects/${PROJECT_ID}/members/**`, (route) =>
@@ -306,7 +337,7 @@ test.describe('Sprint scope-injection approve-gate (#881 / ADR-0102)', () => {
     });
   }
 
-  test('scope-change drawer lists a recorded removal and a reverted removal (#5282)', async ({
+  test('the sprint card lists a recorded removal and a reverted removal (#5282)', async ({
     page,
   }) => {
     await setupRoutes(page);
@@ -361,23 +392,20 @@ test.describe('Sprint scope-injection approve-gate (#881 / ADR-0102)', () => {
     );
 
     await page.goto(BASE_URL);
-    await page
-      .getByRole('button', { name: /added mid-/ })
-      .first()
-      .click();
+    await page.getByRole('button', { name: /1\s*removed/ }).click();
 
-    const drawer = page.getByRole('dialog', { name: /Scope changes/ });
-    await expect(drawer).toBeVisible();
-    const removed = drawer.getByRole('listitem').filter({ hasText: 'Retired report' });
+    const card = page.getByRole('dialog', { name: 'Iteration 14 details' });
+    await expect(card).toBeVisible();
+    const removed = card.getByRole('listitem').filter({ hasText: 'Retired report' });
     await expect(removed).toContainText('Removed');
-    await expect(removed.getByLabel('removed 5 points')).toBeVisible();
-    const reverted = drawer.getByRole('listitem').filter({ hasText: 'Deleted by mistake' });
+    await expect(removed).toContainText('5 pts');
+    const reverted = card.getByRole('listitem').filter({ hasText: 'Deleted by mistake' });
     await expect(reverted).toContainText('Reverted');
-    // A reverted row carries no signed points: it counts toward neither side.
-    await expect(reverted.getByLabel(/points$/)).toHaveCount(0);
+    // A reverted row carries no points: it counts toward neither side.
+    await expect(reverted).not.toContainText('pts');
   });
 
-  test('scope-change drawer tells an admin override from a team decision', async ({ page }) => {
+  test('the sprint card tells an admin override from a team decision', async ({ page }) => {
     await setupRoutes(page);
     const decided = (id: string, item_name: string, over: Record<string, unknown>) => ({
       id,
@@ -417,12 +445,9 @@ test.describe('Sprint scope-injection approve-gate (#881 / ADR-0102)', () => {
     );
 
     await page.goto(BASE_URL);
-    await page
-      .getByRole('button', { name: /added mid-/ })
-      .first()
-      .click();
+    await page.getByRole('button', { name: /\+3\s*added/ }).click();
 
-    const drawer = page.getByRole('dialog', { name: /Scope changes/ });
+    const drawer = page.getByRole('dialog', { name: 'Iteration 14 details' });
     const row = (name: string) => drawer.getByRole('listitem').filter({ hasText: name });
     await expect(row('Hotfix')).toContainText('Decided by Dana Lee as an admin override');
     await expect(row('Import retry')).toContainText('Decided by Sam Ortiz for the team');
@@ -448,11 +473,12 @@ test.describe('Sprint scope-injection approve-gate (#881 / ADR-0102)', () => {
       }),
     );
 
+    await mockScopeChanges(page, []);
     await page.goto(BASE_URL);
-    // With pending_count 0 the banner's Review button is absent; the panel is
-    // only reachable when pending > 0, so the empty-state is exercised via the
-    // unit test. Here we simply assert no Review affordance is shown.
-    await expect(page.getByRole('button', { name: /Review \(/ })).toHaveCount(0);
+    // With nothing pending the sprint line carries no scope chip.
+    const line = page.getByTestId('board2-sprint-line');
+    await expect(line.getByRole('button', { name: 'Iteration 14', exact: true })).toBeVisible();
+    await expect(line.getByRole('button', { name: /pending|added|removed/ })).toHaveCount(0);
   });
 
   // --- touch-target geometry (#1801 backfill) ---
@@ -465,6 +491,8 @@ test.describe('Sprint scope-injection approve-gate (#881 / ADR-0102)', () => {
     // (BoardScopeInjectionBanner.test.tsx) only asserted the className string
     // ('min-h-[44px]' etc.) — this is the real rendered bounding-box geometry
     // at a real phone viewport the issue's own AC named.
+    // v1 only: shell v2 has no scope banner to dismiss (its chips are measured below).
+    await pinShellV1(page);
     await page.setViewportSize({ width: 375, height: 812 });
     await setupRoutes(page);
     await page.goto(BASE_URL);
@@ -475,5 +503,18 @@ test.describe('Sprint scope-injection approve-gate (#881 / ADR-0102)', () => {
     expect(box).not.toBeNull();
     expect(box!.width).toBeGreaterThanOrEqual(44);
     expect(box!.height).toBeGreaterThanOrEqual(44);
+  });
+
+  test('shell v2: the pending chip is at least 44px tall on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await setupRoutes(page);
+    await mockScopeChanges(page, [PENDING_EVENT]);
+    await page.goto(BASE_URL);
+
+    const chip = page.getByRole('button', { name: /\+1\s*pending/ });
+    await expect(chip).toBeVisible({ timeout: 10_000 });
+    const box = (await chip.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.width).toBeGreaterThanOrEqual(24);
   });
 });
