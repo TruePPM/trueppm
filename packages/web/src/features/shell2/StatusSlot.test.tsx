@@ -11,6 +11,8 @@ import {
 import { sendFieldWrite, settleFieldWrite } from '@/lib/fieldWrites';
 import type { UpdateTaskPayload } from '@/hooks/useTaskMutations';
 import { useSyncStatusStore } from '@/stores/syncStatusStore';
+import { useTaskRunStore } from '@/stores/taskRunStore';
+import { useWsConnectionStore } from '@/stores/wsConnectionStore';
 import { StatusSlot } from './StatusSlot';
 
 let mockOnline = true;
@@ -18,6 +20,16 @@ vi.mock('@/hooks/useOnlineStatus', () => ({ useOnlineStatus: () => mockOnline })
 vi.mock('@/hooks/useDemoMode', () => ({ useDemoMode: () => ({ isDemoReadOnly: false }) }));
 vi.mock('@/hooks/useCurrentUser', () => ({ useCurrentUser: () => ({ user: null }) }));
 vi.mock('@/hooks/useSystemHealth', () => ({ useSystemHealth: () => ({ data: undefined }) }));
+let mockProjectId: string | undefined;
+vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => mockProjectId }));
+const running = vi.hoisted(() => ({
+  timer: null as null | Record<string, unknown>,
+  stop: vi.fn(),
+}));
+vi.mock('@/hooks/useActiveTimer', () => ({
+  useActiveTimer: () => ({ timer: running.timer, stopTimer: running.stop, isStopping: false }),
+  useElapsedSeconds: () => 65,
+}));
 
 function queued(id: string, state: OutboxEntry['state']): OutboxEntry {
   return {
@@ -50,6 +62,10 @@ beforeEach(() => {
   setOutboxStorage(memoryOutboxStorage());
   useOutboxStore.setState({ entries: [] });
   mockOnline = true;
+  mockProjectId = undefined;
+  running.timer = null;
+  useTaskRunStore.setState({ activeCount: 0 });
+  useWsConnectionStore.setState({ state: 'connecting' });
 });
 afterEach(() => setOutboxStorage(null));
 
@@ -95,10 +111,10 @@ describe('StatusSlot offline states (#5244)', () => {
     ).toHaveAttribute('href', '/me/work');
   });
 
-  it('never takes focus or adds a tab stop when nothing is folded', () => {
+  it('never takes focus on its own when it appears', () => {
     mockOnline = false;
     renderSlot();
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(document.body).toHaveFocus();
   });
 });
 
@@ -184,5 +200,65 @@ describe('StatusSlot saved time and Review (#3261)', () => {
     expect(within(screen.getByRole('listitem')).getByText(/saving/)).toBeInTheDocument();
     act(answer);
     expect(pill()).toHaveTextContent('1 change not saved');
+  });
+});
+
+describe('StatusSlot detail, timer and v1 parity', () => {
+  const dialog = () => within(screen.getByRole('dialog', { name: 'Sync status' }));
+
+  it('opens the sync dialog at rest, with the last-synced time and the pending list', () => {
+    act(() => useSyncStatusStore.setState({ lastSyncAt: Date.now() }));
+    renderSlot();
+    fireEvent.click(screen.getByRole('button', { name: /Sync status$/ }));
+    expect(dialog().getByText('Last synced just now')).toBeInTheDocument();
+    expect(dialog().getByText('Pending changes (0)')).toBeInTheDocument();
+    act(() => useSyncStatusStore.setState({ lastSyncAt: null }));
+  });
+
+  it('says to keep the tab open while offline, and lists what is waiting', () => {
+    mockOnline = false;
+    useOutboxStore.setState({ entries: [queued('a', 'pending')] });
+    renderSlot();
+    expect(pill()).toHaveTextContent('Keep this tab open');
+    expect(live()).toHaveTextContent('Keep this tab open; scheduling changes need a connection.');
+    fireEvent.click(screen.getByRole('button', { name: /^Offline · 1 change pending/ }));
+    expect(dialog().getByText(/Edits sync when you reconnect\. Keep this tab/)).toBeInTheDocument();
+    expect(dialog().getByText('Status · Pour slab')).toBeInTheDocument();
+  });
+
+  it('says No live updates to a refused role, on a project only', () => {
+    useWsConnectionStore.setState({ state: 'refused' });
+    const { unmount } = renderSlot();
+    expect(pill()).toHaveAttribute('data-kind', 'synced');
+    unmount();
+    mockProjectId = 'p1';
+    renderSlot();
+    expect(pill()).toHaveTextContent('No live updates');
+    expect(live()).toHaveTextContent('No live updates for your role on this project.');
+  });
+
+  it('shows running background operations', () => {
+    useTaskRunStore.setState({ activeCount: 2 });
+    renderSlot();
+    expect(pill()).toHaveTextContent('2 background operations running');
+    expect(live()).toHaveTextContent('Background operations are running.');
+  });
+
+  it('shows a running timer beside the pill and stops it', () => {
+    running.timer = {
+      task_qualified_id: 'PLAT-3',
+      task_name: 'Pour slab',
+      started_at: '2026-12-30T10:00:00Z',
+      stale: false,
+    };
+    renderSlot();
+    expect(
+      screen.getByRole('status', { name: 'Timer running on PLAT-3 · Pour slab' }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Stop timer and log time on PLAT-3 · Pour slab' }),
+    );
+    expect(running.stop).toHaveBeenCalled();
+    expect(pill()).toHaveAttribute('data-kind', 'synced');
   });
 });

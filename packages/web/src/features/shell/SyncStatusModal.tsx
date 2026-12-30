@@ -2,11 +2,7 @@ import { useState } from 'react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { ProgressBar } from '@/components/ProgressBar';
 import { Button } from '@/components/Button';
-import {
-  formatLastSync,
-  syncStatusPresentation,
-  type SyncStatus,
-} from './syncStatus';
+import { formatLastSync, syncStatusPresentation, type SyncStatus } from './syncStatus';
 import type { PendingWrite } from '@/hooks/useSyncStatus';
 import { REFUSED_POLL_INTERVAL_MS, useWsConnectionStore } from '@/stores/wsConnectionStore';
 
@@ -18,6 +14,8 @@ interface Props {
   pendingPeak: number;
   onRetry: () => Promise<void>;
   onClose: () => void;
+  /** Said while offline by a shell with no offline banner (v2); v1 has the banner. */
+  offlineWarning?: string;
 }
 
 const WRITE_STATE_LABEL: Record<PendingWrite['state'], string> = {
@@ -40,6 +38,7 @@ export function SyncStatusModal({
   pendingPeak,
   onRetry,
   onClose,
+  offlineWarning,
 }: Props) {
   const [retrying, setRetrying] = useState(false);
   const wsState = useWsConnectionStore((s) => s.state);
@@ -100,6 +99,12 @@ export function SyncStatusModal({
           <p className="text-xs text-neutral-text-secondary">{formatLastSync(lastSyncAt)}</p>
         </div>
 
+        {status.kind === 'offline' && offlineWarning && (
+          <p className="rounded-control border border-semantic-at-risk bg-semantic-at-risk-bg p-3 text-xs text-semantic-at-risk">
+            {offlineWarning}
+          </p>
+        )}
+
         {/* Drain progress */}
         {showProgress && (
           <ProgressBar
@@ -115,8 +120,8 @@ export function SyncStatusModal({
           <div className="rounded-control border border-semantic-at-risk bg-semantic-at-risk-bg p-3">
             <p className="text-xs font-semibold text-semantic-at-risk">Live updates disconnected</p>
             <p className="mt-1 text-xs text-semantic-at-risk">
-              Changes from others may not appear right away. This view refreshes
-              periodically until the connection returns. Your own changes still save.
+              Changes from others may not appear right away. This view refreshes periodically until
+              the connection returns. Your own changes still save.
             </p>
           </div>
         )}
@@ -128,9 +133,9 @@ export function SyncStatusModal({
           <div className="rounded-control border border-neutral-border bg-neutral-surface-sunken p-3">
             <p className="text-xs font-semibold text-neutral-text-primary">No live updates</p>
             <p className="mt-1 text-xs text-neutral-text-secondary">
-              Live updates are not available for your role on this project. Tasks and the
-              forecast refresh every {REFUSED_POLL_INTERVAL_MS / 60_000} minutes; reopen other
-              views to refresh them.
+              Live updates are not available for your role on this project. Tasks and the forecast
+              refresh every {REFUSED_POLL_INTERVAL_MS / 60_000} minutes; reopen other views to
+              refresh them.
             </p>
           </div>
         )}

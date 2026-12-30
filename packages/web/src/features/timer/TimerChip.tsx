@@ -15,7 +15,12 @@
 import { useActiveTimer, useElapsedSeconds } from '@/hooks/useActiveTimer';
 import { formatElapsed } from '@/lib/formatElapsed';
 
-export function TimerChip() {
+export function TimerChip({
+  dense = false,
+}: {
+  /** Shell v2's 48px bar: no vertical padding, and the task name only from `xl`. */
+  dense?: boolean;
+} = {}) {
   const { timer, stopTimer, isStopping } = useActiveTimer();
   const elapsed = useElapsedSeconds(timer?.started_at ?? null);
 
@@ -33,7 +38,12 @@ export function TimerChip() {
 
   return (
     <div
-      className={['flex items-center gap-1.5 rounded-chip border py-0.5 pl-2 pr-0.5', tint].join(' ')}
+      className={[
+        'flex shrink-0 items-center gap-1.5 rounded-chip border pl-2 pr-0.5',
+        dense ? 'py-0' : 'py-0.5',
+        tint,
+      ].join(' ')}
+      title={dense ? taskLabel : undefined}
       role="status"
       // The accessible name is stable and event-driven: it announces once when
       // the timer starts (this region mounts) and does NOT embed the per-second
@@ -51,7 +61,10 @@ export function TimerChip() {
         {clock}
       </span>
       {/* Task label — hidden on the narrowest widths so the chip stays compact. */}
-      <span className="hidden max-w-[10rem] truncate text-xs font-medium sm:inline" aria-hidden="true">
+      <span
+        className={`hidden max-w-[10rem] truncate text-xs font-medium ${dense ? 'xl:inline' : 'sm:inline'}`}
+        aria-hidden="true"
+      >
         {taskLabel}
       </span>
       {/* a11y rule 214: this standalone trigger uses focus: (not focus-visible:)
@@ -69,7 +82,10 @@ export function TimerChip() {
           disabled:cursor-progress disabled:opacity-60"
       >
         {/* Stop glyph — filled square with a punched hole matching the chip tint. */}
-        <span className="grid h-4 w-4 place-items-center rounded-[3px] bg-current" aria-hidden="true">
+        <span
+          className="grid h-4 w-4 place-items-center rounded-[3px] bg-current"
+          aria-hidden="true"
+        >
           <span className={['h-[7px] w-[7px] rounded-[1px]', holeFill].join(' ')} />
         </span>
       </button>
