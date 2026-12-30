@@ -1,4 +1,5 @@
 import { test, expect, type Page } from './fixtures/coverage';
+import { boardColumn } from './fixtures/shell2';
 import { setupAuth, setupApiMocks, setupCatchAll, type UserFixture } from './fixtures';
 
 /**
@@ -303,6 +304,20 @@ test.describe('Unified Today view (ADR-0180)', () => {
     await routeActiveSprint(page);
     await mockBoardReads(page);
 
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/views/`, (route) =>
+      route.fulfill({
+        json: {
+          views: [],
+          lens: 'unified',
+          seeded_lens: null,
+          seed_line: null,
+          lens_offer: null,
+          landing: null,
+          last_layouts: {},
+        },
+      }),
+    );
+
     const unmocked: string[] = [];
     page.on('response', (res) => {
       if (res.url().includes('/api/v1/') && res.status() === 404) unmocked.push(res.url());
@@ -314,8 +329,12 @@ test.describe('Unified Today view (ADR-0180)', () => {
     await expect(page).toHaveURL(/[?&]sprint=sp-1\b/);
     const board = page.getByRole('region', { name: 'Sprint board' });
     // Anchored: the column <h2>'s accessible name is "<label>, <n> task(s)".
-    await expect(board.getByRole('heading', { name: /^To Do, / })).toBeVisible();
+    // /today still draws the v1 Board inside shell v2; its fix brings the v2 column names.
+    await expect(
+      boardColumn(page, 'To Do').or(board.getByRole('heading', { name: /^To Do, / })),
+    ).toBeVisible();
     await expect(page.getByTestId('schedule-pulse')).toBeVisible();
+    await expect(page.getByTestId('board2-skeleton')).toHaveCount(0);
     // Neither the route placeholder nor the board's own skeleton is left up.
     await expect(page.getByRole('status', { name: 'Loading…', exact: true })).toHaveCount(0);
     await expect(page.getByRole('status', { name: 'Loading board…' })).toHaveCount(0);

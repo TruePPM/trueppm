@@ -218,13 +218,11 @@ test.describe('Sprint date lock (#4938)', () => {
   }) => {
     await setup(page);
     await page.goto(`/projects/${PROJECT_ID}/board`);
-    const card = page.getByRole('button', { name: /^Locked idea, backlog idea/ });
+    // Shell v2 keeps the backlog in a pane of its own, closed until asked for.
+    await page.getByRole('button', { name: /^(Backlog|Not started), \d+ items?$/ }).click();
+    const card = page.locator(`[data-board2-card="${LOCKED.id}"]`);
     await expect(card).toBeVisible({ timeout: 10_000 });
     await card.click();
-    await page
-      .getByRole('dialog', { name: /^Locked idea$/ })
-      .getByRole('button', { name: 'Edit' })
-      .click();
     const dialog = page.getByRole('dialog', { name: /Locked idea/ }).last();
     await expect(dialog).toBeVisible();
     const start = dialog.getByLabel('Planned start');

@@ -18,6 +18,10 @@ import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { measure, type Extent } from './fixtures/tap-pad';
 import { pinShellV1 } from './fixtures/shell-pin';
 
+// The Board tests below measure v1 Board parts (custom-field peek, card chips and `···`
+// menu, lane Focus, backlog rail, on-card accept, compose bar), so they pin the v1 shell.
+// The shell v2 Board's counterparts are measured in "shell v2 Board targets" at the end.
+
 /** The element at the centre of `other` must still be `other` (no pad swallows it). */
 async function centreHitsItself(_page: Page, other: Locator): Promise<string | null> {
   return other.evaluate((el) => {
@@ -521,6 +525,43 @@ test.describe('Tap-pad measurement (#4966)', () => {
     expect(m.width, JSON.stringify(m)).toBeGreaterThanOrEqual(43);
     // 40px in a 44px row: the name cell clips a pad, so the box itself is sized.
     expect(m.height, JSON.stringify(m)).toBeGreaterThanOrEqual(39);
+    await ctx.close();
+  });
+});
+
+test.describe('shell v2 Board targets (#4966)', () => {
+  test('coarse pointer: lane, backlog and card-menu controls meet their floors', async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext({
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 820, height: 900 },
+    });
+    const page = await ctx.newPage();
+    await boot(page, [
+      task('p-1', 'Phase One', '1', { is_summary: true }),
+      task('t-1', 'Child Card', '1.1', { parent_id: 'p-1', can_delete: true }),
+      task('b-1', 'Parked Card', '2', { status: 'BACKLOG' }),
+    ]);
+    await page.goto(`/projects/${PROJECT_ID}/board`);
+    await expect(page.locator('[data-board2-card="t-1"]')).toBeVisible({ timeout: 10_000 });
+
+    const targets: [Locator, number, number][] = [
+      // [control, minimum width, minimum height]; 43 allows a half-pixel centre.
+      [page.getByRole('button', { name: 'Add a card to Phase One' }), 43, 43],
+      [page.getByRole('heading', { level: 2 }).getByRole('button', { name: /Phase One/ }), 43, 43],
+      [page.getByRole('button', { name: /^(Backlog|Not started), \d+ items?$/ }), 43, 43],
+      // The card's delete menu is smaller than 44px above the phone breakpoint: AA floor only.
+      [page.getByRole('button', { name: 'Actions for Child Card' }), 24, 24],
+    ];
+    for (const [control, minWidth, minHeight] of targets) {
+      await expect(control).toBeVisible();
+      const m = await measure(control);
+      expect(m.width, JSON.stringify(m)).toBeGreaterThanOrEqual(minWidth);
+      expect(m.height, JSON.stringify(m)).toBeGreaterThanOrEqual(minHeight);
+      console.log(`[v2 target] ${await control.getAttribute('aria-label')} ${m.width}x${m.height}`);
+    }
     await ctx.close();
   });
 });

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from './fixtures/coverage';
+import { pinShellV1 } from './fixtures/shell-pin';
 import { setupAuth, setupApiMocks, setupCatchAll, type UserFixture } from './fixtures';
 import { pinShellV1 } from './fixtures/shell-pin';
 
@@ -237,7 +238,8 @@ test.describe('Board above the fold with an active sprint (#4181)', () => {
   test('Board route — sprint header starts as a strip and the columns stay above the fold', async ({
     page,
   }) => {
-    // The v1 sprint strip. v2: board-v2.spec.ts (the card overlays the board).
+    // v1 only: the collapsible sprint strip is the v1 Board header. Shell v2 puts the sprint
+    // on the toolbar row, covered by board-v2.spec.ts ("first card starts above the fold").
     await pinShellV1(page);
     await setup(page);
     await page.goto(`/projects/${PROJECT_ID}/board`);

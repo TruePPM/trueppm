@@ -16,6 +16,23 @@ const PROJECTS = [
   },
 ];
 
+const VIEW_KEYS = [
+  'overview',
+  'schedule',
+  'grid',
+  'calendar',
+  'product-backlog',
+  'sprints',
+  'board',
+  'today',
+  'risk',
+  'reports',
+  'activity',
+  'assets',
+  'resources',
+  'settings',
+];
+
 async function goto(page: Page, optedIn: boolean) {
   const asked: string[] = [];
   await setupAuth(page);
@@ -46,33 +63,47 @@ async function goto(page: Page, optedIn: boolean) {
       },
     });
   });
+  // The resolved view set: the More menu offers "Customize views…" only once it has answered.
+  await page.route(`**/api/v1/projects/${PROJECT_ID}/views/`, (route) =>
+    route.fulfill({
+      json: {
+        views: VIEW_KEYS.map((key) => ({
+          key,
+          visible: true,
+          source: 'default',
+          binding: 'advisory',
+          lens: null,
+          at: null,
+        })),
+        lens: 'unified',
+        seeded_lens: null,
+        seed_line: null,
+        lens_offer: null,
+        landing: null,
+        last_layouts: {},
+      },
+    }),
+  );
   await page.goto(`/projects/${PROJECT_ID}/overview`);
   return asked;
 }
 
 test.describe('view-tab live-state badges (#1465)', () => {
-  test('an opted-in user reads the state from the tab names', async ({ page }) => {
-    await goto(page, true);
-    await expect(page.getByRole('link', { name: /Board.*over WIP limit/ })).toBeVisible();
-    await expect(
-      page.getByRole('link', { name: /Schedule.*1 critical task overdue/ }),
-    ).toBeVisible();
-    await expect(page.getByRole('link', { name: /day 6 of 10, 7 points behind/ })).toBeVisible();
-  });
-
-  test('shell v2 puts the same state on the Plan and Deliver tabs', async ({ page }) => {
-    await page.addInitScript(() => {
-      localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: true }));
-    });
+  test('an opted-in user reads the state from the Plan and Deliver tab names', async ({ page }) => {
     await goto(page, true);
     const tabs = page.getByRole('navigation', { name: 'Views' });
     await expect(tabs.getByRole('link', { name: /Plan.*1 critical task overdue/ })).toBeVisible();
-    await expect(tabs.getByRole('link', { name: /over WIP limit/ })).toBeVisible();
+    await expect(tabs.getByRole('link', { name: /Deliver.*over WIP limit/ })).toBeVisible();
+    await expect(
+      tabs.getByRole('link', { name: /Deliver.*day 6 of 10, 7 points behind/ }),
+    ).toBeVisible();
   });
 
   test('badges are off by default and cost no request', async ({ page }) => {
     const asked = await goto(page, false);
-    await expect(page.getByRole('link', { name: /Board/ }).first()).toBeVisible();
+    await expect(
+      page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Deliver' }),
+    ).toBeVisible();
     await expect(page.getByRole('link', { name: /over WIP limit/ })).toHaveCount(0);
     expect(asked).toEqual([]);
   });
@@ -80,8 +111,14 @@ test.describe('view-tab live-state badges (#1465)', () => {
 
 test('Customize views turns the badges on for the caller (#1465)', async ({ page }) => {
   await goto(page, false);
-  await page.getByRole('button', { name: 'Customize views' }).click();
-  const toggle = page.getByRole('menuitemcheckbox', { name: /Live-state badges/ });
+  await page
+    .getByRole('navigation', { name: 'Views' })
+    .getByRole('button', { name: 'More', exact: true })
+    .click();
+  await page.getByRole('menuitem', { name: 'Customize views…' }).click();
+  const toggle = page
+    .getByRole('dialog', { name: 'Views in Atlas Platform Launch' })
+    .getByRole('switch', { name: 'Live-state badges on tabs' });
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
   const patch = page.waitForRequest(
     (r) => r.method() === 'PATCH' && r.url().includes('/auth/me/profile/'),

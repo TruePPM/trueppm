@@ -106,18 +106,32 @@ async function setup(
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        schedule_health: 'unknown', spi: null, tasks_late_count: 0,
-        critical_task_count: 0, total_tasks: 1, complete_tasks: 0,
-        next_milestone: null, team_utilization_pct: null, owner_name: null,
+        schedule_health: 'unknown',
+        spi: null,
+        tasks_late_count: 0,
+        critical_task_count: 0,
+        total_tasks: 1,
+        complete_tasks: 0,
+        next_milestone: null,
+        team_utilization_pct: null,
+        owner_name: null,
         start_date: '2026-04-01',
       }),
     }),
   );
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/attention/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: [] }),
+    }),
   );
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/my-tasks/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tasks: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ tasks: [] }),
+    }),
   );
   await page.route('**/api/v1/projects/*/presence/', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) }),
@@ -127,14 +141,24 @@ async function setup(
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        task_count: tasks.length, health_band: 'on_track', monte_carlo_p80: null,
-        at_risk_count: 0, critical_count: 0, at_risk_tasks: [], critical_tasks: [],
-        last_saved: null, recalculated_at: null,
+        task_count: tasks.length,
+        health_band: 'on_track',
+        monte_carlo_p80: null,
+        at_risk_count: 0,
+        critical_count: 0,
+        at_risk_tasks: [],
+        critical_tasks: [],
+        last_saved: null,
+        recalculated_at: null,
       }),
     }),
   );
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/sprints/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+    }),
   );
   await page.route('**/api/v1/tasks/**', (route) =>
     route.fulfill({
@@ -161,17 +185,28 @@ async function setup(
     });
   });
   await page.route('**/api/v1/dependencies/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+    }),
   );
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/risks/**`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+    }),
   );
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/resource-allocation/**`, (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        project_id: FIXTURE_PROJECT_ID, window_start: '2026-04-01', window_end: '2026-05-30', resources: [],
+        project_id: FIXTURE_PROJECT_ID,
+        window_start: '2026-04-01',
+        window_end: '2026-05-30',
+        resources: [],
       }),
     }),
   );
@@ -188,7 +223,12 @@ async function setup(
       contentType: 'application/json',
       body: route.request().url().includes('self=true')
         ? JSON.stringify([{ id: 'mem-self', role: 300, role_label: 'Project Manager' }])
-        : JSON.stringify({ count: 1, next: null, previous: null, results: [{ id: 'mem-self', role: 300, role_label: 'Project Manager' }] }),
+        : JSON.stringify({
+            count: 1,
+            next: null,
+            previous: null,
+            results: [{ id: 'mem-self', role: 300, role_label: 'Project Manager' }],
+          }),
     }),
   );
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/board-config/`, (route) =>
@@ -197,27 +237,36 @@ async function setup(
       contentType: 'application/json',
       body: JSON.stringify({
         columns: [
-          { status: 'BACKLOG',     label: 'Backlog',     visible: true, wip_limit: null, color: '#94A3B8' },
-          { status: 'NOT_STARTED', label: 'To Do',       visible: true, wip_limit: null, color: '#64748B' },
-          { status: 'IN_PROGRESS', label: 'In Progress', visible: true, wip_limit: null, color: '#3B82F6' },
-          { status: 'REVIEW',      label: 'Review',      visible: true, wip_limit: null, color: '#A855F7' },
-          { status: 'COMPLETE',    label: 'Done',        visible: true, wip_limit: null, color: '#22C55E' },
+          { status: 'BACKLOG', label: 'Backlog', visible: true, wip_limit: null, color: '#94A3B8' },
+          {
+            status: 'NOT_STARTED',
+            label: 'To Do',
+            visible: true,
+            wip_limit: null,
+            color: '#64748B',
+          },
+          {
+            status: 'IN_PROGRESS',
+            label: 'In Progress',
+            visible: true,
+            wip_limit: null,
+            color: '#3B82F6',
+          },
+          { status: 'REVIEW', label: 'Review', visible: true, wip_limit: null, color: '#A855F7' },
+          { status: 'COMPLETE', label: 'Done', visible: true, wip_limit: null, color: '#22C55E' },
         ],
       }),
     }),
   );
 }
 
-/** Open the task the way the board does: card, info popover, Edit, drawer. */
+/** Open the task the way the board does: a card click opens the drawer. */
 async function openDrawer(page: Page) {
   await page.goto(`${BASE_URL}/board`);
   // Gate on the card being rendered (board reads resolved) before touching chrome.
-  const card = page.getByRole('button', { name: /^Build feature, \d+% complete/ });
+  const card = page.locator(`[data-board2-card="${TASK.id}"]`);
   await expect(card).toBeVisible({ timeout: 10_000 });
   await card.click();
-  // The card info popover (role=dialog, named after the task) exposes Edit.
-  const popover = page.getByRole('dialog', { name: /^Build feature$/ });
-  await popover.getByRole('button', { name: 'Edit' }).click();
   const name = page.getByRole('textbox', { name: 'Task name' });
   await expect(name).toBeVisible();
   return name;
@@ -255,7 +304,10 @@ test.describe('Sync conflict — field-level merge (#322)', () => {
     await expect(page.getByRole('button', { name: /^Reload$/ })).toHaveCount(0);
 
     const drawer = page.getByRole('dialog').filter({ has: name });
-    await drawer.getByRole('button', { name: /^Retry/ }).first().click();
+    await drawer
+      .getByRole('button', { name: /^Retry/ })
+      .first()
+      .click();
     await expect.poll(() => bases.length).toBe(2);
     expect(bases[1]).toBe('6');
     await expect(page.getByText(/Someone else changed this/)).toHaveCount(0);
@@ -276,7 +328,10 @@ test.describe('Sync conflict — field-level merge (#322)', () => {
     await expect.poll(() => calls).toBe(1);
     await expect(page.getByText(/Someone else changed this/)).toHaveCount(0);
     await expect(
-      page.getByRole('dialog').filter({ has: name }).getByRole('button', { name: /^Retry/ }),
+      page
+        .getByRole('dialog')
+        .filter({ has: name })
+        .getByRole('button', { name: /^Retry/ }),
     ).toHaveCount(0);
   });
 });

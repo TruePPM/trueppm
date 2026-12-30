@@ -2,10 +2,10 @@
  * E2E: single-key shortcuts are suppressed while typing in a field (#644).
  *
  * Regression guard for the isTypingInInput() helper — a literal `?` typed into
- * a text input must NOT open the keyboard cheatsheet. The "Save current view"
- * input is used deliberately: board shortcuts stay *enabled* while it is open
- * (unlike the add-task modal, which sets `enabled=false`), so this isolates the
- * typing guard rather than the board's modal-owns-keyboard gate.
+ * a text input must NOT open the keyboard cheatsheet. The filter's search box
+ * is used deliberately: it is not a modal, so board shortcuts stay *enabled*
+ * while it has focus and this isolates the typing guard rather than the board's
+ * modal-owns-keyboard gate.
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
@@ -25,23 +25,43 @@ const FIXTURE_PROJECTS = [
 
 const FIXTURE_TASKS = [
   {
-    id: 'k1', wbs_path: '1', name: 'Alpha Phase',
-    early_start: '2026-01-05', early_finish: '2026-02-14',
-    duration: 30, percent_complete: 50, is_critical: false,
-    is_milestone: false, is_summary: true, parent_id: null,
-    status: 'IN_PROGRESS', total_float: null,
-    predecessor_count: 0, is_blocked: false,
-    linked_risks_count: 0, linked_risks_max_severity: null,
+    id: 'k1',
+    wbs_path: '1',
+    name: 'Alpha Phase',
+    early_start: '2026-01-05',
+    early_finish: '2026-02-14',
+    duration: 30,
+    percent_complete: 50,
+    is_critical: false,
+    is_milestone: false,
+    is_summary: true,
+    parent_id: null,
+    status: 'IN_PROGRESS',
+    total_float: null,
+    predecessor_count: 0,
+    is_blocked: false,
+    linked_risks_count: 0,
+    linked_risks_max_severity: null,
   },
   {
-    id: 'k2', wbs_path: '1.1', name: 'Design',
-    early_start: '2026-01-05', early_finish: '2026-01-16',
+    id: 'k2',
+    wbs_path: '1.1',
+    name: 'Design',
+    early_start: '2026-01-05',
+    early_finish: '2026-01-16',
     planned_start: '2026-01-05',
-    duration: 10, percent_complete: 100, is_critical: false,
-    is_milestone: false, is_summary: false, parent_id: 'k1',
-    status: 'COMPLETE', total_float: null,
-    predecessor_count: 0, is_blocked: false,
-    linked_risks_count: 0, linked_risks_max_severity: null,
+    duration: 10,
+    percent_complete: 100,
+    is_critical: false,
+    is_milestone: false,
+    is_summary: false,
+    parent_id: 'k1',
+    status: 'COMPLETE',
+    total_float: null,
+    predecessor_count: 0,
+    is_blocked: false,
+    linked_risks_count: 0,
+    linked_risks_max_severity: null,
   },
 ];
 
@@ -71,13 +91,9 @@ test.describe('Single-key shortcut typing guard (#644)', () => {
   });
 
   test('? does not fire while a text input is focused', async ({ page }) => {
-    // Open the "Save current view" input — board shortcuts remain enabled here.
-    await page.getByRole('button', { name: /^Board view:/ }).click();
-    await page.getByRole('menuitem', { name: /Save current view/ }).click();
-
-    const input = page
-      .getByRole('dialog', { name: 'Save current view' })
-      .getByRole('textbox', { name: 'View name' });
+    // "/" opens the shell v2 filter on its search box; board shortcuts stay on while it is open.
+    await page.keyboard.press('/');
+    const input = page.getByRole('searchbox', { name: 'Search tasks' });
     await expect(input).toBeFocused();
 
     await page.keyboard.press('?');
