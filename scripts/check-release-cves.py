@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """scripts/check-release-cves.py - scan supported releases for newly published CVEs.
 
-osv-scan runs when somebody opens a merge request, so an advisory published after the
+security:osv runs when somebody opens a merge request, so an advisory published after the
 last merge waits for the next one, and a published image is never looked at again. This
 runs on a pipeline schedule (.gitlab/ci/cve-scan.yml) and scans:
 

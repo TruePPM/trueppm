@@ -48,7 +48,8 @@ nothing else costs a fresh investigation.
 `security:osv` reads the branch a pipeline checks out. The scheduled `cve-scan` job
 (`.gitlab/ci/cve-scan.yml`, #5628) also scans the newest `v*` release, pre-releases
 included: its lockfiles and the `ghcr.io/trueppm/api` and `web` images it published.
-`main` is scanned beside it, lockfiles and the images built from the same commit. Each
+`main` is scanned beside it, lockfiles and the images built from the same commit. Images
+are scanned for `linux/amd64` only, although releases publish amd64 and arm64. Each
 HIGH, CRITICAL or unscored advisory with a published fix becomes one **confidential**
 issue per advisory, package and line (`newest` or `default`), updated on later runs.
 
@@ -80,9 +81,19 @@ A red scan also reds the nightly pipeline on that commit. `scripts/wait-for-main
 reads the newest `main` pipeline for a commit, so a release tag on the same commit would be
 held until the scan job is green.
 
+To release that commit, retry `cve-scan`. If the cause is outside the commit, run
+`glab ci run -b main` and wait for that pipeline to pass before tagging. It has no
+`cve-scan` job and becomes the newest pipeline for the commit, so it is the one the
+script reads. This works only while the release commit is still the tip of `main`. It
+runs the full suite, so start early.
+
 The job needs two settings a maintainer makes in GitLab: the CI/CD variable
 `CVE_SCAN_ISSUES_TOKEN` (project access token, Planner or higher, `api` scope, masked and
-protected) and `CVE_SCAN_SCHEDULED=true` on the existing nightly schedule. A schedule
+protected) and `CVE_SCAN_SCHEDULED=true` on the existing nightly schedule. To renew the
+token, rotate it rather than creating a new one: rotation keeps the same bot user. A new
+token has a new bot user, so either add the old bot's username to
+`CVE_SCAN_TRUSTED_AUTHORS` or the scan files everything again, closed decisions
+included. A schedule
 carrying only that variable creates no pipeline. To see what a run would report without
 writing anything, run `scripts/check-release-cves.py --dry-run` with `CVE_SCAN_LINES` and
 `CVE_SCAN_IMAGES` set (its header lists every variable).
