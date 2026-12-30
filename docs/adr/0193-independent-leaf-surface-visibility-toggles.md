@@ -225,7 +225,7 @@ inherited provenance.
 ## Amendment (2026-12-29): an Agile project with a completed sprint shows Monte Carlo (#3339)
 
 §2 states `monte_carlo: False` for AGILE unconditionally. That is now the default only
-until the project has a completed sprint (not soft-deleted; a cancelled sprint does not
+until the project has a completed sprint (not soft-deleted; a canceled sprint does not
 count), from which point the velocity-sampled forecast has history to draw from and the
 default turns on. An explicit `show_monte_carlo` override still wins, in both directions,
 and `inherited_surface_visibility` reports the adjusted default. The other surfaces and

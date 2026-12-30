@@ -583,14 +583,14 @@ export function CalendarView() {
         />
       )}
 
-      {/* Calendar grid — fills remaining height. Distinguish loading / error /
-          empty from a populated grid (rule 246/248): a failed or in-flight fetch
-          must never masquerade as "no tasks yet". */}
       {mineOnly && myResourceFailed && (
         <p role="alert" className="px-3 py-2 text-sm text-neutral-text-secondary">
           Couldn&apos;t load the project roster, so every task is shown.
         </p>
       )}
+      {/* Calendar grid — fills remaining height. Distinguish loading / error /
+          empty from a populated grid (rule 246/248): a failed or in-flight fetch
+          must never masquerade as "no tasks yet". */}
       <div className="flex-1 min-h-0 overflow-hidden">
         <CalendarGridArea
           error={error}

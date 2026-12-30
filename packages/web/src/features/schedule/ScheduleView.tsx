@@ -5637,7 +5637,7 @@ export function ScheduleView() {
         allTasks={allTasks}
         projectId={projectId}
         readOnly={readOnly}
-        readMode={authorMode.mode === 'read'}
+        readMode={hasEditRights && authorMode.mode === 'read'}
         canLinkDependencies={!dependenciesReadOnly}
         legendTriggerRef={legendTriggerRef}
         canEditRow={canEditRow}

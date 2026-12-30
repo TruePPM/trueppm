@@ -1,7 +1,7 @@
 import { deleteTrailHandle } from '@/features/taskDelete/deleteSession';
 import { makeReceipt } from '@/features/taskDelete/testReceipt';
 import type { DeleteHandlers } from '@/features/taskDelete/useTaskDelete';
-import { useEffect, type ReactNode, type RefObject } from 'react';
+import { useEffect, type ComponentProps, type ReactNode, type RefObject } from 'react';
 import { formatChord } from '@/lib/platform';
 import { render, screen, cleanup, waitFor, act, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -674,27 +674,27 @@ vi.mock('./TaskListPanel', () => ({
     );
   },
 }));
-vi.mock('./mobile/MobileSchedule', () => ({
-  MobileSchedule: ({
-    onAddTask,
-    seeding,
-    templateApply,
-  }: {
-    onAddTask: () => void;
-    seeding?: boolean;
-    templateApply?: object;
-  }) => (
-    <div
-      data-testid="mobile-schedule"
-      data-seeding={String(seeding ?? false)}
-      data-template-apply={String(templateApply !== undefined)}
-    >
-      <button type="button" onClick={onAddTask}>
-        mobile add task
-      </button>
-    </div>
-  ),
-}));
+// Set to render the real mobile surface, for a test about what a phone reader is offered.
+let mockRealMobile = false;
+vi.mock('./mobile/MobileSchedule', async (orig) => {
+  const actual = await orig<typeof import('./mobile/MobileSchedule')>();
+  return {
+    MobileSchedule: (props: ComponentProps<typeof actual.MobileSchedule>) =>
+      mockRealMobile ? (
+        <actual.MobileSchedule {...props} />
+      ) : (
+        <div
+          data-testid="mobile-schedule"
+          data-seeding={String(props.seeding ?? false)}
+          data-template-apply={String(props.templateApply !== undefined)}
+        >
+          <button type="button" onClick={props.onAddTask}>
+            mobile add task
+          </button>
+        </div>
+      ),
+  };
+});
 vi.mock('./TaskDetailDrawer', () => ({
   TaskDetailDrawer: ({
     task,
@@ -1043,6 +1043,7 @@ beforeEach(() => {
   mockProjectId = 'project-1';
   mockBreakpoint = 'lg';
   mockMobile = false;
+  mockRealMobile = false;
   mockIsExporting = false;
   mockExportError = null;
   mockEffectiveMethodology = undefined;
@@ -1652,6 +1653,20 @@ describe('ScheduleView — mobile branch', () => {
     // Mobile "add task" opens the shared create form.
     await user.click(screen.getByRole('button', { name: 'mobile add task' }));
     expect(screen.getByRole('dialog', { name: 'Task form' })).toBeInTheDocument();
+  });
+
+  it('keeps one-tap complete for a non-author whose stored preference is Read (#3260)', () => {
+    // A Scheduler has no mode chip, so a stored `read` must not gate a row they may edit.
+    window.localStorage.setItem('trueppm.schedule.authorMode.test-user-1.project-1', 'read');
+    mockMobile = true;
+    mockRealMobile = true;
+    mockRole = ROLE_SCHEDULER;
+    const row = FIXTURE_TASKS.find((t) => !t.isSummary && !t.isMilestone && !t.isPhase)!;
+    mockTasks = [{ ...row, canEdit: true, isComplete: false }];
+    renderSchedule();
+    expect(
+      screen.getByRole('button', { name: `Mark ${mockTasks[0].name} complete` }),
+    ).toBeInTheDocument();
   });
 });
 

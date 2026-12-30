@@ -59,9 +59,10 @@ export interface MobileScheduleProps {
   /** True when the current role cannot create/edit — hides the "+ Task" CTA. */
   readOnly: boolean;
   /**
-   * The reader chose Read mode (ADR-0776 §5). Unlike `readOnly` it says nothing about
-   * permission: a row's own `canEdit` decides who may quick-edit or complete it, and
-   * a Scheduler with the Product Owner facet may edit a story without authoring the plan.
+   * A plan author chose Read mode (ADR-0776 §5). Always false for someone without plan
+   * authoring rights: they have no mode chip to leave a stored Read preference with, and
+   * a row's own `canEdit` decides what they may quick-edit or complete (a Scheduler with
+   * the Product Owner facet may edit a story without authoring the plan).
    */
   readMode: boolean;
   isLoading: boolean;
