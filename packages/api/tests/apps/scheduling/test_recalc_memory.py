@@ -3,7 +3,8 @@
 The Celery worker's memory limit, not time, is what caps the largest project or
 program a recalculation can schedule, so a regression here is an OOM kill in
 production rather than a slow test. The figures behind the bounds are in the
-commit that added this file and in ``administration/sizing.md``.
+docstrings of ``_PEAK_KIB_PER_TASK`` and ``_PEAK_KIB_PER_TASK_LARGE``; the
+measured process footprint is in ``administration/sizing.md``.
 
 Both checks use ``tracemalloc`` (Python allocations), not RSS: RSS depends on the
 allocator, the host and whatever ran earlier in the process, and would make the
@@ -13,7 +14,7 @@ bound flaky. Traced peak is deterministic enough to hold a generous bound.
 from __future__ import annotations
 
 import tracemalloc
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -24,9 +25,12 @@ from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.notifications.models import Notification
 from trueppm_api.apps.projects.models import (
     Calendar,
+    CrossProjectSlipConflict,
     Dependency,
     Program,
     Project,
+    Sprint,
+    SprintState,
     Task,
     bulk_create_tasks,
 )
@@ -39,16 +43,15 @@ _N_TASKS = 2000
 """Big enough that the write-back runs four full batches, small enough to stay fast."""
 
 _PEAK_KIB_PER_TASK = 17
-"""Traced peak of a first-ever pass, per task, at 2,000 tasks. Measured: 21.1 KiB
-before the write-back was batched (Django building every batch's ``CASE WHEN`` tree up
-front; recorded then, not re-measured since), 15.1 to 15.9 KiB after batching with the
-whole task row loaded (four runs), 13.3 KiB after narrowing the task load to the
-columns the recalculation reads (four runs, 13.26 to 13.29). The bound sits about 25%
-above the current figure, so unrelated growth has room and the unbatched shape still
-fails. It does **not** catch a loader going back to the whole row (15.9 is under it);
-the loader tests do. Per-task cost falls as the project grows (fixed overhead
-amortizes): at 8,000 tasks it is 7.25 KiB narrowed against 9.13 to 9.17 KiB with the whole row
-loaded (three runs each, same harness)."""
+"""Traced peak of a first-ever pass, per task, at 2,000 tasks. Measured 2026-12-30 on
+macOS, Python 3.12.6 / 3.11.10: 12.1 to 12.3 / 12.4 to 12.6 KiB with the current
+deferred columns, 14.8 / 15.2 with the whole task row loaded, and 21.1 / 21.6 with the
+write-back unbatched (Django building every batch's ``CASE WHEN`` tree up front). The
+bound is about 35% above the current figures, so unrelated growth has room and the
+unbatched shape still fails. It does **not** catch a loader going back to the whole row;
+the loader tests and the 10,000-task bound do. Per-task cost falls as the project grows
+(fixed overhead amortizes): at 8,000 tasks it is 5.6 / 5.7 KiB narrowed against
+8.3 / 8.5 with the whole row."""
 
 
 class _RecordingManager:
@@ -313,6 +316,16 @@ def test_program_recalc_reads_no_deferred_task_column(
     program, first, second = _linked_program(40)
     first_rows = _add_summary_and_milestone(first)
     second_rows = _add_summary_and_milestone(second)
+    # Work downstream of the cross-project link, committed to a sprint that ends
+    # before it can: the slip-conflict pass reads those loaded tasks.
+    sprint = Sprint.objects.create(
+        project=second,
+        name="Too short",
+        start_date=MONDAY,
+        finish_date=MONDAY + timedelta(days=1),
+        state=SprintState.ACTIVE,
+    )
+    Task.objects.filter(pk__in=[row.pk for row in second_rows[8:12]]).update(sprint=sprint)
     person = _assign_person(second, second_rows[8], "program_a")
     _assign_person(first, first_rows[20], "program_b")
 
@@ -325,6 +338,9 @@ def test_program_recalc_reads_no_deferred_task_column(
 
     assert _no_deferred_task_reads == []
     assert len(core["tasks"]) > 0
+    assert CrossProjectSlipConflict.objects.filter(sprint=sprint).exists(), (
+        "fixture premise: the slip-conflict pass examined a sprint task"
+    )
     assert all("early_start" in row for row in overlay), "fixture premise: the overlay ran"
     scheduled = Task.objects.filter(project__program=program, early_start__isnull=True)
     assert scheduled.count() == 0
@@ -353,12 +369,14 @@ def test_first_pass_recalc_peak_per_task_is_bounded() -> None:
 
 _N_TASKS_LARGE = 10_000
 
-_PEAK_KIB_PER_TASK_LARGE = 6.9
-"""Traced peak of a first-ever pass, per task, at 10,000 tasks (#3831). Measured: 7.04
-KiB while the engine's input and output instances lived through the write-back, 5.96
-after releasing them, and 7.82 with the released instances but the whole task row
-loaded. The bound sits between the last two (about 16% above the current figure), so
-unlike the 2,000-task bound it does fail when a loader goes back to whole rows."""
+_PEAK_KIB_PER_TASK_LARGE = 5.8
+"""Traced peak of a first-ever pass, per task, at 10,000 tasks (#3831). Measured
+2026-12-30 on macOS, Python 3.12.6 / 3.11.10 (CI runs 3.11): 5.15 / 5.28 KiB with the
+current deferred columns and 7.83 / 8.00 with the whole task row loaded. Earlier, on
+3.12 only: 7.04 while the engine's input and output instances lived through the
+write-back, and 5.95 without the last nine deferred columns. The bound is about 10%
+above the 3.11 figure and below 5.95, so unlike the 2,000-task bound it fails when a
+loader goes back to loading more columns."""
 
 
 @pytest.mark.django_db

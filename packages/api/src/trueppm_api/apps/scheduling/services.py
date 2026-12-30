@@ -1149,6 +1149,16 @@ RECALC_DEFERRED_TASK_FIELDS: tuple[str, ...] = (
     "agent_state",
     "agent_refusal_reason",
     "on_behalf_of",
+    # Structure shadow values, estimate metadata and hierarchy flags.
+    "own_status",
+    "own_estimate",
+    "auto_container",
+    "structure_role",
+    "duration_unit",
+    "duration_is_placeholder",
+    "estimate_authority",
+    "parent_epic",
+    "is_subtask",
 )
 """Task columns a CPM recalculation does not read, left out of its task load (#3831).
 
@@ -1162,7 +1172,9 @@ a loaded task reads it.
 What that is checked against, by ``test_recalc_memory``: the single-project pass and
 the program pass, each over a first run and a re-dating run, covering the engine feed,
 summary rollups, milestone handling, write-back, shift events, notices and the delta
-broadcast; the on-read program view; and the commit moment's merged-date overlay.
+broadcast; the program pass's sprint slip conflicts (which read ``sprint_pending``,
+so that column is loaded); the on-read program view; and the commit moment's
+merged-date overlay.
 Anything else that starts reading loaded tasks, or any new loader, is not covered
 until it is added to those tests.
 """
