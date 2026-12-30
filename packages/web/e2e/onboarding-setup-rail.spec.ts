@@ -217,7 +217,7 @@ test.describe('first-run onboarding rail', () => {
     await expect(page.getByRole('heading', { name: 'Invite your team', level: 1 })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Skip for now' })).toBeVisible();
     await page.getByRole('button', { name: 'Open my workspace' }).click();
-    await expect(page).toHaveURL(/\/me\/work/);
+    await expect(page).toHaveURL(/\/home$/);
     expect(captures.onboardingPatches).toEqual([{ state: 'completed' }]);
     expect(captures.bulkPosts).toEqual([]);
   });
@@ -236,7 +236,7 @@ test.describe('first-run onboarding rail', () => {
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
     }
     await page.getByRole('button', { name: 'Open my workspace' }).click();
-    await expect(page).toHaveURL(/\/me\/work/);
+    await expect(page).toHaveURL(/\/home$/);
     expect(captures.bulkPosts).toEqual([
       {
         invites: [
@@ -253,7 +253,7 @@ test.describe('first-run onboarding rail', () => {
     await page.goto('/onboarding');
     await page.getByRole('textbox', { name: 'Email 1' }).fill('ana@example.com');
     await page.getByRole('button', { name: 'Skip for now' }).click();
-    await expect(page).toHaveURL(/\/me\/work/);
+    await expect(page).toHaveURL(/\/home$/);
     expect(captures.bulkPosts).toEqual([]);
     expect(captures.onboardingPatches).toEqual([{ state: 'completed' }]);
   });
@@ -274,7 +274,7 @@ test.describe('first-run onboarding rail', () => {
     const captures = await setup(page);
     await page.goto('/onboarding');
     await page.getByRole('button', { name: 'Set up later' }).click();
-    await expect(page).toHaveURL(/\/me\/work/);
+    await expect(page).toHaveURL(/\/home$/);
     expect(captures.onboardingPatches).toEqual([{ state: 'dismissed' }]);
   });
 
