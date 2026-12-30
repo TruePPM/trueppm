@@ -1297,6 +1297,11 @@ async function duplicateSubtreeRoots(
 // ScheduleView
 // ---------------------------------------------------------------------------
 
+/** Sprint windows are on the chart only when there are sprints and the switch is on. */
+function drawsSprintWindows(bandCount: number, switchedOn: boolean): boolean {
+  return bandCount > 0 && switchedOn;
+}
+
 export function ScheduleView() {
   // Subscribe to the pointer class (#2997). The value is the same one the canvas
   // engine and the hit index read through the `ROW_HEIGHT` live binding — the
@@ -5282,7 +5287,7 @@ export function ScheduleView() {
   // "Critical only" filter is the critical-path view), task-name placement and
   // progress pills — v2 draws one fixed canvas vocabulary.
   const canAuthorV2 = hasEditRights && !readOnly;
-  const sprintWindowsDrawn = sprintBands.length > 0 && chartPrefs.sprintBandsVisible;
+  const sprintWindowsDrawn = drawsSprintWindows(sprintBands.length, chartPrefs.sprintBandsVisible);
   const undoTarget = newestUndoableEntry(trailEntries);
   const v2StructureExtras: V2ActionItem[] = canAuthorV2
     ? [
@@ -5488,7 +5493,7 @@ export function ScheduleView() {
             {
               label: exportBlocked ? `Export PDF… (${exportBlocked.short})` : 'Export PDF…',
               onSelect: scheduleExport.openDialog,
-              disabled: !scheduleExport.canExport || !canExportSchedule,
+              disabled: !scheduleExport.canExport,
             },
             ...(canImport
               ? [
