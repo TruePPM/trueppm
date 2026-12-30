@@ -92,7 +92,23 @@ describe('buildStatusPatchBody', () => {
   it('produces the same snake_case body the online path sends', () => {
     expect(
       buildStatusPatchBody(op({ status: 'REVIEW', parentId: 'root', sprintId: 's9' })),
-    ).toEqual({ status: 'REVIEW', parent_id: null, sprint_id: 's9' });
+    ).toEqual({ status: 'REVIEW', parent_id: null, sprint: 's9' });
+  });
+
+  it('replays a row queued by an earlier build with the server write field', () => {
+    // Literal shape of a stored IndexedDB row: it holds `sprintId`, never a wire key.
+    const stored: QueuedCardStatusOp = {
+      projectId: 'p1',
+      taskId: 't1',
+      status: 'NOT_STARTED',
+      sprintId: 's9',
+      baseServerVersion: 3,
+      userId: '7',
+      queuedAt: 1,
+    };
+    const body = buildStatusPatchBody(stored);
+    expect(body).toEqual({ status: 'NOT_STARTED', sprint: 's9' });
+    expect(body).not.toHaveProperty('sprint_id');
   });
 
   it('omits parent_id and sprint_id when not part of the move', () => {

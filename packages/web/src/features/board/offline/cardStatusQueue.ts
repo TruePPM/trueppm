@@ -175,11 +175,15 @@ export function optimisticStatusPatch(vars: CardStatusVars): Partial<Task> {
   return patch;
 }
 
-/** The PATCH body replayed to `/tasks/{id}/` on flush — identical to the online path. */
+/**
+ * The PATCH body replayed to `/tasks/{id}/` on flush — identical to the online path.
+ * Queued rows store `sprintId`, not a wire key, so the body is built here and a row
+ * queued by an earlier build replays with the current field name.
+ */
 export function buildStatusPatchBody(op: QueuedCardStatusOp): Record<string, unknown> {
   const body: Record<string, unknown> = { status: op.status };
   if (op.parentId !== undefined) body['parent_id'] = op.parentId === 'root' ? null : op.parentId;
-  if (op.sprintId !== undefined) body['sprint_id'] = op.sprintId;
+  if (op.sprintId !== undefined) body['sprint'] = op.sprintId;
   if (op.boardLane !== undefined) body['board_lane'] = op.boardLane;
   return body;
 }

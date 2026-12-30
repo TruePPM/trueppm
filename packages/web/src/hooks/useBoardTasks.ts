@@ -62,8 +62,9 @@ export function useUpdateTaskStatus(options?: UpdateTaskStatusOptions): UpdateTa
       if (parentId !== undefined) body['parent_id'] = parentId === 'root' ? null : parentId;
       // #429: sprintId is set when a card is dragged into a phase under a sprint
       // view, to assign it to that sprint. The backend flags sprint_pending for an
-      // ACTIVE sprint (ADR-0102). Omitted for Project view.
-      if (sprintId !== undefined) body['sprint_id'] = sprintId;
+      // ACTIVE sprint (ADR-0102). Omitted for Project view. The write field is
+      // `sprint`: the server drops a key it does not know and still answers 200.
+      if (sprintId !== undefined) body['sprint'] = sprintId;
       // Named board lane (#2967) — sent only when the destination column has
       // lanes configured, so an unladen board's PATCH body is byte-identical to
       // what it has always been.

@@ -60,19 +60,29 @@ describe('useUpdateTaskStatus (online)', () => {
 
     result.current.mutate({ projectId: 'p1', taskId: 't1', status: 'COMPLETE' });
 
-    await waitFor(() =>
-      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['tasks', 'p1'] }),
-    );
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['tasks', 'p1'] }));
     expect(patchMock).toHaveBeenCalledWith('/tasks/t1/', { status: 'COMPLETE' });
     expect(toastMock.error).not.toHaveBeenCalled();
+  });
+
+  it('sends the sprint under the server write field, `sprint`', async () => {
+    patchMock.mockResolvedValueOnce({ data: { id: 't1', status: 'NOT_STARTED' } });
+    const { result } = renderHook(() => useUpdateTaskStatus(), { wrapper: makeWrapper(makeQC()) });
+
+    result.current.mutate({ projectId: 'p1', taskId: 't1', status: 'NOT_STARTED', sprintId: 's9' });
+
+    await waitFor(() =>
+      expect(patchMock).toHaveBeenCalledWith('/tasks/t1/', {
+        status: 'NOT_STARTED',
+        sprint: 's9',
+      }),
+    );
   });
 
   it('optimistically moves the card in the cache before the PATCH resolves (#2037)', async () => {
     // A deferred PATCH so we can observe the cache while the request is in flight.
     let resolvePatch: (v: { data: { id: string; status: string } }) => void = () => {};
-    patchMock.mockImplementationOnce(
-      () => new Promise((resolve) => (resolvePatch = resolve)),
-    );
+    patchMock.mockImplementationOnce(() => new Promise((resolve) => (resolvePatch = resolve)));
     const qc = makeQC();
     qc.setQueryData<Task[]>(
       ['tasks', 'p1'],
@@ -195,9 +205,13 @@ describe('useUpdateTaskStatus — read-only demo card moves (ADR-1198, #3967)', 
     result.current.mutate({ projectId: 'p1', taskId: 't1', status: 'COMPLETE' });
 
     await waitFor(() => expect(patchMock).toHaveBeenCalled());
-    expect(patchMock).toHaveBeenCalledWith('/tasks/t1/', { status: 'COMPLETE' }, {
-      demoRefusalHandled: true,
-    });
+    expect(patchMock).toHaveBeenCalledWith(
+      '/tasks/t1/',
+      { status: 'COMPLETE' },
+      {
+        demoRefusalHandled: true,
+      },
+    );
   });
 
   it('keeps the app-wide toast armed for a host that passes no notice surface', async () => {
