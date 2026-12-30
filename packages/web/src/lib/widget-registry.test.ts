@@ -253,7 +253,7 @@ describe('Slot contract freeze — LIVE vs RESERVED', () => {
 
   it('isReservedSlot reflects the classification', () => {
     expect(isReservedSlot('task_detail.external_links')).toBe(true);
-    expect(isReservedSlot('nav.portfolio_section')).toBe(false); // now LIVE — hosted in Sidebar (rule 231)
+    expect(isReservedSlot('nav.portfolio_section')).toBe(false); // now LIVE — hosted on People and in the v1 Sidebar (rule 231)
     expect(isReservedSlot('task_detail.section')).toBe(false);
     expect(isReservedSlot('today_view.gate_status')).toBe(false);
   });
