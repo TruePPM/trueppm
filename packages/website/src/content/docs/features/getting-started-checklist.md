@@ -9,8 +9,10 @@ The getting-started checklist ships in 0.5. The current release has no checklist
 first-run setup, the left rail shows its "No projects yet" message until a project exists.
 :::
 
-The getting-started checklist will be a small panel in the left rail, above the ⌘K search,
-that tracks four first steps:
+The getting-started checklist will be a small panel that tracks four first steps. In the new
+layout, the default from 0.5, it will sit at the top of **Home** (see
+[In shell v2](#in-shell-v2)); in the previous layout, in the left rail above the ⌘K search.
+The four steps:
 
 | Item | Done when |
 |---|---|

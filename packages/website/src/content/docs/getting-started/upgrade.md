@@ -356,10 +356,11 @@ commitment, not from counting critical and at-risk tasks (ADR-1464). Expect thes
 - **Most bands will change once.** A project with open work on its critical path no longer
   reads Critical for that alone.
 - **Some projects will read "Not computable".** They have no active baseline, commitment
-  date or program target date, or no forecast. Set a commitment from the health badge, or
-  activate a baseline, and run a forecast.
-- **Existing health reports stay in force.** Their dates were never recorded, so the badge
-  shows "Report date not recorded" and asks the project manager to confirm them once.
+  date or program target date, or no forecast. Set a commitment from the project **Overview** (the
+  health badge in the previous layout), or activate a baseline, and run a forecast.
+- **Existing health reports stay in force.** Their dates were never recorded, so the Overview
+  (the health badge in the previous layout) will show "Report date not recorded" and ask the
+  project manager to confirm them once.
 - **API clients:** `health_band` gains the value `not_computable`. Treat any value you
   don't know the same way. `?health_basis=float_counts` returns the old rule during 0.5,
   with `Deprecation` and `Sunset` headers. **0.6 will remove `?health_basis=float_counts`.**

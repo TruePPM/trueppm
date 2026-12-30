@@ -594,7 +594,7 @@ def resolve_home(
 
     ``landing`` is the v1 :func:`resolve_landing` result for the same request; the
     preference and demo steps read it so the two resolvers can never disagree about
-    which preference was honored. Precedence (shell v2, behind the shell_v2 web flag):
+    which preference was honored. Precedence (shell v2, the default layout; ADR-1774):
 
     1. ``home_override`` (``rm``);
     2. an honored ``default_landing`` preference (my_work → contributor,
@@ -1282,10 +1282,10 @@ def fan_out_hidden_views(user: Any, keys: list[str]) -> None:
     O(memberships).
 
     A list that hides every Plan layout is accepted, not refused with
-    ``last_plan_layout``: in the v1 shell, still the default, Schedule, Grid and
-    Calendar are separate tabs and hiding all three is a legal state, and ADR-1478
-    §6.2 keeps this write working unchanged. The v2 resolver shows ``schedule`` with
-    ``source: always`` instead, so Plan is never empty.
+    ``last_plan_layout``: in the v1 shell, an opt-out until 0.6 (ADR-1774), Schedule,
+    Grid and Calendar are separate tabs and hiding all three is a legal state, and
+    ADR-1478 §6.2 keeps this write working unchanged. The v2 resolver shows ``schedule``
+    with ``source: always`` instead, so Plan is never empty.
     """
 
     wanted = set(keys)

@@ -550,13 +550,18 @@ The previous layout will stay available for one release, and 0.6 will remove it.
 security and data-loss fixes only. To use it:
 
 - **From the app:** open your account menu and choose **Switch to previous layout**. The same
-  menu offers **Switch to new layout** when you want to return. You stay on the page you were
-  on. If a settings form has unsaved changes, save or discard them first. If an open task holds
-  text you have not sent, you are asked before it is dropped.
+  menu offers **Switch to new layout** when you want to return. If a settings form has
+  unsaved changes, save or discard them first. If an open task holds text you have not sent,
+  you are asked before it is dropped.
 - **From a link:** add `?ff=-shell_v2` to any TruePPM address. `?ff=shell_v2` returns you to
   the new layout.
 
-Either way the choice belongs to that browser. It survives a reload and signing out, and it
+Either way you stay on the page you were on. The exception is a page that only the new layout
+has, which opens its nearest equivalent instead: **Home** (`/home`) opens your usual landing
+page, **Work** (`/work`) the Programs page, **People** (`/people`, and its what-if page) the
+resource directory, and a project's **Forecast** page its Overview.
+
+The choice belongs to that browser. It survives a reload and signing out, and it
 does not follow you to another device. A switch made in one tab reaches your other open tabs
 when each next loads, so it cannot drop what you are typing there. A browser where you had
 already used either link before the upgrade will keep that choice.

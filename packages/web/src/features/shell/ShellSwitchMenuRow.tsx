@@ -12,10 +12,11 @@ import { setFeatureFlag, useFeatureFlag } from '@/lib/featureFlags';
  * sits in both shells, so whoever leaves one can always get back. The choice is this
  * browser's (localStorage) and outranks the install's default.
  *
- * Switching remounts the page without a navigation, so no router guard runs. With a
- * dirty settings form open it refuses and says why. Whatever holds unsent text (the
- * task drawer, the task page) is asked first through `requestLeave` (rule 479). The
- * menu that held focus is gone afterwards, so focus goes to the page.
+ * The switch is not itself a navigation, so no router guard runs when the page remounts
+ * (a page only v2 has then redirects itself). With a dirty settings form open it refuses
+ * and says why. Whatever holds unsent text (the task drawer, the task page) is asked first
+ * through `requestLeave` (rule 479). The menu that held focus is gone afterwards, so focus
+ * goes to the page.
  */
 export function ShellSwitchMenuRow({
   onClose,

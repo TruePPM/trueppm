@@ -348,6 +348,12 @@ calendar-aware engine as the resource heatmap — hours per day × units × work
 days, with a resource's own calendar winning over the project's — so the Overview
 card and the heatmap cannot disagree about how loaded a team is.
 
+:::note[Ships in 0.5]
+The new layout's Overview will not carry this card. It stays on the previous layout's
+Overview, and `team_utilization_pct` stays in the overview API.
+[#5638](https://gitlab.com/trueppm/trueppm/-/issues/5638) tracks whether it returns.
+:::
+
 Three details are worth knowing:
 
 - **The window is the current week (Monday–Sunday).** The card answers "how loaded

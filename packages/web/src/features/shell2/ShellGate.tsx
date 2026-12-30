@@ -29,9 +29,11 @@ function WorkspaceSettingsPreload({ onSettings }: { onSettings: boolean }) {
 
 /**
  * Mounts shell v2, or the frozen v1 shell for someone who switched back (ADR-1774).
- * The two shells share the whole route tree beneath them, so switching is a chrome
- * change only: no page moves, no URL changes. The choice is known before the first
- * render (localStorage, then the build), so neither shell ever paints first.
+ * The two shells share the route tree beneath them, so switching keeps the page and its
+ * URL. The exception is a page only v2 has (`/home`, `/work`, `/people`, a project's
+ * `forecast`): with the flag off it redirects to its nearest v1 equivalent. The choice is
+ * known before the first render (localStorage, then the build), so neither shell ever
+ * paints first.
  */
 export function ShellGate() {
   useRoutePreload('shell');

@@ -130,12 +130,23 @@ read as the end of its day. For how the rest of TruePPM measures finish shifts, 
 [Scheduler Conventions](/features/scheduler-conventions/)
 ([#4204](https://gitlab.com/trueppm/trueppm/-/issues/4204)).
 
-It appears on the project **Overview**, alongside both dates it spans, and in the
+:::note[Ships in 0.5]
+The [new layout](/features/interface/#the-new-layout-shell-v2) will not show added time on
+most screens. Its health chip will have no added-time figure and no popover, and its project
+**Overview** will state the P80 date and how it compares with the commitment, with the
+added-time card only in the read-only demo. Read it on a phone's Schedule view, in
+`risk_premium_days` from the API, or in the previous layout.
+[#5638](https://gitlab.com/trueppm/trueppm/-/issues/5638) tracks whether it returns for every
+project.
+:::
+
+In 0.4, and in the [previous layout](/features/interface/#switch-back-to-the-previous-layout),
+it appears on the project **Overview**, alongside both dates it spans, and in the
 **project health chip** in the top bar on every other project view — Schedule,
 Board, Table and the rest — so it is one glance away wherever you are working. On
 Overview the chip stays quiet, because the full card is already on that screen.
 
-The chip shows added time in whichever form is readable where you are standing.
+That chip shows added time in whichever form is readable where you are standing.
 On **Schedule** it is a bare `+11d`, because the dashed CPM chip in the forecast
 row already puts the computed finish on screen beside it. Everywhere else it
 names its own baseline — `+11d vs Oct 24` — because a signed number with no
@@ -148,6 +159,8 @@ and tapping through opens the full added-time card at the top of the forecast
 sheet.
 
 ![The Monte Carlo forecast detail panel: the finish-date histogram, added time vs the computed finish at P50/P80/P95, the sensitivity list of what's holding the date, and confidence by date](../../../assets/screenshots/monte-carlo-detail-panel.webp)
+
+*The Schedule forecast bar's detail panel, as in 0.4 and the previous layout.*
 
 Every one of those surfaces reads the same server-computed value, delivered on
 both the project overview API (`risk_premium_days` and friends) and the Monte

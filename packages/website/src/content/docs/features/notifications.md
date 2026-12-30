@@ -18,6 +18,12 @@ Do Not Disturb, per-notification snooze, inline mute, and the category filter
 are called out individually below — they shipped in the 0.4 beta.
 :::
 
+:::note[Ships in 0.5]
+The [new layout](/features/interface/#the-new-layout-shell-v2) has no TopBar bell:
+notifications are reached from **Inbox** in the left rail. The bell and its panel described
+on this page are in 0.4 and the previous layout.
+:::
+
 TruePPM has one notification system, reachable from one place — the bell in the
 TopBar — regardless of *why* a notification exists: someone @-mentioned you, a
 task you own changed state, a scheduled digest fired. This page is the single
@@ -183,7 +189,8 @@ every email, will be off until you turn it on.
 ### Do Not Disturb
 
 A single account-wide **Do Not Disturb** switch, at the top of the
-preferences page and mirrored as a quick toggle inside the bell panel. It
+preferences page and mirrored as a quick toggle inside the bell panel (0.4 and the
+previous layout). It
 pauses **email and push only** — your in-app inbox and unread count keep
 receiving everything, so nothing is lost while it is on. A handful of
 critical signals — a blocked task, a signal-visibility proposal, a milestone

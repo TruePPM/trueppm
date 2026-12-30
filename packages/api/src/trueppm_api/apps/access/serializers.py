@@ -975,8 +975,9 @@ class MeSerializer(serializers.Serializer[Any]):
     # destination is a server fact, identical for web, mobile, and MCP clients.
     #   - default_landing: the user's stored preference ("auto" if unset).
     #   - landing: {intent, path, resolved_by} — the resolved front door — plus
-    #     the shell-v2 {home, home_program} (shell v2, behind the shell_v2 web flag). v1 reads only
-    #     intent/path, so the two added keys change nothing with the flag off.
+    #     the shell-v2 {home, home_program}, which the default layout reads (ADR-1774).
+    #     The previous layout reads only intent/path, so the two added keys change
+    #     nothing there.
     default_landing = serializers.SerializerMethodField()
     landing = serializers.SerializerMethodField()
     # Per-user nav visibility (ADR-0139). The web shell reads this to hide the

@@ -48,8 +48,11 @@ A browser that had turned the flag on or off before the upgrade keeps that choic
 The choice is per browser. It is not stored on the account, because it lives for one release
 and a server field would need a migration in and another out.
 
-Switching keeps the person on the page they were on. It is not a navigation, so no router
-leave-guard runs, yet the page remounts and would drop whatever is half typed. So the switch
+Switching keeps the person on the page they were on. The exception is a page only shell v2
+has: with the flag off, `/home` redirects to the landing path, `/work` to `/programs`,
+`/people` (and `/people/what-if`) to `/resources`, and `/projects/:id/forecast` to the project
+Overview. The switch itself is not a navigation, so no router leave-guard runs, yet the page
+remounts and would drop whatever is half typed. So the switch
 asks for itself: with an unsaved settings form open it refuses and says why, and whatever else
 holds unsent text (the task drawer, the task page) is asked first through `requestLeave`. A
 switch made in another tab applies only when this tab next loads, so it cannot redraw the page

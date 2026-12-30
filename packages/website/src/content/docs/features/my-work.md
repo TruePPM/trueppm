@@ -14,7 +14,7 @@ As of 0.3, My Work groups your tasks into **Today / This Sprint / Upcoming** ins
 
 **My Work** is the contributor's page. It lists every task assigned to you, across every project you're on, grouped into what needs your attention today, what's committed to this sprint, and what's coming up. There's no Gantt chart, no work-breakdown tree, no critical-path math — just a flat list of what's yours, what's due, what's blocked, and what you can update with a tap.
 
-Open it from **My Work**, pinned at the top of the sidebar (with a due-today count badge when there's something actionable), or from your avatar menu. The route is `/me/work`.
+Open it from **My Work** in your avatar menu; the route is `/me/work`. In 0.4, and in the [previous layout](/features/interface/#switch-back-to-the-previous-layout), it is also pinned at the top of the sidebar, with a due-today count badge when there's something actionable. The new layout that ships in 0.5 will have neither: if your home is the [contributor home](/features/interface/#the-new-layout-shell-v2), the rail's **Home** will show your assigned work.
 
 ## What you see
 
@@ -190,7 +190,7 @@ Tasks appear in My Work when:
 My Work will count resource-owned tasks as described below. In the current release only tasks where you are the direct assignee appear.
 :::
 
-**What "assigned" means.** A task counts as assigned to you if you are its direct assignee, **or** if a live resource assignment on it points at a resource linked to your account. A task matched both ways appears once. Owning a task through a resource does not make you its assignee, so it never grants you edit rights the assignee field would. The same definition drives the Today / This Sprint / Upcoming grouping, your active sprints, the sidebar due-today badge, and the retrospective follow-ups on this page. A resource that has been deactivated, or a project you no longer belong to, drops the task from your list.
+**What "assigned" means.** A task counts as assigned to you if you are its direct assignee, **or** if a live resource assignment on it points at a resource linked to your account. A task matched both ways appears once. Owning a task through a resource does not make you its assignee, so it never grants you edit rights the assignee field would. The same definition drives the Today / This Sprint / Upcoming grouping, your active sprints, the due-today badge on the previous layout's sidebar, and the retrospective follow-ups on this page. A resource that has been deactivated, or a project you no longer belong to, drops the task from your list.
 
 Separately, [Connected accounts](/features/connected-accounts/) let you attach your own GitLab/GitHub credentials to see live MR, PR, and issue status on the tasks themselves.
 
