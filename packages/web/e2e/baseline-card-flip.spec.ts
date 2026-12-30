@@ -21,7 +21,6 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { pinShellV1 } from './fixtures/shell-pin';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
-import { pinShellV1 } from './fixtures/shell-pin';
 
 const PROJECT_ID = 'e2e-baseflip-00000000-0000-0000-0000-000000000001';
 const BASE_URL = `/projects/${PROJECT_ID}`;

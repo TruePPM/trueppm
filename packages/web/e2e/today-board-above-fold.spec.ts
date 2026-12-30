@@ -2,7 +2,6 @@ import { test, expect, type Page } from './fixtures/coverage';
 import { boardColumn } from './fixtures/shell2';
 import { pinShellV1 } from './fixtures/shell-pin';
 import { setupAuth, setupApiMocks, setupCatchAll, type UserFixture } from './fixtures';
-import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * The board sits above the fold on /today with an active sprint (#4181).
