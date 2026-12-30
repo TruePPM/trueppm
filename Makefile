@@ -2,7 +2,7 @@
 # Run `make help` for a list of targets.
 
 .PHONY: help setup doctor lint typecheck test build clean up down logs admin up-prod memory-check \
-        migrations-check node-version-check e2e-drift-check e2e-fixture-clock-check migrations-numbering migrations-constraint-safety migration-upgrade-notes-check bulk-create-server-version-check app-layering-check pairings-check upload-generic-package-check api-engine-boundary-check settings-contract-check on-commit-durability-check schema-check openapi-check schema-breaking-check request-body-guards-check web-lint web-knip web-typecheck web-rule-numbers-check web-row-vocabulary-check pre-push pre-push-checks semgrep-freshness-check e2e-schema-guard-check web-types-drift-check dependency-gates-check dead-code-check duplication-check cost-ledger-check api-scheduler-lock-check correctness-ledger-check \
+        migrations-check node-version-check e2e-drift-check e2e-fixture-clock-check migrations-numbering migrations-constraint-safety migration-upgrade-notes-check bulk-create-server-version-check app-layering-check pairings-check upload-generic-package-check api-engine-boundary-check check-evals eval settings-contract-check on-commit-durability-check schema-check openapi-check schema-breaking-check request-body-guards-check web-lint web-knip web-typecheck web-rule-numbers-check web-row-vocabulary-check pre-push pre-push-checks semgrep-freshness-check e2e-schema-guard-check web-types-drift-check dependency-gates-check dead-code-check duplication-check cost-ledger-check api-scheduler-lock-check correctness-ledger-check \
         pre-push-behind-warn pre-push-collision-check pre-push-wasm pre-push-mobile role-route-matrix-check mobile-lint mobile-typecheck \
         mobile-version-check \
         coverage-diff coverage-diff-scheduler coverage-diff-api coverage-diff-web sonar \
@@ -190,6 +190,30 @@ pairings-check: ## Fail on a new aria-modal without useFocusTrap, or "removed ne
 api-engine-boundary-check: ## Fail when the API reimplements engine math outside the allow-list (#4688)
 	@python3 scripts/check-api-engine-boundary.py --self-test
 	@python3 scripts/check-api-engine-boundary.py
+
+check-evals: ## Lint the behavioral eval suite under evals/; free, no model call (#4876)
+	@# Self-tests first, then the lint, then every scaffold in a temp workspace.
+	@python3 scripts/check-evals.py --self-test >/dev/null || python3 scripts/check-evals.py --self-test
+	@bash scripts/eval-plugin-dir.sh --self-test >/dev/null
+	@python3 scripts/check-evals.py --run-scaffolds
+
+# Model ids, cost ceiling and pass mark for the paid run; override on the command line.
+EVALS_MODEL ?= claude-sonnet-5-5
+EVALS_JUDGE_MODEL ?= claude-opus-5-5
+EVALS_MAX_COST_USD ?= 30
+EVALS_THRESHOLD ?= 0.8
+
+eval: ## PAID: run the gate-skill evals with claude plugin eval (needs EVALS_CONFIRM=1; never in CI)
+	@if [ "$${EVALS_CONFIRM:-}" != "1" ]; then \
+		echo "make eval spends real money (the full suite cost USD 4.77 on 2026-12-29)."; \
+		echo "Re-run with EVALS_CONFIRM=1; narrow it with EVAL_ARGS='--case <name> --runs 1'. See docs/harness/evals.md."; \
+		exit 2; fi
+	@plugin="$$(bash scripts/eval-plugin-dir.sh)" && \
+	out="$(CURDIR)/evals/results/$$(date -u +%Y%m%dT%H%M%SZ)" && \
+	claude plugin eval "$$plugin" --scaffold --trust-plugin --no-publish \
+		--model "$(EVALS_MODEL)" --judge-model "$(EVALS_JUDGE_MODEL)" \
+		--threshold "$(EVALS_THRESHOLD)" --max-cost-usd "$(EVALS_MAX_COST_USD)" \
+		--output-dir "$$out" --report "$$out/report.html" $(EVAL_ARGS)
 
 orphan-route-report: ## Report API routes that no client or doc refers to; not a gate (#3662)
 	@python3 scripts/report-orphan-routes.py --self-test
@@ -1014,6 +1038,7 @@ pre-push-checks: settings-contract-check
 pre-push-checks: pairings-check
 pre-push-checks: upload-generic-package-check
 pre-push-checks: api-engine-boundary-check
+pre-push-checks: check-evals
 pre-push-checks: on-commit-durability-check
 pre-push-checks: schema-check
 pre-push-checks: openapi-check

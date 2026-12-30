@@ -89,6 +89,8 @@ State the selected personas and the one-line reason for each at the top of the r
 
 ## Step 3 — Spawn parallel persona sub-agents
 
+If you are a subagent, you cannot spawn; do these scans yourself in order. Say in the verdict that no independent panel ran.
+
 In a **single message** with multiple `Agent` tool calls in parallel (one per persona), spawn sub-agents with `subagent_type: "Explore"` and `model: "sonnet"`.
 Never more than 11 agents per surface. Each receives:
 
@@ -96,6 +98,10 @@ Never more than 11 agents per surface. Each receives:
 - The persona's full definition from `.claude/personas.md` (paste the relevant section verbatim — do not summarize)
 - The VoC Scoring Rubric from `.claude/personas.md`
 - The directive to return findings in the exact format below
+
+**State the expected cost in each prompt:** *"Expected cost: under 170k tokens. If you are past that, stop widening and report what you have, naming what you did not cover."* No band has been measured for these scans; 170k is the top of the measured `/pre-release` wave-agent band (2026-06-09), and these are scoped narrower.
+
+**Cite every premise.** A design rule stated in an agent prompt cites its source (ADR section or `file:line`), read in this session. One you cannot cite is written as a question ("is X gated by Y? check the governing ADR"), never as an instruction (#4004, #4013).
 
 Sub-agent prompt template (end every prompt with *"Do not use the Agent tool or spawn further sub-agents — return your findings directly."*):
 

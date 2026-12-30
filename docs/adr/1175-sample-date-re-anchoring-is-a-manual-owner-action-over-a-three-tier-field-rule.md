@@ -81,6 +81,16 @@ release cadence until it lands. This is a conscious scope call, not an oversight
 issue's acceptance criteria concern the banner and the offset coverage, neither of which
 depends on it.
 
+> **Implementation status (2026-12-29, #3876).** The deferred CronJob has since been
+> built, under ADR-1197 D9 (#3925): `packages/helm/templates/demo-reset-cronjob.yaml`,
+> rendered when `demo.enabled` and `demo.reset.enabled` are set. It does not call
+> `shift_sample_dates`. It **re-seeds** (`load_sample_project`, then
+> `create_demo_share_link`), which resolves every date against the day of the run, so the
+> sample stops aging. `demo.reset.enabled` defaults to `false` in `values.yaml` and is
+> `true`, daily at `0 8 * * *`, in `values-demo.yaml`. Project and program ids change on
+> each run; the pinned share URLs survive. An install without the demo values still has
+> only the manual action above.
+
 ### Decision 2 — The anchor lives on `Program`; three tiers govern the columns.
 
 `Program.sample_anchor_date` (`DateField(null=True, blank=True)`, migration

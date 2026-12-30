@@ -58,6 +58,9 @@ What it caught, by class — use these as the checklist, they are the ones that 
 
 ## How to run
 
+If you are a subagent that wrote the branch, you cannot spawn the auditor and must not
+audit your own work: say the audit is still owed and hand back to your caller.
+
 Spawn **one agent that did not write the branch**: a fresh `completeness-check` agent
 (`.claude/agents/completeness-check.md`; never the implementing agent, never via
 `SendMessage` to it), literally `Agent(subagent_type: "completeness-check", model: "<sonnet|opus>")`.
@@ -79,6 +82,8 @@ commits, no pushes, no tracker changes, do not spawn subagents, avoid commands o
 minutes. Give it the worktree path, the issue number(s), the original MR if this is a
 follow-up, and any user decisions the branch implements — then let it find things. Do
 not hand it your own list of what you checked; that is how an audit turns into an echo.
+
+**Cite every premise.** A design rule stated in an agent prompt cites its source (ADR section or `file:line`), read in this session. One you cannot cite is written as a question ("is X gated by Y? check the governing ADR"), never as an instruction (#4004, #4013).
 
 ### Turn bound and budget
 

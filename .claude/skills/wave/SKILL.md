@@ -278,6 +278,8 @@ named. Include:
   open the MR (Step 6) — so that resumption reads as the plan, not as scope being
   added to a finished task.
 
+**Cite every premise.** A design rule stated in an agent prompt cites its source (ADR section or `file:line`), read in this session. One you cannot cite is written as a question ("is X gated by Y? check the governing ADR"), never as an instruction (#4004, #4013).
+
 Tell each agent explicitly:
 
 - **Do not re-delegate.** A subagent must execute, not spawn more agents.
@@ -580,7 +582,7 @@ means the script did not run; fix the command and ask again.
   and never write a window marker: `post-mr-cost.py` is the only code that measures and posts a
   record. It measures the window this session has not yet claimed in an earlier record: the
   orchestrator since its previous cost record, and each subagent only for usage after its own
-  previous record, with descendants (the implementer's own gate batch) included. `--measure` posts
+  previous record, with any descendants included. `--measure` posts
   nothing and advances nothing, so the hook still claims the same tokens at `glab mr create`.
   Which top-level agents it counts is decided first by where the agent acts, read from its own
   transcript (the git worktree, and so the branch, its Edit/Write calls land in, else the one its

@@ -211,6 +211,8 @@ leading recommendation. The list was correct and arrived after it could change a
 
 ### Step 1 — Spawn 8 parallel Sonnet sub-agents
 
+If you are a subagent, you cannot spawn; do these scans yourself in order. Say in the verdict that no independent panel ran.
+
 Using the `Agent` tool, in a **single message** with **8 tool calls in parallel**, spawn
 one sub-agent per persona, each with `subagent_type: "Explore"` and `model: "sonnet"` (conditional
 specialists too). Never more than 11 agents in a panel. Each sub-agent receives:
@@ -221,6 +223,10 @@ specialists too). Never more than 11 agents in a panel. Each sub-agent receives:
 - The **established facts** from Step 0 — the real signal and the answered empirical
   unknowns — presented as given, not as background reading
 - A directive to return its verdict in the exact output format below
+
+**State the expected cost in each prompt:** *"Expected cost: under 170k tokens. If you are past that, stop widening and report what you have, naming what you did not cover."* No band has been measured for these scans; 170k is the top of the measured `/pre-release` wave-agent band (2026-06-09), and these are scoped narrower.
+
+**Cite every premise.** A design rule stated in an agent prompt cites its source (ADR section or `file:line`), read in this session. One you cannot cite is written as a question ("is X gated by Y? check the governing ADR"), never as an instruction (#4004, #4013).
 
 Sub-agent prompt template (substitute `<PERSONA_NAME>` and `<FEATURE>`; end every prompt
 with *"Do not use the Agent tool or spawn further sub-agents — return your findings directly."*):

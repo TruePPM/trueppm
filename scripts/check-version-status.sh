@@ -139,12 +139,12 @@ DECLARATION_EXEMPT="overview/roadmap.md"
 # nothing. Getting Started is the top of the adoption funnel — six of its eight
 # pages declare 0.4 — so it is where a reader pays the most for that silence.
 #
-# Scoped deliberately, not universally: 60 more pages under features/ and
-# administration/ declare 0.4, and badging all 66 sidebar entries is a
-# navigation-density decision, not a correctness one. The reverse check below
-# (a badge naming a shipped version, or one whose page declares nothing) runs
-# over EVERY sidebar entry regardless of this list, so widening the list can
-# only ever add work, never un-catch a stale badge.
+# Scoped to getting-started/ by decision (maintainer, 2026-12-29, #3032):
+# features/ and administration/ stay unbadged, because badging every unreleased
+# page would be noise; a badge only reads as "this one is different" while few
+# entries carry it. Do not widen this list without a new decision. The reverse
+# check below (a badge naming a shipped version, or one whose page declares
+# nothing) runs over EVERY sidebar entry regardless of this list.
 BADGE_DIRS="getting-started"
 
 # Portable sha256 of a file's contents. alpine/busybox has sha256sum; macOS has

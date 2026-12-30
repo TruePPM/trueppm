@@ -49,17 +49,23 @@ returns to zero, so the calm shell stays quiet rather than carrying a
 permanently-visible, empty run indicator. A spinner and a live count sit inside
 it, and it's announced to screen readers as a live status update.
 
-The badge updates itself the moment a background job starts, makes progress, or
-finishes — it doesn't need to ask the server for an update. For anyone building
-against the API, three endpoints back the same underlying run records at
-different scopes:
+The badge updates itself the moment a background job starts or finishes. It is
+fed by the live connection of the project you have open, so it counts the runs
+announced there while you were connected. It is not a list of every run you
+have in flight, and you cannot open it to see run details. The newer shell
+behind the `shell_v2` flag does not show this badge.
+
+The only other places the web app uses run records are the Monte Carlo
+simulation, which waits on its own run, and the Schedule view, which reads the
+recalculation history to report a failed recalculation. Browsing run history and
+canceling a run are **API-only**; no screen does either.
 
 | Endpoint | Scope |
 |---|---|
 | `GET /api/v1/task-runs/{id}/` | A single run by id, from anywhere. |
-| `GET /api/v1/task-runs/active/` | Every pending/running run across the projects you belong to — the personal in-flight view this badge summarizes into one count. Not a PMO rollup. |
+| `GET /api/v1/task-runs/active/` | Every pending/running run across the projects you belong to — a personal in-flight view, not a PMO rollup. No screen reads it. |
 | `GET /api/v1/projects/{project_id}/task-runs/` | A project's own run history; `POST .../task-runs/{id}/cancel/` (Project Manager or above) requests cancellation of one still in flight. |
-| `GET /api/v1/projects/{project_id}/scheduler-runs/` | The scheduler-recalculation subset of a project's run history, filterable by status and date range (an unknown `status` value returns `400` naming the valid values; an empty value is ignored) — the audit trail behind the Schedule view's "last recalculated" indicator. |
+| `GET /api/v1/projects/{project_id}/scheduler-runs/` | The scheduler-recalculation subset of a project's run history, filterable by status and date range (an unknown `status` value returns `400` naming the valid values; an empty value is ignored) — the history the Schedule view reads to report a failed recalculation. |
 
 Fields, statuses and who sees `error_detail` are in the [run history reference](/api/reference/scheduling/#run-history).
 

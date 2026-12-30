@@ -146,3 +146,6 @@ certbot/
 # exploit description ahead of the fix. File the findings as issues instead —
 # a tracker entry is the disclosure channel, a checked-in audit report is not.
 docs/audit/
+
+# Behavioral eval run output (make eval, #4876)
+evals/results/

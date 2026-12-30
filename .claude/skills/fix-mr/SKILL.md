@@ -426,6 +426,9 @@ header filter drops it). It narrows the agent's job; it does not replace reading
 
 #### Tier 2 / 3 — one narrow fix-diff re-check
 
+If you are a subagent, you cannot spawn: skip to reporting that this re-check is still owed,
+and let your caller run it.
+
 Run the guard, then spawn **one** fresh agent that did not write the fix: the
 `completeness-check` agent (`.claude/agents/completeness-check.md`, which reads the skill of
 the same name and carries `maxTurns: 61`), spawned as `completeness-check/SKILL.md` § How to run says (spawn form and the
@@ -436,6 +439,8 @@ spawns its audit (`.claude/skills/wave/SKILL.md`, the completeness-check step) w
 follows and the never-loop ceiling live in that skill's
 `## Fix-diff re-check — narrow audit of the fix commits only` and `## § After round 1 — composing round 2 and the fix-diff re-check`;
 this skill points there and does not restate them. The brief, and nothing wider:
+
+**Cite every premise.** A design rule stated in an agent prompt cites its source (ADR section or `file:line`), read in this session. One you cannot cite is written as a question ("is X gated by Y? check the governing ADR"), never as an instruction (#4004, #4013).
 
 > Fix-diff re-check of MR !<N> (<MR URL>), issue <link>. Read-only: no commits, no
 > pushes, no tracker changes, no subagents, no command over about five minutes. The

@@ -63,6 +63,15 @@ we track as the honest measure of coverage.
 The nightly Sonar scan is informational (`allow_failure`, never a merge gate); the
 per-package floors and diff-coverage are the gates that actually block merges.
 
+## Complexity limits
+
+Lint gates complexity: ruff `C901` for the API and scheduler packages, and ESLint
+`complexity`, `max-depth` and `max-params` for the web app. By convention a ceiling
+is only ever lowered. Cognitive complexity is **not** gated. The ESLint rule set for it,
+`eslint-plugin-sonarjs`, is LGPL-3.0-only, which is not on the web license
+allowlist, so it has been declined. The nightly SonarCloud scan reports cognitive
+complexity (rule S3776).
+
 ## What is excluded from coverage — and why
 
 Coverage measures *product code*. A few categories of files are legitimately not

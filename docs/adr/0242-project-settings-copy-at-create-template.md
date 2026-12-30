@@ -119,8 +119,13 @@ satisfied by the mechanism that already exists — set the `program` FK and leav
 inheritable columns `NULL` so they inherit live. We do **not** add a second copy
 source that materialises (pins) program defaults into the new project's columns,
 because that contradicts the live-inheritance architecture and edges toward the
-governance/locking concern that is Enterprise #47. An explicit "materialise program
-defaults now" affordance is filed as a follow-up product question, not built here.
+governance/locking concern that is Enterprise #47.
+
+> **Status note (2026-12-29, #1660): decided, no copy source.** The maintainer
+> closed the follow-up question about an explicit "materialise program defaults
+> now" affordance. It will not be built. Live inheritance already delivers program
+> defaults to a project whose `program` FK is set and whose inheritable columns are
+> `NULL`.
 
 API surface:
 
@@ -187,7 +192,7 @@ un-copied when the model gains one).
 |--------|---------|
 | **A. Copy STORED values; peer-project source only; program defaults via live inheritance (chosen)** | Respects the shipped inheritance design; no migration; no boundary risk |
 | B. Copy EFFECTIVE (resolved) values | Rejected — silently pins every inherited setting, regressing ADR-0107/0116/0135/0144 |
-| C. Explicit "materialise program defaults now" copy source | Deferred — pins inheritance (same as B); edges into Enterprise #47; redundant with live inheritance |
+| C. Explicit "materialise program defaults now" copy source | Rejected 2026-12-29 (#1660, see §4) — pins inheritance (same as B); edges into Enterprise #47; redundant with live inheritance |
 | D. Store a `settings_template_source` FK for live re-binding | Rejected — this is the Enterprise #47 governance overlay, wrong repo |
 
 ## Consequences
@@ -197,8 +202,7 @@ un-copied when the model gains one).
 - **Harder:** the implementer must respect the stored-vs-effective distinction and the
   "no serializer default" constraint — both covered by tests.
 - **Follow-up:** an explicit "pin the program's current defaults" affordance (🔴 #1
-  from the review) is out of this slice; a follow-up issue captures the product
-  question. A web create-dialog "copy settings from" picker is a separate frontend
+  from the review) was decided against on 2026-12-29 (#1660, see §4). A web create-dialog "copy settings from" picker is a separate frontend
   slice.
 
 ## Implementation Notes
