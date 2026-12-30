@@ -66,13 +66,27 @@ vi.mock('@/hooks/useTaskAssignments', () => ({
   useTaskAssignments: () => ({ data: mockAssignments, isLoading: mockIsLoading }),
 }));
 
+let pickerExcludes: readonly string[] | undefined;
 vi.mock('./ResourceSearchCombobox', () => ({
-  ResourceSearchCombobox: ({ onSelect, onDismiss }: { onSelect: (id: string, name: string) => void; onDismiss: () => void }) => (
-    <div>
-      <button onClick={() => onSelect('r1', 'Alice')}>Select Alice</button>
-      <button onClick={onDismiss}>Dismiss</button>
-    </div>
-  ),
+  ResourceSearchCombobox: ({
+    onSelect,
+    onDismiss,
+    excludeIds,
+    label = 'Search resources',
+  }: {
+    onSelect: (id: string, name: string) => void;
+    onDismiss: () => void;
+    excludeIds?: readonly string[];
+    label?: string;
+  }) => {
+    pickerExcludes = excludeIds;
+    return (
+      <div role="group" aria-label={label}>
+        <button onClick={() => onSelect('r1', 'Alice')}>Select Alice</button>
+        <button onClick={onDismiss}>Dismiss</button>
+      </div>
+    );
+  },
 }));
 
 // ---------------------------------------------------------------------------
@@ -388,5 +402,83 @@ describe('ResourceAssignmentSection — a typed allocation is unsaved work', () 
     });
     expect(onDirtyChange).toHaveBeenLastCalledWith(true);
     expect(updateMutationMock.mutate).not.toHaveBeenCalled();
+  });
+});
+
+describe('ResourceAssignmentSection — replacing a person (#5513)', () => {
+  beforeEach(() => {
+    mockAssignments = [
+      { id: 'a9', taskId: 'task-1', resourceId: 'r9', resourceName: 'Bob', units: 0.5 },
+    ];
+    mockIsLoading = false;
+    mutateMock.mockClear();
+    updateMutationMock.mutate.mockClear();
+    removeMutationMock.mutate.mockClear();
+    pickerExcludes = undefined;
+  });
+
+  it('takes a click and a pick, and writes once', () => {
+    renderSection();
+    fireEvent.click(screen.getByRole('button', { name: 'Replace Bob' }));
+    expect(screen.getByRole('group', { name: 'Replacement for Bob' })).toBeInTheDocument();
+    expect(pickerExcludes).toEqual(['r9']);
+    fireEvent.click(screen.getByRole('button', { name: /select alice/i }));
+
+    expect(updateMutationMock.mutate).toHaveBeenCalledTimes(1);
+    expect(updateMutationMock.mutate.mock.calls[0][0]).toEqual({
+      id: 'a9',
+      resourceId: 'r1',
+      units: 0.5,
+      replacementName: 'Alice',
+      overageReason: undefined,
+    });
+    expect(mutateMock).not.toHaveBeenCalled();
+    expect(removeMutationMock.mutate).not.toHaveBeenCalled();
+    expect(screen.queryByRole('group', { name: 'Replacement for Bob' })).not.toBeInTheDocument();
+
+    const callbacks = updateMutationMock.mutate.mock.calls[0][1] as { onSuccess: () => void };
+    act(() => callbacks.onSuccess());
+    expect(screen.getByText(/^Replaced Bob with Alice at 50%\./)).toBeInTheDocument();
+  });
+
+  it('shows one picker at a time and puts focus back when it is dismissed', () => {
+    vi.useFakeTimers();
+    try {
+      renderSection();
+      fireEvent.click(screen.getByRole('button', { name: /add resource/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Replace Bob' }));
+      expect(screen.queryByRole('group', { name: 'Search resources' })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+      act(() => {
+        vi.advanceTimersByTime(60);
+      });
+      expect(screen.getByRole('button', { name: 'Replace Bob' })).toHaveFocus();
+      fireEvent.click(screen.getByRole('button', { name: 'Replace Bob' }));
+      fireEvent.click(screen.getByRole('button', { name: /add resource/i }));
+      expect(screen.queryByRole('group', { name: 'Replacement for Bob' })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the row still while the replacement is being checked', () => {
+    checkPending = true;
+    renderSection();
+    fireEvent.click(screen.getByRole('button', { name: 'Replace Bob' }));
+    fireEvent.click(screen.getByRole('button', { name: /select alice/i }));
+    expect(updateMutationMock.mutate).not.toHaveBeenCalled();
+    expect(screen.getByRole('spinbutton', { name: /for Bob/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Replace Bob' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    checkPending = false;
+  });
+
+  it('offers no replace to someone who cannot edit', () => {
+    renderWithProviders(
+      <ResourceAssignmentSection taskId="task-1" projectId="proj-1" canEdit={false} />,
+    );
+    expect(screen.queryByRole('button', { name: /replace/i })).not.toBeInTheDocument();
   });
 });

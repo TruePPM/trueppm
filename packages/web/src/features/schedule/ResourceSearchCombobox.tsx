@@ -12,12 +12,18 @@ export interface ResourceSearchComboboxProps {
    * and groups results into Best fit / Partial fit / No skill match.
    */
   taskId?: string;
+  /** Resources to leave out of the list, for example those already on the task. */
+  excludeIds?: readonly string[];
+  /** Accessible name of the input. */
+  label?: string;
 }
 
 export function ResourceSearchCombobox({
   onSelect,
   onDismiss,
   taskId,
+  excludeIds = [],
+  label = 'Search resources',
 }: ResourceSearchComboboxProps) {
   const listboxId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -38,8 +44,15 @@ export function ResourceSearchCombobox({
   const isSkillMode = Boolean(taskId);
 
   // Flat list of options (for non-skill mode and for keyboard index tracking).
-  const flatResults = flatSearch.data?.slice(0, 20) ?? [];
-  const fitResults = fitSearch.data ?? { exact: [], partial: [], missing: [] };
+  const offered = <T extends { id: string }>(rows: T[] = []) =>
+    rows.filter((r) => !excludeIds.includes(r.id));
+  const flatMatches = offered(flatSearch.data);
+  const flatResults = flatMatches.slice(0, 20);
+  const fitResults = {
+    exact: offered(fitSearch.data?.exact),
+    partial: offered(fitSearch.data?.partial),
+    missing: offered(fitSearch.data?.missing),
+  };
 
   // Build a flat ordered list for keyboard nav: exact → partial → missing.
   const skillGroups: { label: string; items: ResourceWithSkillFit[] }[] = isSkillMode
@@ -59,7 +72,7 @@ export function ResourceSearchCombobox({
   const totalCount = isSkillMode ? flatSkillItems.length : flatResults.length;
   const isTruncated = isSkillMode
     ? Boolean(fitSearch.data?.isTruncated)
-    : (flatSearch.data?.length ?? 0) > flatResults.length;
+    : flatMatches.length > flatResults.length;
 
   // Auto-focus input on mount
   useEffect(() => {
@@ -112,7 +125,7 @@ export function ResourceSearchCombobox({
         aria-expanded={totalCount > 0}
         aria-controls={listboxId}
         aria-activedescendant={activeOptionId}
-        aria-label="Search resources"
+        aria-label={label}
         placeholder="Search resources…"
         value={query}
         onChange={(e) => setQuery(e.target.value)}

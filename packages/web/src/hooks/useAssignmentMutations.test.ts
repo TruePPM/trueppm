@@ -175,6 +175,46 @@ describe('useUpdateAssignment', () => {
     expect(cached?.[0].units).toBe(0.5);
     expect(toastMock.error).toHaveBeenCalledWith("Couldn't update the allocation — try again.");
   });
+
+  it('hands the row to another person in one PATCH and shows them at once (#5513)', async () => {
+    patchMock.mockReturnValueOnce(new Promise<never>(() => {}));
+    const qc = makeQC();
+    qc.setQueryData<TaskAssignment[]>(['task-assignments', 't1'], [assignment({ units: 0.5 })]);
+    const { result } = renderHook(() => useUpdateAssignment('t1', 'p1'), {
+      wrapper: makeWrapper(qc),
+    });
+
+    result.current.mutate({ id: 'a1', resourceId: 'r2', units: 0.5, replacementName: 'Bo' });
+
+    await waitFor(() => expect(patchMock).toHaveBeenCalled());
+    expect(patchMock).toHaveBeenCalledWith('/task-resources/a1/', {
+      units: 0.5,
+      resource: 'r2',
+      accept_overage: false,
+    });
+    expect(qc.getQueryData<TaskAssignment[]>(['task-assignments', 't1'])?.[0]).toMatchObject({
+      resourceId: 'r2',
+      resourceName: 'Bo',
+      units: 0.5,
+    });
+  });
+
+  it('puts the old person back and says the replacement failed', async () => {
+    patchMock.mockRejectedValueOnce(new Error('boom'));
+    const qc = makeQC();
+    qc.setQueryData<TaskAssignment[]>(['task-assignments', 't1'], [assignment()]);
+    const { result } = renderHook(() => useUpdateAssignment('t1', 'p1'), {
+      wrapper: makeWrapper(qc),
+    });
+
+    result.current.mutate({ id: 'a1', resourceId: 'r2', units: 0.5, replacementName: 'Bo' });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(qc.getQueryData<TaskAssignment[]>(['task-assignments', 't1'])?.[0].resourceName).toBe(
+      'Alice',
+    );
+    expect(toastMock.error).toHaveBeenCalledWith("Couldn't replace the resource — try again.");
+  });
 });
 
 describe('useRemoveAssignment', () => {

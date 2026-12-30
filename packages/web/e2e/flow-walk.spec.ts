@@ -139,6 +139,15 @@ async function setupAssignments(page: Page, store: TaskStoreHandle) {
       sync(body.task);
       return route.fulfill(json({ ...created, warnings: [] }, 201));
     }
+    if (request.method() === 'PATCH') {
+      const id = url.pathname.split('/').filter(Boolean).pop();
+      const body = request.postDataJSON() as { resource?: string };
+      const row = list.find((a) => a.id === id)!;
+      const person = PEOPLE.find((p) => p.id === body.resource);
+      if (person) Object.assign(row, { resource: person.id, resource_name: person.name });
+      sync(row.task);
+      return route.fulfill(json(row));
+    }
     if (request.method() === 'DELETE') {
       const id = url.pathname.split('/').filter(Boolean).pop();
       const [gone] = list.splice(
@@ -246,13 +255,10 @@ for (const size of [
 
       // Counted from the open drawer.
       const walk = new Walk(page, 'reassign a task');
-      await walk.click(assignees.getByRole('button', { name: /Add resource/i }));
+      await walk.click(assignees.getByRole('button', { name: `Replace ${PRIYA.resource_name}` }));
       await walk.click(drawer.getByRole('option', { name: ME.resource_name }));
       await expect(assignees.getByText(ME.resource_name, { exact: true })).toBeVisible();
-      await walk.click(
-        assignees.getByRole('button', { name: `Remove ${PRIYA.resource_name} from task` }),
-      );
-      await expect(assignees.getByText(PRIYA.resource_name)).toHaveCount(0);
+      await expect(assignees.getByText(PRIYA.resource_name, { exact: true })).toHaveCount(0);
       await expect.poll(() => store.rows().find((r) => r.id === TAX_ID)?.assignments).toEqual([ME]);
 
       const owner = drawer
@@ -266,9 +272,6 @@ for (const size of [
       await expect(rowOf(page, TAX)).toContainText(/AR|Alex/);
       await expect(rowOf(page, TAX)).not.toContainText(/PN|Priya/);
 
-      // Blocked by #5513: there is no one-step replace, so adding the new owner
-      // and removing the old one costs 3. The consistency checks above must pass.
-      test.fail();
       walk.expectWithin(2);
     });
 

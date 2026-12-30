@@ -182,6 +182,9 @@ results.
 - **Task assignment** — assign a resource to a task at a fractional **units** value (e.g.
   `0.5` for half their capacity). Assigning someone who isn't yet on the roster adds them
   automatically.
+- **Handing a task over** — from 0.5 you will select **Replace** beside a person in the task
+  panel and pick someone else. The new person takes over the same units in one step, and the
+  [load check](#checking-load-as-you-assign) applies to them as it does to any assignment.
 
 ![The Team roster tab in 0.4, listing each person with role and availability](../../../assets/screenshots/resources-roster.webp)
 

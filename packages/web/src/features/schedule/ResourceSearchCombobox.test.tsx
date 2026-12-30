@@ -100,7 +100,7 @@ function mockResources(results: ApiResource[]) {
   getMock.mockImplementation(() => Promise.resolve(page(results)));
 }
 
-function renderCombobox(props: { taskId?: string } = {}) {
+function renderCombobox(props: { taskId?: string; excludeIds?: string[]; label?: string } = {}) {
   const onSelect = vi.fn<(id: string, name: string) => void>();
   const onDismiss = vi.fn<() => void>();
   renderWithProviders(
@@ -131,6 +131,16 @@ describe('ResourceSearchCombobox — flat search', () => {
     expect(options.map((o) => o.textContent)).toEqual(['Alice', 'Bob']);
     expect(getMock).toHaveBeenCalledWith('/resources/', { params: { search: '' } });
     expect(input()).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('leaves excluded people out and takes its accessible name from the caller (#5513)', async () => {
+    mockResources([resource('r1', 'Alice'), resource('r2', 'Bob')]);
+    renderCombobox({ excludeIds: ['r1'], label: 'Replacement for Alice' });
+
+    const options = await screen.findAllByRole('option');
+    expect(options.map((o) => o.textContent)).toEqual(['Bob']);
+    expect(screen.getByRole('combobox', { name: 'Replacement for Alice' })).toBeInTheDocument();
+    expect(screen.queryByText(/Showing the first/)).not.toBeInTheDocument();
   });
 
   it('never asks for the skill-fit annotation without a taskId', async () => {

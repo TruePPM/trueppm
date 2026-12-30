@@ -8,6 +8,9 @@ export interface AssignmentRowProps {
   /** The entered allocation while it is held for a capacity check, not saved yet. */
   heldUnits?: number;
   onRemove: () => void;
+  /** Open or close the picker that hands this assignment to someone else (#5513). */
+  onReplace?: () => void;
+  isReplaceOpen?: boolean;
   isUpdating: boolean;
   isRemoving: boolean;
   /** ADR-0133/1142: non-editors see the assignment read-only — the allocation
@@ -20,6 +23,8 @@ export function AssignmentRow({
   onUnitsChange,
   heldUnits,
   onRemove,
+  onReplace,
+  isReplaceOpen = false,
   isUpdating,
   isRemoving,
   readOnly = false,
@@ -79,6 +84,27 @@ export function AssignmentRow({
         </span>
       ) : (
         <>
+          {onReplace && (
+            <button
+              type="button"
+              data-assignment-replace={assignment.id}
+              // aria-disabled: focus lands here after a pick, while the change is checked.
+              aria-disabled={isDisabled || undefined}
+              aria-expanded={isReplaceOpen}
+              aria-label={`Replace ${assignment.resourceName}`}
+              onClick={() => {
+                if (!isDisabled) onReplace();
+              }}
+              // not a placeholder (rule 122 scope): inert while a request is pending
+              className="h-7 max-md:h-11 shrink-0 px-2 rounded-control text-xs border border-neutral-border
+                text-neutral-text-secondary hover:text-neutral-text-primary hover:border-brand-primary
+                aria-disabled:opacity-40 aria-disabled:cursor-not-allowed
+                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+            >
+              Replace
+            </button>
+          )}
+
           {/* Units input — integer percent */}
           <input
             type="number"
