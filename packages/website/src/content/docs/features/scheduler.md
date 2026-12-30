@@ -368,7 +368,8 @@ an FS successor does. Four behaviors are worth knowing:
   of network logic (ADR-0136) and cannot bound its predecessor's slip, so it does
   not tighten free float.
 - **A task with no live successor falls back to its total float.** There is
-  nothing downstream for it to move, so its free float is its total float.
+  nothing downstream for it to move, so its free float is its total float, or
+  zero when a missed deadline makes total float negative.
 - **A milestone successor is measured by the day it is shown on.** A milestone
   shown at the start of a working day may move to any midnight in the
   non-working time before that day without moving. For example,

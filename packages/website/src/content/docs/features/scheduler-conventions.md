@@ -831,8 +831,8 @@ lag, still open).
 
 ### Free float
 
-- A task with no live successor falls back to its total float, and completed
-  successors are skipped.
+- A task with no live successor falls back to its total float (zero when a missed
+  deadline makes that negative), and completed successors are skipped.
 - Across a lead or a calendar-day lag, free float can read short of the slip that
   would first move a successor. A 7-day task from a Monday, with a `-2cd` lead into a milestone,
   can read zero and still slip one day without moving it.

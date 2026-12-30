@@ -1447,10 +1447,11 @@ def _derive_free_float(
     the latest date this task could finish (FS/FF) or start (SS/SF) without
     moving the successor. The slack is the working-day slip from the task's own
     early date to that latest date, measured on the task's own calendar. Free
-    float is the minimum slack, capped at total float; the binding successor is
-    the tightest. (The earlier proxy measured the gap from the *forward*-imposed
-    date to the successor's early date on the successor's calendar, which
-    diverged whenever a calendar-day lag re-landed across non-working days.)
+    float is the minimum slack, capped at total float and never below zero; the
+    binding successor is the tightest. (The earlier proxy measured the gap from
+    the *forward*-imposed date to the successor's early date on the successor's
+    calendar, which diverged whenever a calendar-day lag re-landed across
+    non-working days.)
 
     Each contribution's ``imposed_date`` is the latest allowable date the link
     permits (the inverse constraint) — the date the slack is measured *to*.
