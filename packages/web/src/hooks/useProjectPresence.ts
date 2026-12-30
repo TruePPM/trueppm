@@ -31,7 +31,9 @@ export function useProjectPresence(projectId: string | null | undefined): Presen
 
   // Seed the store with the REST response on first load.
   useEffect(() => {
-    if (data) {
+    // A payload that is not the bare array (a proxy's HTML 200, API skew) is ignored:
+    // the store maps over it, and both shells read presence on every project page.
+    if (Array.isArray(data)) {
       setUsers(data);
     }
   }, [data, setUsers]);

@@ -22,7 +22,14 @@ import type { PresenceUser } from '@/stores/presenceStore';
 
 interface Props {
   users: PresenceUser[];
+  /** The surface behind the stack, for the cutout ring: v1 chrome or the shell v2 sheet. */
+  surface?: 'chrome' | 'p1';
 }
+
+const SURFACE = {
+  chrome: { underlay: 'bg-chrome-surface', ring: 'ring-chrome-surface' },
+  p1: { underlay: 'bg-p1-surface-1', ring: 'ring-p1-surface-1' },
+} as const;
 
 const MAX_VISIBLE = 2;
 
@@ -32,8 +39,9 @@ function initials(name: string): string {
   return (parts[0][0] + parts.at(-1)![0]).toUpperCase();
 }
 
-export function PresenceAvatarStack({ users }: Props) {
+export function PresenceAvatarStack({ users, surface = 'chrome' }: Props) {
   if (users.length === 0) return null;
+  const { underlay, ring } = SURFACE[surface];
 
   const visible = users.slice(0, MAX_VISIBLE);
   const overflow = users.length - MAX_VISIBLE;
@@ -64,16 +72,18 @@ export function PresenceAvatarStack({ users }: Props) {
         {visible.map((u, i) => (
           <span
             key={u.user_id}
-            className="relative flex rounded-full bg-chrome-surface"
+            className={`relative flex rounded-full ${underlay}`}
             aria-hidden="true"
           >
             <AvatarInitials
               initials={initials(u.display_name)}
               size="sm"
-              className="ring-2 ring-chrome-surface"
+              className={`ring-2 ${ring}`}
             />
             {i === visible.length - 1 && (
-              <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-semantic-on-track ring-2 ring-chrome-surface" />
+              <span
+                className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-semantic-on-track ring-2 ${ring}`}
+              />
             )}
           </span>
         ))}
@@ -81,10 +91,7 @@ export function PresenceAvatarStack({ users }: Props) {
 
       {/* Overflow count */}
       {overflow > 0 && (
-        <span
-          className="ml-1 text-xs text-neutral-text-secondary"
-          aria-hidden="true"
-        >
+        <span className="ml-1 text-xs text-neutral-text-secondary" aria-hidden="true">
           +{overflow}
         </span>
       )}

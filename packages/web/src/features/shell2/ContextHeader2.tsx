@@ -29,6 +29,7 @@ import { useCarriedFilters } from '@/features/shell/useCarriedFilters';
 import { resolveContextTabs, type ContextTabsModel } from './contextTabs';
 import type { WorkspaceCapabilityKey } from '@/api/types';
 import { ViewsRow3, lensLabel } from './ViewsRow3';
+import { LivePresence } from './LivePresence';
 import { CustomizeViewsDialog } from './CustomizeViewsDialog';
 import { ViewBadge } from '@/features/shell/ViewBadge';
 import { useViewBadges, type ViewBadges } from '@/hooks/useViewBadges';
@@ -513,6 +514,7 @@ function ProjectContextHeader({ projectId }: { projectId: string }) {
         <ContextTitle name={project.name} />
         <HealthSlot />
         <span className="flex-1" />
+        <LivePresence projectId={projectId} />
         <ForecastStamp projectId={projectId} />
         <Link
           to={`${basePath}/forecast`}
