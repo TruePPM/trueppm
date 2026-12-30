@@ -21,8 +21,14 @@ import {
 } from '@/features/shell/methodologyTabs';
 import { VIEW_TAB_META } from '@/features/shell/viewMeta';
 import { Toggle } from '@/features/settings/components/Toggle';
+import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
+import { useFeatureFlag } from '@/lib/featureFlags';
 
 export function ViewVisibilitySection() {
+  const v2 = useFeatureFlag(SHELL_V2_FLAG);
+  // The two shells name the overflow menu and the overview view differently.
+  const labelFor = (view: string) =>
+    v2 && view === 'overview' ? 'Overview' : (VIEW_TAB_META[view]?.label ?? view);
   const { user } = useCurrentUser();
   const update = useUpdateHiddenViews();
 
@@ -82,9 +88,9 @@ export function ViewVisibilitySection() {
           Views
         </h2>
         <p className="mt-0.5 text-sm text-neutral-text-secondary">
-          Hide the view tabs you don&rsquo;t use. Hidden views stay reachable from the Views menu
-          and the command palette. Applies to every project (each project also hides views that
-          don&rsquo;t fit its methodology).
+          Hide the view tabs you don&rsquo;t use. Hidden views stay reachable from{' '}
+          {v2 ? 'More' : 'the Views menu'} and the command palette. Applies to every project (each
+          project also hides views that don&rsquo;t fit its methodology).
         </p>
       </div>
 
@@ -94,7 +100,7 @@ export function ViewVisibilitySection() {
         </p>
         {alwaysOnViews.map((view) => (
           <p key={view} className="text-sm text-neutral-text-secondary">
-            {VIEW_TAB_META[view]?.label ?? view} &mdash; always shown
+            {labelFor(view)} &mdash; always shown
           </p>
         ))}
       </div>
@@ -114,7 +120,7 @@ export function ViewVisibilitySection() {
             </p>
             {group.views.map((view) => {
               const visible = !hiddenSet.has(view);
-              const label = VIEW_TAB_META[view]?.label ?? view;
+              const label = labelFor(view);
               return (
                 <Toggle
                   key={view}

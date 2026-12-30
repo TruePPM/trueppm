@@ -2,6 +2,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { LandingPrimaryUsePrompt } from './LandingPrimaryUsePrompt';
 import { LANDING_PROMPT_SEEN_KEY } from './landing';
+import { pinShellV1 } from '@/test/pinShellV1';
 
 interface MutateOpts {
   onSuccess?: () => void;
@@ -52,6 +53,9 @@ beforeEach(() => {
 afterEach(() => {
   localStorage.clear();
 });
+
+// After the clear above, so the pin survives it. The prompt is v1 only.
+pinShellV1();
 
 describe('LandingPrimaryUsePrompt (ADR-0129, #1181)', () => {
   it('shows when default_landing is auto and the prompt has not been seen', () => {
@@ -169,5 +173,14 @@ describe('LandingPrimaryUsePrompt (ADR-0129, #1181)', () => {
     expect(
       screen.getByRole('heading', { name: /Where do you want TruePPM to open/i }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('LandingPrimaryUsePrompt under shell v2 (ADR-1774 §4)', () => {
+  beforeEach(() => localStorage.removeItem('trueppm.featureFlags'));
+
+  it('renders nothing: its choices name v1 pages', () => {
+    const { container } = render(<LandingPrimaryUsePrompt />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

@@ -11,7 +11,8 @@
  * Auto is first and pre-selected here (it's the stored default). Its helper text
  * is role-aware: while the stored preference is "auto" it echoes the live
  * resolved intent; once a concrete preference is set it explains what "auto"
- * would do.
+ * would do. Under shell v2 the same preference picks what Home shows
+ * (`landing.home`, ADR-1774 §4), so the options and helper text are named for that.
  *
  * Defensive fallback (#4477): `LandingChoiceRadioGroup` omits any `enterprise:
  * true` option (Portfolio) in the community edition, so a stored preference of
@@ -28,7 +29,14 @@ import { useCurrentUser, type DefaultLanding, type RoleContext } from '@/hooks/u
 import { useUpdateDefaultLanding } from '@/hooks/useDefaultLanding';
 import { useUpdateRoleContext } from '@/hooks/useRoleContext';
 import { useEdition } from '@/hooks/useEdition';
-import { LANDING_CHOICES, humanizeIntent } from '@/features/me/landing';
+import {
+  LANDING_CHOICES,
+  LANDING_CHOICES_V2,
+  describeHome,
+  humanizeIntent,
+} from '@/features/me/landing';
+import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
+import { useFeatureFlag } from '@/lib/featureFlags';
 import {
   LandingChoiceRadioGroup,
   type LandingChoiceOption,
@@ -42,6 +50,7 @@ import { TimezoneFormatSection } from '@/features/me/TimezoneFormatSection';
 const SAVED_TOAST_MS = 3000;
 
 export function MyGeneralPreferencesPage() {
+  const v2 = useFeatureFlag(SHELL_V2_FLAG);
   const { user } = useCurrentUser();
   const { edition } = useEdition();
   const updateLanding = useUpdateDefaultLanding();
@@ -68,18 +77,24 @@ export function MyGeneralPreferencesPage() {
 
   // Build the option list with Auto FIRST and its role-aware helper text.
   const options = useMemo<LandingChoiceOption[]>(() => {
-    const autoDescription =
-      serverValue === 'auto' && user?.landing
-        ? `Right now this opens ${humanizeIntent(user.landing.intent)}. Changes automatically if your role changes.`
-        : 'Picks the best screen based on your role.';
+    let autoDescription = v2
+      ? 'Picks the home that fits your role.'
+      : 'Picks the best screen based on your role.';
+    // With the Resource Manager override on, `landing.home` says nothing about Auto.
+    if (serverValue === 'auto' && user?.landing && !(v2 && user.landing.home === 'rm')) {
+      const now = v2
+        ? `Home shows ${describeHome(user.landing.home)}`
+        : `this opens ${humanizeIntent(user.landing.intent)}`;
+      autoDescription = `Right now ${now}. Changes automatically if your role changes.`;
+    }
     const auto: LandingChoiceOption = {
       value: 'auto',
       label: 'Auto (recommended)',
       description: autoDescription,
     };
-    const concrete = LANDING_CHOICES.filter((c) => c.value !== 'auto');
+    const concrete = (v2 ? LANDING_CHOICES_V2 : LANDING_CHOICES).filter((c) => c.value !== 'auto');
     return [auto, ...concrete];
-  }, [serverValue, user?.landing]);
+  }, [v2, serverValue, user?.landing]);
 
   // Auto-dismiss the "Saved." indicator after 3 s.
   useEffect(() => {
@@ -135,7 +150,9 @@ export function MyGeneralPreferencesPage() {
             Default landing screen
           </h2>
           <p className="mt-0.5 text-sm text-neutral-text-secondary">
-            The screen TruePPM opens when you sign in or click the logo.
+            {v2
+              ? 'TruePPM opens Home when you sign in. This picks what Home shows.'
+              : 'The screen TruePPM opens when you sign in or click the logo.'}
           </p>
         </div>
 
@@ -146,6 +163,13 @@ export function MyGeneralPreferencesPage() {
           onChange={handleSelect}
           disabled={offline}
         />
+
+        {v2 && user?.landing?.home === 'rm' && (
+          <p className="text-xs text-neutral-text-secondary">
+            The Resource Manager home is on (below), so Home shows team load. Changing your choice
+            here turns it off.
+          </p>
+        )}
 
         {offline && (
           <p className="text-xs text-neutral-text-secondary">

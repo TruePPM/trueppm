@@ -8,7 +8,7 @@
  * localStorage keys for one-time hints) shared across the prompt, the settings
  * page, and the transparency hint.
  */
-import type { DefaultLanding, LandingIntent } from '@/hooks/useCurrentUser';
+import type { CurrentUser, DefaultLanding, LandingIntent } from '@/hooks/useCurrentUser';
 
 /** Paths the client will navigate to from the server-resolved landing. */
 // `/home` is the shell-v2 front door. The server's `path` never returns
@@ -78,6 +78,37 @@ export const LANDING_CHOICES: ReadonlyArray<{
     enterprise: true,
   },
 ];
+
+/** What shell v2's Home shows for each server-resolved `landing.home` (ADR-1774 §4). */
+export function describeHome(home: NonNullable<CurrentUser['landing']>['home']): string {
+  switch (home) {
+    case 'pm':
+      return "a program's forecast and your projects";
+    case 'exec':
+      return 'one program at a time';
+    case 'rm':
+      return 'team load';
+    default:
+      return 'your tasks across projects';
+  }
+}
+
+const V2_CHOICE_COPY: Partial<Record<DefaultLanding, { label: string; description: string }>> = {
+  my_work: { label: 'My Work', description: 'Home shows your tasks across projects.' },
+  project_overview: {
+    label: 'Program forecast',
+    description: "Home shows a program's forecast, what to look at first, and your projects.",
+  },
+};
+
+/**
+ * The same stored preferences, named for shell v2. v1 opens a different page for each
+ * (`landing.path`); v2 always opens Home, and the preference picks what Home shows.
+ */
+export const LANDING_CHOICES_V2: typeof LANDING_CHOICES = LANDING_CHOICES.map((choice) => ({
+  ...choice,
+  ...V2_CHOICE_COPY[choice.value],
+}));
 
 /** localStorage keys for the one-time first-login prompt and transparency hints. */
 export const LANDING_PROMPT_SEEN_KEY = 'trueppm.landingPromptSeen';
