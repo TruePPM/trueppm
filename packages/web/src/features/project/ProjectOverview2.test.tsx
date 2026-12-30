@@ -15,6 +15,7 @@ import {
   stalenessCaveat,
   type Overview2Data,
 } from './ProjectOverview2';
+import { ProjectOverviewPage } from './ProjectOverviewPage';
 import { CURRENT_RATES, FORECAST_RATES } from './cost/RatesNote';
 import { costGapText, leadCostGap } from './cost/CostGapLine';
 import { budgetChip } from './cost/CostLead';
@@ -46,10 +47,12 @@ const h = vi.hoisted(() => ({
   attention: [] as unknown[],
   imports: [] as unknown[],
   posts: [] as string[],
+  patches: [] as { url: string; body: unknown }[],
   onPost: undefined as undefined | (() => void),
   canRun: true,
   me: { workspace_role: 300 } as Record<string, unknown>,
 }));
+vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => 'p1' }));
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({ user: h.me, isLoading: false }),
 }));
@@ -114,6 +117,10 @@ vi.mock('@/api/client', () => ({
                 ? h.chain
                 : h.overview,
       });
+    },
+    patch: (url: string, body: unknown) => {
+      h.patches.push({ url, body });
+      return Promise.resolve({ data: {} });
     },
     post: (url: string) => {
       h.posts.push(url);
@@ -222,6 +229,7 @@ beforeEach(() => {
   h.attention = [];
   h.imports = [];
   h.posts = [];
+  h.patches = [];
   h.onPost = undefined;
   h.canRun = true;
 });
@@ -1101,6 +1109,71 @@ describe('ProjectOverview2 plan state and reported health (#4758)', () => {
     const evidence = await screen.findByTestId('health-evidence');
     expect(evidence).toHaveTextContent('No commitment date to measure against.');
     expect(within(evidence).getByRole('button', { name: 'Set commitment' })).toBeInTheDocument();
+  });
+
+  // ROLE_SCHEDULER (200) is the highest role below Admin.
+  it.each([
+    ['a set commitment', REPORTED],
+    ['no commitment', { bandBasis: 'none', engineBand: 'not_computable', healthReason: 'no_commitment' }],
+  ])('below Admin, with %s, reads the report and offers no way to change either', async (_, stats) => {
+    h.role = 200;
+    h.project = { health: 'AT_RISK', health_report_note: 'Steel delivery slipped a week.' };
+    h.stats = stats;
+    const user = userEvent.setup();
+    renderPage();
+    const evidence = await screen.findByTestId('health-evidence');
+    expect(within(evidence).queryByRole('button', { name: /commitment/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Update status' }));
+    const dialog = screen.getByRole('dialog', { name: 'Update project status' });
+    expect(dialog).toHaveTextContent('Only a Project Manager can change the reported status.');
+    expect(dialog).toHaveTextContent('Note: Steel delivery slipped a week.');
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole('group', { name: 'Reported project health' }),
+    ).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Save status' })).not.toBeInTheDocument();
+  });
+
+  it('saves the health and note an Admin reports', async () => {
+    h.project = { health: 'AUTO', health_report_note: '' };
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Update status' }));
+    const dialog = screen.getByRole('dialog', { name: 'Update project status' });
+    await user.click(within(dialog).getByRole('button', { name: 'At risk' }));
+    await user.type(within(dialog).getByRole('textbox'), 'Permit delayed.');
+    await user.click(within(dialog).getByRole('button', { name: 'Save status' }));
+    await waitFor(() =>
+      expect(h.patches).toEqual([
+        { url: '/projects/p1/', body: { health: 'AT_RISK', health_report_note: 'Permit delayed.' } },
+      ]),
+    );
+  });
+
+  it('opens the commitment dialog from the v2 page and saves the date', async () => {
+    h.stats = { bandBasis: 'none', engineBand: 'not_computable', healthReason: 'no_commitment' };
+    const user = userEvent.setup();
+    // The page, not the Overview component: its v2 branch mounts the dialog host.
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <ProjectOverviewPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Set commitment' }));
+    const dialog = screen.getByRole('dialog', { name: 'Set commitment' });
+    fireEvent.change(within(dialog).getByLabelText('Commitment date'), {
+      target: { value: '2026-12-31' },
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Save commitment' }));
+    await waitFor(() =>
+      expect(h.patches).toEqual([
+        { url: '/projects/p1/', body: { commitment_date: '2026-12-31' } },
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('writes the report from the status editor', async () => {
