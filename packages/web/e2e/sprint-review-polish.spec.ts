@@ -323,6 +323,8 @@ test.describe('Sprint summary PDF export (#1102)', () => {
   });
 
   test('breaks a long list between rows, with no near-empty page', async ({ page }) => {
+    // Rasterizing 420 rows passes 30s when the soak job runs five copies on 8 workers.
+    test.setTimeout(120_000);
     // 420 rows lay out past 8192 CSS px, so the rasterizer also shrinks the canvas.
     const didntShip = Array.from({ length: 420 }, (_, i) => ({
       task_id: `t${i}`,
