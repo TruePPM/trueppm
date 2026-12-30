@@ -5,7 +5,7 @@
  * buttons in a `role="radiogroup"`, roving tabindex, arrow/Home/End navigation
  * bound to the focusable radios, selection commits on move, and an active FILL
  * (`bg-brand-primary text-neutral-text-inverse`) that contrasts the sunken track —
- * never shade-only. One option may be `disabled` (Layout B until #1439) using the
+ * never shade-only. One option may be `disabled` (an unavailable layout, preset or range) using the
  * rule-122 placeholder recipe (dimmed inert, not opacity-50).
  */
 import { useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
@@ -15,7 +15,7 @@ export interface SegmentOption<V extends string> {
   label: string;
   /** Inert placeholder (e.g. Layout B until #1439). */
   disabled?: boolean;
-  /** Hover/AT hint, e.g. "Available soon — 3-page report (#1439)". */
+  /** Hover/AT hint, e.g. "Available with Layout A". */
   title?: string;
   /** id of an element describing the option (the disabled hint text). */
   describedById?: string;

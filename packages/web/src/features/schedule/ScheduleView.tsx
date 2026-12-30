@@ -3185,6 +3185,7 @@ export function ScheduleView() {
     links: allLinks,
     sprints,
     forecast: mcResult ?? null,
+    baselineName: activeBaselineName,
     getVisibleWindow,
     visibleWindowAvailable: engine?.scales != null,
     // WYSIWYG: if dependency lines are hidden in-app, open export with arrows off (#2097).

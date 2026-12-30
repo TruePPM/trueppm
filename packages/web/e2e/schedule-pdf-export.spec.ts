@@ -180,6 +180,36 @@ test.describe('Schedule export surfaces (issue 1438)', () => {
     await expect(dialog.getByText(/3 pages/)).toBeVisible();
   });
 
+  test('a failed render shows an error code and Try again recovers (#79)', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    // Fail the first rasterization only.
+    await page.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.toDataURL;
+      let failed = false;
+      HTMLCanvasElement.prototype.toDataURL = function (...args) {
+        if (!failed) {
+          failed = true;
+          throw new Error('forced raster failure');
+        }
+        return original.apply(this, args);
+      };
+    });
+    await setup(page);
+    await page.goto(BASE_URL);
+
+    const toolbar = page.getByRole('toolbar', { name: 'Schedule toolbar' });
+    await toolbar.getByRole('button', { name: 'Export schedule as PDF' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Export schedule' });
+    await dialog.getByRole('button', { name: 'Download PDF' }).click();
+
+    await expect(dialog.getByText('RASTER_TIMEOUT')).toBeVisible({ timeout: 20_000 });
+    const downloadPromise = page.waitForEvent('download', { timeout: 20_000 });
+    await dialog.getByRole('button', { name: 'Try again' }).click();
+    // Try again returns to the options.
+    await dialog.getByRole('button', { name: 'Download PDF' }).click();
+    await downloadPromise;
+  });
+
   test('Print destination sends to the print dialog without downloading a file (#1970)', async ({
     page,
   }) => {

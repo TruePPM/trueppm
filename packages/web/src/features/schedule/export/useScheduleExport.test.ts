@@ -486,3 +486,12 @@ describe('useScheduleExport — steering snapshot preset (#2417)', () => {
     expect(exportMock).not.toHaveBeenCalled();
   });
 });
+
+describe('useScheduleExport — masthead provenance (#79)', () => {
+  it('names the active baseline on the sheet, and nothing when there is none', () => {
+    const { result } = renderHook(() => useScheduleExport(makeArgs({ baselineName: 'Kickoff' })));
+    expect(result.current.printData.masthead.baselineLabel).toBe('Baseline: Kickoff');
+    const none = renderHook(() => useScheduleExport(makeArgs()));
+    expect(none.result.current.printData.masthead.baselineLabel).toBeNull();
+  });
+});

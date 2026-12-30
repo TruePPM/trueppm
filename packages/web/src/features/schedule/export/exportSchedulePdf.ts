@@ -286,7 +286,16 @@ function readVFlowGeometry(node: HTMLElement, imageHeightPx: number): VerticalFl
  */
 function paginateVerticalReport(
   pdf: {
-    addImage: (data: string, fmt: string, x: number, y: number, w: number, h: number) => void;
+    addImage: (
+      data: string,
+      fmt: string,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      alias?: string,
+      compression?: 'FAST',
+    ) => void;
     addPage: () => void;
     output: (type: string) => unknown;
     save: (name: string) => void;
@@ -514,7 +523,16 @@ function finalizePdf(
  * real `jsPDF` type because the library is dynamically imported at call time.
  */
 interface PdfWriter {
-  addImage: (data: string, fmt: string, x: number, y: number, w: number, h: number) => void;
+  addImage: (
+    data: string,
+    fmt: string,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    alias?: string,
+    compression?: 'FAST',
+  ) => void;
   addPage: () => void;
   output: (type: string) => unknown;
   save: (name: string) => void;
@@ -679,7 +697,8 @@ async function paginateReportSheets(
     if (signal?.aborted) return canceledResult(ctx.fileName, ctx.paper, ctx.destination);
     const scale = Math.min(pageW / img.width, pageH / img.height);
     if (index > 0) pdf.addPage();
-    pdf.addImage(dataUrl, 'PNG', 0, 0, img.width * scale, img.height * scale);
+    // FAST = deflate the raster. Unset, jsPDF stores it raw: about 10 MB a page.
+    pdf.addImage(dataUrl, 'PNG', 0, 0, img.width * scale, img.height * scale, undefined, 'FAST');
     stampTextLayerForPage(pdf, collectPrintTextRuns(sheet), PIXEL_RATIO, {
       srcX: 0,
       srcY: 0,

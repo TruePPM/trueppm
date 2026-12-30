@@ -109,8 +109,7 @@ export const ScheduleReportSheets = forwardRef<HTMLDivElement, ScheduleReportShe
     const riskIds = new Set(facts?.riskTaskIds ?? []);
     const perPage = reportRowsPerPage(paper);
     const criticalCount = cpChain.length;
-    const milestoneCount = rows.filter((r) => r.isMilestone).length;
-    const activityCount = rows.filter((r) => r.kind !== 'phase').length;
+    const { activities: activityCount, milestones: milestoneCount } = data.totals;
 
     const chips = [
       `${criticalCount} critical ${criticalCount === 1 ? 'activity' : 'activities'}`,
@@ -217,10 +216,10 @@ export const ScheduleReportSheets = forwardRef<HTMLDivElement, ScheduleReportShe
                     data-print-text="row"
                     style={{ height: ROW_H }}
                     className={`grid ${nameCols} items-center gap-1 px-2 text-xs ${
-                      row.isCritical ? roleBgClass('sheetSurface') : ''
-                    } ${row.isCritical ? 'border-l-2 border-semantic-critical' : ''} ${
-                      row.kind === 'phase' ? 'font-semibold' : ''
-                    }`}
+                      row.isCritical
+                        ? 'border-l-2 border-semantic-critical bg-semantic-critical/10'
+                        : ''
+                    } ${row.kind === 'phase' ? 'font-semibold' : ''}`}
                   >
                     <span className="tppm-mono text-neutral-text-secondary">{from + i + 1}</span>
                     <span className="flex min-w-0 items-center gap-1">
@@ -407,7 +406,11 @@ export const ScheduleReportSheets = forwardRef<HTMLDivElement, ScheduleReportShe
             <div className="border-t border-neutral-border pt-1 text-xs text-neutral-text-secondary">
               <div data-print-text="running-footer" className="flex justify-between gap-4">
                 <span>Generated {footer.generatedAtLabel}</span>
-                <span>CP = critical path · Diamond = milestone · Vertical line = data date</span>
+                <span>
+                  {data.program
+                    ? 'Red frame = critical · Diamond = milestone · Vertical line = today'
+                    : 'Red frame = critical · Hatch = behind · Green = progress · Red flag = overdue · Diamond = milestone · Vertical line = data date'}
+                </span>
                 <span>
                   Page {i + 1} of {sections.length}
                 </span>

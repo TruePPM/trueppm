@@ -250,6 +250,17 @@ describe('ScheduleExportDialog — error', () => {
   });
 });
 
+describe('ScheduleExportDialog — copy error code (#79)', () => {
+  it('copies the machine code to the clipboard', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    render(<ScheduleExportDialog {...makeProps({ phase: 'error', error: 'RASTER_TIMEOUT' })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy error code' }));
+    expect(writeText).toHaveBeenCalledWith('RASTER_TIMEOUT');
+    vi.unstubAllGlobals();
+  });
+});
+
 describe('ScheduleExportDialog — steering snapshot errors (#2417)', () => {
   const generic = /The schedule may be too large to render/;
   const unread = /it could not be read. Check your connection/;

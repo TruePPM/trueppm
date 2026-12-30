@@ -455,13 +455,21 @@ export function ScheduleExportDialog({
               className="text-sm text-neutral-text-secondary"
               hidden={error === 'SAVED_DATA_UNAVAILABLE' || error === 'RATE_LIMITED'}
             >
-              The schedule may be too large to render in one pass. Try again, or narrow the timeline
-              range and hide non-critical tasks.
+              The schedule may be too large to render in one pass. Try again, or{' '}
+              {scope === 'project' ? 'narrow the timeline range and ' : ''}hide non-critical tasks.
             </p>
             {error && (
               <p className="tppm-mono text-xs text-neutral-text-secondary">code: {error}</p>
             )}
             <div className="flex justify-end gap-2">
+              {error && (
+                <Button
+                  variant="ghost"
+                  onClick={() => void navigator.clipboard?.writeText(error).catch(() => {})}
+                >
+                  Copy error code
+                </Button>
+              )}
               <Button variant="ghost" onClick={onClose}>
                 Cancel
               </Button>

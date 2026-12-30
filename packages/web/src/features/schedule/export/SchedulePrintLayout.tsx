@@ -25,7 +25,7 @@
  * full **Layout A** one-page Gantt (issue 1437): the export-provenance masthead, the
  * 6-cell KPI strip, the full-timeline Gantt with FS dependency arrows, the
  * critical-path summary box (the ordered driving chain), and the sign-off +
- * content-fingerprint stamp. The 3-page Layout B is issue 1439; week-boundary banding
+ * content-fingerprint stamp. Layout B (issue 1439) arranges the same projection in `ScheduleReportSheets`; week-boundary banding
  * + dense-arrow routing is issue 1440.
  */
 import { countRows } from '../rowVocabulary';

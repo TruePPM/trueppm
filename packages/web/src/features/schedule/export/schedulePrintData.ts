@@ -214,6 +214,8 @@ export interface SchedulePrintData {
   unscheduled: SchedulePrintUnscheduled;
   masthead: SchedulePrintMasthead;
   footer: SchedulePrintFooter;
+  /** Whole-project counts, unaffected by the window and critical-only filters. */
+  totals: { activities: number; milestones: number };
   /** Set only for the program export (issue 1292), which prints its own KPI cells. */
   program?: { kpiCells: SchedulePrintKpi[] };
 }
@@ -808,6 +810,10 @@ export function buildSchedulePrintData(args: BuildSchedulePrintArgs): SchedulePr
     }));
 
   return {
+    totals: {
+      activities: allRows.filter((r) => r.kind !== 'phase').length,
+      milestones: allRows.filter((r) => r.isMilestone).length,
+    },
     rows,
     links,
     kpis,

@@ -44,6 +44,8 @@ interface UseScheduleExportArgs {
   /** Project sprints — label the "Unscheduled — Planned Work" groups (#1799). */
   sprints?: ApiSprint[];
   forecast: MonteCarloResult | null;
+  /** The active baseline's name for the masthead provenance block. */
+  baselineName?: string | null;
   /** Snapshot the currently-visible [start,end] ISO window; null when unavailable. */
   getVisibleWindow: () => VisibleWindow | null;
   /** Whether the "Visible window" range option can be offered (engine rendered). */
@@ -110,6 +112,7 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
     links,
     sprints,
     forecast,
+    baselineName,
     getVisibleWindow,
     visibleWindowAvailable,
     initialArrows,
@@ -227,6 +230,7 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
         sprints,
         forecast,
         userName,
+        baselineLabel: baselineName ? `Baseline: ${baselineName}` : null,
         generatedAtLabel: fmtUtcLong(openedAtIso || new Date().toISOString()),
         windowStart: options.range === 'visible' ? (visibleWindow?.start ?? null) : null,
         windowEnd: options.range === 'visible' ? (visibleWindow?.end ?? null) : null,
@@ -242,6 +246,7 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
       forecast,
       userName,
       openedAtIso,
+      baselineName,
       visibleWindow,
       buildData,
       options,
