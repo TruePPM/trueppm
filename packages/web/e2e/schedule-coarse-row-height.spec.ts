@@ -28,6 +28,7 @@ import {
   setupCatchAll,
   setupScheduleDisplayOptions,
 } from './fixtures';
+import { runScheduleAction, settledBarBox } from './fixtures/shell2';
 
 const PROJECT_ID = 'e2e-rowh-00000000-0000-0000-0000-000000002997';
 const BASE_URL = `/projects/${PROJECT_ID}/schedule`;
@@ -93,6 +94,17 @@ async function mockBaselines(page: import('@playwright/test').Page) {
   await page.route('**/api/v1/projects/*/baselines/', (route) =>
     route.fulfill({ json: { count: 0, next: null, previous: null, results: [] } }),
   );
+}
+
+/** A day before the fixture's bars, so the chart's opening scroll leaves them on screen. */
+const CLOCK = new Date('2026-04-03T12:00:00Z');
+
+/** Load the Schedule and wait for the chart to finish its opening scroll. */
+async function openSettled(page: import('@playwright/test').Page) {
+  await page.clock.setFixedTime(CLOCK);
+  await page.goto(BASE_URL);
+  await expect(page.getByText('Mobilization').first()).toBeVisible();
+  await settledBarBox(page, barOption(page, 'Mobilization'));
 }
 
 /** The outline row for a task, by its visible name. */
@@ -468,8 +480,7 @@ test.describe('Schedule rows on a fine pointer are unchanged (#2997)', () => {
     await setupCatchAll(page);
     await setupApiMocks(page, { projects: PROJECTS, projectId: PROJECT_ID, tasks: TASKS });
     await mockBaselines(page);
-    await page.goto(BASE_URL);
-    await expect(page.getByText('Mobilization').first()).toBeVisible();
+    await openSettled(page);
   });
 
   test('rows stay at the 28px pitch a mouse gets', async ({ page }) => {
@@ -514,8 +525,7 @@ test.describe('Comfortable rows lifts a fine pointer to the 44px floor (#3019)',
     await setupApiMocks(page, { projects: PROJECTS, projectId: PROJECT_ID, tasks: TASKS });
     await mockBaselines(page);
     await setupScheduleDisplayOptions(page, PROJECT_ID, { comfortableRows: true });
-    await page.goto(BASE_URL);
-    await expect(page.getByText('Mobilization').first()).toBeVisible();
+    await openSettled(page);
   });
 
   test('rows and the pitch between them are 44px on a mouse', async ({ page }) => {
@@ -571,13 +581,7 @@ test.describe('Comfortable rows lifts a fine pointer to the 44px floor (#3019)',
     // the canvas happens to be under, it is an input to a module the canvas
     // reads through a live binding, so "the outline re-rendered" and "the engine
     // repainted at the new pitch" are genuinely separate claims.
-    await page
-      .getByRole('toolbar', { name: 'Schedule toolbar' })
-      .getByRole('button', { name: 'Display' })
-      .click();
-    const menu = page.getByRole('menu', { name: 'Display options' });
-    await menu.getByRole('menuitemcheckbox', { name: 'Comfortable rows' }).click();
-    await page.keyboard.press('Escape');
+    await runScheduleAction(page, 'Comfortable rows');
 
     // Back to the compact height — the option was already on from the fixture,
     // so this click turned it OFF.

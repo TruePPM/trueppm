@@ -14,7 +14,8 @@
  * and erase the new row — passing locally and failing only under CI load
  * (#2752).
  */
-import { test, expect } from './fixtures/coverage';
+import { test, expect, type Page } from './fixtures/coverage';
+import { openScheduleMore } from './fixtures/shell2';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { setupTaskStore } from './fixtures/task-store';
 
@@ -59,6 +60,12 @@ const FIXTURE_TASKS = [
   { ...baseRow, id: 'r2', wbs_path: '2', name: 'Documentation', is_summary: false, parent_id: null },
 ];
 
+/** The toolbar's create button (shell v2 names it "Add task"). */
+const toolbarAdd = (page: Page) => page.getByTestId('schedule-v2-add-task');
+
+/** The row that holds the keyboard cursor, by task id. */
+const focusedRow = (page: Page, id: string) => page.locator(`[data-row-id="${id}"]:focus-within`);
+
 test.describe('Schedule — each insert affordance lands where its position implies (#2957)', () => {
   test.beforeEach(async ({ page }) => {
     await setupAuth(page);
@@ -98,7 +105,7 @@ test.describe('Schedule — each insert affordance lands where its position impl
     await expect(statement).toHaveAttribute('data-target-kind', 'after');
     // The button describes itself with that same sentence, so a screen-reader
     // user hears it on focus rather than never.
-    const addTask = page.getByRole('button', { name: 'Add item' });
+    const addTask = toolbarAdd(page);
     await expect(addTask).toHaveAttribute(
       'aria-describedby',
       'schedule-insert-target-statement',
@@ -119,15 +126,14 @@ test.describe('Schedule — each insert affordance lands where its position impl
   test('the toolbar create says "+ Item" in the text a sighted user reads (#3027)', async ({
     page,
   }) => {
-    // Every other locator in this file resolves on `aria-label="Add item"`,
-    // which SHADOWS the visible text in the accessible name — so `+ Task` could
+    // Every other locator in this file resolves on a test id, so `+ Task` could
     // come back and the whole suite would stay green. Its two peers are pinned
     // by their visible text (`schedule-render-parity.spec.ts` on Milestone,
     // `schedule-add-phase.spec.ts` on Phase); this is the third of the three.
     await setupTaskStore(page, { tasks: FIXTURE_TASKS });
     await page.goto(BASE_URL);
     await expect(page.getByText('Survey the site')).toBeVisible();
-    const create = page.getByRole('button', { name: 'Add item' });
+    const create = toolbarAdd(page);
     await expect(create).toContainText('Item');
     await expect(create).not.toContainText('Task');
   });
@@ -140,7 +146,7 @@ test.describe('Schedule — each insert affordance lands where its position impl
     await expect(page.getByText('Clear access road')).toBeVisible();
 
     await page.getByText('Clear access road').click();
-    const addTask = page.getByRole('button', { name: 'Add item' });
+    const addTask = toolbarAdd(page);
     await addTask.click();
     await expect.poll(() => store.creates.length).toBe(1);
 
@@ -179,7 +185,7 @@ test.describe('Schedule — each insert affordance lands where its position impl
     // but the sentence a screen reader gets is the same at every width, which
     // is the contract this test exists to hold.
     await expect(statement).toContainText('⏎ adds a row after 1.2 · same level');
-    await expect(page.getByRole('button', { name: 'Add item' })).toHaveAttribute(
+    await expect(toolbarAdd(page)).toHaveAttribute(
       'aria-describedby',
       'schedule-insert-target-statement',
     );
@@ -195,7 +201,7 @@ test.describe('Schedule — each insert affordance lands where its position impl
     // Park the cursor deep inside the phase. The old single "Add item" button
     // would have honored this; the footer must not.
     await page.getByText('Survey the site').click();
-    await expect(page.getByTestId('schedule-insert-target')).toBeVisible();
+    await expect(focusedRow(page, 'c1')).toHaveCount(1);
 
     const footer = page.getByTestId('schedule-append-task-footer');
     await footer.scrollIntoViewIfNeeded();
@@ -236,8 +242,8 @@ test.describe('Schedule — each insert affordance lands where its position impl
     await expect(trailButton).toHaveCount(0);
 
     await page.getByText('Survey the site').click();
-    await expect(page.getByTestId('schedule-insert-target')).toBeVisible();
-    await page.getByRole('button', { name: 'Add item' }).click();
+    await expect(focusedRow(page, 'c1')).toHaveCount(1);
+    await toolbarAdd(page).click();
     await expect.poll(() => store.creates.length).toBe(1);
 
     // One act, one entry — and the sentence names the neighbour the row landed
@@ -263,7 +269,7 @@ test.describe('Schedule — each insert affordance lands where its position impl
 
     // Park the cursor deep inside the phase — the sentence must not borrow it.
     await page.getByText('Survey the site').click();
-    await expect(page.getByTestId('schedule-insert-target')).toBeVisible();
+    await expect(focusedRow(page, 'c1')).toHaveCount(1);
 
     const footer = page.getByTestId('schedule-append-task-footer');
     await footer.scrollIntoViewIfNeeded();
@@ -301,8 +307,8 @@ test.describe('Schedule — each insert affordance lands where its position impl
     await page.goto(BASE_URL);
     await expect(page.getByText('Survey the site')).toBeVisible();
     await page.getByText('Survey the site').click();
-    await expect(page.getByTestId('schedule-insert-target')).toBeVisible();
-    await page.getByRole('button', { name: 'Add item' }).click();
+    await expect(focusedRow(page, 'c1')).toHaveCount(1);
+    await toolbarAdd(page).click();
 
     await expect.poll(() => refusedCreates).toBe(1);
     expect(store.creates).toHaveLength(0);
@@ -312,6 +318,9 @@ test.describe('Schedule — each insert affordance lands where its position impl
     await expect(
       page.getByRole('button', { name: /structural change.* this session/i }),
     ).toHaveCount(0);
+    // Nothing was recorded, so there is nothing to take back either.
+    const menu = await openScheduleMore(page);
+    await expect(menu.getByRole('menuitem', { name: 'Undo last change' })).toBeDisabled();
   });
 
   test('a viewer gets neither affordance — absent, not disabled', async ({ page }) => {
@@ -352,7 +361,9 @@ test.describe('Schedule — each insert affordance lands where its position impl
     await page.goto(BASE_URL);
     await expect(page.getByText('Survey the site')).toBeVisible();
 
-    await expect(page.getByRole('button', { name: 'Add item' })).toHaveCount(0);
+    // The toolbar is up, so what follows is an absence and not an unloaded page.
+    await expect(page.getByRole('toolbar', { name: 'Schedule toolbar' })).toBeVisible();
+    await expect(toolbarAdd(page)).toHaveCount(0);
     await expect(page.getByTestId('schedule-append-task-footer')).toHaveCount(0);
     await page.getByText('Survey the site').click();
     await expect(page.getByTestId('schedule-insert-target')).toHaveCount(0);

@@ -2,7 +2,8 @@ import { test, expect } from './fixtures/coverage';
 import { setupApiMocks, setupAuth, setupCatchAll, type ProjectFixture } from './fixtures';
 
 /**
- * The Schedule finish-date forecast card's velocity-saturation note (#4954).
+ * The finish-date forecast's velocity-saturation note (#4954), on the Forecast page where
+ * shell v2 keeps the forecast (the Schedule no longer docks it).
  *
  * `velocity_saturated_runs` > 0 means runs hit the sprint horizon, so P80/P95 are lower
  * bounds and the note says how many. 0 or an absent field (the persisted-history
@@ -123,15 +124,12 @@ async function setup(page: import('@playwright/test').Page, extra: Record<string
       body: JSON.stringify({ results: [], cap: 100, enabled: true }),
     }),
   );
-  await page.addInitScript(() => {
-    localStorage.setItem('schedule.insightsExpanded', 'true');
-  });
 }
 
 test.describe('Schedule forecast: velocity saturation note (#4954)', () => {
   test('shows the saturated-run count and share when runs hit the horizon', async ({ page }) => {
     await setup(page, { velocity_saturated_runs: 250 });
-    await page.goto(`/projects/${PROJECT_ID}/schedule`);
+    await page.goto(`/projects/${PROJECT_ID}/forecast`);
     const note = page.getByTestId('velocity-saturation-note');
     await expect(note).toBeVisible();
     await expect(note).toContainText('P80 and P95 are lower bounds');
@@ -146,9 +144,10 @@ test.describe('Schedule forecast: velocity saturation note (#4954)', () => {
   ] as const) {
     test(`shows nothing with ${label}`, async ({ page }) => {
       await setup(page, extra);
-      await page.goto(`/projects/${PROJECT_ID}/schedule`);
-      // Gate on the card having rendered its expanded body before asserting absence.
-      await expect(page.getByText(/Monte Carlo · 500 runs/)).toBeVisible();
+      await page.goto(`/projects/${PROJECT_ID}/forecast`);
+      // Gate on the result having rendered before asserting absence: the drivers
+      // section is drawn only from a loaded forecast.
+      await expect(page.getByRole('heading', { name: "What's holding the date" })).toBeVisible();
       await expect(page.getByTestId('velocity-saturation-note')).toHaveCount(0);
     });
   }

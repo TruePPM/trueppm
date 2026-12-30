@@ -276,8 +276,12 @@ test.describe('Mobile Schedule surface (#1671)', () => {
     const backendRow = page.getByRole('button', { name: /Backend build, In progress/ });
     await expect(backendRow).toBeVisible({ timeout: 10_000 });
 
-    // The desktop canvas + toolbar must NOT be present below md.
-    await expect(page.getByRole('toolbar', { name: 'Schedule toolbar' })).toHaveCount(0);
+    // The desktop canvas must NOT be present below md; the toolbar drives the list.
+    await expect(page.getByRole('listbox', { name: 'Schedule chart' })).toHaveCount(0);
+    await expect(page.getByRole('toolbar', { name: 'Schedule toolbar' })).toHaveAttribute(
+      'data-phone',
+      'true',
+    );
 
     // The one undated task is on its own card, with its count.
     await expect(page.getByRole('button', { name: 'Not linked, 1 task' })).toBeVisible();

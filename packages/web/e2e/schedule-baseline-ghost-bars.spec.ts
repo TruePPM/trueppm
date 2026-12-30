@@ -2,13 +2,15 @@
  * Baseline ghost bars on the canvas Gantt (#3821, ADR-0376 follow-up).
  *
  * The bars themselves are canvas pixels, so the observable contract here is the
- * control surface and the legend: with a baseline to draw the Display menu offers
- * "Baseline bars" (a checkbox, default on, keyboard reachable) and the legend
- * names the mark; with no baseline neither exists (no inert control, no legend
- * row for an undrawn mark). Geometry is covered in GanttRenderer.baseline.test.ts.
+ * control surface and the legend: with a baseline to draw the toolbar offers a
+ * "Baseline" toggle (pressed by default) and the legend names the mark; with no
+ * baseline neither exists (no inert control, no legend row for an undrawn mark).
+ * Geometry is covered in GanttRenderer.baseline.test.ts.
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { openScheduleMore, runScheduleAction } from './fixtures/shell2';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 const PROJECT_ID = 'e2e-baseline-ghost-0000-0000-0000-000000003821';
 const BASE_URL = `/projects/${PROJECT_ID}/schedule`;
@@ -102,7 +104,8 @@ async function setup(
   } = {},
 ) {
   await setupAuth(page);
-  // The legend is closed by default (#5358).
+  // The previous layout's legend is closed by default (#5358); the header check below
+  // also runs on it.
   await page.addInitScript(() => {
     localStorage.setItem('trueppm.schedule.legend.collapsed.v1', 'false');
   });
@@ -194,31 +197,27 @@ async function setup(
   await page.goto(`${BASE_URL}${opts.query ?? ''}`);
 }
 
-async function openDisplayMenu(page: Page) {
-  await page
-    .getByRole('toolbar', { name: 'Schedule toolbar' })
-    .getByRole('button', { name: /Display/ })
-    .click();
-  return page.getByRole('menu', { name: 'Display options' });
-}
+/** A shell v2 legend entry, by the mark it names. */
+const legendEntry = (page: Page, key: 'baseline' | 'baseline-slip') =>
+  page.getByTestId('schedule-legend-v2').locator(`[data-legend="${key}"]`);
+
+/** The toolbar's Baseline toggle, which draws and hides the ghost bars. */
+const baselineToggle = (page: Page) => page.getByTestId('schedule-v2-baseline');
 
 test.describe('Baseline ghost bars (#3821)', () => {
-  test('active baseline: Display menu toggles the ghost bars and the legend names them', async ({
+  test('active baseline: the Baseline button toggles the ghost bars and the legend names them', async ({
     page,
   }) => {
     await setup(page, [BASELINE]);
-    const legend = page.getByTestId('schedule-legend-body');
-    await expect(legend.getByText('Baseline (planned)')).toBeVisible();
+    await expect(legendEntry(page, 'baseline')).toHaveText('Baseline');
 
-    const menu = await openDisplayMenu(page);
-    const toggle = menu.getByRole('menuitemcheckbox', { name: 'Baseline bars' });
-    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    const toggle = baselineToggle(page);
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 
     await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-checked', 'false');
-    await page.keyboard.press('Escape');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     // Hidden bars => the legend stops naming them.
-    await expect(legend.getByText('Baseline (planned)')).toHaveCount(0);
+    await expect(legendEntry(page, 'baseline')).toHaveCount(0);
   });
 
   test('Show on Gantt draws the chosen baseline, even with the bars saved off (#5609)', async ({
@@ -231,12 +230,11 @@ test.describe('Baseline ghost bars (#3821)', () => {
       );
     });
     await setup(page, [OLD_BASELINE, BASELINE]);
-    const legend = page.getByTestId('schedule-legend-body');
+    const legend = page.getByTestId('schedule-legend-v2');
     await expect(legend).toBeVisible();
-    await expect(page.getByText('Baseline (planned)')).toHaveCount(0);
+    await expect(legendEntry(page, 'baseline')).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Project actions' }).click();
-    await page.getByRole('menuitem', { name: 'Baselines…' }).click();
+    await runScheduleAction(page, 'Baselines…');
     await page.getByRole('button', { name: 'Show on Gantt: Kickoff plan' }).click();
 
     await expect(page).toHaveURL(/[?&]baseline=b0/);
@@ -246,39 +244,40 @@ test.describe('Baseline ghost bars (#3821)', () => {
 
   test('no baselines: no toggle and no legend row', async ({ page }) => {
     await setup(page, []);
-    await expect(page.getByTestId('schedule-legend-body')).toBeVisible();
-    await expect(page.getByText('Baseline (planned)')).toHaveCount(0);
-    const menu = await openDisplayMenu(page);
-    await expect(menu.getByRole('menuitemcheckbox', { name: 'Progress %' })).toBeVisible();
-    await expect(menu.getByRole('menuitemcheckbox', { name: 'Baseline bars' })).toHaveCount(0);
+    await expect(page.getByTestId('schedule-legend-v2')).toBeVisible();
+    await expect(legendEntry(page, 'baseline')).toHaveCount(0);
+    await expect(baselineToggle(page)).toHaveCount(0);
+    // Nor does the More menu take it over, where a narrow bar would move it.
+    const menu = await openScheduleMore(page);
+    await expect(menu.getByRole('menuitemcheckbox', { name: 'Dependency links' })).toBeVisible();
+    await expect(menu.getByRole('menuitemcheckbox', { name: 'Baseline', exact: true })).toHaveCount(
+      0,
+    );
   });
 
   test('slipped summary and milestone: the legend names the slip mark only while drawn (#5065)', async ({
     page,
   }) => {
     await setup(page, [BASELINE], { extraTasks: SUMMARY_MILESTONE_TASKS });
-    const legend = page.getByTestId('schedule-legend-body');
-    await expect(legend.getByText('Baseline slip')).toBeVisible();
+    await expect(legendEntry(page, 'baseline-slip')).toHaveText('Baseline slip');
 
-    const menu = await openDisplayMenu(page);
-    await menu.getByRole('menuitemcheckbox', { name: 'Baseline bars' }).click();
-    await page.keyboard.press('Escape');
-    await expect(legend.getByText('Baseline slip')).toHaveCount(0);
+    await baselineToggle(page).click();
+    await expect(legendEntry(page, 'baseline-slip')).toHaveCount(0);
   });
 
   test('on-plan summary and milestone draw no slip mark, so the legend omits it (#5065)', async ({
     page,
   }) => {
     await setup(page, [BASELINE], { extraTasks: SUMMARY_MILESTONE_TASKS, slipped: false });
-    const legend = page.getByTestId('schedule-legend-body');
-    await expect(legend.getByText('Baseline (planned)')).toBeVisible();
-    await expect(legend.getByText('Baseline slip')).toHaveCount(0);
+    await expect(legendEntry(page, 'baseline')).toBeVisible();
+    await expect(legendEntry(page, 'baseline-slip')).toHaveCount(0);
   });
 
   for (const shell of ['v1', 'v2'] as const) {
     test(`a non-active baseline is named clear of the header, shell ${shell} (#5609)`, async ({
       page,
     }) => {
+      if (shell === 'v1') await pinShellV1(page);
       const query = shell === 'v2' ? '?ff=shell_v2&baseline=b0' : '?baseline=b0';
       await setup(page, [OLD_BASELINE, BASELINE], { query });
       const chip = page.getByTestId('drawn-baseline-chip');

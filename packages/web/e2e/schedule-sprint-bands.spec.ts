@@ -9,7 +9,7 @@
  *    silent on rows no band covers (the non-visual carrier, WCAG 1.1.1);
  *  - the legend explains the mark, in the ONE legend the delivery-mode
  *    vocabulary already lives in (#2727/#2737) rather than a second one;
- *  - the Display menu can turn the window off — a presentation toggle, not a
+ *  - the More menu can turn the window off — a presentation toggle, not a
  *    view switch: the bars, the outline and the links are all still there.
  *
  * The fixture is deliberately hybrid: a gated phase and a sprint-driven phase
@@ -18,6 +18,7 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll, useFullToolbar } from './fixtures';
+import { openScheduleMore, runScheduleAction } from './fixtures/shell2';
 
 const PROJECT_ID = 'e2e-band-0000-0000-0000-000000002738';
 const BASE_URL = `/projects/${PROJECT_ID}/schedule`;
@@ -139,10 +140,6 @@ const SPRINTS = [
 test.describe('Sprint windows on the schedule canvas (#2738)', () => {
   test.beforeEach(async ({ page }) => {
     await setupAuth(page);
-    // The legend is closed by default (#5358).
-    await page.addInitScript(() => {
-      localStorage.setItem('trueppm.schedule.legend.collapsed.v1', 'false');
-    });
     await setupCatchAll(page);
     await setupApiMocks(page, {
       projects: PROJECTS,
@@ -225,31 +222,33 @@ test.describe('Sprint windows on the schedule canvas (#2738)', () => {
   }) => {
     await page.goto(BASE_URL);
 
-    const body = page.getByTestId('schedule-legend-body');
-    await expect(body.getByText('Sprint window')).toBeVisible();
+    const legend = page.getByTestId('schedule-legend-v2');
+    await expect(legend.getByText('Sprint window')).toBeVisible();
     // Same list as Scrum/Kanban — a second legend would re-introduce the "two
     // views" reading the band exists to deny.
-    await expect(body.getByText('Scrum')).toBeVisible();
-    await expect(page.getByTestId('schedule-legend')).toHaveCount(1);
+    await expect(legend.getByText('Scrum')).toBeVisible();
+    await expect(legend).toHaveCount(1);
   });
 
-  test('Display can turn the window off without changing anything else', async ({ page }) => {
+  test('More can turn the window off without changing anything else', async ({ page }) => {
     await page.goto(BASE_URL);
     await expect(page.getByRole('option', { name: /Sensor driver/ })).toBeVisible();
 
-    await page.getByRole('button', { name: /^Display/ }).click();
-    const toggle = page.getByRole('menuitemcheckbox', { name: 'Sprint windows' });
+    const menu = await openScheduleMore(page);
+    const toggle = menu.getByRole('menuitemcheckbox', { name: 'Sprint windows' });
     await expect(toggle).toHaveAttribute('aria-checked', 'true');
     await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    const reopened = await openScheduleMore(page);
+    await expect(
+      reopened.getByRole('menuitemcheckbox', { name: 'Sprint windows' }),
+    ).toHaveAttribute('aria-checked', 'false');
     await page.keyboard.press('Escape');
 
     // Not a view switch: the rows, the bars and the links are all still here.
     await expect(page.getByRole('option', { name: /Sensor driver/ })).toBeVisible();
     await expect(page.getByRole('option', { name: /^Site preparation/ })).toBeVisible();
-    // And the Display badge says a chart element is hidden, so nobody is left
-    // wondering where the band went.
-    await expect(page.getByRole('button', { name: /Display, 1 active filter/ })).toBeVisible();
+    // And the legend stops naming the window it no longer draws.
+    await expect(page.getByTestId('schedule-legend-v2').getByText('Sprint window')).toHaveCount(0);
   });
 
   test('the outline header grows by the rail, so the two halves stay aligned (#3012)', async ({
@@ -269,21 +268,17 @@ test.describe('Sprint windows on the schedule canvas (#2738)', () => {
 
     // Turning the windows off retracts the rail, and the header returns to the
     // ruler plus the marker lane — byte-identical to a waterfall project.
-    await page.getByRole('button', { name: /^Display/ }).click();
-    await page.getByRole('menuitemcheckbox', { name: 'Sprint windows' }).click();
-    await page.keyboard.press('Escape');
+    await runScheduleAction(page, 'Sprint windows');
     await expect.poll(async () => (await header.boundingBox())?.height).toBe(46);
   });
 
   test('the hidden-window choice survives a reload', async ({ page }) => {
     await page.goto(BASE_URL);
-    await page.getByRole('button', { name: /^Display/ }).click();
-    await page.getByRole('menuitemcheckbox', { name: 'Sprint windows' }).click();
-    await page.keyboard.press('Escape');
+    await runScheduleAction(page, 'Sprint windows');
 
     await page.reload();
-    await page.getByRole('button', { name: /^Display/ }).click();
-    await expect(page.getByRole('menuitemcheckbox', { name: 'Sprint windows' })).toHaveAttribute(
+    const menu = await openScheduleMore(page);
+    await expect(menu.getByRole('menuitemcheckbox', { name: 'Sprint windows' })).toHaveAttribute(
       'aria-checked',
       'false',
     );
@@ -331,10 +326,6 @@ test.describe('An empty sprint window is announced, without a new tab stop (#306
 
   test.beforeEach(async ({ page }) => {
     await setupAuth(page);
-    // The legend is closed by default (#5358).
-    await page.addInitScript(() => {
-      localStorage.setItem('trueppm.schedule.legend.collapsed.v1', 'false');
-    });
     await setupCatchAll(page);
     await setupApiMocks(page, {
       projects: PROJECTS,

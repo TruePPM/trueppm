@@ -18,6 +18,7 @@
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll, useFullToolbar } from './fixtures';
+import { openScheduleMore, scheduleToolbar } from './fixtures/shell2';
 
 const FIXTURE_PROJECT_ID = 'e2e-teach-00000000-0000-0000-0000-000000003134';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}/schedule`;
@@ -96,7 +97,7 @@ test.describe('the canvas column carries exactly one teacher (rule 363)', () => 
     await expect(page.getByRole('group', { name: 'How the outline works' })).toContainText(
       'insert (or “+ Item”), move, milestone',
     );
-    await expect(page.getByRole('button', { name: 'Add item' })).toBeVisible();
+    await expect(page.getByTestId('schedule-v2-add-task')).toBeVisible();
 
     await page.getByText('Foundation').click();
 
@@ -259,14 +260,11 @@ test.describe('empty-plan suppression (T4)', () => {
     await expect(page.getByText('Foundation')).toBeVisible();
     await expect(coachBar(page)).toBeVisible();
 
-    await page
-      .getByRole('toolbar', { name: 'Schedule toolbar' })
-      .getByRole('button', { name: 'Display' })
-      .click();
-    await page
-      .getByRole('menu', { name: 'Display options' })
-      .getByRole('menuitemcheckbox', { name: 'Critical path' })
-      .click();
+    await scheduleToolbar(page).getByRole('button', { name: 'Filter' }).click();
+    const filters = page.getByRole('dialog', { name: /^Filters/ });
+    // Shell v2 dims non-matching rows; "Only matching rows" is what removes them.
+    await filters.getByRole('checkbox', { name: 'Critical only' }).check();
+    await filters.getByRole('checkbox', { name: 'Only matching rows' }).check();
     await page.keyboard.press('Escape');
 
     await expect(page.locator('[data-row-id]')).toHaveCount(0);
@@ -289,7 +287,7 @@ test.describe('dismiss → restore stays a two-way door (#2959)', () => {
     await setup(page);
   });
 
-  test('pointer: the X hides it and Display ▸ How-to bar brings it back', async ({ page }) => {
+  test('pointer: the X hides it and More ▸ How-to bar brings it back', async ({ page }) => {
     await page.goto(BASE_URL);
     await expect(page.getByText('Foundation')).toBeVisible();
     await expect(coachBar(page)).toBeVisible();
@@ -297,20 +295,11 @@ test.describe('dismiss → restore stays a two-way door (#2959)', () => {
     await coachBar(page).click();
     await expect(coachBar(page)).toHaveCount(0);
 
-    // Scoped through the toolbar: `name` is a substring match and the dismiss
-    // control says "bring it back from Display options", so a bare 'Display'
-    // resolves to two buttons whenever the bar is up.
-    await page
-      .getByRole('toolbar', { name: 'Schedule toolbar' })
-      .getByRole('button', { name: 'Display' })
-      .click();
-    const menu = page.getByRole('menu', { name: 'Display options' });
-    await expect(menu).toBeVisible();
+    const menu = await openScheduleMore(page);
     const toggle = menu.getByRole('menuitemcheckbox', { name: 'How-to bar' });
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
     await toggle.click();
 
-    await page.keyboard.press('Escape');
     await expect(coachBar(page)).toBeVisible();
   });
 
@@ -325,18 +314,14 @@ test.describe('dismiss → restore stays a two-way door (#2959)', () => {
     await page.keyboard.press('Enter');
     await expect(coachBar(page)).toHaveCount(0);
 
-    await page
-      .getByRole('toolbar', { name: 'Schedule toolbar' })
-      .getByRole('button', { name: 'Display' })
-      .focus();
+    await page.getByTestId('schedule-v2-overflow').focus();
     await page.keyboard.press('Enter');
-    const menu = page.getByRole('menu', { name: 'Display options' });
+    const menu = page.getByTestId('schedule-v2-overflow-menu');
     await expect(menu).toBeVisible();
 
     const toggle = menu.getByRole('menuitemcheckbox', { name: 'How-to bar' });
     await toggle.focus();
     await page.keyboard.press('Enter');
-    await page.keyboard.press('Escape');
 
     await expect(coachBar(page)).toBeVisible();
   });
@@ -350,13 +335,12 @@ test.describe('dismiss → restore stays a two-way door (#2959)', () => {
     // fixed the one-way *dismissal*; the route back existed but the keyboard user was
     // dropped on the floor on the way to it.
     //
-    // The bar's own dismiss control says "bring it back from Display options", so that
-    // trigger is where focus belongs — the fix makes the label true for a keyboard user
-    // rather than only for someone who can see the toolbar.
+    // The toolbar's More button opens the menu that carries the toggle, so that is where
+    // focus belongs: a keyboard user can undo the dismissal from where they stand.
     //
-    // Note the sibling keyboard round-trip test above calls `.focus()` on the Display
-    // trigger explicitly after dismissing, which is exactly what hid this: it asserts
-    // the door opens, never where the user was standing when it did.
+    // Note the sibling keyboard round-trip test above calls `.focus()` on that button
+    // explicitly after dismissing, which is exactly what hid this: it asserts the door
+    // opens, never where the user was standing when it did.
     await page.goto(BASE_URL);
     await expect(page.getByText('Foundation')).toBeVisible();
 
@@ -364,18 +348,12 @@ test.describe('dismiss → restore stays a two-way door (#2959)', () => {
     await page.keyboard.press('Enter');
     await expect(coachBar(page)).toHaveCount(0);
 
-    // Scoped through the toolbar for the reason the sibling test records: `name` is a
-    // substring match, and while the bar is up its dismiss control also says "Display
-    // options", so a bare 'Display' would resolve to two buttons.
-    const displayTrigger = page
-      .getByRole('toolbar', { name: 'Schedule toolbar' })
-      .getByRole('button', { name: 'Display' });
-    await expect(displayTrigger).toBeFocused();
+    await expect(page.getByTestId('schedule-v2-overflow')).toBeFocused();
 
     // And it is genuinely the restoring control: Enter from here opens the menu that
     // carries the How-to bar toggle, with no intervening Tab.
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('menu', { name: 'Display options' })).toBeVisible();
+    await expect(page.getByTestId('schedule-v2-overflow-menu')).toBeVisible();
     await expect(
       page.getByRole('menuitemcheckbox', { name: 'How-to bar' }),
     ).toHaveAttribute('aria-checked', 'false');

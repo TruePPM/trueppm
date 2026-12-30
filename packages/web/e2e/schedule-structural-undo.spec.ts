@@ -19,6 +19,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
 import { outlineShape, setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { runScheduleAction } from './fixtures/shell2';
 
 const PROJECT_ID = 'e2e-undo-000000000-0000-0000-0000-000000002974';
 const BASE_URL = `/projects/${PROJECT_ID}/schedule`;
@@ -187,13 +188,12 @@ async function indentSurvey(page: Page, store: UndoStore) {
   // reads like a bug in the feature rather than a lost gesture.
   await expect.poll(() => store.indents.length, { timeout: 10_000 }).toBeGreaterThan(0);
   // Then gate on the app having *processed* the response, not merely sent the request.
-  // The trail button only exists once `recordAct` has run, which happens in the same
-  // pass that binds the ledger handle — so its appearance is the earliest point at
-  // which reading the outline back is meaningful. The refetch may still be in flight
-  // here, so callers poll for the new shape.
-  await expect(
-    page.getByRole('button', { name: /structural change.* this session/i }),
-  ).toBeVisible({ timeout: 15_000 });
+  // The ledger entry is written before the request and its operation id is bound in the
+  // success handler, which runs before the refetch it starts can redraw the outline.
+  // So the new shape on screen means the act can now be undone.
+  await expect
+    .poll(async () => (await outlineShape(page, NAMES)).Closeout, { timeout: 20_000 })
+    .toBe('2@1');
 }
 
 /** Gate on the whole outline being on screen before reading a baseline from it. */
@@ -230,8 +230,7 @@ test.describe('Schedule outline — structural undo (#2974)', () => {
       .poll(async () => await outlineShape(page, NAMES), { timeout: 20_000 })
       .toEqual({ Mobilization: '1@1', Survey: 'absent', Closeout: '2@1' });
 
-    await openTrail(page);
-    await page.getByRole('button', { name: /^Undo:/ }).click();
+    await runScheduleAction(page, 'Undo last change');
 
     await expect.poll(() => store.undos.length).toBe(1);
     // The assertion the issue is about: the *structure* came back, not just a 200.
@@ -260,16 +259,13 @@ test.describe('Schedule outline — structural undo (#2974)', () => {
     await expect(notice).toContainText('5d');
   });
 
-  test('⌘Z reverses the same act the trail button targets', async ({ page }) => {
+  test('⌘Z reverses the same act “Undo last change” targets', async ({ page }) => {
     const store = await setupStructuralStore(page);
     await page.goto(BASE_URL);
     await outlineReady(page);
 
     const before = await outlineShape(page, NAMES);
     await indentSurvey(page, store);
-    await expect
-      .poll(async () => (await outlineShape(page, NAMES)).Closeout, { timeout: 20_000 })
-      .toBe('2@1');
 
     await page.keyboard.press('ControlOrMeta+z');
 
@@ -288,9 +284,6 @@ test.describe('Schedule outline — structural undo (#2974)', () => {
     await outlineReady(page);
 
     await indentSurvey(page, store);
-    await expect
-      .poll(async () => (await outlineShape(page, NAMES)).Closeout, { timeout: 20_000 })
-      .toBe('2@1');
     const afterIndent = await outlineShape(page, NAMES);
 
     store.refuseWith = {
@@ -299,8 +292,7 @@ test.describe('Schedule outline — structural undo (#2974)', () => {
       changed: [{ task_id: 'utail', change: 'moved' }],
     };
 
-    await openTrail(page);
-    await page.getByRole('button', { name: /^Undo:/ }).click();
+    await runScheduleAction(page, 'Undo last change');
 
     await expect(page.getByText(/can no longer be undone/i)).toBeVisible();
     // Refusing means refusing: the indent is still in place.

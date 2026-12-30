@@ -99,6 +99,17 @@ const FIXTURE_SCHEDULE = {
 };
 
 type Page = import('@playwright/test').Page;
+type Locator = import('@playwright/test').Locator;
+
+/**
+ * The middle of a bar on the chart, read from its overlay option: where the canvas
+ * draws it depends on the height of the header above the chart.
+ */
+async function barCenter(bar: Locator): Promise<{ x: number; y: number }> {
+  const box = await bar.boundingBox();
+  if (!box) throw new Error('the bar has no box');
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
 
 async function setup(page: Page, scheduleResponse: { status: number; body: unknown }) {
   await page.addInitScript(() => {
@@ -318,7 +329,7 @@ test.describe('Program schedule view', () => {
 /**
  * The drill-down from a bar on the merged schedule into its own project, and back.
  * Bars are canvas pixels, so the spec double-clicks the first task bar where
- * fit-to-project draws it. A bar opens on double-click only.
+ * its overlay option says it is drawn. A bar opens on double-click only.
  */
 test.describe('Program schedule drill-down', () => {
   test('a task bar lands on that task in its project, and Back returns', async ({ page }) => {
@@ -355,9 +366,10 @@ test.describe('Program schedule drill-down', () => {
     await page.goto(programUrl);
     await expect(page.getByText(/Cross-project critical path/)).toBeVisible();
 
-    // Second row, on the March bar (viewport coordinates from the default 1280x720).
+    const bar = page.getByRole('option', { name: /^Design API, / });
     await expect(async () => {
-      await page.mouse.dblclick(544, 211);
+      const { x, y } = await barCenter(bar);
+      await page.mouse.dblclick(x, y);
       await expect(page).toHaveURL(/\/projects\/proj-a\/schedule\?task=t-a1/, { timeout: 1000 });
     }).toPass({ timeout: 15_000 });
 
@@ -377,15 +389,17 @@ test.describe('Program schedule bars are read-only (#5496)', () => {
     await expect(page.getByText(/Cross-project critical path/)).toBeVisible();
     const selected = page.locator('[role="option"][aria-selected="true"]');
 
-    // Second row, on the March bar (viewport coordinates from the default 1280x720).
-    await page.mouse.move(544, 211);
+    const bar = page.getByRole('option', { name: /^Design API, / });
+    const from = await barCenter(bar);
+    await page.mouse.move(from.x, from.y);
     await page.mouse.down();
-    await page.mouse.move(644, 211, { steps: 6 });
+    await page.mouse.move(from.x + 100, from.y, { steps: 6 });
     await page.mouse.up();
     await expect(selected).toHaveCount(0);
 
     await expect(async () => {
-      await page.mouse.click(544, 211);
+      const { x, y } = await barCenter(bar);
+      await page.mouse.click(x, y);
       await expect(selected).toHaveCount(1, { timeout: 1000 });
     }).toPass({ timeout: 15_000 });
   });
@@ -408,12 +422,13 @@ test.describe('A project the viewer cannot open (#5529)', () => {
       name: /^Helios Platform, .*, a project you cannot open$/,
     });
     await expect(lane).toBeAttached();
-    // First row, on the lane's March bar (viewport coordinates from the default 1280x720).
     await expect(async () => {
-      await page.mouse.click(544, 183);
+      const { x, y } = await barCenter(lane);
+      await page.mouse.click(x, y);
       await expect(lane).toHaveAttribute('aria-selected', 'true', { timeout: 1000 });
     }).toPass({ timeout: 15_000 });
-    await page.mouse.dblclick(544, 183);
+    const center = await barCenter(lane);
+    await page.mouse.dblclick(center.x, center.y);
     await lane.focus();
     await page.keyboard.press('Enter');
     // The other lane opens, so the keys did reach the chart.
@@ -650,7 +665,8 @@ test.describe('Program schedule export (issue 1292)', () => {
     });
     await page.goto(`/programs/${PROGRAM_ID}/schedule`);
 
-    await expect(page.getByText('No program schedule yet')).toBeVisible();
+    // The heading, not the text: the screen-reader announcer repeats it.
+    await expect(page.getByRole('heading', { name: 'No program schedule yet' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Export / Print' })).toHaveCount(0);
   });
 });
