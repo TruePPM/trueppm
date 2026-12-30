@@ -1005,9 +1005,10 @@ resources:
     # of all members of a cross-linked program. Per the sizing guide
     # (administration/sizing.md, #3831), from 0.5 plan 7 KiB per task per
     # concurrent recalculation plus ~140 MiB per worker process (0.4: ~30 KB per
-    # task). Measured 2026-12-30 (Apple M5 Pro, macOS, 10-task chains) up to
-    # 32,000 tasks; beyond that is extrapolation: two concurrent 100,000-task
-    # recalculations fit this 2Gi limit.
+    # task). Measured 2026-12-30 (Apple M5 Pro, macOS, 10-task chains, one
+    # recalculation at a time) up to 64,000 tasks. 100,000 tasks is unmeasured:
+    # extrapolation puts two concurrent ones too close to this 2Gi limit to
+    # rely on, so raise it to 3Gi for plans that large.
     limits:
       cpu: "1"
       memory: 2Gi

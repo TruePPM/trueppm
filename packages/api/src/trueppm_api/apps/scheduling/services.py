@@ -1157,7 +1157,6 @@ RECALC_DEFERRED_TASK_FIELDS: tuple[str, ...] = (
     "duration_unit",
     "duration_is_placeholder",
     "estimate_authority",
-    "sprint_pending",
     "parent_epic",
     "is_subtask",
 )
@@ -1170,15 +1169,12 @@ deferred column costs one query **per task**, which on a large project is far wo
 than the memory it saves, so a column belongs here only while nothing that runs on
 a loaded task reads it.
 
-The number of columns left also matters in itself. A model instance's ``__dict__``
-holds one key per loaded column (plus ``_state``), and CPython's dict table doubles
-past 42 keys: 1,584 bytes per task instead of 832. Loading a 43rd key costs about
-750 bytes on every task, so ``test_recalc_memory`` holds the loaded instance to 42.
-
 What that is checked against, by ``test_recalc_memory``: the single-project pass and
 the program pass, each over a first run and a re-dating run, covering the engine feed,
 summary rollups, milestone handling, write-back, shift events, notices and the delta
-broadcast; the on-read program view; and the commit moment's merged-date overlay.
+broadcast; the program pass's sprint slip conflicts (which read ``sprint_pending``,
+so that column is loaded); the on-read program view; and the commit moment's
+merged-date overlay.
 Anything else that starts reading loaded tasks, or any new loader, is not covered
 until it is added to those tests.
 """

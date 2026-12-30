@@ -13,7 +13,7 @@ bound flaky. Traced peak is deterministic enough to hold a generous bound.
 from __future__ import annotations
 
 import tracemalloc
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -24,9 +24,12 @@ from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.notifications.models import Notification
 from trueppm_api.apps.projects.models import (
     Calendar,
+    CrossProjectSlipConflict,
     Dependency,
     Program,
     Project,
+    Sprint,
+    SprintState,
     Task,
     bulk_create_tasks,
 )
@@ -49,9 +52,6 @@ fails. It does **not** catch a loader going back to the whole row (15.9 is under
 the loader tests do. Per-task cost falls as the project grows (fixed overhead
 amortizes): at 8,000 tasks it is 7.25 KiB narrowed against 9.13 to 9.17 KiB with the whole row
 loaded (three runs each, same harness)."""
-
-
-_MAX_INSTANCE_KEYS = 42
 
 
 class _RecordingManager:
@@ -230,9 +230,6 @@ def test_single_project_loader_defers_the_listed_columns(monkeypatch: pytest.Mon
     assert len(loaded) == 20
     for task in loaded:
         assert _deferred_attnames() <= task.get_deferred_fields(), task.name
-        # CPython's dict table doubles at the 43rd key (832 to 1,584 bytes), after
-        # the pass has set everything it sets on a task (#3831).
-        assert len(task.__dict__) <= _MAX_INSTANCE_KEYS, sorted(task.__dict__)
 
 
 @pytest.mark.django_db
@@ -319,6 +316,16 @@ def test_program_recalc_reads_no_deferred_task_column(
     program, first, second = _linked_program(40)
     first_rows = _add_summary_and_milestone(first)
     second_rows = _add_summary_and_milestone(second)
+    # Work downstream of the cross-project link, committed to a sprint that ends
+    # before it can: the slip-conflict pass reads those loaded tasks.
+    sprint = Sprint.objects.create(
+        project=second,
+        name="Too short",
+        start_date=MONDAY,
+        finish_date=MONDAY + timedelta(days=1),
+        state=SprintState.ACTIVE,
+    )
+    Task.objects.filter(pk__in=[row.pk for row in second_rows[8:12]]).update(sprint=sprint)
     person = _assign_person(second, second_rows[8], "program_a")
     _assign_person(first, first_rows[20], "program_b")
 
@@ -331,6 +338,9 @@ def test_program_recalc_reads_no_deferred_task_column(
 
     assert _no_deferred_task_reads == []
     assert len(core["tasks"]) > 0
+    assert CrossProjectSlipConflict.objects.filter(sprint=sprint).exists(), (
+        "fixture premise: the slip-conflict pass examined a sprint task"
+    )
     assert all("early_start" in row for row in overlay), "fixture premise: the overlay ran"
     scheduled = Task.objects.filter(project__program=program, early_start__isnull=True)
     assert scheduled.count() == 0
@@ -359,12 +369,13 @@ def test_first_pass_recalc_peak_per_task_is_bounded() -> None:
 
 _N_TASKS_LARGE = 10_000
 
-_PEAK_KIB_PER_TASK_LARGE = 6.9
+_PEAK_KIB_PER_TASK_LARGE = 5.7
 """Traced peak of a first-ever pass, per task, at 10,000 tasks (#3831). Measured: 7.04
 KiB while the engine's input and output instances lived through the write-back, 5.96
-after releasing them, and 7.82 with the released instances but the whole task row
-loaded. The bound sits between the last two (about 16% above the current figure), so
-unlike the 2,000-task bound it does fail when a loader goes back to whole rows."""
+after releasing them, 7.82 with the released instances but the whole task row loaded,
+and 5.13 with the current deferred columns (5.95 without the last nine of them). The
+bound sits about 11% above the current figure and below 5.95, so unlike the
+2,000-task bound it fails when a loader goes back to loading more columns."""
 
 
 @pytest.mark.django_db

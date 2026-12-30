@@ -85,8 +85,9 @@ MAX_EXPANDED_EDGES = 250_000
 # one-off manual runs, not reproduced by a test; the slow benchmarks run the cap itself
 # (100,000 tasks / 250,000 edges). Cost is linear in edges and the
 # engine is nowhere near memory-bound at 250,000, so the binding limit on a large
-# plan is the embedder's own footprint (the TruePPM API holds ~30 KB per task during a
-# recalculation), not this cap. It adds no unbounded product: MAX_LAG_DELTA_CELLS
+# plan is the embedder's own footprint (the TruePPM API's memory per task during a
+# recalculation is in its sizing guide, #3831), not this cap. It adds no unbounded
+# product: MAX_LAG_DELTA_CELLS
 # bounds distinct (type, lag) keys x index span independent of edge count. (The
 # MAX_PROJECT_WORK_DAYS bound is on durations and lags, not on edge count.) The
 # browser WASM engine's memory at this many edges is unmeasured. Mirrored in
