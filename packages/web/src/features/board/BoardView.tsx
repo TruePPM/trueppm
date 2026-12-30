@@ -1747,7 +1747,12 @@ export function BoardView() {
   useEffect(() => {
     setChangesetSurface('board');
   }, []);
-  const { columns: rawColumns, save: saveBoardConfig } = useBoardConfig(projectIdOrNull);
+  const {
+    columns: rawColumns,
+    save: saveBoardConfig,
+    isLoading: boardConfigLoading,
+    loadFailed: boardConfigFailed,
+  } = useBoardConfig(projectIdOrNull);
   const { tasks, isLoading, error } = useScheduleTasks();
   // Board-local transient notices (web rule 183). Two writers, both ephemeral and
   // both about the drop that just happened: the scope-injection notice (#1140 — a
@@ -3529,7 +3534,14 @@ export function BoardView() {
             }
             evmMode={evmMode}
             onEvmChange={setEvmMode}
-            onOpenColumns={() => setShowSettings(true)}
+            onOpenColumns={() => {
+              // Saving writes every column, so the panel never opens on the stand-in defaults.
+              if (boardConfigLoading || boardConfigFailed) {
+                toast.error("Couldn't load this board's columns — try again.");
+                return;
+              }
+              setShowSettings(true);
+            }}
             onOpenCheatsheet={() => setShowCheatsheet(true)}
             onOpenTrash={projectId ? () => setTaskTrashOpen(true) : undefined}
             onShare={canShareBoard && projectId ? () => setShareOpen(true) : undefined}

@@ -296,6 +296,25 @@ describe('ProjectWorkflowPage — Statuses section', () => {
     expect(within(statusSection).getByText('Done')).toBeInTheDocument();
   });
 
+  it('offers no edit, only a retry, when the columns could not be read', () => {
+    const retry = vi.fn();
+    useBoardConfig.mockReturnValue({
+      columns: [makeColumn({ status: 'BACKLOG', label: 'Backlog' })],
+      isLoading: false,
+      loadFailed: true,
+      retry,
+      save: boardSave,
+    });
+    renderPage();
+    const statusSection = screen.getByRole('region', { name: /Statuses/i });
+    // The stand-in defaults must not be on screen as if they were this project's.
+    expect(within(statusSection).queryByText('Backlog')).not.toBeInTheDocument();
+    expect(within(statusSection).queryByRole('button', { name: /Rename/ })).not.toBeInTheDocument();
+    fireEvent.click(within(statusSection).getByRole('button', { name: /retry|try again/i }));
+    expect(retry).toHaveBeenCalledOnce();
+    expect(boardSave).not.toHaveBeenCalled();
+  });
+
   it('hides edit controls for MEMBER role and reads "Visible"/"Hidden" instead of a toggle', () => {
     useCurrentUserRole.mockReturnValue({ role: ROLE_MEMBER, isLoading: false });
     renderPage();

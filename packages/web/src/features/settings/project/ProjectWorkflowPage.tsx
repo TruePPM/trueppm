@@ -822,7 +822,7 @@ function StatusesSection({
   projectId: string | undefined;
   canEdit: boolean;
 }) {
-  const { columns, isLoading, save } = useBoardConfig(projectId ?? null);
+  const { columns, isLoading, loadFailed, retry, save } = useBoardConfig(projectId ?? null);
   const [pendingColumns, setPendingColumns] = useState<BoardColumnDef[] | null>(null);
   const effective = pendingColumns ?? columns;
 
@@ -894,6 +894,9 @@ function StatusesSection({
 
       {isLoading ? (
         <LoadingSkeleton label="Loading statuses…" rows={5} className="px-4 py-6" />
+      ) : loadFailed ? (
+        // `columns` are the defaults here, and every edit saves the whole list.
+        <QueryErrorState message="Couldn't load this project's statuses." onRetry={retry} />
       ) : (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext

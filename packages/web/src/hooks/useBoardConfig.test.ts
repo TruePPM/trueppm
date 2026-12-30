@@ -89,6 +89,19 @@ describe('useBoardConfig', () => {
     expect(done.visible).toBe(false);
   });
 
+  it('refuses to save over a config it never read, and can retry the read', async () => {
+    getMock.mockRejectedValueOnce(new Error('boom')).mockResolvedValue({ data: API_COLUMNS });
+    const { result } = renderHook(() => useBoardConfig('p1'), { wrapper });
+    await waitFor(() => expect(result.current.loadFailed).toBe(true));
+    await act(async () => {
+      await expect(result.current.save(result.current.columns)).rejects.toThrow('not loaded');
+    });
+    expect(putMock).not.toHaveBeenCalled();
+
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.loadFailed).toBe(false));
+  });
+
   it('saves in snake_case without echoing server-derived lane fields, then seeds the cache', async () => {
     getMock.mockResolvedValue({ data: API_COLUMNS });
     const { result } = renderHook(() => useBoardConfig('p1'), { wrapper });
