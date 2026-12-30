@@ -5,7 +5,12 @@ import {
 } from './scheduleRowFilter';
 import { ROW_VOCABULARY, countRows, outlineWidthValueText } from './rowVocabulary';
 import { useFeatureFlag } from '@/lib/featureFlags';
-import { ScheduleToolbarV2, type V2ActionItem, type V2ActionSection } from './v2/ScheduleToolbarV2';
+import {
+  HIT_TARGET,
+  ScheduleToolbarV2,
+  type V2ActionItem,
+  type V2ActionSection,
+} from './v2/ScheduleToolbarV2';
 import { ScheduleLegendV2, type ScheduleLegendV2Props } from './v2/ScheduleLegendV2';
 import { ScheduleFeasibilityBanner } from './v2/ScheduleFeasibilityBanner';
 import { useCapExemptIds } from './v2/useCapExemptIds';
@@ -39,7 +44,7 @@ import {
   type PointerEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
-import { useLocation } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { usePageSearchParams } from '@/hooks/usePageSearchParams';
 import { formatChord } from '@/lib/platform';
 import { useProjectId } from '@/hooks/useProjectId';
@@ -50,6 +55,8 @@ import {
   parseAuthorIntent,
   type AuthorIntent,
 } from './authorParam';
+import { authorModeWord, projectModeWord, type AuthorModeWord } from './authorModeWord';
+import { PlanStateReadout, planStateMenuLabel, planStateSlot } from './PlanStateReadout';
 import { nextUndated } from './buildMode/undatedNav';
 import { ancestorIdsOf } from './unscheduledSelection';
 import type { GanttEngine, GanttScaleData } from './engine';
@@ -2705,6 +2712,8 @@ export function ScheduleView() {
   // subsequent keystroke 403s (#3034). `canAuthorPlan` resolves the same rule the
   // server enforces, and returns false until the project query lands.
   const hasEditRights = canAuthorPlan(projectDetail?.can_author);
+  // `Author` before the plan is committed, `Amend` after (#3260).
+  const modeWord = projectModeWord(projectDetail);
   // Task CONTENT only (#3053). This flag used to front two server permissions that
   // are not the same rule, and was therefore wrong for one band whichever way it
   // resolved — see `dependenciesReadOnly` below for the split and the ruling.
@@ -4817,7 +4826,9 @@ export function ScheduleView() {
         // the mode actually changes — the confirm announces its own outcome.
         if (!requestAuthorToggle()) return;
         const said =
-          next === 'read' ? 'Read mode. Edits are blocked.' : 'Author mode. Edits are allowed.';
+          next === 'read'
+            ? 'Read mode. Edits are blocked.'
+            : `${modeWord} mode. Edits are allowed.`;
         if (ariaLiveRef.current) ariaLiveRef.current.textContent = said;
         setScheduleActionToast({ message: said });
       };
@@ -4973,6 +4984,7 @@ export function ScheduleView() {
     };
     return out;
   }, [
+    modeWord,
     projectId,
     readOnly,
     undoStructuralAct,
@@ -5303,7 +5315,9 @@ export function ScheduleView() {
               ? [
                   {
                     label:
-                      authorMode.mode === 'read' ? 'Switch to Author mode' : 'Switch to Read mode',
+                      authorMode.mode === 'read'
+                        ? `Switch to ${modeWord} mode`
+                        : 'Switch to Read mode',
                     onSelect: requestAuthorToggle,
                   },
                 ]
@@ -5321,6 +5335,13 @@ export function ScheduleView() {
       {shellV2 ? (
         <ScheduleToolbarV2
           phone={isMobile}
+          {...planStateSlot({
+            projectId,
+            project: projectDetail,
+            canAuthor: hasEditRights,
+            baselineName: activeBaselineName,
+            className: HIT_TARGET,
+          })}
           onFit={() => engine?.fitToProject()}
           canAddTask={hasEditRights && !readOnly}
           onAddTask={isMobile ? () => setShowAddForm(true) : handleToolbarAddTask}
@@ -5616,6 +5637,7 @@ export function ScheduleView() {
         allTasks={allTasks}
         projectId={projectId}
         readOnly={readOnly}
+        readMode={hasEditRights && authorMode.mode === 'read'}
         canLinkDependencies={!dependenciesReadOnly}
         legendTriggerRef={legendTriggerRef}
         canEditRow={canEditRow}
@@ -5873,6 +5895,7 @@ export function ScheduleView() {
         taskTrashOpen={taskTrashOpen}
         setTaskTrashOpen={setTaskTrashOpen}
         baselinedAuthorGate={baselinedAuthorGate}
+        modeWord={modeWord}
         canCaptureBaseline={canCaptureBaseline}
         captureBaselineConfirmOpen={captureBaselineConfirmOpen}
         setCaptureBaselineConfirmOpen={setCaptureBaselineConfirmOpen}
@@ -5999,6 +6022,8 @@ interface ScheduleOverlayLayerProps {
   ariaLiveRef: DomRef;
   ariaAssertiveRef: DomRef;
   scheduleCommit: ReturnType<typeof useScheduleCommit>;
+  /** `Amend` once the plan is committed (#3260). */
+  modeWord: AuthorModeWord;
   currentRole: number | null;
   /** `!hasEditRights || authorMode.mode === 'read'` (#3812) — threaded into the
    *  task detail drawer's Save gate the same way #3809 threaded it into
@@ -6094,6 +6119,7 @@ function ScheduleOverlayLayer({
   taskTrashOpen,
   setTaskTrashOpen,
   baselinedAuthorGate,
+  modeWord,
   canCaptureBaseline,
   captureBaselineConfirmOpen,
   setCaptureBaselineConfirmOpen,
@@ -6356,8 +6382,9 @@ function ScheduleOverlayLayer({
           baselineName={baselinedAuthorGate.confirmBaselineName}
           canCaptureBaseline={canCaptureBaseline}
           onCancel={baselinedAuthorGate.cancel}
+          word={modeWord}
           onConfirm={() => {
-            const said = 'Author mode. Edits are allowed.';
+            const said = `${modeWord} mode. Edits are allowed.`;
             if (ariaLiveRef.current) ariaLiveRef.current.textContent = said;
             baselinedAuthorGate.confirm();
           }}
@@ -6403,6 +6430,7 @@ function ScheduleOverlayLayer({
       {/* Task detail drawer — sections fetch their own data via the registry (ADR-0050). */}
       {projectId && (
         <TaskDetailDrawer
+          authorWord={modeWord}
           task={selectedTask}
           projectId={projectId}
           // #4892: Why critical renders only in the Schedule drawer; its task
@@ -6766,6 +6794,8 @@ function buildDemotedItems(ctx: {
   pins: ToolbarPins;
   legendCollapsed: boolean;
   onToggleLegend: () => void;
+  planStateLabel: string | undefined;
+  onOpenOverview: () => void;
 }): { crowdedOut: ToolbarOverflowItem[]; unpinned: ToolbarOverflowItem[] } {
   // Read hides authoring rows here exactly as it does in the bar (#3748).
   const authoring = ctx.projectId !== null && ctx.hasEditRights && !ctx.readOnly;
@@ -6782,6 +6812,19 @@ function buildDemotedItems(ctx: {
               id: 'legend',
               label: ctx.legendCollapsed ? 'Show legend' : 'Hide legend',
               onSelect: ctx.onToggleLegend,
+            },
+          },
+        ]
+      : []),
+    ...(ctx.composition.planState === 'overflow' && ctx.planStateLabel
+      ? [
+          {
+            pinned: true,
+            item: {
+              kind: 'action' as const,
+              id: 'plan-state',
+              label: ctx.planStateLabel,
+              onSelect: ctx.onOpenOverview,
             },
           },
         ]
@@ -6972,6 +7015,7 @@ interface ScheduleToolbarProps {
 }
 
 function ScheduleToolbar(props: ScheduleToolbarProps) {
+  const navigate = useNavigate();
   const {
     bulkEditSelectionCount,
     onBulkEdit,
@@ -7081,6 +7125,8 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
     buildModeActive,
     authorMode,
     activeBaselineName ?? '',
+    // The mode chip's word and the plan-state readout both change width (#3260).
+    projectDetail?.lifecycle ?? '',
     projectId ?? '',
     pendingCount > 0,
     visibleTasks.length,
@@ -7136,6 +7182,7 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
           onToggleMode={onToggleAuthorMode}
           onShowCheatsheet={() => setCheatsheetOpen(true)}
           baselineName={activeBaselineName}
+          word={authorModeWord(projectDetail?.lifecycle)}
         />
       )}
       {buildModeActive && !hasEditRights && (
@@ -7282,6 +7329,17 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
           `data-toolbar-spacer` is what lets the fit measurement charge it its
           floor rather than its stretch (see `measureToolbarContent`). */}
       <div data-toolbar-spacer className="flex-1 min-w-[8px]" />
+
+      {/* Plan state (#3260): read-only, links to Overview. Shortens with the counts. */}
+      {projectId && composition.planState === 'bar' && (
+        <PlanStateReadout
+          projectId={projectId}
+          lifecycle={projectDetail?.lifecycle}
+          canAuthor={hasEditRights}
+          baselineName={activeBaselineName}
+          compact={composition.counts === 'mid' || composition.counts === 'min'}
+        />
+      )}
 
       {/* Project-health summary chip (#248) — standalone read-only status. */}
       <ScheduleSummaryChip
@@ -7560,6 +7618,8 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
               pins,
               legendCollapsed,
               onToggleLegend: toggleLegend,
+              planStateLabel: planStateMenuLabel(projectDetail?.lifecycle, hasEditRights),
+              onOpenOverview: () => void navigate(`/projects/${projectId}/overview`),
             }),
             selectionCount: bulkEditSelectionCount,
             onBulkEdit,
@@ -7620,6 +7680,8 @@ interface ScheduleMainAreaProps {
   allTasks: Task[];
   projectId: string | null;
   readOnly: boolean;
+  /** The reader chose Read mode; says nothing about permission. */
+  readMode: boolean;
   /**
    * May this reader author a given row? (web rule 302, #2960)
    *
@@ -7966,6 +8028,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
     allTasks,
     projectId,
     readOnly,
+    readMode,
     canEditRow,
     outlineRendered,
     scheduleSeeding,
@@ -8080,6 +8143,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
         tasks={allTasks}
         projectId={projectId}
         readOnly={readOnly}
+        readMode={readMode}
         isLoading={isLoading}
         error={error}
         onAddTask={() => setShowAddForm(true)}

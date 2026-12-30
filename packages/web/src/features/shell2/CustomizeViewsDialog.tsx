@@ -9,6 +9,8 @@ import {
 } from '@/hooks/useProjectViews';
 import { useWorkspaceSettings } from '@/features/settings/hooks/useWorkspaceSettings';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useUpdateViewBadges } from '@/hooks/useViewBadges';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { AREA_LABEL, areaForProjectView } from '@/lib/capabilities';
 import { lensLabel } from './ViewsRow3';
@@ -92,6 +94,8 @@ export function CustomizeViewsDialog({
   const errorId = useId();
   const update = useUpdateProjectViews(projectId);
   const reset = useResetProjectViews(projectId);
+  const { user } = useCurrentUser();
+  const badges = useUpdateViewBadges();
   // Read only when the dialog opens, so the header costs no extra request.
   const workspaceName = useWorkspaceSettings().data?.name;
   const { formatInstantDate } = useUserDateFormat();
@@ -160,6 +164,29 @@ export function CustomizeViewsDialog({
             );
           })}
         </ul>
+        <div className="flex min-h-12 items-center gap-3 border-t border-p1-hairline py-1.5">
+          <div className="min-w-0 flex-1">
+            <div className="text-sm">Live-state badges on tabs</div>
+            <div id={`${titleId}-badges`} className="text-xs text-p1-text-3">
+              Sprint day, WIP limit and critical slip. Applies to all your projects.
+            </div>
+          </div>
+          <Toggle
+            on={user?.view_badges === true}
+            onChange={(on) => badges.mutate(on)}
+            onLabel="On"
+            offLabel="Off"
+            ariaLabel="Live-state badges on tabs"
+            describedBy={`${titleId}-badges`}
+            softDisabled={!user}
+            busy={badges.isPending}
+          />
+        </div>
+        {badges.isError && (
+          <p role="alert" className="mt-2 text-sm text-p1-critical">
+            That setting couldn&apos;t be saved. Try again.
+          </p>
+        )}
         {(error || failed) && (
           <p id={errorId} role="alert" className="mt-2 text-sm text-p1-critical">
             {error ?? "Your views couldn't be saved. Try again."}

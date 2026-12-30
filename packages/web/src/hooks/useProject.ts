@@ -455,6 +455,13 @@ export interface ApiProjectDetail {
    */
   can_subscribe_live?: boolean;
   /**
+   * Whether planning detail starts open for the caller (ADR-1766, #2863). A display
+   * default the server owns, never a permission: read it through
+   * `foldsPlanningDetail`, which folds only on an affirmative `false`. Optional so an
+   * older server or fixture reads as "not folded".
+   */
+  shows_planning_detail?: boolean;
+  /**
    * Today on the PROJECT's clock as the server resolves it, `YYYY-MM-DD` (#3075, #5213):
    * the project's time zone, else the workspace's, else the server's.
    *

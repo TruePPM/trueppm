@@ -1231,6 +1231,9 @@ def resolve_user(ctx: ProviderContext, claims: dict[str, Any]) -> tuple[Any, boo
     # preserves an existing user's password; freshly created users have none.
     user.set_unusable_password()
     user.save(update_fields=["password"])
+    from trueppm_api.apps.notifications.services import apply_new_account_defaults
+
+    apply_new_account_defaults(user)  # new accounts start on signal-only (#1137)
 
     role = oidc_role_for(claims, ctx.policy)
     WorkspaceMembership.objects.create(

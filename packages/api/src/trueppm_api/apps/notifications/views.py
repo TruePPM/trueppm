@@ -53,11 +53,8 @@ from .channels import valid_matrix_channels
 from .models import (
     DEFAULT_PREFERENCES,
     PROJECT_NOTIFICATION_DEFAULT_MATRIX,
-    SIGNAL_ONLY_EVENTS,
-    UNMUTABLE_IN_APP_EVENTS,
     EmailTransportMode,
     Notification,
-    NotificationChannel,
     NotificationPreference,
     ProjectNotificationEventType,
     ProjectNotificationPreference,
@@ -76,7 +73,12 @@ from .serializers import (
     WorkspaceEmailSettingsDocumentSerializer,
     WorkspaceEmailSettingsSerializer,
 )
-from .services import get_or_create_default_preferences, get_or_create_notification_settings
+from .services import (
+    default_enabled,
+    get_or_create_default_preferences,
+    get_or_create_notification_settings,
+    set_signal_only_default,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -434,9 +436,9 @@ class NotificationPreferenceViewSet(
     GET    /me/notification-preferences/
     PATCH  /me/notification-preferences/{id}/     { enabled: bool }
 
-    First GET backfills DEFAULT_PREFERENCES (Priya's email-OFF flip from V2 VoC)
-    if the user has no rows yet — lazy initialization so user-create doesn't
-    have to know about this table.
+    First GET backfills the user's default profile (``services.default_enabled``)
+    if the user has no rows yet, so user-create writes no rows of this table: a new
+    account carries only the profile marker (#1137).
     """
 
     serializer_class = NotificationPreferenceSerializer
@@ -495,9 +497,9 @@ class NotificationPreferenceViewSet(
 
         Body: ``{"preset": "signal_only" | "everything"}``.
 
-        - ``signal_only`` — the contributor profile: in-app ON for the two
-          attention-worthy events (task.blocked, task.due_date_changed), every
-          other (event, channel) row OFF. This is Priya's escape from a noisy
+        - ``signal_only`` — the contributor profile: in-app ON for blocked tasks,
+          changed deadlines and @mentions (plus the in-app notices that cannot be
+          muted), every other (event, channel) row OFF. This is Priya's escape from a noisy
           default without auditing the full grid cell-by-cell.
         - ``everything`` — restore the enabled state from DEFAULT_PREFERENCES.
 
@@ -526,18 +528,13 @@ class NotificationPreferenceViewSet(
             # Ensure the full row set exists before we toggle (a brand-new user may
             # have no rows yet — same lazy backfill the list view performs).
             get_or_create_default_preferences(user)
+            # Record the choice too, so a cell added by a later event type follows
+            # the profile the user picked rather than the one they started on.
+            set_signal_only_default(user, preset == "signal_only")
             prefs = list(NotificationPreference.objects.filter(user=user))
             if preset == "signal_only":
                 for p in prefs:
-                    p.enabled = (
-                        p.channel == NotificationChannel.IN_APP
-                        and p.event_type in SIGNAL_ONLY_EVENTS
-                    ) or (
-                        # The in-app row of these is written whatever the cell says
-                        # (ADR-1485 D8), so the stored cell must not read as muted.
-                        p.channel == NotificationChannel.IN_APP
-                        and p.event_type in UNMUTABLE_IN_APP_EVENTS
-                    )
+                    p.enabled = default_enabled(p.event_type, p.channel, quiet=True)
             else:  # everything
                 default_map = {(e, c): enabled for (e, c, enabled) in DEFAULT_PREFERENCES}
                 for p in prefs:

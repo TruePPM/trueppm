@@ -12,6 +12,8 @@ The **mode chip** comes first, ahead of `+ Item`, because it decides whether the
 
 :::note[Ships in 0.5]
 The baseline name on the Read chip and the View only badge ships in 0.5. In 0.4 the Read chip does not name the baseline. In 0.5, in **Read** mode the chip names the active baseline plainly (for example **Read only · Baseline v1 · Switch to Author to edit**), and the **View only** badge carries the same name, so you can see which baseline the plan is compared with without opening a menu. Nothing is shown while baselines are loading or when none is active. Below 1280px wide the "Switch to Author to edit" hint is hidden and the name shortens; both stay in the chip's accessible name.
+
+Once a plan is committed, 0.5 will say **Amend** wherever the chip says **Author**. See [Plan state and Amend](/features/schedule-build-mode/#plan-state-and-amend).
 :::
 
 ![The Schedule view toolbar: item and milestone insert controls, the Author mode chip, display and zoom controls, Today, Fit to project, and Export PDF](../../../assets/screenshots/schedule-toolbar.webp)

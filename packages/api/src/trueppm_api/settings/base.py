@@ -2823,7 +2823,7 @@ SPECTACULAR_SETTINGS = {
         "BaselineComparisonPresenceEnum": (
             "trueppm_api.apps.projects.baseline_comparison.PRESENCE"
         ),
-        "GroupEnum": ["phase", "person", "none"],
+        "GroupEnum": ["phase", "person", "epic", "none"],
         # #3300: read as `rolls_up_as` and as its `before` / `after`; one component.
         "TaskRollupBasisEnum": (
             "trueppm_api.apps.projects.task_classification_defaults.ROLLUP_BASIS_CHOICES"

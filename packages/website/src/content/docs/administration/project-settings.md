@@ -539,6 +539,12 @@ setting governs uploaded files, not references. See
 The **Surfaces** page turns optional surfaces on or off for this project. Each inherits a
 default from the project's [methodology](#methodology) unless overridden here.
 
+:::note[Ships in 0.5]
+The Monte-Carlo forecast will have one exception: an Agile project with at least one completed
+sprint will have it on by default. A canceled sprint does not count, and an explicit setting on
+this page still wins. See [Monte Carlo](/features/monte-carlo/#where-it-is-on-by-default).
+:::
+
 Hiding a surface removes its chrome only — **the data stays computed and reachable by
 direct link.** Turning off the Schedule surface does not stop CPM from running or make
 the schedule private; it removes the navigation entry. Treat this as decluttering, not

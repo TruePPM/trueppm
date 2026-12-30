@@ -398,10 +398,14 @@ export function CalendarView() {
   // "My tasks only" (#3171) is client-side: assignments are already on each task,
   // and the server's own `is_me` flag (not a user-id comparison here) names the
   // current user's roster resource. While that lookup is in flight the filter is
-  // not applied, so a slow roster never flashes an empty calendar.
-  const { resourceIds: myResourceIds, isLoading: myResourceLoading } =
-    useCurrentUserResourceId(projectId);
-  const applyMine = mineOnly && !myResourceLoading;
+  // not applied, so a slow roster never flashes an empty calendar; a failed one is
+  // said rather than read as "nothing assigned to you".
+  const {
+    resourceIds: myResourceIds,
+    isLoading: myResourceLoading,
+    isError: myResourceFailed,
+  } = useCurrentUserResourceId(projectId);
+  const applyMine = mineOnly && !myResourceLoading && !myResourceFailed;
   const tasks = applyMine ? filterTasksByResource(allTasks, myResourceIds) : allTasks;
   const mineOnlyEmpty = applyMine && allTasks.length > 0 && tasks.length === 0;
   // Swimlanes are a Week-grid concept; the phone agenda has no row to split.
@@ -579,6 +583,11 @@ export function CalendarView() {
         />
       )}
 
+      {mineOnly && myResourceFailed && (
+        <p role="alert" className="px-3 py-2 text-sm text-neutral-text-secondary">
+          Couldn&apos;t load the project roster, so every task is shown.
+        </p>
+      )}
       {/* Calendar grid — fills remaining height. Distinguish loading / error /
           empty from a populated grid (rule 246/248): a failed or in-flight fetch
           must never masquerade as "no tasks yet". */}

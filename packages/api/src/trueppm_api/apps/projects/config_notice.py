@@ -991,12 +991,13 @@ def capture_workspace_surfaces(workspace: Any) -> dict[Any, ProjectSurfaceSnapsh
     never blank, so resolution never loads the program).
     """
     from .models import Project
+    from .surface_visibility import with_completed_sprint
 
     return {
         row.pk: capture_project_surface(row, workspace=workspace)
-        for row in Project.objects.filter(is_deleted=False, is_archived=False).iterator(
-            chunk_size=500
-        )
+        for row in with_completed_sprint(
+            Project.objects.filter(is_deleted=False, is_archived=False)
+        ).iterator(chunk_size=500)
     }
 
 
@@ -1016,11 +1017,12 @@ def notify_workspace_surface_changes(
     existing project and there is nothing to announce.
     """
     from .models import Project
+    from .surface_visibility import with_completed_sprint
 
     changes: list[SurfaceChange] = []
-    for row in Project.objects.filter(pk__in=list(before), is_deleted=False).iterator(
-        chunk_size=500
-    ):
+    for row in with_completed_sprint(
+        Project.objects.filter(pk__in=list(before), is_deleted=False)
+    ).iterator(chunk_size=500):
         change = collect_project_surface_change(row, before=before[row.pk], workspace=workspace)
         if change is not None:
             changes.append(change)

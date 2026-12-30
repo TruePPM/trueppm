@@ -9,6 +9,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import type { TaskScheduleRow } from '@/api/types';
+import { registry } from '@/lib/widget-registry';
 import { scheduleRowToApiTask, useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { TaskDetailPage } from './TaskDetailPage';
 
@@ -17,6 +18,10 @@ const { getMock, mutate } = vi.hoisted(() => ({ getMock: vi.fn(), mutate: vi.fn(
 vi.mock('@/api/client', () => ({ apiClient: { get: getMock } }));
 vi.mock('@/hooks/useProjectRef', () => ({ useProjectRef: () => undefined }));
 vi.mock('@/hooks/useCurrentUserRole', () => ({ useCurrentUserRole: () => ({ role: 300 }) }));
+const project = vi.hoisted(() => ({
+  data: undefined as { shows_planning_detail: boolean } | undefined,
+}));
+vi.mock('@/hooks/useProject', () => ({ useProject: () => project }));
 vi.mock('@/hooks/useTaskMutations', () => ({ useUpdateTask: () => ({ mutate }) }));
 vi.mock('./TaskDetailDrawer', () => ({ SectionList: () => <div data-testid="section-list" /> }));
 vi.mock('./TaskScheduleStrip', () => ({ TaskScheduleStrip: () => <div /> }));
@@ -48,7 +53,7 @@ const SLIM: TaskScheduleRow = {
   remaining_duration: 3,
   percent_complete: 0,
   planned_start: null,
-    effective_start_floor: null,
+  effective_start_floor: null,
   deadline: null,
   early_start: '2026-01-05',
   early_finish: '2026-01-07',
@@ -97,6 +102,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  project.data = undefined;
   vi.clearAllMocks();
 });
 
@@ -151,5 +157,14 @@ describe('TaskDetailPage over the slim Schedule bootstrap (#3382)', () => {
     expect(await screen.findByText('real')).toBeInTheDocument();
     await blurDescriptionUntouched();
     expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it('offers no Advanced disclosure when there is nothing to put in it', async () => {
+    vi.spyOn(registry, 'get').mockReturnValue([]);
+    project.data = { shows_planning_detail: false };
+    renderPage({ withSchedule: false });
+    releaseWalk();
+    expect(await screen.findByText('real')).toBeInTheDocument();
+    expect(screen.queryByTestId('task-page-advanced')).not.toBeInTheDocument();
   });
 });

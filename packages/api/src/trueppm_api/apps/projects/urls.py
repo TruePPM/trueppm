@@ -40,6 +40,10 @@ from trueppm_api.apps.projects.ceremony_views import (
     ProjectGuardrailPolicyView,
 )
 from trueppm_api.apps.projects.cost_views import ProjectCostView
+from trueppm_api.apps.projects.critical_downstream_views import (
+    CriticalDownstreamDetailView,
+    CriticalDownstreamView,
+)
 from trueppm_api.apps.projects.decisions_views import ProjectDecisionsPolicyView
 from trueppm_api.apps.projects.expense_views import ExpenseViewSet
 from trueppm_api.apps.projects.key_views import KeySuggestionView, ResolveView
@@ -325,6 +329,16 @@ urlpatterns = [
         "projects/<project_pk>/baselines/<baseline_pk>/compare/<to_baseline_pk>/",
         BaselineComparisonView.as_view(),
         name="project-baselines-compare",
+    ),
+    path(
+        "projects/<str:pk>/critical-downstream/",
+        CriticalDownstreamView.as_view(),
+        name="project-critical-downstream",
+    ),
+    path(
+        "projects/<str:pk>/critical-downstream/<uuid:task_id>/",
+        CriticalDownstreamDetailView.as_view(),
+        name="project-critical-downstream-detail",
     ),
     path(
         "projects/<str:pk>/schedule/whatif/",

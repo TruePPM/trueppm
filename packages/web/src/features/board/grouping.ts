@@ -98,7 +98,10 @@ export function epicLaneId(task: Task): string {
  * alphabetically by epic name with the "(No epic)" lane pinned last, and only
  * lanes that actually hold cards are returned (no empty-epic noise).
  */
-export function buildEpicLanes(allTasks: Task[], epicNames: Map<string, string>): BoardLane[] {
+export function buildEpicLanes(
+  allTasks: Task[],
+  epicNames: ReadonlyMap<string, string>,
+): BoardLane[] {
   const byLane = new Map<string, { name: string; tasks: Task[] }>();
   for (const t of allTasks) {
     if (t.isSummary || t.taskType === 'epic') continue;

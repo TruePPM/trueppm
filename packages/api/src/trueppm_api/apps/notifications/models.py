@@ -67,7 +67,7 @@ class NotificationEventType(models.TextChoices):
     TASK_DUE_DATE_CHANGED = "task.due_date_changed", "Due date changed on my task"
     COMMENT_ON_MY_TASK = "comment_on_my_task", "Comment on my task"
     # Contributor signal (#855, #476) — fires when a task I own is flagged blocked
-    # by someone else. One of the two events in the SIGNAL_ONLY_EVENTS preset.
+    # by someone else. Part of the SIGNAL_ONLY_EVENTS preset.
     TASK_BLOCKED = "task.blocked", "A task I own is blocked"
     # Sprint-close bridge digest (#861) — the PM cohort is told when a closed
     # sprint's reforecast materially shifts a bound milestone's finish. Email
@@ -506,7 +506,7 @@ DEFAULT_PREFERENCES: list[tuple[str, str, bool]] = [
     (NotificationEventType.COMMENT_ON_MY_TASK, NotificationChannel.IN_APP, True),
     (NotificationEventType.COMMENT_ON_MY_TASK, NotificationChannel.EMAIL, False),
     # Blocked signal (#855): in-app ON, email OFF — same opt-in-email rule. This
-    # event is one of the two kept ON by the Signal-only preset below.
+    # event is one of those the Signal-only preset below keeps ON.
     (NotificationEventType.TASK_BLOCKED, NotificationChannel.IN_APP, True),
     (NotificationEventType.TASK_BLOCKED, NotificationChannel.EMAIL, False),
     # #861 — the bridge digest is the deliberate exception to the email-OFF
@@ -613,9 +613,9 @@ DEFAULT_PREFERENCES: list[tuple[str, str, bool]] = [
 # Signal-only preset (#855) — the contributor-friendly minimal profile
 # ---------------------------------------------------------------------------
 # Priya (Team Member) gave a hard-NO on noisy notifications. "Signal-only" is the
-# one-click profile that keeps ON only the two events that mean "something needs
-# my attention" — a task of mine got blocked, or a deadline moved — and turns
-# everything else OFF. It is applied by POST /me/notification-preferences/
+# one-click profile that keeps ON only the in-app cells that mean "something needs
+# my attention" (a task of mine got blocked, a deadline moved, or someone
+# @mentioned me) and turns everything else OFF. It is applied by POST /me/notification-preferences/
 # apply-preset/ (a wholesale write of the per-(event,channel) rows), NOT a new
 # stored model: the matrix stays the single source of truth so the existing
 # data-driven settings page (ADR-0085) keeps rendering whatever rows the server
@@ -624,6 +624,10 @@ SIGNAL_ONLY_EVENTS: frozenset[str] = frozenset(
     {
         NotificationEventType.TASK_BLOCKED,
         NotificationEventType.TASK_DUE_DATE_CHANGED,
+        # Mention inbox rows are gated by the project matrix, so they arrive
+        # anyway (ADR-1768); the account cell has to say so.
+        NotificationEventType.MENTION_INDIVIDUAL,
+        NotificationEventType.MENTION_GROUP,
     }
 )
 
@@ -638,11 +642,11 @@ SIGNAL_ONLY_EVENTS: frozenset[str] = frozenset(
 # signal-visibility vote opened or resolved, or a milestone forecast shifted.
 #
 # This is deliberately NOT SIGNAL_ONLY_EVENTS: that set is the contributor
-# settings *preset* (task.blocked + task.due_date_changed) and is the wrong
-# membership for a safety bypass — it would let a routine due-date change punch
-# through DND while silencing a signal-ceiling proposal. The two sets are
-# distinct on purpose; keep this membership in step as new critical event types
-# are added (it is the load-bearing safety contract, #1707).
+# settings *preset* (task.blocked, task.due_date_changed and the two mention
+# events) and is the wrong membership for a safety bypass — it would let a
+# routine due-date change punch through DND while silencing a signal-ceiling
+# proposal. The two sets are distinct on purpose; keep this membership in step
+# as new critical event types are added (it is the load-bearing safety contract, #1707).
 DND_BYPASS_EVENTS: frozenset[str] = frozenset(
     {
         NotificationEventType.TASK_BLOCKED,
@@ -1011,11 +1015,14 @@ class UserNotificationSettings(models.Model):
     """Per-user, account-wide notification settings — the Do-Not-Disturb switch
     (#1707, ADR-0292).
 
-    One row per user, lazily created on first access
-    (:func:`services.get_or_create_notification_settings`) — no backfill on user
-    create, mirroring :func:`services.get_or_create_default_preferences`; the
-    absence of a row reads as DND off. Distinct in grain from the per-(event,
-    channel) :class:`NotificationPreference` matrix and the per-project
+    At most one row per user. A newly created person account gets one at creation,
+    marked ``signal_only_default`` (:func:`services.apply_new_account_defaults`,
+    #1137); any other account gets one lazily on first access
+    (:func:`services.get_or_create_notification_settings`). Existing accounts were
+    not backfilled, and the absence of a row reads as DND off and the full defaults.
+
+    Distinct in grain from the per-(event, channel)
+    :class:`NotificationPreference` matrix and the per-project
     :class:`ProjectNotificationPreference`: this is a single account-wide switch
     that silences transient channels (email/push) across every project, exactly
     as quiet hours gate only transient channels — the durable in-app inbox row is
@@ -1024,7 +1031,7 @@ class UserNotificationSettings(models.Model):
     A plain ``Model`` (no ``server_version``): a personal installation preference,
     never synced or broadcast, mirroring ``ProjectNotificationPreference`` and
     ``profiles.UserProfile``. Shaped to grow a scheduled quiet-hours window + a
-    per-user timezone later; only the DND switch ships now (ADR-0292 §4).
+    per-user timezone later; the DND switch shipped first (ADR-0292 §4).
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -1037,6 +1044,13 @@ class UserNotificationSettings(models.Model):
     # suppressed for all non-bypass events; the durable in-app inbox row is
     # unaffected and DND_BYPASS_EVENTS always deliver on every channel.
     dnd_enabled = models.BooleanField(default=False)
+    # Which defaults apply to a (event_type, channel) cell this user has not stored
+    # (#1137, ADR-1768). True only on accounts created after the quiet default shipped
+    # (and on a user who picked the Signal-only preset); False on every earlier
+    # account, so nobody's notifications changed on upgrade. Ignored while the user is
+    # an admin: read it through ``services.quiet_default_user_ids``, never directly.
+    # db_default so a pod on the previous release can still insert a row.
+    signal_only_default = models.BooleanField(default=False, db_default=False)
     # Weekly digest slot (ADR-0663, #2407) — the "per-user timezone + scheduled
     # window" this model was documented from the start as being shaped to grow
     # (ADR-0292 §4). ONE slot covers both digest event types: a schedule per event

@@ -9,9 +9,11 @@ import { useScheduleTasks } from '@/hooks/useScheduleTasks';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useProjectRef } from '@/hooks/useProjectRef';
 import { isUuid } from '@/lib/refPath';
+import { useProject } from '@/hooks/useProject';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useUpdateTask } from '@/hooks/useTaskMutations';
-import { canEditTask } from '@/lib/roles';
+import { canEditTask, foldsPlanningDetail } from '@/lib/roles';
+import { PlanningDisclosure } from '@/components/PlanningDisclosure';
 import { registry } from '@/lib/widget-registry';
 import { registerOssDrawerSections } from './sections';
 // Importing SectionList loads the drawer module, whose init registers the OSS
@@ -74,6 +76,7 @@ export function TaskDetailPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { role: userRole } = useCurrentUserRole(projectId);
+  const foldPlanning = foldsPlanningDetail(useProject(projectId).data?.shows_planning_detail);
   const updateTask = useUpdateTask();
 
   const task = useMemo(() => findTaskByRef(tasks, taskId), [tasks, taskId]);
@@ -151,6 +154,8 @@ export function TaskDetailPage() {
       (s) => !s.canRender || s.canRender({ user: undefined, task, hasStructuralChildren }),
     );
   }, [task, tasks]);
+
+  const advancedSections = sections.filter((s) => s.planningDetail);
 
   const backLink = projectRef ? `/projects/${projectRef}/schedule` : '/';
 
@@ -278,12 +283,31 @@ export function TaskDetailPage() {
         <div className="mt-5 overflow-hidden rounded-card border border-neutral-border bg-neutral-surface">
           <ComposerDirtyProvider onDirtyChange={setComposerDirty}>
             <SectionList
-              sections={sections}
+              sections={sections.filter((s) => !(foldPlanning && s.planningDetail))}
               taskId={task.id}
               projectId={projectId ?? ''}
               userRole={userRole}
               canEdit={canEdit}
             />
+            {foldPlanning && advancedSections.length > 0 && (
+              <PlanningDisclosure
+                label="Advanced"
+                summary={advancedSections.map((s) => s.title).join(', ')}
+                testId="task-page-advanced"
+                className="border-t border-neutral-border [&>button]:px-4"
+              >
+                {() => (
+                  <SectionList
+                    sections={advancedSections}
+                    taskId={task.id}
+                    projectId={projectId ?? ''}
+                    userRole={userRole}
+                    canEdit={canEdit}
+                    firstOpen={false}
+                  />
+                )}
+              </PlanningDisclosure>
+            )}
           </ComposerDirtyProvider>
         </div>
       </div>

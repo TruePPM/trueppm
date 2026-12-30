@@ -526,6 +526,24 @@ authoring, that choice stands: the switch happens once, on the mode change, and 
 overrides you afterwards. On mobile nothing changes, because the layout is already
 Timeline at that width.
 
+
+### Plan state and Amend
+
+:::note[Ships in 0.5]
+The plan-state readout and the **Amend** wording are not in the latest release.
+:::
+
+The Schedule toolbar will say where the plan stands. For a draft it will read
+**State · Draft**; once the plan is committed it will read **Health · _band_ vs
+_baseline name_** (or **(reported)** when the project manager has set the health by
+hand). The readout is a link to the project Overview, which is where you commit a
+plan. It is shown to people who can edit the plan. When the toolbar is too narrow
+for it, it moves into **Actions**.
+
+After a commit the mode will be called **Amend** instead of **Author**: the chip,
+its menu row, and the Read-mode hint all change, because every structural edit is
+then a change to an agreed plan.
+
 ## Selecting and acting on multiple rows
 
 `Shift + ↑` / `Shift + ↓` extends a contiguous selection from whichever row you started

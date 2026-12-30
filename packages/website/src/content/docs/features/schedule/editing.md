@@ -44,6 +44,13 @@ the drawer groups everything about the task into four tabs:
   system recalculations and schedule, risk, time and attachment events), and baseline.
 - **Files** — attachments and external links.
 
+:::note[Ships in 0.5]
+For Team Members and Viewers, Dependencies, Baseline and the what-if will sit together under
+one closed **Advanced** row at the foot of Details, in the drawer and on the task page.
+Nothing is removed: opening the row will show the same sections with the same permissions.
+Schedulers, Project Managers and Project Admins will see them where they are today.
+:::
+
 Picking a status, nudging progress, ticking a subtask, posting a comment, or
 attaching a file takes effect immediately.
 

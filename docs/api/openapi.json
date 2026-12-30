@@ -11424,7 +11424,7 @@
         "/api/v1/me/notification-preferences/": {
             "get": {
                 "operationId": "v1_me_notification_preferences_list",
-                "description": "Per-user (event_type, channel) toggle matrix.\n\nGET    /me/notification-preferences/\nPATCH  /me/notification-preferences/{id}/     { enabled: bool }\n\nFirst GET backfills DEFAULT_PREFERENCES (Priya's email-OFF flip from V2 VoC)\nif the user has no rows yet — lazy initialization so user-create doesn't\nhave to know about this table.",
+                "description": "Per-user (event_type, channel) toggle matrix.\n\nGET    /me/notification-preferences/\nPATCH  /me/notification-preferences/{id}/     { enabled: bool }\n\nFirst GET backfills the user's default profile (``services.default_enabled``)\nif the user has no rows yet, so user-create writes no rows of this table: a new\naccount carries only the profile marker (#1137).",
                 "parameters": [
                     {
                         "name": "page",
@@ -11494,7 +11494,7 @@
         "/api/v1/me/notification-preferences/{id}/": {
             "patch": {
                 "operationId": "v1_me_notification_preferences_partial_update",
-                "description": "Per-user (event_type, channel) toggle matrix.\n\nGET    /me/notification-preferences/\nPATCH  /me/notification-preferences/{id}/     { enabled: bool }\n\nFirst GET backfills DEFAULT_PREFERENCES (Priya's email-OFF flip from V2 VoC)\nif the user has no rows yet — lazy initialization so user-create doesn't\nhave to know about this table.",
+                "description": "Per-user (event_type, channel) toggle matrix.\n\nGET    /me/notification-preferences/\nPATCH  /me/notification-preferences/{id}/     { enabled: bool }\n\nFirst GET backfills the user's default profile (``services.default_enabled``)\nif the user has no rows yet, so user-create writes no rows of this table: a new\naccount carries only the profile marker (#1137).",
                 "parameters": [
                     {
                         "in": "path",
@@ -11648,7 +11648,7 @@
         "/api/v1/me/notification-preferences/apply-preset/": {
             "post": {
                 "operationId": "v1_me_notification_preferences_apply_preset_create",
-                "description": "Apply a wholesale preference preset (#855) and return the new matrix.\n\nBody: ``{\"preset\": \"signal_only\" | \"everything\"}``.\n\n- ``signal_only`` — the contributor profile: in-app ON for the two\n  attention-worthy events (task.blocked, task.due_date_changed), every\n  other (event, channel) row OFF. This is Priya's escape from a noisy\n  default without auditing the full grid cell-by-cell.\n- ``everything`` — restore the enabled state from DEFAULT_PREFERENCES.\n\nImplemented as a bulk write over the existing per-(event, channel) rows\nrather than a new \"profile\" model, so the matrix stays the single source\nof truth and the data-driven settings page (ADR-0085) needs no special\ncasing. Scoped to ``request.user`` by construction.",
+                "description": "Apply a wholesale preference preset (#855) and return the new matrix.\n\nBody: ``{\"preset\": \"signal_only\" | \"everything\"}``.\n\n- ``signal_only`` — the contributor profile: in-app ON for blocked tasks,\n  changed deadlines and @mentions (plus the in-app notices that cannot be\n  muted), every other (event, channel) row OFF. This is Priya's escape from a noisy\n  default without auditing the full grid cell-by-cell.\n- ``everything`` — restore the enabled state from DEFAULT_PREFERENCES.\n\nImplemented as a bulk write over the existing per-(event, channel) rows\nrather than a new \"profile\" model, so the matrix stays the single source\nof truth and the data-driven settings page (ADR-0085) needs no special\ncasing. Scoped to ``request.user`` by construction.",
                 "summary": "Apply a notification preference preset",
                 "tags": [
                     "me"
@@ -32673,6 +32673,187 @@
                 }
             }
         },
+        "/api/v1/projects/{id}/critical-downstream/": {
+            "get": {
+                "operationId": "project_critical_downstream",
+                "description": "Per open critical task, how many open critical tasks come after it.\n\nScheduler and above (``role_shows_planning_detail``): the board badge it feeds is\nplanning detail. Answers from the last recalculation and runs no CPM pass.",
+                "summary": "Critical tasks downstream, counted per task",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CriticalDownstream"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/projects/{id}/critical-downstream/{task_id}/": {
+            "get": {
+                "operationId": "project_critical_downstream_detail",
+                "description": "The open critical tasks that come after one task.",
+                "summary": "Critical tasks downstream of one task",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    },
+                    {
+                        "in": "path",
+                        "name": "task_id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the task."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CriticalDownstreamDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "description": "Unknown project, or no such task in it."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/projects/{id}/decisions/": {
             "get": {
                 "operationId": "v1_projects_decisions_list",
@@ -37604,6 +37785,14 @@
                         },
                         "description": "A UUID string identifying this project.",
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "view_badges",
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "`true` adds the `view_badges` object for the project view tabs."
                     }
                 ],
                 "tags": [
@@ -89962,6 +90151,99 @@
                     "reason"
                 ]
             },
+            "CriticalDownstream": {
+                "type": "object",
+                "properties": {
+                    "tasks": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CriticalDownstreamCount"
+                        },
+                        "description": "Only tasks with at least one critical task after them."
+                    }
+                },
+                "required": [
+                    "tasks"
+                ]
+            },
+            "CriticalDownstreamCount": {
+                "type": "object",
+                "properties": {
+                    "task_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "downstream_count": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Open critical tasks that come after this one through dependency links, directly or through other open critical tasks. A count, not a slip."
+                    }
+                },
+                "required": [
+                    "downstream_count",
+                    "task_id"
+                ]
+            },
+            "CriticalDownstreamDetail": {
+                "type": "object",
+                "properties": {
+                    "task_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "downstream_count": {
+                        "type": "integer",
+                        "description": "The total, even when truncated."
+                    },
+                    "tasks": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CriticalDownstreamTask"
+                        },
+                        "description": "Earliest finish first, at most 50."
+                    },
+                    "truncated": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "downstream_count",
+                    "task_id",
+                    "tasks",
+                    "truncated"
+                ]
+            },
+            "CriticalDownstreamTask": {
+                "type": "object",
+                "properties": {
+                    "task_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "qualified_id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "finish": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "description": "Scheduled finish from the last recalculation."
+                    },
+                    "is_milestone": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "finish",
+                    "is_milestone",
+                    "name",
+                    "qualified_id",
+                    "task_id"
+                ]
+            },
             "CrossProjectSlipConflict": {
                 "type": "object",
                 "description": "Read-only view of a cross-project sprint-boundary slip conflict (ADR-0120 D4).\n\nThe downstream team's \"what is threatening my sprint and why\" answer in one\nround trip: the threatened task, the sprint it overran, the program-true\n``pushed_to`` date, and the upstream cross-project task that caused it. The\nupstream predecessor is exposed as the minimal D5 ``ExternalTaskCard`` shape\n(name + project only) so the conflict reads even when the requester cannot open\nthe upstream project — never \"blocked by [redacted]\", never team-private data.\nAll fields are read-only; the only mutation is the ``acknowledge`` action.",
@@ -93613,10 +93895,11 @@
                 "enum": [
                     "phase",
                     "person",
+                    "epic",
                     "none"
                 ],
                 "type": "string",
-                "description": "* `phase` - phase\n* `person` - person\n* `none` - none",
+                "description": "* `phase` - phase\n* `person` - person\n* `epic` - epic\n* `none` - none",
                 "x-trueppm-enum": "open"
             },
             "GroupMemberAddRequest": {
@@ -95051,6 +95334,10 @@
                         "description": "Deprecated (ADR-1478): read it from GET /projects/{id}/views/ instead. Reads return the union of your own (user-sourced) hides across your projects, never lens-seeded ones. Writes fan out as your own hides to every project you belong to. Removed one minor release after 0.5.",
                         "readOnly": true
                     },
+                    "view_badges": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "role_context": {
                         "allOf": [
                             {
@@ -95123,6 +95410,7 @@
                     "timezone",
                     "token",
                     "username",
+                    "view_badges",
                     "workspace_role"
                 ]
             },
@@ -103128,6 +103416,10 @@
                     "shell_change_notice_pending": {
                         "type": "boolean",
                         "description": "The user has yet to dismiss the notice about what moved in the new shell."
+                    },
+                    "view_badges": {
+                        "type": "boolean",
+                        "description": "Show live-state badges on view tabs."
                     }
                 }
             },
@@ -108751,6 +109043,11 @@
                         "description": "Whether the project's live-update WebSocket (`/ws/v1/projects/{id}/`) will accept the requesting user. Read-only; the same rule the socket enforces. When false the socket refuses the connect with close code 4003, so clients should not open it and should refresh from REST instead.",
                         "readOnly": true
                     },
+                    "shows_planning_detail": {
+                        "type": "boolean",
+                        "description": "Whether planning detail (governance class, delivery mode, dependency links, baselines, critical-path consequences) starts open for the requesting user. False for Team Member and Viewer. Read-only, and a display default rather than a permission: when false, clients fold the detail behind a disclosure and never remove it.",
+                        "readOnly": true
+                    },
                     "server_date": {
                         "type": "string",
                         "format": "date",
@@ -108860,6 +109157,7 @@
                     "public_sharing_source",
                     "server_date",
                     "server_version",
+                    "shows_planning_detail",
                     "sprint_picker_ready_only_default_source",
                     "start_date",
                     "surface_consumers",
@@ -110674,6 +110972,11 @@
                         "description": "Whether the project's live-update WebSocket (`/ws/v1/projects/{id}/`) will accept the requesting user. Read-only; the same rule the socket enforces. When false the socket refuses the connect with close code 4003, so clients should not open it and should refresh from REST instead.",
                         "readOnly": true
                     },
+                    "shows_planning_detail": {
+                        "type": "boolean",
+                        "description": "Whether planning detail (governance class, delivery mode, dependency links, baselines, critical-path consequences) starts open for the requesting user. False for Team Member and Viewer. Read-only, and a display default rather than a permission: when false, clients fold the detail behind a disclosure and never remove it.",
+                        "readOnly": true
+                    },
                     "server_date": {
                         "type": "string",
                         "format": "date",
@@ -110860,6 +111163,7 @@
                     "scheduling_calendar",
                     "server_date",
                     "server_version",
+                    "shows_planning_detail",
                     "sprint_picker_ready_only_default_source",
                     "start_date",
                     "start_floor",
@@ -114074,6 +114378,11 @@
                         "description": "Whether the project's live-update WebSocket (`/ws/v1/projects/{id}/`) will accept the requesting user. Read-only; the same rule the socket enforces. When false the socket refuses the connect with close code 4003, so clients should not open it and should refresh from REST instead.",
                         "readOnly": true
                     },
+                    "shows_planning_detail": {
+                        "type": "boolean",
+                        "description": "Whether planning detail (governance class, delivery mode, dependency links, baselines, critical-path consequences) starts open for the requesting user. False for Team Member and Viewer. Read-only, and a display default rather than a permission: when false, clients fold the detail behind a disclosure and never remove it.",
+                        "readOnly": true
+                    },
                     "server_date": {
                         "type": "string",
                         "format": "date",
@@ -114190,6 +114499,7 @@
                     "public_sharing_source",
                     "server_date",
                     "server_version",
+                    "shows_planning_detail",
                     "skipped_links",
                     "sprint_picker_ready_only_default_source",
                     "start_date",
@@ -114547,6 +114857,14 @@
                         "type": "string",
                         "format": "date-time",
                         "description": "When the server computed this payload (ADR-1314). Every figure here is read live at that moment; a client caching the payload shows its age from this, never from its own fetch time."
+                    },
+                    "view_badges": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectViewBadges"
+                            }
+                        ],
+                        "description": "Present only when `view_badges=true` is requested."
                     },
                     "definitions": {
                         "allOf": [
@@ -115896,6 +116214,53 @@
                     "id",
                     "name",
                     "start_date"
+                ]
+            },
+            "ProjectViewBadgeSprint": {
+                "type": "object",
+                "properties": {
+                    "day": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "integer"
+                    },
+                    "trend_points": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Points ahead (+) or behind (-) the ideal line. Null when not measurable or when the velocity signal ceiling excludes the caller."
+                    }
+                },
+                "required": [
+                    "day",
+                    "total",
+                    "trend_points"
+                ]
+            },
+            "ProjectViewBadges": {
+                "type": "object",
+                "properties": {
+                    "sprint": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectViewBadgeSprint"
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "wip_over": {
+                        "type": "boolean",
+                        "description": "A board column or lane is over its WIP limit."
+                    },
+                    "critical_overdue_count": {
+                        "type": "integer",
+                        "description": "Incomplete critical leaf tasks past early finish."
+                    }
+                },
+                "required": [
+                    "critical_overdue_count",
+                    "sprint",
+                    "wip_over"
                 ]
             },
             "ProjectViewSet": {
@@ -135409,6 +135774,10 @@
                     "shell_change_notice_pending": {
                         "type": "boolean",
                         "description": "The user has yet to dismiss the notice about what moved in the new shell."
+                    },
+                    "view_badges": {
+                        "type": "boolean",
+                        "description": "Show live-state badges on view tabs."
                     }
                 }
             },

@@ -1,5 +1,5 @@
 import { ROW_VOCABULARY } from '../rowVocabulary';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ApiSprint, DeliveryMode, Task, TaskLink, TaskStatus, Methodology } from '@/types';
 import { rowModeSpeech, type RowMode } from '../deliveryModePresentation';
@@ -36,6 +36,11 @@ import {
 } from '../scheduleRowFilter';
 import { ApplyTemplateOffer, type ApplyTemplateOfferProps } from '../ApplyTemplateOffer';
 import { MobileQuickAdd } from './MobileQuickAdd';
+import { MobileQuickEditSheet } from './MobileQuickEditSheet';
+import { useProject } from '@/hooks/useProject';
+import { useCurrentUserResourceId } from '@/hooks/useCurrentUserResourceId';
+import { foldsPlanningDetail } from '@/lib/roles';
+import { keepMyTasks } from './myTasks';
 import { ScheduleSearchButton } from '../ScheduleSearchButton';
 
 const STATUS_LABEL: Record<TaskStatus, string> = {
@@ -53,6 +58,13 @@ export interface MobileScheduleProps {
   projectId: string | null;
   /** True when the current role cannot create/edit — hides the "+ Task" CTA. */
   readOnly: boolean;
+  /**
+   * A plan author chose Read mode (ADR-0776 §5). Always false for someone without plan
+   * authoring rights: they have no mode chip to leave a stored Read preference with, and
+   * a row's own `canEdit` decides what they may quick-edit or complete (a Scheduler with
+   * the Product Owner facet may edit a story without authoring the plan).
+   */
+  readMode: boolean;
   isLoading: boolean;
   error: Error | null;
   sprints?: ApiSprint[];
@@ -104,7 +116,8 @@ export interface MobileScheduleProps {
  * tree gated behind `isMobile`, never a restyle of the canvas.
  *
  * Mostly read/navigate: a row tap opens the shared `TaskDetailDrawer` (via
- * `scheduleStore.selectedTaskId`) for online, `canEdit`-gated edits; leaf rows
+ * `scheduleStore.selectedTaskId`) for online, `canEdit`-gated edits, or, for a
+ * contributor on a row they may edit, the quick-edit sheet (#2863); leaf rows
  * offer a one-tap complete (web-rule 184), and authors get a quick-add (#1634). Scheduling and drag are delegated to
  * the drawer; offline writes are deferred to the native app (ADR-0348).
  */
@@ -112,6 +125,7 @@ export function MobileSchedule({
   tasks,
   projectId,
   readOnly,
+  readMode,
   isLoading,
   error,
   onAddTask,
@@ -143,10 +157,39 @@ export function MobileSchedule({
   const milestonesOnly = v2?.milestonesOnly ?? false;
   const onlyMatching = v2?.onlyMatching ?? false;
   const rowFilter = v2?.rowFilter;
+  // "My tasks" (#2863). Same `is_me` roster facts as the Calendar's toggle; until they
+  // arrive the list is not narrowed, so a slow roster never flashes an empty one, and a
+  // failed one is said rather than read as "nothing is yours".
+  const [mineOnly, setMineOnly] = useState(false);
+  const {
+    resourceIds: myResourceIds,
+    isLoading: mineLoading,
+    isError: mineFailed,
+  } = useCurrentUserResourceId(projectId ?? undefined);
+  const applyMine = mineOnly && !mineLoading && !mineFailed;
   const shownTasks = useMemo(() => {
-    const rows = milestonesOnly ? listTasks.filter((t) => t.isSummary || t.isMilestone) : listTasks;
+    let rows = milestonesOnly ? listTasks.filter((t) => t.isSummary || t.isMilestone) : listTasks;
+    if (applyMine) rows = keepMyTasks(rows, myResourceIds);
     return rowFilter ? applyHideNonMatching(rows, rowFilter, onlyMatching) : rows;
-  }, [listTasks, milestonesOnly, rowFilter, onlyMatching]);
+  }, [listTasks, milestonesOnly, rowFilter, onlyMatching, applyMine, myResourceIds]);
+  const myCount = useMemo(
+    () => listTasks.filter((t) => t.assignees.some((a) => myResourceIds.has(a.resourceId))).length,
+    [listTasks, myResourceIds],
+  );
+
+  // Contributors get the quick-edit sheet on a row they may edit; everyone else, and
+  // every phase or milestone, opens the drawer as before (web rule 507, #2863).
+  const quickEdits = foldsPlanningDetail(
+    useProject(projectId ?? undefined).data?.shows_planning_detail,
+  );
+  const [quickEditId, setQuickEditId] = useState<string | null>(null);
+  const quickEditTask = quickEditId ? tasks.find((t) => t.id === quickEditId) : undefined;
+  const closeQuickEdit = useCallback(() => setQuickEditId(null), []);
+  const openRow = (task: Task) => {
+    const leaf = !task.isSummary && !task.isPhase && !task.isMilestone;
+    if (quickEdits && leaf && !readMode && task.canEdit === true) setQuickEditId(task.id);
+    else setSelectedTaskId(task.id);
+  };
 
   const listRef = useRef<HTMLUListElement>(null);
   const todaySignal = v2?.todaySignal ?? 0;
@@ -179,9 +222,27 @@ export function MobileSchedule({
       <div className="min-w-0">
         <h1 className="text-base font-semibold text-neutral-text-primary">Schedule</h1>
         <p className="text-xs text-neutral-text-secondary">
+          {applyMine ? `${myCount} of ` : ''}
           {listTasks.length} task{listTasks.length === 1 ? '' : 's'}
         </p>
       </div>
+      {listTasks.length > 0 && (
+        <button
+          type="button"
+          aria-pressed={mineOnly}
+          onClick={() => setMineOnly(!mineOnly)}
+          className={`inline-flex min-h-11 shrink-0 items-center rounded-control border px-3 text-sm font-medium
+            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1
+            ${v2 ? 'ml-auto' : ''}
+            ${
+              mineOnly
+                ? 'border-brand-primary bg-brand-primary text-neutral-text-inverse'
+                : 'border-neutral-border bg-neutral-surface text-neutral-text-secondary'
+            }`}
+        >
+          My tasks
+        </button>
+      )}
       {!v2 && (
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {/* The v1 phone rail is a closed drawer, so no ⌘K opener is visible (#3895). */}
@@ -275,7 +336,9 @@ export function MobileSchedule({
         className="px-4 py-6 text-sm text-neutral-text-secondary"
         data-testid="mobile-filter-empty"
       >
-        No rows match the filter.
+        {applyMine && myCount === 0
+          ? 'No scheduled tasks are assigned to you in this project.'
+          : 'No rows match the filter.'}
       </p>
     );
   } else {
@@ -290,8 +353,9 @@ export function MobileSchedule({
             task={task}
             mode={rowModes?.get(task.id)}
             window={window}
-            onOpen={() => setSelectedTaskId(task.id)}
+            onOpen={() => openRow(task)}
             onComplete={() => handleComplete(task)}
+            readMode={readMode}
             completeDisabled={toggleComplete.isPending}
             filterDimmed={rowFilter !== undefined && isRowDimmed(rowFilter, task.id)}
             filterNote={rowFilter && rowFilterDescription(rowFilter, task.id)}
@@ -346,7 +410,24 @@ export function MobileSchedule({
           {v2.legend}
         </div>
       )}
+      {mineOnly && mineFailed && (
+        <p role="alert" className="px-4 py-2 text-sm text-neutral-text-secondary">
+          Couldn&apos;t load the project roster, so every task is shown.
+        </p>
+      )}
       {body}
+      {projectId && quickEditTask && (
+        <MobileQuickEditSheet
+          key={quickEditTask.id}
+          task={quickEditTask}
+          projectId={projectId}
+          onClose={closeQuickEdit}
+          onOpenDetails={() => {
+            setQuickEditId(null);
+            setSelectedTaskId(quickEditTask.id);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -361,6 +442,8 @@ interface RowProps {
   window: ScheduleWindow;
   onOpen: () => void;
   onComplete: () => void;
+  /** Read mode (ADR-0776 §5): the row opens the drawer and offers no write. */
+  readMode: boolean;
   completeDisabled: boolean;
   /** Outside the active filter: quieter, still listed and still in the same place. */
   filterDimmed: boolean;
@@ -513,6 +596,7 @@ function MobileScheduleRow({
   window,
   onOpen,
   onComplete,
+  readMode,
   completeDisabled,
   filterDimmed,
   filterNote,
@@ -520,7 +604,7 @@ function MobileScheduleRow({
   const [justCompleted, setJustCompleted] = useState(false);
   const isGroup = task.isSummary || task.isPhase;
   const isMilestone = !!task.isMilestone;
-  const canComplete = !isGroup && !isMilestone && !!task.canEdit;
+  const canComplete = !isGroup && !isMilestone && !readMode && !!task.canEdit;
 
   const indentPx = wbsDepth(task.wbs) * 12;
   const geom = barGeometry(task, window);

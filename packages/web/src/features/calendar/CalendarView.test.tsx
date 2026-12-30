@@ -25,6 +25,7 @@ vi.mock('@/hooks/useSprints', () => ({ useSprints: () => ({ sprints: sprintsStat
 const myResourceState = vi.hoisted(() => ({
   resourceIds: new Set<string>(['r-me']),
   isLoading: false,
+  isError: false,
 }));
 vi.mock('@/hooks/useCurrentUserResourceId', () => ({
   useCurrentUserResourceId: () => myResourceState,
@@ -155,6 +156,7 @@ beforeEach(() => {
   sprintsState.sprints = [];
   myResourceState.resourceIds = new Set(['r-me']);
   myResourceState.isLoading = false;
+  myResourceState.isError = false;
   workingTimeState.layoutSettling = false;
   workingTimeState.incomplete = false;
 });
@@ -617,6 +619,17 @@ describe('CalendarView toolbar filters and sprint header (#3169, #3170, #3171)',
     withTasks([mine, theirs]);
     render();
     expect(screen.getByTestId('calendar-grid')).toHaveAttribute('data-task-ids', 'mine,theirs');
+  });
+
+  it('shows every task and says so when the roster read failed', () => {
+    calFilterMock.state.mineOnly = true;
+    myResourceState.resourceIds = new Set();
+    myResourceState.isError = true;
+    withTasks([mine, theirs]);
+    render();
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load the project roster");
+    expect(screen.getByTestId('calendar-grid')).toHaveAttribute('data-task-ids', 'mine,theirs');
+    expect(screen.queryByText('Nothing assigned to you')).not.toBeInTheDocument();
   });
 
   it('says nothing is assigned to you, with a way out, when the filter empties a populated window', async () => {

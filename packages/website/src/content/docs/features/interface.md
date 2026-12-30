@@ -343,6 +343,28 @@ Schedule, that is a separate need and is not what collapse does. See
 re-points these surfaces for you — it re-orders the three verb bands only, and leaves
 Workspace alone.
 
+## Live-state badges on view tabs
+
+:::note[Ships in 0.5]
+Live-state badges ship in 0.5.
+:::
+
+Turn on **Live-state badges** to read a project's state from its tabs without opening
+each view. It is off by default. Switch it in **Customize views** (in shell v2,
+**More**, then **Customize views**). The setting is yours alone and applies to all your
+projects.
+
+| Tab | Badge | Shown when |
+|---|---|---|
+| Sprints | `6/10 ↘` | A sprint is active: day 6 of 10. The arrow says whether points are ahead of or behind the ideal line. |
+| Board | `WIP` | A column or lane is over its WIP limit. |
+| Schedule | `Slip` | An incomplete critical task is past its early finish date. |
+
+Screen readers hear the state in words as part of the tab name. In shell v2 a closed
+**Plan** or **Deliver** tab carries the badges of the views inside it. The sprint trend
+follows the project's velocity signal privacy: if you may not read velocity, the badge
+shows only the day.
+
 ## Keyboard shortcuts
 
 Press **?** to open the list of keyboard shortcuts. It does nothing while you are typing

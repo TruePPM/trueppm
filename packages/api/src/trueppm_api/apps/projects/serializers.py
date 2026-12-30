@@ -1116,6 +1116,10 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
     # ran the 30 s fallback poll forever. Calls the SAME predicate the consumer
     # enforces — one rule, called twice (ADR-0133).
     can_subscribe_live = serializers.SerializerMethodField()
+    # Whether planning detail starts open for this caller (ADR-1766, #2863). A display
+    # default, not a permission: clients fold the detail when it is false and never
+    # remove it. Emitted so no client compares role ordinals to decide it.
+    shows_planning_detail = serializers.SerializerMethodField()
     # The server's own current date for this project, so a client can tell whether a
     # date it is about to commit has already arrived (#3075). Several server rules are
     # gated on the project clock (``scheduling.services.project_today``, #5213) — most
@@ -1458,6 +1462,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             "can_undo_batch_operations",
             # Whether the project WebSocket will accept the caller (#4375).
             "can_subscribe_live",
+            "shows_planning_detail",
             # The server's today, for client-side previews of date-gated server rules (#3075).
             "server_date",
             # Two separate lifecycles, both read-only, each with its own transition
@@ -1480,6 +1485,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
             "can_author",
             "can_undo_batch_operations",
             "can_subscribe_live",
+            "shows_planning_detail",
             "server_date",
             "default_member_role_label",
             "effective_calendar",
@@ -1945,6 +1951,37 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
         if request is None:
             return False
         return role_can_subscribe_live(_membership_role(request, str(obj.pk)))
+
+    @extend_schema_field(
+        serializers.BooleanField(
+            help_text=(
+                "Whether planning detail (governance class, delivery mode, dependency "
+                "links, baselines, critical-path consequences) starts open for the "
+                "requesting user. False for Team Member and Viewer. Read-only, and a "
+                "display default rather than a permission: when false, clients fold the "
+                "detail behind a disclosure and never remove it."
+            )
+        )
+    )
+    def get_shows_planning_detail(self, obj: Project) -> bool:
+        """Whether planning detail starts open for this caller (ADR-1766).
+
+        Resolved like ``can_subscribe_live``: the viewset's ``_my_role`` annotation
+        first, so a project list costs no per-row query, then the request-scoped
+        membership lookup. ``False`` without a request.
+        """
+        from trueppm_api.apps.access.permissions import (
+            _membership_role,
+            role_shows_planning_detail,
+        )
+
+        if hasattr(obj, "_my_role"):
+            return role_shows_planning_detail(obj._my_role)
+
+        request = self.context.get("request")
+        if request is None:
+            return False
+        return role_shows_planning_detail(_membership_role(request, str(obj.pk)))
 
     @extend_schema_field(serializers.DateField())
     def get_server_date(self, obj: Project) -> str:
@@ -3268,6 +3305,7 @@ WORKSPACE_NON_MEMBER_PROJECT_FIELDS: frozenset[str] = frozenset(
         "can_author",
         "can_undo_batch_operations",
         "can_subscribe_live",
+        "shows_planning_detail",
         "server_date",
     }
 )

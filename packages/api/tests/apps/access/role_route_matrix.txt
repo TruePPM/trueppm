@@ -349,6 +349,8 @@
 --+++++  GET api/v1/projects/<project_pk>/tasks/<task_pk>/links/<pk>/::retrieve
 --+++++  GET api/v1/projects/<project_pk>/tasks/<task_pk>/notes/::list
 --+++++  GET api/v1/projects/<project_pk>/tasks/<task_pk>/notes/<pk>/::retrieve
+----+++  GET api/v1/projects/<str:pk>/critical-downstream/::get
+----+++  GET api/v1/projects/<str:pk>/critical-downstream/<uuid:task_id>/::get
 --+++++  GET api/v1/projects/<str:pk>/forecast-snapshots/::get
 --+++++  GET api/v1/projects/<str:pk>/monte-carlo/history/::get
 --+++++  GET api/v1/projects/<str:pk>/monte-carlo/latest/::get

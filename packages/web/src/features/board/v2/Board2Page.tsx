@@ -69,6 +69,7 @@ import {
   boardGroup,
   columnHeads,
   columnTemplate,
+  groupIntoEpicLanes,
   groupIntoLanes,
   groupIntoPersonLanes,
   isDoneCollapsed,
@@ -334,10 +335,18 @@ export function Board2Page() {
       ),
     [tasks, selectedSprintId],
   );
+  const group = boardGroup(prefs.group, all);
+  const lanesOn = group !== 'none';
+  // Read from the unscoped set: an epic need not be in the selected sprint.
+  const epicNames = useMemo(
+    () => new Map((tasks ?? []).filter((t) => t.taskType === 'epic').map((t) => [t.id, t.name])),
+    [tasks],
+  );
   const isCard = useMemo(() => {
     const ids = new Set(groupIntoLanes(all, undefined).flatMap((l) => l.tasks.map((t) => t.id)));
-    return (t: Task) => ids.has(t.id);
-  }, [all]);
+    // Grouped by epic, an epic heads its lane and is not counted as a card.
+    return (t: Task) => ids.has(t.id) && (group !== 'epic' || t.taskType !== 'epic');
+  }, [all, group]);
   const backlog = useMemo(
     () => all.filter((t) => isCard(t) && t.status === 'BACKLOG'),
     [all, isCard],
@@ -346,8 +355,6 @@ export function Board2Page() {
     () => all.filter((t) => isCard(t) && t.status !== 'BACKLOG'),
     [all, isCard],
   );
-  const group = boardGroup(prefs.group, all);
-  const lanesOn = group !== 'none';
   // Closed until the person opens it, and never drawn empty: it is opened by a choice.
   const backlogOpen = prefs.backlog_open === true && backlog.length > 0;
   // The shared filter. The server names the matching ids; counts are over the cards this
@@ -397,9 +404,9 @@ export function Board2Page() {
     () =>
       columnHeads(
         columns,
-        all.filter((t) => t.status !== 'BACKLOG'),
+        all.filter((t) => t.status !== 'BACKLOG' && (group !== 'epic' || t.taskType !== 'epic')),
       ),
-    [columns, all],
+    [columns, all, group],
   );
   const lanes = useMemo(() => {
     const now = new Date();
@@ -414,9 +421,16 @@ export function Board2Page() {
         (t) => shown.has(t.id),
       );
     }
+    if (group === 'epic') {
+      return groupIntoEpicLanes(
+        all.filter((t) => t.status !== 'BACKLOG'),
+        epicNames,
+        (t) => shown.has(t.id),
+      );
+    }
     const loose = group === 'phase' ? 'No phase' : undefined;
     return groupIntoLanes(all, loose, group === 'phase', (t) => shown.has(t.id));
-  }, [all, committed, matchIds, matchesLocal, group]);
+  }, [all, committed, matchIds, matchesLocal, group, epicNames]);
 
   const targets: TaskStatus[] = useMemo(
     () => [

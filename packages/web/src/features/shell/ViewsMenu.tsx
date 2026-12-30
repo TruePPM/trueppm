@@ -6,6 +6,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { useUpdateHiddenViews } from '@/hooks/useUpdateHiddenViews';
+import { useUpdateViewBadges } from '@/hooks/useViewBadges';
 import {
   groupedVisibleViews,
   surfaceHiddenViews,
@@ -167,6 +168,7 @@ export function ViewsMenu() {
   const { user } = useCurrentUser();
   const iteration = useIterationLabel(projectId);
   const update = useUpdateHiddenViews();
+  const updateBadges = useUpdateViewBadges();
 
   // Optimistic override: while a PATCH is in flight `pending` holds the desired
   // set so the rows flip instantly; it is reconciled to the server value once the
@@ -402,6 +404,19 @@ export function ViewsMenu() {
             <div className="mx-4 mt-1 border-t border-neutral-border" aria-hidden="true" />
             <button
               type="button"
+              role="menuitemcheckbox"
+              aria-checked={user?.view_badges === true}
+              onClick={() => updateBadges.mutate(user?.view_badges !== true)}
+              disabled={!user || updateBadges.isPending}
+              className="w-full flex items-center gap-2.5 px-4 min-h-[36px] text-sm text-left text-neutral-text-primary hover:bg-chrome-surface-raised focus:outline-none focus:ring-2 focus:ring-inset focus:ring-brand-primary disabled:cursor-not-allowed"
+            >
+              <span className="flex-1">Live-state badges</span>
+              <span aria-hidden="true" className="text-xs text-neutral-text-secondary">
+                {user?.view_badges ? 'On' : 'Off'}
+              </span>
+            </button>
+            <button
+              type="button"
               role="menuitem"
               onClick={reset}
               disabled={!canReset}
@@ -412,6 +427,12 @@ export function ViewsMenu() {
               Reset to {methodLabel} default
             </button>
           </div>
+          {/* Outside the menu, which may own only menu items and groups. */}
+          {updateBadges.isError && (
+            <p role="alert" className="px-4 py-1 text-sm text-p1-critical">
+              That setting couldn&apos;t be saved. Try again.
+            </p>
+          )}
         </div>
       )}
     </>

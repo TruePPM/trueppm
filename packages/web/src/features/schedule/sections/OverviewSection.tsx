@@ -12,7 +12,7 @@ import { sendFieldWrite } from '@/lib/fieldWrites';
 import { useFieldWrite } from '@/stores/fieldWriteStore';
 import type { DrawerSectionProps } from '@/lib/widget-registry';
 import { canEditTask, canCreateLabel } from '@/lib/roles';
-import type { TaskStatus } from '@/types';
+import type { Task, TaskStatus } from '@/types';
 import { StatusPill, isStatusComputed } from '@/features/grid/ui';
 import { ResourceAssignmentSection } from '../ResourceAssignmentSection';
 import { ClassificationFields } from './ClassificationFields';
@@ -42,26 +42,27 @@ const SELECT_CLASS =
 /** Statuses that require a BacklogDemoteConfirmDialog before demoting to BACKLOG. */
 const DEMOTION_GUARD: ReadonlySet<TaskStatus> = new Set(['IN_PROGRESS', 'REVIEW', 'COMPLETE']);
 
+export interface WorkStateFieldsProps {
+  task: Task;
+  projectId: string;
+  userRole?: number | null;
+  /** The effective, server-derived edit verdict. */
+  editable: boolean;
+}
+
 /**
- * Overview — the always-open default section per ADR-0050.
+ * Status and progress, with every guard their writes need: the backlog-demotion
+ * confirm, the progress-to-100 confirm, the summary and milestone read-only forms.
  *
- * Composes description (placeholder until #305 lands), assignees, status
- * (editable select — #405), and progress (editable numeric input — #406).
- * Status changes fire PATCH immediately; progress is debounced on blur.
- * ADR-0057: demoting from IN_PROGRESS/REVIEW/COMPLETE → BACKLOG requires
- * confirmation via BacklogDemoteConfirmDialog.
+ * Shared by the drawer's Overview and the phone quick-edit sheet so the two cannot
+ * write the same field under different rules.
  */
-export function OverviewSection({ taskId, projectId, userRole, canEdit }: DrawerSectionProps) {
+export function WorkStateFields({ task, projectId, userRole, editable }: WorkStateFieldsProps) {
+  const taskId = task.id;
   const itl = useIterationLabel(projectId);
-  const { tasks } = useScheduleTasks();
-  const task = tasks?.find((t) => t.id === taskId);
   const { mutate: updateTask, isPending } = useUpdateTask();
   const statusWrite = useFieldWrite(taskId, 'status');
   const progressWrite = useFieldWrite(taskId, 'percent_complete');
-
-  // ADR-0133/1142: gate every write control off the server-derived verdict the
-  // drawer threads down; fall back to the client role rule only when it is absent.
-  const editable = canEdit ?? canEditTask(userRole);
 
   // Local progress state so the input feels immediate before the blur PATCH.
   const [localProgress, setLocalProgress] = useState<string | null>(null);
@@ -90,8 +91,6 @@ export function OverviewSection({ taskId, projectId, userRole, canEdit }: Drawer
   };
   useEffect(() => clearCommitTimer, []);
 
-  if (!task) return null;
-
   const progressDisplay =
     localProgress ?? progressWrite?.value ?? String(Math.round(task.progress));
 
@@ -113,7 +112,7 @@ export function OverviewSection({ taskId, projectId, userRole, canEdit }: Drawer
       fieldWrite: {
         field: 'status',
         label: 'Status',
-        taskName: task!.name,
+        taskName: task.name,
         value: status,
         display: STATUS_OPTIONS.find((o) => o.value === status)?.label ?? status,
       },
@@ -122,7 +121,7 @@ export function OverviewSection({ taskId, projectId, userRole, canEdit }: Drawer
 
   function handleStatusChange(e: ChangeEvent<HTMLSelectElement>) {
     const next = e.target.value as TaskStatus;
-    if (next === 'BACKLOG' && DEMOTION_GUARD.has(task!.status)) {
+    if (next === 'BACKLOG' && DEMOTION_GUARD.has(task.status)) {
       setPendingBacklog(true);
       return;
     }
@@ -158,7 +157,7 @@ export function OverviewSection({ taskId, projectId, userRole, canEdit }: Drawer
     const clamped = Math.max(0, Math.min(100, parsed));
     setProgressError(null);
     requestProgressCommit(
-      task!.status,
+      task.status,
       clamped,
       () => {
         setLocalProgress(null);
@@ -179,7 +178,7 @@ export function OverviewSection({ taskId, projectId, userRole, canEdit }: Drawer
           fieldWrite: {
             field: 'percent_complete',
             label: 'Progress',
-            taskName: task!.name,
+            taskName: task.name,
             value: String(clamped),
           },
         });
@@ -355,6 +354,31 @@ export function OverviewSection({ taskId, projectId, userRole, canEdit }: Drawer
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Overview — the always-open default section per ADR-0050.
+ *
+ * Composes description (placeholder until #305 lands), assignees, status
+ * (editable select — #405), and progress (editable numeric input — #406).
+ * Status changes fire PATCH immediately; progress is debounced on blur.
+ * ADR-0057: demoting from IN_PROGRESS/REVIEW/COMPLETE → BACKLOG requires
+ * confirmation via BacklogDemoteConfirmDialog.
+ */
+export function OverviewSection({ taskId, projectId, userRole, canEdit }: DrawerSectionProps) {
+  const { tasks } = useScheduleTasks();
+  const task = tasks?.find((t) => t.id === taskId);
+  if (!task) return null;
+
+  // ADR-0133/1142: gate every write control off the server-derived verdict the
+  // drawer threads down; fall back to the client role rule only when it is absent.
+  const editable = canEdit ?? canEditTask(userRole);
+
+  return (
+    <div className="space-y-5">
+      <WorkStateFields task={task} projectId={projectId} userRole={userRole} editable={editable} />
 
       {/* People / assignees — hidden (not disabled) on a phase, mirroring the
           backend's `assignee_on_phase` rejection (ADR-0293, #1753). A

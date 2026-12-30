@@ -1334,9 +1334,13 @@ def _create_invited_user(*, username: str, email: str, password: str) -> Any:
     except ValidationError as exc:
         raise InviteError(" ".join(exc.messages)) from exc
     try:
-        return User.objects.create_user(username=username, email=email, password=password)
+        user = User.objects.create_user(username=username, email=email, password=password)
     except IntegrityError as exc:
         raise InviteError("That username is already taken.") from exc
+    from trueppm_api.apps.notifications.services import apply_new_account_defaults
+
+    apply_new_account_defaults(user)  # new accounts start on signal-only (#1137)
+    return user
 
 
 def _link_existing_membership(

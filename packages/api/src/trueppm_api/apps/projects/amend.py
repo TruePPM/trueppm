@@ -475,7 +475,11 @@ def notify_downstream(entries: list[Any], moved: dict[Any, dict[str, str]]) -> s
         NotificationEventType,
         NotificationPreference,
     )
-    from trueppm_api.apps.notifications.services import create_event_notifications_batch
+    from trueppm_api.apps.notifications.services import (
+        create_event_notifications_batch,
+        default_enabled,
+        quiet_default_user_ids,
+    )
 
     all_ids = [tid for names in moved.values() for tid in names]
     if not entries or not all_ids:
@@ -513,14 +517,27 @@ def notify_downstream(entries: list[Any], moved: dict[Any, dict[str, str]]) -> s
             told.update((u, t) for u, t in down if u in recipients)
     if not told:
         return told
-    muted = set(
+    told_ids = {u for u, _ in told}
+    stored = dict(
         NotificationPreference.objects.filter(
-            user_id__in={u for u, _ in told},
+            user_id__in=told_ids,
             event_type=NotificationEventType.PLAN_AMENDED,
             channel=NotificationChannel.IN_APP,
-            enabled=False,
-        ).values_list("user_id", flat=True)
+        ).values_list("user_id", "enabled")
     )
+    quiet = quiet_default_user_ids(told_ids - stored.keys())
+    muted = {
+        u
+        for u in told_ids
+        if not stored.get(
+            u,
+            default_enabled(
+                NotificationEventType.PLAN_AMENDED,
+                NotificationChannel.IN_APP,
+                quiet=u in quiet,
+            ),
+        )
+    }
     return {(u, t) for u, t in told if u not in muted}
 
 

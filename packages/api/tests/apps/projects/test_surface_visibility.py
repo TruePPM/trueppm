@@ -15,7 +15,13 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
-from trueppm_api.apps.projects.models import Calendar, Methodology, Project
+from trueppm_api.apps.projects.models import (
+    Calendar,
+    Methodology,
+    Project,
+    Sprint,
+    SprintState,
+)
 from trueppm_api.apps.projects.surface_visibility import SURFACE_CONSUMERS, SURFACE_KEYS
 
 User = get_user_model()
@@ -263,3 +269,46 @@ def test_scheduler_cannot_set_surface_override(
     waterfall_project.refresh_from_db()
     # Field must remain unchanged (None = inherit).
     assert getattr(waterfall_project, field) is None
+
+
+def _sprint(project: Project, state: str, **extra: object) -> None:
+    Sprint.objects.create(
+        project=project,
+        name=f"S-{state}",
+        state=state,
+        start_date=date(2026, 1, 5),
+        finish_date=date(2026, 1, 16),
+        **extra,
+    )
+
+
+@pytest.mark.django_db
+def test_agile_monte_carlo_defaults_on_after_a_completed_sprint(agile_project: Project) -> None:
+    """#3339: velocity history turns the AGILE forecast on; baselines stay off."""
+    _sprint(agile_project, SprintState.PLANNED)
+    _sprint(agile_project, SprintState.CANCELLED)
+    _sprint(agile_project, SprintState.COMPLETED, is_deleted=True)
+    admin_client = _client_for(agile_project, Role.ADMIN, "agile-admin")
+    url = f"/api/v1/projects/{agile_project.pk}/"
+    before = admin_client.get(url).data
+    assert before["effective_surface_visibility"]["monte_carlo"] is False
+
+    _sprint(agile_project, SprintState.COMPLETED)
+    after = admin_client.get(url).data
+    assert after["effective_surface_visibility"]["monte_carlo"] is True
+    assert after["inherited_surface_visibility"]["monte_carlo"] is True
+    assert after["effective_surface_visibility"]["baselines"] is False
+    rows = admin_client.get("/api/v1/projects/").data
+    rows = rows["results"] if isinstance(rows, dict) else rows
+    row = next(r for r in rows if r["id"] == str(agile_project.pk))
+    assert row["effective_surface_visibility"]["monte_carlo"] is True
+
+
+@pytest.mark.django_db
+def test_explicit_monte_carlo_off_wins_over_completed_sprint(agile_project: Project) -> None:
+    from trueppm_api.apps.projects.surface_visibility import resolve_effective_visibility
+
+    _sprint(agile_project, SprintState.COMPLETED)
+    agile_project.show_monte_carlo = False
+    agile_project.save(update_fields=["show_monte_carlo"])
+    assert resolve_effective_visibility(agile_project)["monte_carlo"] is False

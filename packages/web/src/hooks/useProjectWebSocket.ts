@@ -198,7 +198,9 @@ type InvalidateKey =
   | 'sprints'
   | 'project-phases'
   | 'poker'
-  | 'sprint-backlog';
+  | 'sprint-backlog'
+  // The opt-in view-tab badges, ['shellStats', id, 'viewBadges'] (#1465).
+  | 'viewBadges';
 // What the sprint planning card reads. The server hides a poker round while its task is
 // deleted, so every event that can carry a task delete or restore refreshes both: the
 // rounds, and the candidates the card offers next.
@@ -241,6 +243,8 @@ const OVERVIEW_KEYS = [
   'project-my-tasks',
   'cp-tasks',
   'monte-carlo-latest',
+  // The tab badges move with the same writes (overdue critical work, WIP, sprint trend).
+  'viewBadges',
 ] as const satisfies readonly InvalidateKey[];
 
 // A single dispatched-event handler. `on(...)` appends these to one or more
@@ -1189,8 +1193,17 @@ function registerSprintHandlers(on: OnFn, deps: WsHandlerDeps): void {
       'sprint_cancelled',
       'sprint_closed',
     ],
-    () => {
+    (_payload, eventType) => {
       void queryClient.invalidateQueries({ queryKey: ['sprints', projectIdRef.current] });
+      scheduleInvalidate('viewBadges');
+      // A close can change which surfaces the project offers, e.g. agile Monte
+      // Carlo once there is velocity history (#3339). Detail only, not the subtree.
+      if (eventType === 'sprint_closed') {
+        void queryClient.invalidateQueries({
+          queryKey: ['project', projectIdRef.current],
+          exact: true,
+        });
+      }
       // useSprintBurndown is cached (5 min); an activate/close/cancel changes
       // the series, and the payload shape is not guaranteed to name the sprint.
       void queryClient.invalidateQueries({
@@ -1270,7 +1283,7 @@ function registerSprintHandlers(on: OnFn, deps: WsHandlerDeps): void {
     // Accept/reject flips a task's sprint membership → an entered/exited_sprint
     // row in the board activity feed (ADR-0160 B1, issue 1264) and changes which
     // cards the standup walk groups (ADR-0166).
-    scheduleInvalidate('tasks', 'board-activity', 'standup');
+    scheduleInvalidate('tasks', 'board-activity', 'standup', 'viewBadges');
     void queryClient.invalidateQueries({ queryKey: ['sprints', projectIdRef.current] });
     // The accepted/rejected task's points enter or leave the committed-scope
     // line, so an open burndown for that sprint must refetch too — it is a
@@ -1474,6 +1487,8 @@ function registerMembershipAndBoardHandlers(on: OnFn, deps: WsHandlerDeps): void
 
   // --- Board config and saved-view events ---
   on('board_config_updated', () => {
+    // WIP limits live here, so the Board tab's over-limit badge can flip.
+    scheduleInvalidate('viewBadges');
     void queryClient.invalidateQueries({ queryKey: ['boardConfig', projectIdRef.current] });
   });
   on(['board_view_created', 'board_view_updated', 'board_view_deleted'], () => {
@@ -1676,6 +1691,12 @@ function makeScheduleInvalidate(
           continue;
         }
         if (key === 'project-cost') invalidateCost(queryClient, projectIdRef.current);
+        // Nested under the shell stats key, which must not refetch with it.
+        else if (key === 'viewBadges') {
+          void queryClient.invalidateQueries({
+            queryKey: ['shellStats', projectIdRef.current, 'viewBadges'],
+          });
+        }
         // Keyed by sprint, not by project.
         else if (key === 'poker') void queryClient.invalidateQueries({ queryKey: [key] });
         else void queryClient.invalidateQueries({ queryKey });

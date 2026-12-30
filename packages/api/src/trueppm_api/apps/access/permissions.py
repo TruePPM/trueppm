@@ -379,6 +379,24 @@ def role_can_subscribe_live(role: int | None) -> bool:
     return role is not None and role >= Role.MEMBER
 
 
+def role_shows_planning_detail(role: int | None) -> bool:
+    """Does planning detail open by default for this role? (ADR-1766, #2863)
+
+    Planning detail is the vocabulary a person who runs the plan works in: governance
+    class, delivery mode, dependency links, baselines, critical-path consequences. For
+    Member and below it starts folded away on shared surfaces, so a contributor who came
+    to change one field does not meet it first.
+
+    **Not a permission to do anything.** A caller below the floor keeps every capability
+    the server grants them; ``ProjectSerializer.shows_planning_detail`` tells a client
+    only which way a disclosure starts. The one read that enforces it is the critical
+    downstream summary (:class:`IsPlanningDetailReader`), which exists only to feed that
+    detail. A threshold, so an Enterprise custom role at or above Scheduler inherits it
+    (ADR-0072). ``None`` (no membership) is ``False``.
+    """
+    return role is not None and role >= Role.SCHEDULER
+
+
 def role_can_undo_batch_operation(role: int | None) -> bool:
     """May this role reverse a recorded batch write? (ADR-0810, ADR-0773's undo matrix)
 
@@ -1049,6 +1067,31 @@ class IsProjectScheduler(BasePermission):
             return False
         role = _membership_role(request, project_id)
         return role is not None and role >= Role.SCHEDULER
+
+
+class IsPlanningDetailReader(BasePermission):
+    """Allow roles that planning detail opens for by default (ADR-1766).
+
+    For reads that exist only to feed planning detail. Calls the same
+    :func:`role_shows_planning_detail` that ``Project.shows_planning_detail`` emits, so a
+    client that asks only when that field is true is never refused.
+    """
+
+    message = "You need at least Resource Manager role to read planning detail."
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        if not (request.user and request.user.is_authenticated):
+            return False
+        project_pk, scope = _resolve_project_scope(view)
+        if project_pk is not None:
+            return role_shows_planning_detail(_membership_role(request, project_pk))
+        return _unresolved_scope_allows(request, view, scope)
+
+    def has_object_permission(self, request: Request, view: APIView, obj: Any) -> bool:
+        project_id = _get_project_id_from_obj(obj)
+        return project_id is not None and role_shows_planning_detail(
+            _membership_role(request, project_id)
+        )
 
 
 class IsProjectAdmin(BasePermission):

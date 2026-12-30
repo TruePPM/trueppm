@@ -19,6 +19,7 @@ from trueppm_api.apps.notifications.models import (
     NotificationEventType,
     NotificationPreference,
 )
+from trueppm_api.apps.notifications.services import apply_new_account_defaults
 from trueppm_api.apps.projects.commit_moment import commit_project
 from trueppm_api.apps.projects.commitment_risk import suppress_commitment_detection
 from trueppm_api.apps.projects.models import (
@@ -395,12 +396,13 @@ def test_the_floor_arming_run_sends_neither_notice(
     assert _notices(owner, CRITICAL) == []
 
 
-@pytest.mark.parametrize("muted", [False, True])
+@pytest.mark.parametrize("preference", ["default", "muted", "signal_only"])
 def test_a_committed_plan_movement_reaches_an_assignee_once(
-    project: Project, django_capture_on_commit_callbacks: Any, muted: bool
+    project: Project, django_capture_on_commit_callbacks: Any, preference: str
 ) -> None:
     """The plan-amended notice covers the movement; the slip notice only fills in
-    when the recipient muted that one and so got no row."""
+    when the recipient got no row for it: muted, or a new account on the signal-only
+    default with nothing stored (#1137)."""
     planner = User.objects.create_user(username="planner", password="pw")
     ProjectMembership.objects.create(project=project, user=planner, role=Role.OWNER)
     pred = Task.objects.create(project=project, name="Permits", duration=3, wbs_path="1")
@@ -408,7 +410,17 @@ def test_a_committed_plan_movement_reaches_an_assignee_once(
     _link(pred, succ)
     owner = _person(project, "committed_owner")
     _assign(succ, owner)
-    if muted:
+    if preference == "signal_only":
+        apply_new_account_defaults(owner)
+        # Nothing stored for plan-amended, but they did opt in to the slip notice: it
+        # arrives only if the pair was left out of what plan-amended reports as told.
+        NotificationPreference.objects.create(
+            user=owner,
+            event_type=SLIP,
+            channel=NotificationChannel.IN_APP,
+            enabled=True,
+        )
+    elif preference == "muted":
         NotificationPreference.objects.create(
             user=owner,
             event_type=NotificationEventType.PLAN_AMENDED,
@@ -435,7 +447,9 @@ def test_a_committed_plan_movement_reaches_an_assignee_once(
     _recalc(project, django_capture_on_commit_callbacks)
 
     (notice,) = Notification.objects.filter(recipient=owner)
-    assert notice.event_type == (SLIP if muted else NotificationEventType.PLAN_AMENDED)
+    assert notice.event_type == (
+        NotificationEventType.PLAN_AMENDED if preference == "default" else SLIP
+    )
 
 
 def test_a_slip_on_a_link_with_slack_is_not_named(

@@ -383,6 +383,7 @@ def _same_answer(client: APIClient, method: str, trashed_url: str, missing_url: 
         ("get", "schedule/derivation/"),
         ("get", "schedule/driving-chain/"),
         ("get", "schedule/feasibility/"),
+        ("get", "critical-downstream/"),
         # Answers its own "Not found." for a missing id.
         ("get", "monte-carlo/whatif/"),
         # Token-only endpoints: a non-token caller used to reach a 401 for a

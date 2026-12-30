@@ -13,7 +13,7 @@ export const DENSITY_LABEL: Record<BoardDensity, string> = {
   comfortable: 'Comfortable',
   compact: 'Compact',
 };
-const GROUPS: BoardGroup[] = ['phase', 'person', 'none'];
+const GROUPS: BoardGroup[] = ['phase', 'person', 'epic', 'none'];
 const DENSITIES: BoardDensity[] = ['comfortable', 'compact'];
 
 /** Radio items for a toolbar menu. Picking one closes the menu. */

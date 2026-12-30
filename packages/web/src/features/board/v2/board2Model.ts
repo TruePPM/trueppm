@@ -1,5 +1,6 @@
 import type { Task, TaskStatus } from '@/types';
 import type { BoardColumnDef } from '@/hooks/useBoardConfig';
+import { buildEpicLanes } from '../grouping';
 import { ROOT_LANE_ID, buildLaneIndex, collectLaneHeads } from '../laneAssignment';
 import { wipState, type WipState } from '../wip';
 
@@ -47,11 +48,12 @@ export function columnTemplate(statuses: readonly TaskStatus[], doneCollapsed: b
     .join(' ');
 }
 
-export type BoardGroup = 'phase' | 'person' | 'none';
+export type BoardGroup = 'phase' | 'person' | 'epic' | 'none';
 
 export const GROUP_LABEL: Record<BoardGroup, string> = {
   phase: 'Phase',
   person: 'Person',
+  epic: 'Epic',
   none: 'None',
 };
 
@@ -127,6 +129,24 @@ export function groupIntoPersonLanes(
     lanes.push({ id: UNASSIGNED_LANE_ID, name: 'Unassigned', tasks: unassigned });
   }
   return lanes;
+}
+
+/**
+ * Swimlanes by parent epic, ordered by name, with a final "(No epic)" lane. The same
+ * rule as the v1 board (`buildEpicLanes`): an epic names a lane and is never a card.
+ * Read-only: a drop changes the status, never the card's epic.
+ */
+export function groupIntoEpicLanes(
+  tasks: readonly Task[],
+  epicNames: ReadonlyMap<string, string>,
+  keep: (t: Task) => boolean = () => true,
+): Board2Lane[] {
+  const cards = groupIntoLanes(tasks, undefined, false, keep).flatMap((l) => l.tasks);
+  return buildEpicLanes(cards, epicNames).map(({ id, name, tasks: inLane }) => ({
+    id: `epic:${id}`,
+    name,
+    tasks: inLane,
+  }));
 }
 
 export interface LaneSummary {

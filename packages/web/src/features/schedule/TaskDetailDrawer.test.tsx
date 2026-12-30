@@ -94,6 +94,10 @@ vi.mock('@/hooks/useCurrentUserRole', () => ({
   // Scheduler (3) can edit — canEditTask(userRole) is true.
   useCurrentUserRole: () => ({ role: 3 }),
 }));
+let mockShowsPlanningDetail: boolean | undefined;
+vi.mock('@/hooks/useProject', () => ({
+  useProject: () => ({ data: { shows_planning_detail: mockShowsPlanningDetail } }),
+}));
 vi.mock('@/hooks/useIterationLabel', () => ({
   useIterationLabel: () => ({ singular: 'Sprint', plural: 'Sprints' }),
 }));
@@ -190,6 +194,7 @@ beforeEach(() => {
 afterEach(() => {
   TASKS = [];
   mockBreakpoint = 'lg';
+  mockShowsPlanningDetail = undefined;
   // The section open/reveal store is module-global and session-scoped by design,
   // so clear it between cases or a reveal leaks into the next test.
   act(() => useDrawerSectionStore.setState({ overrides: {}, revealed: {} }));
@@ -248,6 +253,7 @@ beforeAll(() => {
     priority: 200,
     title: 'Dependencies',
     tab: 'details',
+    planningDetail: true,
     component: () => <div>dependencies-body</div>,
     canRender: onlyDisclosure,
     isPopulated: () => true,
@@ -1646,5 +1652,31 @@ describe('Downstream what-if wiring (#3899)', () => {
   it('is absent outside the Schedule view', () => {
     renderOne(makeTask({}), false);
     expect(screen.queryByTestId('what-if-stub')).not.toBeInTheDocument();
+  });
+});
+
+describe('planning detail for a contributor (#2863)', () => {
+  it('folds planning sections under a closed Advanced, one press away', async () => {
+    mockShowsPlanningDetail = false;
+    renderDrawer(makeTask({ id: 'disclosure' }));
+    const drawer = desktop();
+    expect(drawer.queryByRole('button', { name: 'Dependencies' })).toBeNull();
+    const advanced = drawer.getByRole('button', { name: /^Advanced/ });
+    expect(advanced).toHaveAttribute('aria-expanded', 'false');
+    // The closed row names what it holds, so nothing folded is a secret.
+    expect(advanced).toHaveTextContent('Dependencies');
+    // The rest of the task is untouched.
+    expect(drawer.getByText('overview-body:editable')).toBeInTheDocument();
+
+    await userEvent.click(advanced);
+    await userEvent.click(drawer.getByRole('button', { name: 'Dependencies' }));
+    expect(drawer.getByText('dependencies-body')).toBeInTheDocument();
+  });
+
+  it.each([true, undefined])('leaves them in place when the server says %s', (shows) => {
+    mockShowsPlanningDetail = shows;
+    renderDrawer(makeTask({ id: 'disclosure' }));
+    expect(desktop().getByRole('button', { name: 'Dependencies' })).toBeInTheDocument();
+    expect(desktop().queryByRole('button', { name: /^Advanced/ })).toBeNull();
   });
 });

@@ -1937,3 +1937,19 @@ def test_removal_impact_is_two_queries_for_any_number_of_providers(
 def test_removal_impact_of_no_slugs_queries_nothing(django_assert_num_queries: Any) -> None:
     with django_assert_num_queries(0):
         assert services.removal_impact([]) == {}
+
+
+@pytest.mark.django_db
+def test_auto_created_account_starts_on_signal_only(
+    provider_ctx: services.ProviderContext,
+) -> None:
+    """A first-SSO-login account is new, so it starts quiet (#1137); a link does not."""
+    from trueppm_api.apps.notifications.services import quiet_default_user_ids
+
+    provider_ctx.policy.auto_create_members = True
+    provider_ctx.policy.save(update_fields=["auto_create_members"])
+    existing = User.objects.create_user(username="had", email="had@example.com", password="pw")
+    for sub, email in (("s-new", "fresh@example.com"), ("s-had", "had@example.com")):
+        services.resolve_user(provider_ctx, {"sub": sub, "email": email, "email_verified": True})
+    fresh = User.objects.get(email="fresh@example.com")
+    assert quiet_default_user_ids([fresh.pk, existing.pk]) == {fresh.pk}

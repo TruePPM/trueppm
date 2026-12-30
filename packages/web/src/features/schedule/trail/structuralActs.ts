@@ -19,7 +19,6 @@
  */
 import { ROW_VOCABULARY, countRows } from '../rowVocabulary';
 
-
 /** A row, reduced to what a sentence needs to say about it. */
 export interface ActRow {
   name: string;
@@ -171,7 +170,7 @@ export const MILESTONE_REFUSES_SUMMARY =
  * gates an act nobody can ever perform on that row; this gates one the same
  * editor performed a moment ago and can perform again by switching back.
  */
-export const READ_ONLY_REFUSAL = 'Read only — switch to Author to edit.';
+export const READ_ONLY_REFUSAL = 'Read only. Switch out of Read mode to edit.';
 
 /**
  * Group / Ungroup (#2955) — the trail's record of a wrap and its reversal.

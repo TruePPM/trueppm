@@ -173,7 +173,9 @@ test.describe('Schedule toolbar — Read chip with a long baseline name (#3757)'
     test(`fits at ${width}px with the baseline named on the Read chip`, async ({ page }) => {
       await setupAuth(page);
       await setupCatchAll(page);
-      await setupApiMocks(page, { projects: PROJECTS, projectId: PROJECT_ID, tasks: TASKS });
+      // Committed, so the widest inventory: `Amend` wording and the plan-state readout (#3260).
+      const committed = [{ ...PROJECTS[0], lifecycle: 'active' }];
+      await setupApiMocks(page, { projects: committed, projectId: PROJECT_ID, tasks: TASKS });
       await page.route(new RegExp(`/api/v1/projects/${PROJECT_ID}/baselines/(\\?.*)?$`), (route) =>
         route.fulfill({
           status: 200,
@@ -203,10 +205,12 @@ test.describe('Schedule toolbar — Read chip with a long baseline name (#3757)'
       const chip = page.getByTestId('schedule-mode-chip');
       await expect(chip).toContainText('vs Board-approved');
       await chip.click();
-      await page.getByRole('menuitemcheckbox', { name: /Author mode/ }).click();
+      await page.getByRole('menuitemcheckbox', { name: /Amend mode/ }).click();
       await page.keyboard.press('Escape');
       await expect(chip).toContainText('Read only');
       await expect(page.getByTestId('schedule-mode-chip-baseline')).toBeVisible();
+      // In the bar while it fits; in Actions, never clipped, when it does not.
+      if (width >= 1440) await expect(page.getByTestId('schedule-plan-state')).toBeVisible();
       await expect.poll(() => overflowCount(page), { timeout: 5_000 }).toBe(0);
       const report = await fitReport(page);
       expect(report.scrollWidth).toBeLessThanOrEqual(report.clientWidth);

@@ -141,4 +141,37 @@ describe('ScheduleModeChip', () => {
     await user.click(screen.getByRole('menuitem', { name: /Keyboard shortcuts/ }));
     expect(onShowCheatsheet).toHaveBeenCalledTimes(1);
   });
+
+  it('reads Amend after commit, in text, accessible name and menu (#3260)', async () => {
+    render(
+      <ScheduleModeChip
+        mode="author"
+        word="Amend"
+        onToggleMode={vi.fn()}
+        onShowCheatsheet={vi.fn()}
+      />,
+    );
+    const chip = screen.getByTestId('schedule-mode-chip');
+    expect(chip).toHaveTextContent('Amend');
+    expect(chip).not.toHaveTextContent('Author');
+    expect(chip).toHaveAccessibleName(
+      `Mode: Amend — edits are allowed and amend the committed plan. ${formatChord('alt+a')} switches to Read.`,
+    );
+    await userEvent.click(chip);
+    expect(screen.getByRole('menuitemcheckbox', { name: /Amend mode/ })).toBeInTheDocument();
+  });
+
+  it('points at Amend from Read after commit (#3260)', () => {
+    render(
+      <ScheduleModeChip
+        mode="read"
+        word="Amend"
+        onToggleMode={vi.fn()}
+        onShowCheatsheet={vi.fn()}
+      />,
+    );
+    const chip = screen.getByTestId('schedule-mode-chip');
+    expect(chip).toHaveTextContent('Read only · Switch to Amend to edit');
+    expect(chip).toHaveAccessibleName(/Switch to Amend to edit/);
+  });
 });

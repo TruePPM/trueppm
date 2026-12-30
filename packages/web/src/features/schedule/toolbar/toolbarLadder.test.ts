@@ -132,7 +132,8 @@ describe('the insert sentence occupies the rungs everything else cites (#3134 T6
     // insertion (rung 9) pushed it to 11, and 11 is now past the end.
     expect(ids[10]).toBe('milestone-overflow');
     expect(TOOLBAR_LADDER[10].estimate).toBe(116);
-    expect(ids).toHaveLength(12);
+    expect(ids[11]).toBe('plan-state-overflow');
+    expect(ids).toHaveLength(13);
   });
 
   it('rations the sentence in that order and never un-rations it on the way down', () => {
@@ -178,6 +179,7 @@ describe('resolveComposition', () => {
       'legend-overflow',
       'pdf-overflow',
       'milestone-overflow',
+      'plan-state-overflow',
       'today-overflow',
     ]);
     const firstDemotion = TOOLBAR_LADDER.findIndex((r) => DEMOTIONS.has(r.id));
@@ -320,9 +322,9 @@ describe('nextFitStep', () => {
     observed[0] = 10;
     // Rung 0's estimate is 100; with an observed cost of 10, 40px of slack is
     // plenty to climb, where the estimate would have refused.
-    expect(
-      nextFitStep({ step: 1, availableWidth: 1000, contentWidth: 960, costs: observed }),
-    ).toBe(0);
+    expect(nextFitStep({ step: 1, availableWidth: 1000, contentWidth: 960, costs: observed })).toBe(
+      0,
+    );
     expect(nextFitStep({ step: 1, availableWidth: 1000, contentWidth: 960, costs: [] })).toBe(1);
   });
 
@@ -352,9 +354,9 @@ describe('nextFitStep', () => {
       step = next;
       seen.push(step);
     }
-    expect(nextFitStep({ step, contentWidth: contentAt(step), availableWidth: available, costs })).toBe(
-      step,
-    );
+    expect(
+      nextFitStep({ step, contentWidth: contentAt(step), availableWidth: available, costs }),
+    ).toBe(step);
     // Monotonic descent — no rung is applied and then immediately undone.
     expect(seen).toEqual([...seen].sort((a, b) => a - b));
     expect(new Set(seen).size).toBe(seen.length);

@@ -188,7 +188,7 @@ export function appShortcutGroups(): ShortcutGroup[] {
       heading: 'Schedule build mode',
       shortcuts: [
         { keys: ['?'], label: 'Show the Schedule cheatsheet (every editing key)', bindings: ['?'] },
-        { keys: [alt, 'A'], label: 'Toggle Author or Read mode', bindings: ['alt+a'] },
+        { keys: [alt, 'A'], label: 'Toggle Read mode', bindings: ['alt+a'] },
         { keys: [alt, '↑', '↓'], label: 'Reorder a task among siblings (build mode)' },
         {
           keys: [alt, `${mod}G`],

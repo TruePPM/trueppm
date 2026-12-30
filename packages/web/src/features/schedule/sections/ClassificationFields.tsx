@@ -1,11 +1,4 @@
-import {
-  createContext,
-  useContext,
-  useId,
-  useState,
-  type ChangeEvent,
-  type ReactNode,
-} from 'react';
+import { createContext, useContext, useId, type ChangeEvent, type ReactNode } from 'react';
 import { FieldWriteStatus } from '@/components/FieldWrite';
 import { useTaskClassificationState } from '@/hooks/useTaskClassification';
 import { useUpdateTask } from '@/hooks/useTaskMutations';
@@ -17,6 +10,7 @@ import {
   getActiveTimeZone,
   resolveUserDatePrefs,
 } from '@/lib/formatUserDateTime';
+import { PlanningDisclosure } from '@/components/PlanningDisclosure';
 import { ROLE_ADMIN } from '@/lib/roles';
 import {
   DELIVERY_MODE_DOC,
@@ -350,63 +344,51 @@ function Help() {
 }
 
 /** The same facts for someone who does not plan the work. Loads only when opened. */
-function PlanningDetails({ task, projectId }: ClassificationFieldsProps) {
-  const [open, setOpen] = useState(false);
-  const bodyId = useId();
+function PlanningDetails(props: ClassificationFieldsProps) {
+  const { deliveryMode, governanceClass } = props.task;
+  return (
+    <PlanningDisclosure
+      label="Planning details"
+      testId="planning-details"
+      summary={
+        deliveryMode && governanceClass
+          ? `${deliveryModeLabel(deliveryMode)} · ${governanceLabel(governanceClass)}`
+          : undefined
+      }
+    >
+      {() => <PlanningFacts {...props} />}
+    </PlanningDisclosure>
+  );
+}
+
+function PlanningFacts({ task, projectId }: ClassificationFieldsProps) {
   const { data: state } = useTaskClassificationState(projectId, task.id, {
     version: task.serverVersion,
-    enabled: open,
   });
   const { deliveryMode, governanceClass } = task;
   return (
-    <div data-testid="planning-details">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={bodyId}
-        onClick={() => setOpen(!open)}
-        className={`flex min-h-11 w-full items-center gap-2 rounded-chip text-left text-xs font-semibold uppercase tracking-widest text-neutral-text-secondary ${FOCUS_CLASS}`}
-      >
-        <span
-          aria-hidden="true"
-          className={`inline-block w-2 motion-safe:transition-transform ${open ? 'rotate-90' : ''}`}
-        >
-          ▶
-        </span>
-        Planning details
-        {!open && deliveryMode && governanceClass && (
-          <span className="truncate font-normal normal-case tracking-normal">
-            · {deliveryModeLabel(deliveryMode)} · {governanceLabel(governanceClass)}
-          </span>
-        )}
-      </button>
-      <div id={bodyId} hidden={!open} className="pb-2">
-        {open && (
+    <div className="pb-2">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm text-neutral-text-primary">
+        <dt className="text-neutral-text-secondary">Type</dt>
+        <dd>{task.taskType ? taskTypeLabel(task.taskType) : 'Loading…'}</dd>
+        <dt className="text-neutral-text-secondary">Delivery mode</dt>
+        <dd title={deliveryMode}>
+          {deliveryMode ? deliveryModeLabel(deliveryMode) : 'Loading…'}
+          {state && deliveryMode === state.default_delivery_mode && ' · project default'}
+        </dd>
+        {state && (
           <>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm text-neutral-text-primary">
-              <dt className="text-neutral-text-secondary">Type</dt>
-              <dd>{task.taskType ? taskTypeLabel(task.taskType) : 'Loading…'}</dd>
-              <dt className="text-neutral-text-secondary">Delivery mode</dt>
-              <dd title={deliveryMode}>
-                {deliveryMode ? deliveryModeLabel(deliveryMode) : 'Loading…'}
-                {state && deliveryMode === state.default_delivery_mode && ' · project default'}
-              </dd>
-              {state && (
-                <>
-                  <dt className="text-neutral-text-secondary">Rolls up as</dt>
-                  <dd>{rollupLabel(state.rolls_up_as)}</dd>
-                </>
-              )}
-              <dt className="text-neutral-text-secondary">Governance</dt>
-              <dd title={governanceClass}>
-                {governanceClass ? governanceLabel(governanceClass) : 'Loading…'}
-              </dd>
-            </dl>
-            <div className="mt-2">
-              <Help />
-            </div>
+            <dt className="text-neutral-text-secondary">Rolls up as</dt>
+            <dd>{rollupLabel(state.rolls_up_as)}</dd>
           </>
         )}
+        <dt className="text-neutral-text-secondary">Governance</dt>
+        <dd title={governanceClass}>
+          {governanceClass ? governanceLabel(governanceClass) : 'Loading…'}
+        </dd>
+      </dl>
+      <div className="mt-2">
+        <Help />
       </div>
     </div>
   );

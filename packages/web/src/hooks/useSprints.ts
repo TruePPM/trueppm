@@ -317,6 +317,8 @@ export function useSprintMutations(projectId: string | null | undefined) {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['sprints', projectId] });
+      // Velocity history gates surfaces on the project detail (#3339).
+      void queryClient.invalidateQueries({ queryKey: ['project', projectId], exact: true });
       void queryClient.invalidateQueries({
         predicate: (q) => q.queryKey[0] === 'sprint' && q.queryKey[2] === 'burndown',
       });

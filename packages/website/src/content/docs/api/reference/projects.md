@@ -58,6 +58,18 @@ OpenAPI schema. The two that say how current the stored schedule is:
 pass, so a reader cannot tell the stored dates are stale.
 :::
 
+#### Planning detail
+
+:::note[Ships in 0.5]
+`shows_planning_detail` ships in 0.5.
+:::
+
+`shows_planning_detail` will say whether planning detail (classification, dependency
+links, baselines, critical-path consequences) starts open for you. It will be `false` for
+Team Members and Viewers. It is a display default and grants or refuses nothing: when it
+is `false`, fold the detail and keep it reachable. Read it rather than comparing role
+ordinals.
+
 ### Resolved configuration
 
 :::note[Ships in 0.5]
@@ -140,6 +152,30 @@ the band without a report comes from the task counts. In 0.4,
 `monte_carlo_p80` reads only the persisted run, so it can lag the forecast
 endpoint after a run that refreshed only the cache.
 :::
+
+#### View badges
+
+:::note[Ships in 0.5]
+`?view_badges=true`, the `view_badges` object and the `view_badges` profile preference
+ship in 0.5.
+:::
+
+Add `?view_badges=true` and the response will also carry a `view_badges` object, the facts
+behind the [live-state badges on view tabs](/features/interface/#live-state-badges-on-view-tabs).
+Without the parameter the key is absent.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `sprint` | `object \| null` | The active sprint, `null` when none is active. With more than one, the one that finishes first |
+| `sprint.day` | `integer` | Calendar day within the sprint, held between 1 and `total` |
+| `sprint.total` | `integer` | Sprint length in calendar days, both ends included |
+| `sprint.trend_points` | `integer \| null` | Points ahead (positive) or behind (negative) the ideal line. `null` when there is no burn snapshot or no committed points yet, or when the velocity signal privacy excludes you. The two cases look the same on purpose |
+| `wip_over` | `boolean` | A board column or lane is over its WIP limit |
+| `critical_overdue_count` | `integer` | Incomplete critical leaf tasks past their early finish date |
+
+The badges are a per-user preference, off by default. `GET /api/v1/auth/me/` returns it as
+`view_badges`, and `PATCH /api/v1/auth/me/profile/` with `{"view_badges": true}` turns it on.
+The preference decides only what the web app shows: the query parameter works either way.
 
 #### Read `health_band`, do not re-derive it
 
@@ -355,6 +391,24 @@ linked to it, without the other project's name.
 
 In the web app, Scheduler and above can download this file from **Settings >
 Diagnostics** in a project (ships in 0.5). See [How to report a scheduling bug](/overview/known-issues/#how-to-report-a-scheduling-bug).
+
+### Critical tasks downstream
+
+:::note[Ships in 0.5]
+Both routes ship in 0.5.
+:::
+
+`GET /api/v1/projects/{id}/critical-downstream/` will return, for each open critical task
+with at least one open critical task after it, `{task_id, downstream_count}` under `tasks`.
+`GET /api/v1/projects/{id}/critical-downstream/{task_id}/` will list those tasks for one
+task: `downstream_count` (always the total), up to 50 `tasks` with `task_id`, `qualified_id`,
+`name`, `finish` and `is_milestone`, earliest finish first, and `truncated`.
+
+The count is reachability over dependency links through open critical tasks, from the last
+recalculation. It is not a slip and runs no schedule calculation; use the schedule what-if
+for days. Both routes need **Scheduler or above** and will answer `403` otherwise, the same
+rule `shows_planning_detail` reports. The rows name tasks and dates, so an agent token needs
+`read` on both the Schedule and the Dependencies areas.
 
 ### Driving chain
 

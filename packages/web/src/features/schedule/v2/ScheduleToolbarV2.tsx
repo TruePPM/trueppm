@@ -262,6 +262,7 @@ export function ladderSignature(
   p: Pick<
     ScheduleToolbarV2Props,
     | 'baselineAvailable'
+    | 'planStateKey'
     | 'canAddTask'
     | 'baselineShown'
     | 'baselineBarsDrawn'
@@ -273,6 +274,7 @@ export function ladderSignature(
 ): string {
   return [
     p.baselineAvailable,
+    p.planStateKey,
     p.canAddTask,
     p.baselineShown,
     p.baselineBarsDrawn,
@@ -293,6 +295,10 @@ export interface ScheduleToolbarV2Props {
   onAddTask: () => void;
   createPending: boolean;
   onToday: () => void;
+  /** The plan-state readout (#3260); `compact` once the ladder has conceded anything. */
+  planState?: (compact: boolean) => ReactNode;
+  /** Changes when the readout's own width can change. */
+  planStateKey?: string;
   /** False when there is no baseline to draw: the toggle is then absent. */
   baselineAvailable: boolean;
   baselineShown: boolean;
@@ -376,7 +382,7 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
   const rovingItems = useCallback(
     () =>
       Array.from(
-        ref.current?.querySelectorAll<HTMLElement>('button, select, [role="combobox"]') ?? [],
+        ref.current?.querySelectorAll<HTMLElement>('a[href], button, select, [role="combobox"]') ?? [],
       ).filter((el) => !el.closest('[role="menu"], [role="dialog"], [role="listbox"]')),
     [],
   );
@@ -547,6 +553,7 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
           <ZoomControl onFit={props.onFit} collapsed={c.zoom === 'select'} />
         </div>
       )}
+      {props.planState?.(step > 0 || props.phone === true)}
       {props.canAddTask && (
         <button
           type="button"

@@ -411,3 +411,7 @@ the surfaces they govern; they are simply not part of the set indexed above.
 484. **Text on `bg-brand-primary-light` is `text-brand-primary`, never `text-brand-primary-dark` (4.1:1 in dark).** → [rule](../../docs/design/invariants/484-text-on-bg-brand-primary-light-is-text-brand-primary.md)
 
 500. **A deployment-mode disclosure (read-only demo) is a top-bar marker with an explainer, never a chrome row or a status-slot state.** → [rule](../../docs/design/invariants/500-a-deployment-mode-disclosure-is-a-top-bar-marker.md)
+505. **The editing mode word (`Author`/`Amend`) and the Schedule plan-state readout follow `lifecycle`; no literal mode word in new copy.** → [rule](../../docs/design/invariants/505-the-mode-word-and-plan-state-follow-lifecycle.md)
+506. **View-tab badges are opt-in server facts drawn by `ViewBadge`; a tab never fetches a list to badge itself.** → [rule](../../docs/design/invariants/506-view-tab-badges-are-opt-in-server-facts.md)
+507. **Planning detail folds behind `PlanningDisclosure` for a contributor, decided by the server's `shows_planning_detail`; it is never removed or re-gated.** → [rule](../../docs/design/invariants/507-planning-detail-folds-for-a-contributor-and-is-never-removed.md)
+508. **The board's critical-downstream badge states a server count from `CriticalDownstreamContext`, never days and never a client-derived number.** → [rule](../../docs/design/invariants/508-the-critical-downstream-badge-is-a-server-count-never-a-slip.md)

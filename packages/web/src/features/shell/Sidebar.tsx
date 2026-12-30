@@ -73,6 +73,8 @@ import { ProgramIdentitySquare } from '@/features/programs/ProgramIdentitySquare
 import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { useGroupedProjectViews } from '@/features/shell/useGroupedProjectViews';
 import { VIEW_TAB_META } from '@/features/shell/viewMeta';
+import { ViewBadge } from '@/features/shell/ViewBadge';
+import { useViewBadges } from '@/hooks/useViewBadges';
 import { methodologyStatusLabel } from '@/lib/methodologyLabel';
 import { ViewsMenu } from './ViewsMenu';
 import { programPath, projectPath } from '@/lib/refPath';
@@ -1834,6 +1836,7 @@ function ProjectViewsTier({
   onClose?: () => void;
 }) {
   const { groups, labelFor } = useGroupedProjectViews(projectId);
+  const viewBadges = useViewBadges(projectId);
   // Build the view links from the URL's own segment (key or UUID, ADR-1237) so
   // NavLink's active match agrees with the address bar.
   const projectRef = useProjectRef() ?? projectId;
@@ -1892,6 +1895,7 @@ function ProjectViewsTier({
       >
         <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span className={labelClass(collapsed)}>{labelFor(view)}</span>
+        <ViewBadge badge={viewBadges[view]} hidden={collapsed} />
       </NavLink>
     );
   };

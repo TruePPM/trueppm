@@ -91,6 +91,8 @@ export interface CurrentUser {
    * per-project methodology preset. Absent/empty = methodology default only.
    */
   hidden_views: string[];
+  /** Opt-in live-state badges on the view tabs (#1465). Absent from older servers. */
+  view_badges?: boolean;
   /**
    * Active role-context lens (issue 412, ADR-0162) — `unified` if unset. Read so the
    * shell can reflect/respect the stored lens without a flash of the wrong view.

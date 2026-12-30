@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import { MoreHorizontalIcon } from '@/components/Icons';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useViewBadges } from '@/hooks/useViewBadges';
+import { ViewBadge } from './ViewBadge';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useProjectRef } from '@/hooks/useProjectRef';
@@ -42,6 +44,7 @@ export function BottomNav() {
   const project = useProject(projectId);
   const projectUnavailable = useProjectUnavailable(projectId);
   const { user } = useCurrentUser();
+  const viewBadges = useViewBadges(projectId);
   const pinnedMobileViews = useShellStore((s) => s.pinnedMobileViews);
   const toggleMobileViewPin = useShellStore((s) => s.toggleMobileViewPin);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -147,7 +150,7 @@ export function BottomNav() {
               to={to}
               replace
               className={[
-                'flex flex-1 flex-col items-center justify-center gap-1 text-xs min-h-[44px]',
+                'relative flex flex-1 flex-col items-center justify-center gap-1 text-xs min-h-[44px]',
                 'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-inset',
                 isActive ? 'text-brand-primary font-medium' : 'text-neutral-text-secondary',
               ].join(' ')}
@@ -158,6 +161,10 @@ export function BottomNav() {
                 aria-hidden="true"
               />
               <span>{label}</span>
+              <ViewBadge
+                badge={viewBadges[view]}
+                className="absolute left-1/2 top-0.5 ml-1 bg-chrome-surface"
+              />
             </NavLink>
           );
         })}

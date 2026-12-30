@@ -10,6 +10,7 @@ import { PendingSyncBadge } from '../PendingSyncBadge';
 import { CardPeekButton } from '../CardPeekButton';
 import { CustomFieldCompactPeek } from '../CustomFieldMarks';
 import { cardSignalToneClass } from '../cardSignal';
+import { CriticalDownstreamBadge } from '../CriticalDownstreamBadge';
 import { CardSignalChips } from './CardSignalChips';
 import { CardTitleButton } from './CardTitleButton';
 import type { BoardCardView } from './useBoardCardView';
@@ -188,6 +189,7 @@ export function CardCompactBody({
             onChainHoverLeave={onChainHoverLeave}
           />
         )}
+        <CriticalDownstreamBadge taskId={task.id} taskName={task.name} />
         {/* Labels (ADR-0400): color dots only at compact density. */}
         {(task.labels?.length ?? 0) > 0 && (
           <span className="shrink-0">

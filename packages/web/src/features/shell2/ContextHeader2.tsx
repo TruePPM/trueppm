@@ -30,6 +30,8 @@ import { resolveContextTabs, type ContextTabsModel } from './contextTabs';
 import type { WorkspaceCapabilityKey } from '@/api/types';
 import { ViewsRow3, lensLabel } from './ViewsRow3';
 import { CustomizeViewsDialog } from './CustomizeViewsDialog';
+import { ViewBadge } from '@/features/shell/ViewBadge';
+import { useViewBadges, type ViewBadges } from '@/hooks/useViewBadges';
 
 const PROGRAM_VIEW_LABEL: Record<string, string> = {
   overview: 'Overview',
@@ -382,12 +384,15 @@ function TabRow({
   layoutLabel,
   onCustomize,
   viewIntent,
+  badges = {},
 }: {
   model: ContextTabsModel;
   layoutLabel: string;
   offAreas?: OffAreas;
   onCustomize?: () => void;
   viewIntent: (view: string) => IntentHandlers;
+  /** Project scope only (#1465); a program has no tab badges. */
+  badges?: ViewBadges;
 }) {
   const activeTab = model.tabs.find((t) => t.active);
   const toggles = activeTab && activeTab.toggles.length > 1 ? activeTab.toggles : [];
@@ -408,6 +413,11 @@ function TabRow({
             {...(t.key === 'risks' ? viewIntent('risk') : {})}
           >
             {t.label}
+            {/* Toggles render only under the active tab, so elsewhere the tab carries them. */}
+            {(!t.active || t.toggles.length <= 1) &&
+              t.toggles.map((v) => (
+                <ViewBadge key={v.view} badge={badges[v.view]} className="ml-1" />
+              ))}
           </Link>
         ))}
         <MoreMenu
@@ -433,6 +443,7 @@ function TabRow({
               className="flex h-10 items-center rounded px-2.5 text-xs font-medium text-p1-text-2 no-underline hover:text-p1-text-1 focus:outline-none focus:ring-2 focus:ring-p1-focus focus:ring-inset aria-[current=page]:bg-p1-surface-1 aria-[current=page]:text-p1-text-1"
             >
               {t.label}
+              <ViewBadge badge={badges[t.view]} className="ml-1" />
             </Link>
           ))}
         </nav>
@@ -470,6 +481,7 @@ function ProjectContextHeader({ projectId }: { projectId: string }) {
   const unavailable = useProjectUnavailable(projectId);
   const { user } = useCurrentUser();
   const { groups, labelFor, allows } = useGroupedProjectViews(projectId);
+  const viewBadges = useViewBadges(projectId);
   // ADR-1478: the server resolves which views show, seeding on the first open. Until it
   // answers, the tab row is a skeleton (never a full row that is pruned a moment later).
   // On error it fails open to the unseeded composition below, and nothing is saved.
@@ -529,6 +541,7 @@ function ProjectContextHeader({ projectId }: { projectId: string }) {
           </div>
         ) : (
           <TabRow
+            badges={viewBadges}
             viewIntent={(view) => intent(viewPrefetch('project', view, projectId))}
             model={model}
             offAreas={{ areas: AREA_KEYS.filter((a) => off.has(a)), workspaceName, basePath }}

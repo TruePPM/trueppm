@@ -48,6 +48,11 @@ The board has two zones:
 | Review | Review | Work complete; awaiting review / sign-off | 3 |
 | Done | Complete | Done | — |
 
+The toolbar's **Group** control changes what the swimlanes are: **Phase** (the
+default), **Assignee** or **Epic**, plus the sprint on a project that runs sprints.
+Grouping is a view of the same cards. Dragging a card into another assignee or epic
+lane does not reassign it or move it to that epic.
+
 Dragging a card from the backlog into a working column commits it (its status
 changes to match the column). Dragging is not the only way: each backlog card's
 **···** menu carries **File under…**, which files the idea into a phase and lands
@@ -353,6 +358,9 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   pane: the toggle says so and offers **Add to backlog** and, for Admins and above, **Import
   tasks**, which opens the schedule's spreadsheet import. Drop a card on the toggle or the
   open pane to unplan it.
+- **Group** will offer phase, person, epic or none. Phase is the default when the
+  project has phases. Grouped by epic, each epic heads a lane, cards without one sit
+  in **(No epic)**, and dragging a card never changes its epic. Epic grouping ships in 0.5.
 - **Phone**: the sprint line, Filter and a **⋯** button share one row, over a lane picker and
   the status pills, one column at a time. The **⋯** sheet will hold Backlog, Group, Density,
   Collapse Done, Card fields, Collapse all phases, Add card and Recently deleted.
@@ -366,11 +374,11 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
 
 The redesigned board drops some of what the board above has. These are decisions,
 not gaps waiting to be filled, and they will be revisited only if users ask
-for them. Apart from the card popover, and person grouping as noted below, they
+for them. Apart from the card popover, they
 have no replacement. The board above still has them.
 
 - **Saved views**.
-- **Epic grouping**. **Group** offers phase, person or none.
+- The **Flow analytics** panel.
 - **The At risk toggle** for cards linked to a risk.
 - The **Detailed** card density. **Density** offers Comfortable or Compact.
 - The **standup** and **activity** panels.
@@ -458,6 +466,31 @@ Board PDF export was added in 0.3.
 :::
 
 The export honors your **current view** — the selected sprint scope and any active filters (My tasks, At-risk, Tech debt, search) carry through, because the PDF renders the same filtered card set the live board draws. Tall boards paginate automatically. The whole document is generated **in your browser** — nothing is uploaded, so anyone who can view the board can export it. The action is hidden on phones; export from a desktop.
+
+## Critical tasks downstream
+
+:::note[Ships in 0.5]
+The downstream badge ships in 0.5. In the current release, open the Schedule to see what a
+critical task holds up.
+:::
+
+A card on the critical path will carry a badge such as **3 downstream** when other open
+critical tasks come after it. Clicking the badge will list them with their finish dates,
+earliest first, and offer **View in Schedule**.
+
+The badge counts tasks that follow this one through dependency links, directly or through
+other open critical tasks in the same project. A link on a phase counts for the critical
+tasks inside it. Finished tasks, Backlog cards and phases themselves will not be counted.
+
+It will be a count, not a slip. It says which critical tasks could move if this one finishes
+late, and does not say by how many days, because that needs a new schedule calculation: use
+the what-if in the task drawer on the Schedule for the amount. The count will follow the last
+recalculation.
+
+Schedulers, Project Managers and Project Admins will see the badge. Team Members and Viewers
+will not. The two boards will differ on compact cards: the current board will still show the
+badge there, and the redesigned board will hide it, both in compact cards and when card
+fields are off.
 
 ## Readiness states
 

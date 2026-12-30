@@ -20,6 +20,12 @@ Since **0.4**, each of the three fields also carries an info (ⓘ) button next t
 
 The controls are read-only for Viewers and non-owning Members; the server remains the authority on who may write each field.
 
+:::note[Ships in 0.5]
+For Team Members and Viewers the group will start folded under **Planning details**, whose
+closed row will name the values the project will use. Opening it will show the same three
+selects. Schedulers, Project Managers and Project Admins will see the group open, as today.
+:::
+
 ### In the task drawer and on the task page
 
 :::note[Ships in 0.5]

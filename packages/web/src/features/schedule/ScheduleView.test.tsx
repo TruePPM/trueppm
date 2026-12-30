@@ -1,7 +1,7 @@
 import { deleteTrailHandle } from '@/features/taskDelete/deleteSession';
 import { makeReceipt } from '@/features/taskDelete/testReceipt';
 import type { DeleteHandlers } from '@/features/taskDelete/useTaskDelete';
-import { useEffect, type ReactNode, type RefObject } from 'react';
+import { useEffect, type ComponentProps, type ReactNode, type RefObject } from 'react';
 import { formatChord } from '@/lib/platform';
 import { render, screen, cleanup, waitFor, act, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -311,6 +311,9 @@ vi.mock('@/hooks/useSprints', () => ({
   useSprints: () => ({ sprints: [], isLoading: false }),
   useLiveSprints: () => [],
 }));
+vi.mock('@/hooks/useShellStats', () => ({
+  useShellStats: () => ({ data: { healthBand: 'on_track', healthBandSource: 'computed' } }),
+}));
 vi.mock('@/hooks/useProject', () => ({
   useProject: () => ({
     data: {
@@ -396,7 +399,7 @@ vi.mock('@/hooks/useGlobalShortcut', async (orig) => ({
   claimHelpShortcut: () => vi.fn(),
 }));
 // Read by the useProject / useScheduleTasks mocks above; only the preview specs set them.
-let mockLifecycle: 'draft' | undefined;
+let mockLifecycle: 'draft' | 'active' | undefined;
 const mockExternalLinks: TaskLink[] = [];
 const useDragCpmMock = vi.fn<(options: { externalLinks?: TaskLink[] }) => void>();
 const useKeyboardRescheduleMock =
@@ -671,27 +674,27 @@ vi.mock('./TaskListPanel', () => ({
     );
   },
 }));
-vi.mock('./mobile/MobileSchedule', () => ({
-  MobileSchedule: ({
-    onAddTask,
-    seeding,
-    templateApply,
-  }: {
-    onAddTask: () => void;
-    seeding?: boolean;
-    templateApply?: object;
-  }) => (
-    <div
-      data-testid="mobile-schedule"
-      data-seeding={String(seeding ?? false)}
-      data-template-apply={String(templateApply !== undefined)}
-    >
-      <button type="button" onClick={onAddTask}>
-        mobile add task
-      </button>
-    </div>
-  ),
-}));
+// Set to render the real mobile surface, for a test about what a phone reader is offered.
+let mockRealMobile = false;
+vi.mock('./mobile/MobileSchedule', async (orig) => {
+  const actual = await orig<typeof import('./mobile/MobileSchedule')>();
+  return {
+    MobileSchedule: (props: ComponentProps<typeof actual.MobileSchedule>) =>
+      mockRealMobile ? (
+        <actual.MobileSchedule {...props} />
+      ) : (
+        <div
+          data-testid="mobile-schedule"
+          data-seeding={String(props.seeding ?? false)}
+          data-template-apply={String(props.templateApply !== undefined)}
+        >
+          <button type="button" onClick={props.onAddTask}>
+            mobile add task
+          </button>
+        </div>
+      ),
+  };
+});
 vi.mock('./TaskDetailDrawer', () => ({
   TaskDetailDrawer: ({
     task,
@@ -1040,6 +1043,7 @@ beforeEach(() => {
   mockProjectId = 'project-1';
   mockBreakpoint = 'lg';
   mockMobile = false;
+  mockRealMobile = false;
   mockIsExporting = false;
   mockExportError = null;
   mockEffectiveMethodology = undefined;
@@ -1649,6 +1653,20 @@ describe('ScheduleView — mobile branch', () => {
     // Mobile "add task" opens the shared create form.
     await user.click(screen.getByRole('button', { name: 'mobile add task' }));
     expect(screen.getByRole('dialog', { name: 'Task form' })).toBeInTheDocument();
+  });
+
+  it('keeps one-tap complete for a non-author whose stored preference is Read (#3260)', () => {
+    // A Scheduler has no mode chip, so a stored `read` must not gate a row they may edit.
+    window.localStorage.setItem('trueppm.schedule.authorMode.test-user-1.project-1', 'read');
+    mockMobile = true;
+    mockRealMobile = true;
+    mockRole = ROLE_SCHEDULER;
+    const row = FIXTURE_TASKS.find((t) => !t.isSummary && !t.isMilestone && !t.isPhase)!;
+    mockTasks = [{ ...row, canEdit: true, isComplete: false }];
+    renderSchedule();
+    expect(
+      screen.getByRole('button', { name: `Mark ${mockTasks[0].name} complete` }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -4603,5 +4621,47 @@ describe('ScheduleView — ⌘Z reverses one act, not also the template apply', 
     await act(async () => {});
     pressUndo();
     expect(undoTemplateApplyMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ScheduleView — plan state in the context bar (#3260)', () => {
+  afterEach(() => {
+    mockLifecycle = undefined;
+    mockRole = ROLE_MEMBER;
+  });
+
+  it('states Draft, and the mode reads Author', () => {
+    mockLifecycle = 'draft';
+    renderSchedule();
+    expect(screen.getByTestId('schedule-plan-state')).toHaveTextContent('State · Draft');
+    expect(screen.getByTestId('schedule-mode-chip')).toHaveTextContent(/^Author/);
+  });
+
+  it('states health vs the baseline once committed, and the mode reads Amend', () => {
+    mockLifecycle = 'active';
+    mockBaselines = [{ id: 'b1', name: 'Baseline v1', is_active: true }];
+    window.localStorage.setItem('trueppm.schedule.authorMode.test-user-1.project-1', 'author');
+    renderSchedule();
+    expect(screen.getByTestId('schedule-plan-state')).toHaveTextContent(
+      'Health · On track vs Baseline v1',
+    );
+    expect(screen.getByTestId('schedule-mode-chip')).toHaveAccessibleName(/Amend/);
+  });
+
+  it('states it in the shell v2 toolbar too', () => {
+    mockLifecycle = 'draft';
+    setFeatureFlag('shell_v2', true);
+    onTestFinished(() => act(() => setFeatureFlag('shell_v2', false)));
+    renderSchedule();
+    expect(screen.getByTestId('schedule-toolbar-v2')).toContainElement(
+      screen.getByTestId('schedule-plan-state'),
+    );
+  });
+
+  it('has no readout for a viewer', () => {
+    mockLifecycle = 'draft';
+    mockRole = ROLE_VIEWER;
+    renderSchedule();
+    expect(screen.queryByTestId('schedule-plan-state')).not.toBeInTheDocument();
   });
 });

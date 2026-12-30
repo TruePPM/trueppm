@@ -52,7 +52,7 @@ const EVENT_LABELS: Record<string, { title: string; example: string }> = {
     title: 'When the planned date or deadline of your task changes',
     example: '“Foundation pour” moves to Aug 14',
   },
-  // Blocked signal (#855) — one of the two events the Signal-only preset keeps on.
+  // Blocked signal (#855) — kept on by the Signal-only preset.
   'task.blocked': {
     title: 'When a task you own is blocked',
     example: 'A teammate flags “Foundation pour” as blocked',
@@ -535,9 +535,18 @@ export function NotificationPreferencesPage() {
           <div>
             <h2 className="text-sm font-semibold text-neutral-text-primary">Signal-only</h2>
             <p className="text-sm text-neutral-text-secondary mt-0.5">
-              You&apos;ll only hear about blocked work and deadline changes. Everything else stays
-              quiet.
+              Signal-only keeps you to blocked work, deadline changes and @mentions. Everything else
+              stays quiet.
             </p>
+            {/* Visible, not a title tooltip: silence has to read as intent (#1137). Stated
+                from the saved cells, because email for blockers is a per-user opt-in. */}
+            {prefByKey.get('task.blocked:in_app')?.enabled && (
+              <p className="text-[13px] text-neutral-text-secondary mt-1">
+                {prefByKey.get('task.blocked:email')?.enabled
+                  ? 'Blocker alerts are also emailed to you.'
+                  : 'Blocker alerts are in-app only, not emailed, to protect your focus.'}
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <button
@@ -565,6 +574,30 @@ export function NotificationPreferencesPage() {
               {showFullMatrix ? 'Hide notification types' : 'Show all notification types'}
             </button>
           </div>
+          {/* The reduced view is focus, not demotion: a lead on a new account can take
+              the full defaults back in one step (#1137). */}
+          <p className="text-[13px] text-neutral-text-secondary">
+            Team lead or admin?{' '}
+            <button
+              type="button"
+              onClick={() =>
+                applyPreset.mutate('everything', {
+                  onSuccess: () => {
+                    setShowFullMatrix(true);
+                    setSavedAt(Date.now());
+                  },
+                })
+              }
+              disabled={applyPreset.isPending}
+              // not a placeholder (rule 122 scope): disabled while the request is pending
+              className="rounded-control font-medium text-brand-primary underline underline-offset-2
+                disabled:opacity-60 disabled:cursor-progress focus:outline-none focus:ring-2
+                focus:ring-brand-primary focus:ring-offset-1"
+            >
+              Switch to full settings
+            </button>{' '}
+            to reset all your notification choices to the recommended defaults.
+          </p>
         </section>
       )}
 

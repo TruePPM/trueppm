@@ -1329,6 +1329,33 @@ export interface ScheduleFeasibility {
   as_of: string
 }
 
+/** One open critical task and how many come after it (`GET /projects/{id}/critical-downstream/`). */
+export interface CriticalDownstreamCount {
+  task_id: string;
+  /** A count, never a slip: the stored schedule does not say how far each would move. */
+  downstream_count: number;
+}
+
+export interface CriticalDownstream {
+  tasks: CriticalDownstreamCount[];
+}
+
+export interface CriticalDownstreamTask {
+  task_id: string;
+  qualified_id: string;
+  name: string;
+  finish: string | null;
+  is_milestone: boolean;
+}
+
+/** The critical tasks after one task (`GET /projects/{id}/critical-downstream/{task}/`). */
+export interface CriticalDownstreamDetail {
+  task_id: string;
+  downstream_count: number;
+  tasks: CriticalDownstreamTask[];
+  truncated: boolean;
+}
+
 /** Bounded, provenance-stamped driving chain through one task (ADR-1381, #4891). */
 export interface ScheduleDrivingChain {
   schema_version: number
@@ -1916,7 +1943,7 @@ export interface ResolvedView {
 /** `GET /projects/{id}/views/` — the caller's own resolved view set (ADR-1478 §5). */
 /** How the caller left the Board; an absent key means the Board's own default. */
 export interface BoardPrefs {
-  group?: 'phase' | 'person' | 'none';
+  group?: 'phase' | 'person' | 'epic' | 'none';
   density?: 'comfortable' | 'compact';
   backlog_open?: boolean;
   collapsed_lanes?: string[];

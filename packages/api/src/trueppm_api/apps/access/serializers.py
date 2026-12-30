@@ -917,8 +917,8 @@ class TokenPostureSerializer(serializers.Serializer[Any]):
 
 #: ``get_profile_prefs``' row: (default_landing, hidden_views, role_context,
 #: timezone, date_format, home_override, getting_started_dismissed,
-#: shell_change_notice_pending).
-_ProfilePrefs = tuple[str, list[str], str, str, str, str | None, bool, bool]
+#: shell_change_notice_pending, view_badges).
+_ProfilePrefs = tuple[str, list[str], str, str, str, str | None, bool, bool, bool]
 
 
 class MeSerializer(serializers.Serializer[Any]):
@@ -984,6 +984,7 @@ class MeSerializer(serializers.Serializer[Any]):
     # top of the per-project methodology preset client-side. API-first: the
     # hidden set is a server fact, identical for web, mobile, and MCP clients.
     hidden_views = serializers.SerializerMethodField()
+    view_badges = serializers.SerializerMethodField()
     # Active role-context "lens" (#412, ADR-0162). A presentation-only preference
     # the web shell reads to pick a dual-hat user's default project view and the
     # view-tab emphasis ("pm" / "scrum_master" / "unified"; "unified" if unset).
@@ -1085,6 +1086,9 @@ class MeSerializer(serializers.Serializer[Any]):
 
     def get_default_landing(self, obj: Any) -> str:
         return self._prefs(obj)[0]
+
+    def get_view_badges(self, obj: Any) -> bool:
+        return self._prefs(obj)[8]
 
     @extend_schema_field(
         inline_serializer(

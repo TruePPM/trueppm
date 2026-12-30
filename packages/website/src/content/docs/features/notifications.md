@@ -151,11 +151,34 @@ row: a project can turn these notices off for you there, but it cannot turn on
 something you turned off here.
 
 A contributor with no admin access anywhere sees a simplified **Signal-only**
-card first, with two choices: **Use signal-only** (in-app on for exactly
-"blocked" and "due date changed", everything else off — one click instead of
+card first, with two choices: **Use signal-only** (in-app on for
+"blocked" and "due date changed", and from 0.5 for @mentions, everything else off — one click instead of
 auditing the grid cell-by-cell) or **Show all notification types** to expand
 the full matrix. Workspace/project admins skip the card and land on the full
 matrix directly.
+
+### New accounts start on signal-only
+
+:::note[Ships in 0.5]
+In the current release every account starts on the full defaults in the table above.
+:::
+
+An account created from 0.5 on by accepting an invitation, by first single sign-on
+login, or in the Django admin will start on signal-only: in-app alerts for blocked
+work, deadline changes and @mentions, plus the scope-change and commitment-risk
+notices that cannot be turned off. Every other event, and
+every email, will be off until you turn it on.
+
+- Accounts that already exist will not change on upgrade, including ones that never
+  opened this page.
+- While you are an Admin or Owner on any project, or a workspace Admin, events you
+  have not saved a choice for will follow the full defaults. Opening this page saves
+  a choice for every event, so a role you gain afterwards will not change them.
+- **Team lead or admin? Switch to full settings** on the signal-only card will turn
+  every notification choice to the recommended defaults. It replaces the choices you
+  had saved.
+- The card will also say whether blocker alerts are emailed to you. By default they
+  are not.
 
 ### Do Not Disturb
 
