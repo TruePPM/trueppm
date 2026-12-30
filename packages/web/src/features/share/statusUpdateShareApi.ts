@@ -1,5 +1,5 @@
 import axios from 'axios';
-import type { StatusUpdateMetric } from '@/api/types';
+import type { StatusSlipUnit, StatusUpdateMetric } from '@/api/types';
 import type { Rag } from '@/lib/ragBand';
 
 /**
@@ -40,6 +40,11 @@ export interface PublicStatusUpdate {
   author: string | null;
   computed_health: string;
   as_of: string;
+  /**
+   * Unit of the headline and milestone variance; phase variance is always working
+   * days. Absent from a payload cached before the deploy that added it (30s).
+   */
+  slip_unit?: StatusSlipUnit;
   forecast: {
     p50?: StatusUpdateMetric<string | null>;
     p80?: StatusUpdateMetric<string | null>;

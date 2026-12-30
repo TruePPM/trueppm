@@ -1571,6 +1571,9 @@ docs:static:
   # #4400), a different image or a `changes:`-scoped job stays its own job.
   stage: lint
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+  variables:
+    # docs:adr-module-paths compares its baseline with the MR diff base.
+    GIT_DEPTH: "0"
   rules:
     - !reference [.skip-on-main-merge, rules]
     - if: '$CI_COMMIT_BRANCH == "main"'
@@ -1603,6 +1606,9 @@ docs:static:
     - bash scripts/ci/step.sh docs:ws-event-reachability bash scripts/check-ws-event-reachability.sh --self-test
     - bash scripts/ci/step.sh docs:adr-status bash scripts/check-adr-status.sh --self-test
     - bash scripts/ci/step.sh docs:adr-status bash scripts/check-adr-status.sh
+    # docs:adr-module-paths (#2642): an Accepted ADR names no missing Python module.
+    - bash scripts/ci/step.sh docs:adr-module-paths python3 scripts/check-adr-module-paths.py --self-test
+    - bash scripts/ci/step.sh docs:adr-module-paths python3 scripts/check-adr-module-paths.py
     # docs:config-links (#3190): every https://docs.trueppm.com link in
     # packages/helm/values.yaml and .env.example must resolve to a page AND an
     # anchor that exist. A link that 404s is worse than no link, because it looks

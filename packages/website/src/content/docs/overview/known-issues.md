@@ -308,9 +308,11 @@ settings in 0.4.
 
 Every value the MCP read tools return is computed by the scheduling engine rather than
 guessed, and the primary answer tools carry a `why` block explaining the derivation.
-What they do not carry is the provenance envelope
+In 0.4 they do not carry the provenance envelope
 [ADR-0112](/architecture/decisions/) §2 specifies — the stamp naming *which engine
-version* produced the number, inline on the answer itself.
+version* produced the number, inline on the answer itself. 0.5 will add it to some
+of them, including the driving chain, the schedule what-if and the changeset since
+baseline; Monte Carlo forecasts will still not carry it.
 
 - **Impact:** an operator cannot cite an engine version alongside a forecast, or
   reproduce an answer later against the version that generated it. For an agent
@@ -319,8 +321,8 @@ version* produced the number, inline on the answer itself.
 - **Workaround:** the engine version is captured in the agent-action audit log, so the
   pairing is recoverable after the fact — query `GET /api/v1/agent-actions/` and match
   on the action's timestamp.
-- **Tracked on** [#2642](https://gitlab.com/trueppm/trueppm/-/issues/2642), currently
-  sequenced for 0.5. The related refusal-transparency gap closed with
+- **Tracked on** [#1065](https://gitlab.com/trueppm/trueppm/-/issues/1065), planned for 0.9.
+  The related refusal-transparency gap closed with
   [#2689](https://gitlab.com/trueppm/trueppm/-/issues/2689) <!-- known-issues-ack:closed -->:
   a refused agent request now carries its `refusal` envelope — verdict, reason and
   constraint — to the MCP client, per [ADR-0809](/architecture/decisions/).

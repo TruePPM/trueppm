@@ -1872,12 +1872,17 @@ export interface StatusUpdateRisk {
   owner: string | null
 }
 
+/** Unit a stored slip figure is in (#5626). Phase slip is always working days. */
+export type StatusSlipUnit = 'working_days' | 'calendar_days'
+
 /** The server-frozen snapshot (`status_update_services.build_snapshot`). Never recomputed. */
 export interface StatusUpdateSnapshot {
   /** Present and true when the reader may not see this snapshot's program decisions. */
   decisions_withheld?: boolean
   schema_version: number
   as_of: string
+  /** Unit of the headline and milestone slip. Absent on an older update: calendar days. */
+  slip_unit?: StatusSlipUnit
   previous_seq: number | null
   forecast: {
     p50: StatusUpdateMetric<string | null>

@@ -166,12 +166,18 @@ or `no_baseline`, rather than left out.
     are not listed. A plan kept under one top-level row therefore records one phase.
   - `variance_days` is in **working days** on the project's calendar, positive when the
     phase finishes later than the baseline: the same figure as the
-    [baseline variance](/features/baselines/) read. A milestone's `variance_days` is in
-    calendar days measured in working time, so the two can differ across a weekend.
+    [baseline variance](/features/baselines/) read.
   - When there is no slip to state, `variance_days` is null and `variance_reason` says
     why: `no_baseline`, `not_in_baseline` or `no_cpm_finish`.
   - An update posted before phases were recorded has no `phases` key. It is never
     filled in later.
+- **Slip unit**: the CPM finish's variance, each milestone's `variance_days` and each
+  phase's `variance_days` are all **working days** on the project's calendar, so a
+  weekend or a holiday is not counted. The snapshot records this as
+  `slip_unit: "working_days"`. An update posted before the unit was recorded has no
+  `slip_unit`: its CPM finish and milestone figures stay as they were frozen, in
+  **calendar days**, and the share page and the PDF label them so. Its phase figures
+  were already working days. A share response always carries `slip_unit`.
 - **Since the previous update**: tasks completed and milestones slipped. On the
   first update both are null with the reason `no_previous_update`.
   - *Completed* counts tasks whose actual finish falls on or after the **day** the
@@ -210,7 +216,9 @@ When you read an update, `live_diff` lists each snapshot figure whose current
 value differs from the frozen one, keyed by its place in the snapshot (for
 example `forecast.p80` or `milestones.<task id>.cpm_finish`). Figures that have
 not moved are left out, and phases are not compared. A milestone that has left the plan reads
-`{"value": null, "reason": "removed"}`.
+`{"value": null, "reason": "removed"}`. A variance is compared, and reported, in the
+unit its update froze, so an older update's calendar-day figure is never compared with
+a working-day one.
 
 ## Sharing one update
 

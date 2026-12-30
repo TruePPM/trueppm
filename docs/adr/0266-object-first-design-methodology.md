@@ -30,7 +30,8 @@ An external suggestion proposed coining **Ecosystem-Centered Design (ECD)** with
 pillars — OOUX, DX/OX, and "Agent-Oriented Constraints (AOC)." We reject the branding:
 
 - **AOC is architecture we already enforce server-side, not a design pillar.** The
-  `_provenance` envelope (`stamp_answer`), the `project_scope` floor, and ADR-0112 agent
+  `_provenance` envelope (`stamp_answer`, on some computed endpoints only: ADR-0112,
+  2026-12-30 amendment), the `project_scope` floor, and ADR-0112 agent
   behavioral bounds live in the API/serializer layer *precisely so* a design-system
   component can never forget to apply them — a machine actor never touches the component
   library. Agent safety is owned by the `ai-review` gate and stays there. Moving it into

@@ -25,7 +25,10 @@ from rest_framework.test import APIClient
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.projects import share_services, status_update_services
 from trueppm_api.apps.projects.models import (
+    Baseline,
+    BaselineTask,
     Calendar,
+    CalendarException,
     Project,
     Risk,
     RiskStatus,
@@ -289,7 +292,7 @@ def test_snapshot_carries_provenance_and_reasons(project: Project, pm_client: AP
     _milestone(project, "Gate A", date(2026, 3, 2))
     body = _post(pm_client, project).json()
     snap = body["snapshot"]
-    assert snap["schema_version"] == 2
+    assert snap["schema_version"] == 3
     for key in ("p50", "p80", "cpm_finish", "baseline_finish_variance_days"):
         assert set(snap["forecast"][key]) >= {"value", "as_of", "definition"}
     # No Monte Carlo run and no baseline: null with a machine-readable reason.
@@ -873,3 +876,142 @@ def test_concurrent_posts_take_distinct_sequential_numbers(project: Project, pm:
     assert not errors, errors
     seqs = sorted(StatusUpdate.objects.filter(project=project).values_list("seq", flat=True))
     assert seqs == [1, 2, 3, 4]
+
+
+# ── slip unit (#5626) ────────────────────────────────────────────────────────
+
+#: 2026-03-06 is a Friday, 03-09 the Monday after it, 03-10 the Tuesday.
+_FRI, _MON, _TUE = date(2026, 3, 6), date(2026, 3, 9), date(2026, 3, 10)
+
+
+def _phase_and_gate(project: Project, baselined: date, at_start: bool = False) -> Task:
+    """A phase closed by a milestone, both baselined on ``baselined``."""
+    phase = Task.objects.create(
+        project=project,
+        name="Build",
+        wbs_path="1",
+        duration=5,
+        early_start=date(2026, 3, 2),
+        early_finish=baselined,
+    )
+    gate = Task.objects.create(
+        project=project,
+        name="Gate",
+        wbs_path="1.1",
+        duration=0,
+        is_milestone=True,
+        milestone_at_day_end=not at_start,
+        early_start=baselined,
+        early_finish=baselined,
+    )
+    baseline = Baseline.objects.create(
+        project=project, name="v1", is_active=True, has_cpm_dates=True
+    )
+    for task in (phase, gate):
+        BaselineTask.objects.create(
+            baseline=baseline,
+            task_id=task.pk,
+            task_name=task.name,
+            start=task.early_start,
+            finish=baselined,
+            finish_at_day_start=at_start and task.is_milestone,
+            duration=task.duration,
+        )
+    return gate
+
+
+def _move(project: Project, finish: date) -> None:
+    Task.objects.filter(project=project).update(early_finish=finish)
+
+
+def _slips(project: Project, pm: Any) -> tuple[int | None, int | None, int | None]:
+    snap = status_update_services.build_snapshot(project, posted_at=timezone.now(), previous=None)
+    assert snap["slip_unit"] == "working_days"
+    return (
+        snap["forecast"]["baseline_finish_variance_days"]["value"],
+        next(m for m in snap["milestones"] if m["name"] == "Gate")["variance_days"],
+        snap["phases"][0]["variance_days"],
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("baselined", "now", "expected"),
+    [
+        (_FRI, _FRI, 0),
+        (_FRI, _MON, 1),
+        (_FRI, _TUE, 2),
+        (_MON, _FRI, -1),
+    ],
+    ids=["on-the-day", "over-a-weekend", "two-days", "early"],
+)
+def test_headline_milestone_and_phase_slip_agree_in_working_days(
+    project: Project, pm: Any, baselined: date, now: date, expected: int
+) -> None:
+    _phase_and_gate(project, baselined)
+    _move(project, now)
+    assert _slips(project, pm) == (expected, expected, expected)
+
+
+@pytest.mark.django_db
+def test_slip_skips_a_project_calendar_holiday(project: Project, pm: Any) -> None:
+    CalendarException.objects.create(calendar=project.calendar, exc_start=_MON, exc_end=_MON)
+    _phase_and_gate(project, _FRI)
+    _move(project, _TUE)
+    assert _slips(project, pm) == (1, 1, 1)
+
+
+@pytest.mark.django_db
+def test_start_of_day_milestone_hit_on_its_baseline_is_not_a_slip(
+    project: Project, pm: Any
+) -> None:
+    """The start of Monday and the end of Friday are one working-time position."""
+    _phase_and_gate(project, _MON, at_start=True)
+    assert _slips(project, pm) == (0, 0, 0)
+
+
+@pytest.mark.django_db
+def test_update_posted_before_working_days_stays_in_calendar_days(
+    project: Project, pm: Any, pm_client: APIClient
+) -> None:
+    """No ``slip_unit`` means calendar days, and the live diff compares like with like."""
+    gate = _phase_and_gate(project, _FRI)
+    _move(project, _MON)
+    snap = status_update_services.build_snapshot(project, posted_at=timezone.now(), previous=None)
+    # What the earlier release froze: no unit, and three calendar days over the weekend.
+    del snap["slip_unit"]
+    snap["forecast"]["baseline_finish_variance_days"]["value"] = 3
+    snap["milestones"][0]["variance_days"] = 3
+    posted_at = timezone.now()
+    update = StatusUpdate.objects.create(
+        project=project,
+        seq=1,
+        rag="amber",
+        narrative="n",
+        author=pm,
+        posted_at=posted_at,
+        computed_health="unknown",
+        snapshot=snap,
+        snapshot_sha256=status_update_services.record_sha256(
+            project_id=project.pk,
+            seq=1,
+            rag="amber",
+            narrative="n",
+            author_id=pm.pk,
+            posted_at=posted_at,
+            computed_health="unknown",
+            snapshot=snap,
+        ),
+    )
+
+    token = _mint(pm_client, project, update.pk).json()["token"]
+    assert _share(token).json()["slip_unit"] == "calendar_days"
+    unmoved = pm_client.get(f"{_url(project)}{update.pk}/").json()["live_diff"]
+    assert "forecast.baseline_finish_variance_days" not in unmoved
+    assert f"milestones.{gate.pk}.variance_days" not in unmoved
+
+    _move(project, _TUE)
+    moved = pm_client.get(f"{_url(project)}{update.pk}/").json()["live_diff"]
+    # Four calendar days from Friday, not the two working days a new update would state.
+    assert moved["forecast.baseline_finish_variance_days"]["value"] == 4
+    assert moved[f"milestones.{gate.pk}.variance_days"] == {"value": 4}

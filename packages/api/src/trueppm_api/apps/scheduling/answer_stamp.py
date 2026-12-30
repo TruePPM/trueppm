@@ -1,8 +1,8 @@
 """The ``_provenance`` answer stamp for a computed schedule response (ADR-0112 §2.1, ADR-1381).
 
 ADR-0112 specifies one ``stamp_answer`` helper in an ``apps/provenance`` app; that app
-does not exist yet (#2642). ADR-1381 ships this local helper with the §2.1 envelope
-shape copied verbatim so #2642 can move it without a wire change. Deliberately absent
+does not exist (ADR-0112, 2026-12-30 amendment). ADR-1381 ships this local helper with the
+§2.1 envelope shape copied verbatim so #1065 can move it without a wire change. Deliberately absent
 until then: the ``actor`` field and the ``signed_answer_emitted`` signal — an
 Enterprise extension point needs its own threat model, not a side effect of one
 endpoint.

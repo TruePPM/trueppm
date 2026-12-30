@@ -167,6 +167,8 @@ which pass set it").
   the established MCP-readable pattern and is out of scope; the derivation payload
   *is itself* the provenance for its value. Adopting a uniform stamp across all
   MCP-readable computed endpoints is tracked separately (see Open question).
+  *Note (2026-12-30): some endpoints are now stamped by
+  `apps/scheduling/answer_stamp.py`; this one is not. See ADR-0112's 2026-12-30 amendment.*
 - **Boundary**: the endpoint is single-project and member-scoped; it exposes no
   cross-program data. Cross-program narrative forensics remains Enterprise.
 

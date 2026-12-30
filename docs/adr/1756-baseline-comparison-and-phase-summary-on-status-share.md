@@ -69,6 +69,10 @@ mentioned in the public payload.
   the two `variance_days` have different units. A phase that ends on a
   start-of-day milestone must not report a slip the milestone does not have (#5442). A test asserts
   that a phase's `variance_days` equals `finish_delta_working_days` from the variance read.
+  *Note (2026-12-30, #5626):* the calendar-day statement about milestone rows above no longer
+  holds. From 0.5, milestone rows and the headline slip will be counted in working days, the same
+  unit as phases, and the snapshot records it in `slip_unit`. A snapshot without that key was
+  posted with calendar days for those two figures and is labeled so.
 - `variance_reason` is `not_in_baseline` when the baseline has no row for the phase or a row
   without a finish.
 - Every post captures phases, whatever any link will show. The snapshot is taken once and links are

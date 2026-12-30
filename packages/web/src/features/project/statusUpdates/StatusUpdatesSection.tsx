@@ -255,7 +255,7 @@ function FrozenSnapshot({ update }: { update: StatusUpdate }) {
           <h4 className="text-xs text-p1-text-2">Milestones</h4>
           <ul className="flex flex-col gap-1">
             {ms.map((m) => {
-              const now = milestoneNow(update.live_diff, m.task_id);
+              const now = milestoneNow(update.live_diff, m.task_id, update.snapshot.slip_unit);
               return (
                 <li
                   key={m.task_id}
