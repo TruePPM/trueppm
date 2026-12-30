@@ -100,6 +100,16 @@ export function ResourceAssignmentSection({
     setSavedNote('');
   }
 
+  /**
+   * One change is held at a time, so a picker left open would replace a typed or held
+   * allocation with its pick, with no write and no message. Closed from the first
+   * keystroke, not at commit: picking an option does not blur the input.
+   */
+  function closePickers() {
+    setShowSearch(false);
+    setReplacingId(null);
+  }
+
   function focusAfter(change: HeldAssignment) {
     setTimeout(() => {
       const control = change.replaces === undefined ? 'units' : 'replace';
@@ -249,6 +259,8 @@ export function ResourceAssignmentSection({
                   setReplacingId((open) => (open === assignment.id ? null : assignment.id));
                 }}
                 isReplaceOpen={replacingId === assignment.id}
+                isReplaceDisabled={held !== null}
+                onDraftChange={closePickers}
                 onRemove={() => {
                   removeAssignment.mutate(assignment.id);
                   if (held?.assignmentId === assignment.id) setHeld(null);

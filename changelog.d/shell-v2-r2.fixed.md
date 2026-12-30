@@ -1,3 +1,4 @@
 - Switching between the new and previous layout now also asks before dropping unsent changes to a program backlog item you are editing or creating, or in another form that already warns before closing (new project, sprint, expense, webhook, calendar). Escape on that warning keeps you editing (#4758).
 - The `nav.portfolio_section` extension slot has a render point in the new layout again: the People page (ADR-1298). The community edition renders nothing there (#4758).
 - The new Overview again shows a committed plan its open changes, with **Review**, to Schedulers and above (#4758).
+- In a task's Assignees, picking a person can no longer silently replace an allocation you had just typed for someone else: typing an allocation closes an open person picker, and **Replace** waits while a change is being checked (#4758).

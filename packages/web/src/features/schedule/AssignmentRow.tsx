@@ -11,6 +11,10 @@ export interface AssignmentRowProps {
   /** Open or close the picker that hands this assignment to someone else (#5513). */
   onReplace?: () => void;
   isReplaceOpen?: boolean;
+  /** Freeze Replace alone: a held allocation on this row stays editable. */
+  isReplaceDisabled?: boolean;
+  /** The user is typing an allocation: anything that would overwrite it steps aside. */
+  onDraftChange?: () => void;
   isUpdating: boolean;
   isRemoving: boolean;
   /** ADR-0133/1142: non-editors see the assignment read-only — the allocation
@@ -25,6 +29,8 @@ export function AssignmentRow({
   onRemove,
   onReplace,
   isReplaceOpen = false,
+  isReplaceDisabled = false,
+  onDraftChange,
   isUpdating,
   isRemoving,
   readOnly = false,
@@ -62,6 +68,7 @@ export function AssignmentRow({
   }
 
   const isDisabled = isUpdating || isRemoving;
+  const replaceInert = isDisabled || isReplaceDisabled;
 
   return (
     <div className="flex items-center gap-2 py-1.5 border-b border-neutral-border/40 last:border-b-0">
@@ -89,13 +96,14 @@ export function AssignmentRow({
               type="button"
               data-assignment-replace={assignment.id}
               // aria-disabled: focus lands here after a pick, while the change is checked.
-              aria-disabled={isDisabled || undefined}
+              aria-disabled={replaceInert || undefined}
               aria-expanded={isReplaceOpen}
               aria-label={`Replace ${assignment.resourceName}`}
               onClick={() => {
-                if (!isDisabled) onReplace();
+                if (!replaceInert) onReplace();
               }}
-              // not a placeholder (rule 122 scope): inert while a request is pending
+              // not a placeholder (rule 122 scope): inert while a request is pending or a
+              // change is held for its check
               className="h-7 max-md:h-11 shrink-0 px-2 rounded-control text-xs border border-neutral-border
                 text-neutral-text-secondary hover:text-neutral-text-primary hover:border-brand-primary
                 aria-disabled:opacity-40 aria-disabled:cursor-not-allowed
@@ -117,6 +125,7 @@ export function AssignmentRow({
             onChange={(e) => {
               setDraft(e.target.value);
               setEdited(true);
+              onDraftChange?.();
             }}
             onBlur={commitDraft}
             onKeyDown={handleKeyDown}

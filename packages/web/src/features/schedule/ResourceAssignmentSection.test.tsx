@@ -475,6 +475,35 @@ describe('ResourceAssignmentSection — replacing a person (#5513)', () => {
     checkPending = false;
   });
 
+  // A pick made while an allocation is typed or held would take its place with no write
+  // and no message.
+  it.each([
+    ['Replace picker', 'Replace Bob', 'Replacement for Bob'],
+    ['Add picker', '+ Add resource', 'Search resources'],
+  ])('closes an open %s as soon as an allocation is typed', (_picker, trigger, group) => {
+    renderSection();
+    fireEvent.click(screen.getByRole('button', { name: trigger }));
+    expect(screen.getByRole('group', { name: group })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('spinbutton', { name: /for Bob/ }), {
+      target: { value: '150' },
+    });
+    expect(screen.queryByRole('group', { name: group })).not.toBeInTheDocument();
+  });
+
+  it('freezes Replace while the row holds a typed allocation, which stays editable', () => {
+    checkPending = true;
+    renderSection();
+    const input = screen.getByRole('spinbutton', { name: /for Bob/ });
+    fireEvent.change(input, { target: { value: '150' } });
+    fireEvent.blur(input);
+    const replace = screen.getByRole('button', { name: 'Replace Bob' });
+    expect(replace).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(replace);
+    expect(screen.queryByRole('group', { name: 'Replacement for Bob' })).not.toBeInTheDocument();
+    expect(input).toBeEnabled();
+    checkPending = false;
+  });
+
   it('offers no replace to someone who cannot edit', () => {
     renderWithProviders(
       <ResourceAssignmentSection taskId="task-1" projectId="proj-1" canEdit={false} />,
