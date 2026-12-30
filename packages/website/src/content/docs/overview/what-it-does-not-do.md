@@ -251,9 +251,11 @@ per task against a 2 GiB worker limit; 0.5 will improve that to about 7 KiB per 
 measured up to 64,000 tasks (#3831). In 0.4 every remote edit
 re-fetches the whole project for everyone watching. From 0.5 plain field, status, progress,
 duration, actual-date, blocker, dependency, owner and assignee edits, closing or reopening a
-task, and sprint milestone rollups will read back only the rows they can move; planned-date,
-parent, order and sprint edits will still re-fetch, as will a change that can move more than
-1,000 rows (#4950). Overload flags on other rows will
+task, and sprint milestone rollups will read back only the rows they can move. Other changes
+to tasks will still re-fetch the whole project, among them creating, deleting or restoring a
+task and bulk changes (#5635), planned-date, parent, order, sprint and story-point edits,
+task notes, and label renames or deletions, as will a change that can move more than 1,000
+rows (#4950). Overload flags on other rows will
 also be able to lag a duration or date change, including the schedule recalculation that follows
 it, until the next full load; that remainder is tracked on #5634. And a program with cross-project dependencies
 recalculates as one project the size of all its members together. The other limits are tracked for
@@ -262,7 +264,7 @@ on #3383. We are not publishing a target number until that work is measured — 
 published two figures in 2026 that better measurement overturned.
 
 :::note[Ships in 0.5]
-The current release (0.4) re-fetches the whole project into every open Schedule on every remote edit. From 0.5 a plain field edit (name, notes, labels, custom fields) refreshes only the edited task (#2341), unless the task is in a sprint that targets a milestone.
+The current release (0.4) re-fetches the whole project into every open Schedule on every remote edit. From 0.5 a plain field edit (name, notes, labels, custom fields) refreshes the edited task instead of the whole project (#2341).
 :::
 
 :::note[Ships in 0.5]

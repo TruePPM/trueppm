@@ -254,7 +254,7 @@ Drag a card to a new column to change its status. The status change is optimisti
 
 The board is live. When a teammate moves, adds, edits, or deletes a card in the same project, your board shows the change without a reload. A move you are part-way through is not interrupted: it still lands where you drop it. Live updates need at least the Team Member role; Viewers get no live stream, and their task data refreshes from the server every 5 minutes (see [Real-time collaboration](/features/real-time/)).
 
-The app says when live updates stop. In 0.5, the redesigned shell, on by default, will show **Synced** in its status indicator while everything is current and **Live updates paused** if the connection stays down; a brief reconnect will not change it. The previous shell's status bar shows **Live**, **Reconnecting…**, **Connection lost**, or **Disconnected**.
+The app says when live updates stop. In 0.5, the redesigned shell will show **Synced** in its status indicator while everything is current and **Live updates paused** if the connection stays down; a brief reconnect will not change it. The current shell's status bar shows **Live**, **Reconnecting…**, **Connection lost**, or **Disconnected**.
 
 ### Moving cards offline
 
