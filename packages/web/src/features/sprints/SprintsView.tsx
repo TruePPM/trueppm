@@ -39,6 +39,7 @@ import { SprintPlanningBridge } from './SprintPlanningBridge';
 import { EstimationPokerCard } from './poker/EstimationPokerCard';
 import { IncomingCarryoverCard } from './IncomingCarryoverCard';
 import { SprintTimelineStrip } from './SprintTimelineStrip';
+import { SprintSummaryExport } from './export/SprintSummaryExport';
 import { BurnChart } from '@/features/reports/BurnChart';
 import { CapacityPreflight } from './CapacityPreflight';
 import { VelocityPanel } from './VelocityPanel';
@@ -1477,10 +1478,15 @@ function ClosedSprintPanels({
   return (
     <div className="flex flex-col gap-4">
       {outcomeQuery.data ? (
-        <SprintClosedOutcome
-          outcome={outcomeQuery.data}
-          canCurateDemo={(currentRole ?? -1) >= ROLE_MEMBER}
-        />
+        <>
+          <div className="flex justify-end">
+            <SprintSummaryExport outcome={outcomeQuery.data} />
+          </div>
+          <SprintClosedOutcome
+            outcome={outcomeQuery.data}
+            canCurateDemo={(currentRole ?? -1) >= ROLE_MEMBER}
+          />
+        </>
       ) : outcomeQuery.isError ? (
         <QueryErrorState
           variant="inline"
@@ -1826,9 +1832,7 @@ function SprintModals({
       {planOpen && projectId && (
         <PlanSprintModal
           projectId={projectId}
-          defaultStart={
-            buckets.planned.at(-1)?.finish_date ?? activeSprint?.finish_date
-          }
+          defaultStart={buckets.planned.at(-1)?.finish_date ?? activeSprint?.finish_date}
           onClose={onClosePlan}
         />
       )}
@@ -1836,9 +1840,7 @@ function SprintModals({
       {generateOpen && projectId && (
         <GenerateCadenceModal
           projectId={projectId}
-          defaultStart={
-            buckets.planned.at(-1)?.finish_date ?? activeSprint?.finish_date
-          }
+          defaultStart={buckets.planned.at(-1)?.finish_date ?? activeSprint?.finish_date}
           onClose={onCloseGenerate}
         />
       )}

@@ -309,3 +309,26 @@ test.describe('Wave D — Sprint Review polish', () => {
     await req;
   });
 });
+
+test.describe('Sprint summary PDF export (#1102)', () => {
+  test('downloads a PDF from a closed sprint', async ({ page }) => {
+    await setup(page);
+    await page.goto(BASE_URL);
+
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export summary PDF' }).click();
+
+    expect((await download).suggestedFilename()).toMatch(/^sprint-summary-.*\.pdf$/);
+  });
+
+  test('offers no export when the outcome cannot be loaded', async ({ page }) => {
+    await setup(page);
+    await page.route(/\/api\/v1\/sprints\/.*\/outcome\//, (route) =>
+      route.fulfill({ status: 500, body: '' }),
+    );
+    await page.goto(BASE_URL);
+
+    await expect(page.getByText("Couldn't load the outcome.")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'Export summary PDF' })).toHaveCount(0);
+  });
+});
