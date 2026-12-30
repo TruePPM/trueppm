@@ -871,7 +871,7 @@ export function Board2Page() {
   const toolbar = (
     <div
       // One row on a desktop. On a phone the filter shares it until it has chips to show.
-      className={`flex w-full flex-wrap items-center gap-2 md:flex-nowrap ${
+      className={`flex w-full flex-wrap items-center gap-2 max-md:gap-1.5 md:flex-nowrap ${
         activeFilters === 0
           ? '[&>[data-testid=filter-bar]]:min-w-0 max-md:[&>[data-testid=filter-bar]]:basis-auto'
           : ''

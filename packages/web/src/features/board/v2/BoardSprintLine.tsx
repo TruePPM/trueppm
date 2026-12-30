@@ -58,7 +58,10 @@ export function BoardSprintLine(props: SprintLineProps) {
   );
   if (selectedSprint) {
     return (
-      <div className="flex min-w-0 shrink-0 items-center gap-2" data-testid="board2-sprint-line">
+      <div
+        className="flex min-w-0 shrink-0 items-center gap-2 max-md:gap-1.5"
+        data-testid="board2-sprint-line"
+      >
         {/* Keyed, so a card opened for one sprint never shows another's. */}
         <SelectedSprint
           key={selectedSprint.id}
@@ -73,7 +76,10 @@ export function BoardSprintLine(props: SprintLineProps) {
   const running = sprints.some((s) => s.state === 'ACTIVE');
   const planned = sprints.find((s) => s.state === 'PLANNED');
   return (
-    <div className="flex min-w-0 shrink-0 items-center gap-2" data-testid="board2-sprint-line">
+    <div
+      className="flex min-w-0 shrink-0 items-center gap-2 max-md:gap-1.5"
+      data-testid="board2-sprint-line"
+    >
       {sprints.length > 0 && switcher(false)}
       {/* Until the list names the sprint in the link, say nothing rather than "none". */}
       {!running && !props.waterfall && selectedSprintId === null && (
