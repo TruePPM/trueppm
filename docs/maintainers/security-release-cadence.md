@@ -65,7 +65,8 @@ Severity does not decide, exactly as above: reachability does. Record the answer
 issue. Closing it records a decision, and the scan does not reopen it
 (`CVE_SCAN_REOPEN` does). To accept a risk with an expiry date, use `osv-scanner.toml`
 next to the lockfile, or `.trivyignore.yaml` for images; an entry on `main` also applies
-to the scan of the release.
+to the scan of the release. A package
+in both a lockfile and an image needs an entry in both files.
 
 Advisories with no published fix are counted in the job log and not filed. The job log
 never names an advisory. A red `cve-scan` job on the nightly is not a finding by itself,
