@@ -972,6 +972,7 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
   if (isLoading) {
     return (
       <div role="status" aria-label="Loading backlog…" className="flex flex-col gap-2 p-6">
+        <h1 className="sr-only">Product backlog</h1>
         {Array.from({ length: 6 }).map((_, i) => (
           <div
             key={i}
@@ -984,7 +985,12 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
   }
   if (isError || !data) {
     return (
-      <div className="p-6 text-sm text-semantic-critical">Could not load the product backlog.</div>
+      <div className="p-6">
+        <h1 className="mb-2 text-xl font-semibold text-neutral-text-primary">Product backlog</h1>
+        <p role="alert" className="text-sm text-semantic-critical">
+          Could not load the product backlog.
+        </p>
+      </div>
     );
   }
 

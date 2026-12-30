@@ -643,13 +643,14 @@ describe('DesktopGroomingView data gates', () => {
     h.backlog = { isLoading: true, isError: false, data: undefined };
     renderPage();
     expect(screen.getByRole('status', { name: 'Loading backlog…' })).toBeInTheDocument();
-    expect(screen.queryByText('Product backlog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Product backlog' })).toBeInTheDocument();
   });
 
   it('shows an error message on fetch error', () => {
     h.backlog = { isLoading: false, isError: true, data: undefined };
     renderPage();
     expect(screen.getByText('Could not load the product backlog.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Product backlog' })).toBeInTheDocument();
   });
 
   it('shows the error message when data is absent even without an error flag', () => {

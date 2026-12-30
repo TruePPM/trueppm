@@ -127,7 +127,8 @@ the Board:
 - **The sprint board below** — the full board you already use, unchanged, filling the
   rest of the screen. Its [sprint panel](/features/board-sprint-panel/) starts
   collapsed, so on a typical laptop screen the first several rows of cards are visible
-  without scrolling.
+  without scrolling. In 0.5 this will be the redesigned Board, the same one the **Board**
+  view shows.
 
 `Today` is also a regular view, under **More** in the project header,
 so anyone can open it — Unified Today focus just makes it your starting point. On a

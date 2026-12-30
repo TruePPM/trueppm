@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { ArrowLeftIcon } from '@/components/Icons';
 import { FOCUS_RING } from './classes';
+import { PageTitleLevelContext } from './pageTitleLevel';
 import { TYPE } from './typeScale';
 
 export interface PageTitleProps {
@@ -27,7 +28,8 @@ export interface PageTitleProps {
 /**
  * The page's one H1 on the Pass 2 title scale (20/28) — rule 439.
  *
- * One H1 per page: this renders it, and nothing else on a shell v2 page may.
+ * One H1 per page: this renders it, and nothing else on a shell v2 page may. Embedded in
+ * another page (Today's Board) it is an H2, by `PageTitleLevelContext`.
  * Ancestry is never repeated above the title ("Platform · Atlas · Schedule"):
  * the top bar's breadcrumb already says it, and an eyebrow restating it is the
  * redundancy rule 284 forbids in miniature.
@@ -37,6 +39,7 @@ export interface PageTitleProps {
  */
 export function PageTitle({ children, back, visuallyHidden = false, description }: PageTitleProps) {
   const phone = useBreakpoint() === 'sm';
+  const Heading = useContext(PageTitleLevelContext);
   return (
     <div className={visuallyHidden ? 'sr-only' : 'flex min-w-0 flex-col gap-1'}>
       {back && phone && !visuallyHidden && (
@@ -50,12 +53,12 @@ export function PageTitle({ children, back, visuallyHidden = false, description 
         </button>
       )}
       {/* A truncated title keeps its full value on hover (rule 255). */}
-      <h1
+      <Heading
         className={`${TYPE.pageTitle} truncate text-p1-text-1`}
         title={typeof children === 'string' ? children : undefined}
       >
         {children}
-      </h1>
+      </Heading>
       {description && !visuallyHidden && (
         <p className={`${TYPE.meta} text-p1-text-2`}>{description}</p>
       )}

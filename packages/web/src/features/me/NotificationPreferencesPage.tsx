@@ -450,6 +450,7 @@ export function NotificationPreferencesPage() {
         aria-label="Loading notification preferences"
         className="p-6"
       >
+        <h1 className="sr-only">Notification preferences</h1>
         <div className="h-8 w-64 rounded-card bg-neutral-surface-raised motion-safe:animate-pulse mb-4" />
         <div className="h-40 rounded-card border border-neutral-border bg-neutral-surface-raised motion-safe:animate-pulse" />
       </section>
@@ -458,8 +459,11 @@ export function NotificationPreferencesPage() {
 
   if (error) {
     return (
-      <div className="p-6" role="alert">
-        <p className="text-sm text-semantic-critical">
+      <div className="p-6">
+        <h1 className="mb-2 text-lg font-semibold text-neutral-text-primary">
+          Notification preferences
+        </h1>
+        <p role="alert" className="text-sm text-semantic-critical">
           Couldn&apos;t load preferences.{' '}
           <button
             type="button"
