@@ -488,6 +488,46 @@ def test_the_status_rule_fires_on_the_shape_it_guards() -> None:
 # ---------------------------------------------------------------------------
 # Runtime conformance fixtures
 # ---------------------------------------------------------------------------
+# A write with a request body must be able to report a bad field
+# ---------------------------------------------------------------------------
+
+#: Operations whose handler never returns a field-keyed 400, each with the reason.
+_NEVER_FIELD_KEYED_400 = {
+    # Calls is_valid() without raising and answers every bad input with code/detail,
+    # so the response does not say what was wrong with the token.
+    ("post", "/api/v1/digest-unsubscribe/"),
+}
+
+
+def operations_whose_400_rejects_a_field_error(schema: dict[str, Any]) -> set[tuple[str, str]]:
+    """Body operations whose declared 400 schema refuses DRF's field-keyed body.
+
+    A 400 declared with no JSON schema constrains nothing and is not reported.
+    """
+    body = {"some_field": ["This field is required."]}
+    rejecting = set()
+    for path, path_item in schema["paths"].items():
+        for method, operation in path_item.items():
+            if method not in _HTTP_METHODS or "requestBody" not in operation:
+                continue
+            content = operation["responses"].get("400", {}).get("content", {})
+            if "schema" not in content.get("application/json", {}):
+                continue
+            declared = declared_response_schema(schema, path, method, "400")
+            if not Draft202012Validator(declared).is_valid(body):
+                rejecting.add((method, path))
+    return rejecting
+
+
+def test_every_body_operation_400_admits_a_field_error(committed_schema: dict[str, Any]) -> None:
+    """Declaring a site-specific 400 replaces the injected validation envelope."""
+    assert operations_whose_400_rejects_a_field_error(committed_schema) == _NEVER_FIELD_KEYED_400, (
+        "Declare the 400 with validation_envelope_400(), or, if the handler cannot return a "
+        "field-keyed body, list it in _NEVER_FIELD_KEYED_400 with the reason."
+    )
+
+
+# ---------------------------------------------------------------------------
 
 
 @pytest.fixture

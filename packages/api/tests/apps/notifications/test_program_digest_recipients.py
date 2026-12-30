@@ -13,6 +13,10 @@ from django.core.cache import cache
 from rest_framework.test import APIClient
 
 from tests.apps.projects import cost_helpers as h
+from tests.test_openapi_response_conformance import (
+    assert_response_matches_schema,
+    load_committed_schema,
+)
 from trueppm_api.apps.access.models import ProgramMembership, Role
 from trueppm_api.apps.access.services import create_program
 from trueppm_api.apps.notifications import digest_recipients as dr
@@ -171,6 +175,30 @@ def test_a_free_form_address_is_not_accepted(world: dict[str, Any]) -> None:
     for body in ({"email": "x@example.test"}, {"user": "x@example.test"}, [], {"user": None}):
         assert client.post(_url(world["program"]), body, format="json").status_code == 400
     assert not ProgramDigestRecipient.objects.exists()
+
+
+@pytest.mark.parametrize(
+    "body,key",
+    [
+        ({}, "user"),
+        ({"user": 2**31}, "user"),
+        ({"user": "x@example.test"}, "user"),
+        ([], "non_field_errors"),
+        ({"user": 2_000_000_000}, "code"),
+    ],
+)
+def test_every_shape_of_add_refusal_matches_the_declared_400(
+    world: dict[str, Any], body: Any, key: str
+) -> None:
+    response = _client(world["owner"]).post(_url(world["program"]), body, format="json")
+    assert key in response.json()
+    assert_response_matches_schema(
+        load_committed_schema(),
+        response,
+        "/api/v1/programs/{program_pk}/digest-recipients/",
+        method="post",
+        status_code="400",
+    )
 
 
 @pytest.mark.parametrize("field,value", [("is_active", False), ("email", "")])

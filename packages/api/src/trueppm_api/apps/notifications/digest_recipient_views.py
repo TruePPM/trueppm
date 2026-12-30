@@ -20,6 +20,7 @@ from trueppm_api.apps.access.permissions import (
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects.models import Program
+from trueppm_api.core.openapi import validation_envelope_400
 
 from . import digest_recipients
 from .models import ProgramDigestRecipient
@@ -125,12 +126,13 @@ class ProgramDigestRecipientListView(_ProgramDigestRecipientBase):
                 response=ProgramDigestRecipientSerializer,
                 description="They were already on the list. Nothing changed.",
             ),
-            400: OpenApiResponse(
-                response=_REFUSAL,
-                description=(
-                    "``not_a_member``: not a current member of this program, or no such user. "
-                    "``recipient_unreachable``: deactivated account or no email address."
-                ),
+            # The envelope, not _REFUSAL: an invalid ``user`` answers with a field-keyed
+            # body that has neither ``code`` nor ``detail``.
+            400: validation_envelope_400(
+                "``not_a_member``: not a current member of this program, or no such user. "
+                "``recipient_unreachable``: deactivated account or no email address. "
+                "A missing or out-of-range ``user`` is reported under that field, "
+                "without ``code``."
             ),
             409: OpenApiResponse(
                 response=_REFUSAL,

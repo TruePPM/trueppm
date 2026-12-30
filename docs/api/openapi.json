@@ -23069,32 +23069,37 @@
                                         {
                                             "type": "object",
                                             "properties": {
-                                                "code": {
-                                                    "type": "string"
-                                                },
                                                 "detail": {
-                                                    "type": "string"
+                                                    "allOf": [
+                                                        {
+                                                            "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                        }
+                                                    ],
+                                                    "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                                    "example": "Request body must be a JSON object."
+                                                },
+                                                "code": {
+                                                    "allOf": [
+                                                        {
+                                                            "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                        }
+                                                    ],
+                                                    "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                                    "example": "invalid_body"
                                                 }
                                             },
-                                            "required": [
-                                                "code",
-                                                "detail"
-                                            ]
+                                            "additionalProperties": {
+                                                "$ref": "#/components/schemas/ValidationErrorDetail"
+                                            }
                                         },
                                         {
                                             "$ref": "#/components/schemas/IdempotencyKeyError"
-                                        },
-                                        {
-                                            "$ref": "#/components/schemas/NulByteError"
-                                        },
-                                        {
-                                            "$ref": "#/components/schemas/InputRefusalError"
                                         }
                                     ]
                                 }
                             }
                         },
-                        "description": "``not_a_member``: not a current member of this program, or no such user. ``recipient_unreachable``: deactivated account or no email address."
+                        "description": "``not_a_member``: not a current member of this program, or no such user. ``recipient_unreachable``: deactivated account or no email address. A missing or out-of-range ``user`` is reported under that field, without ``code``."
                     },
                     "409": {
                         "content": {
