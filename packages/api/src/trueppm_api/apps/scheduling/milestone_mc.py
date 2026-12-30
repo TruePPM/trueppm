@@ -5,6 +5,23 @@ history, when does this milestone finish? The answer here is ``None`` whenever a
 simulation would claim more than it knows, and the caller then keeps the velocity
 band (the documented graceful fallback).
 
+The work in question is every unfinished task committed to a sprint that targets the
+milestone and is not completed or canceled. Tasks awaiting scope acceptance and epics
+are not commitments, and recurring tasks are calendar work that no schedule or
+simulation holds (ADR-0090), so none of those count. A story still in BACKLOG status
+does count, because sprint planning does not change a story's status.
+
+The simulation is used when all of these hold, and the band otherwise:
+
+- at least one of those tasks has story points;
+- :data:`MIN_VELOCITY_SAMPLES` or more closed sprints carry a velocity;
+- the milestone is on the schedule and every one of those tasks is linked into it,
+  directly or through other scheduled tasks. A story with subtasks never is: the
+  schedule holds its subtasks in its place, so its points are never sampled;
+- every pointed one has delivery mode Scrum;
+- the run is not refused (run, task, cell, slot or wall-clock limit, a cycle, an
+  invalid input) and the engine could use the velocity history.
+
 Nothing about velocity leaves this module: it returns dates, never samples (ADR-0104).
 """
 
@@ -64,21 +81,12 @@ def simulate_milestone_forecast(
 ) -> MilestoneSimulation | None:
     """P50/P80 of ``milestone_id`` from the agile-aware Monte Carlo, or ``None``.
 
-    ``remaining_work`` maps each incomplete committed task of the milestone's open
-    targeting sprints to its story points: the work the velocity band would re-pace.
-
-    A simulation is only better than the band when it carries that work into the
-    milestone. ``None`` (keep the band) is returned when:
-
-    - no remaining task has story points;
-    - fewer than :data:`MIN_VELOCITY_SAMPLES` closed sprints carry a velocity;
-    - a remaining task is not upstream of the milestone, so its slip would not move
-      the simulated milestone (a milestone promoted from a sprint has no links until
-      someone draws them, and would simulate as a certain date);
-    - a pointed remaining task is not a SCRUM story, so the run would hold it at its
-      planned duration instead of sampling it from velocity;
-    - the run is refused (run, task, cell, slot or wall-clock limit, a cycle, an
-      invalid input) or the engine could not use the velocity history.
+    ``remaining_work`` maps each task of that work (the module docstring defines it) to
+    its story points. ``None`` means keep the band: one of the module docstring's
+    conditions does not hold. The link and delivery mode conditions exist because a
+    simulation is only better than the band when it carries the work into the
+    milestone and samples it: a milestone promoted from a sprint has no links until
+    someone draws them, and would simulate as a certain date.
 
     Call it outside a transaction that holds row locks: it loads the project's whole
     network and simulates it.
@@ -133,9 +141,11 @@ def _simulate(
     )
 
     project = Project.objects.select_related("calendar").get(pk=project_id)
-    # The same network, calendars, data date and velocity inputs the CPM pass and
-    # the request-path simulation build.
-    sched_project, network = _build_cpm_sched_inputs(project, str(project.pk))
+    # The network, calendars, data date and velocity inputs the CPM pass and the
+    # request-path simulation build, plus the bound work still in BACKLOG status.
+    sched_project, network = _build_cpm_sched_inputs(
+        project, str(project.pk), include_backlog_ids=remaining_ids
+    )
     if len(sched_project.velocity_samples or []) < MIN_VELOCITY_SAMPLES:
         return None
 

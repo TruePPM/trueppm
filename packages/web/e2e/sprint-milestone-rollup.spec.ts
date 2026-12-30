@@ -583,9 +583,9 @@ test.describe('Sprint → milestone rollup card (ADR-0074)', () => {
 
     const bridge = card.getByTestId('milestone-bridge-forecast');
     await expect(bridge).toBeVisible();
-    // CPM finish (deterministic, exact) beside the velocity estimate (web-rule 166).
+    // CPM finish (deterministic, exact) beside the finish forecast (web-rule 166).
     await expect(bridge.getByText('Schedule (CPM)')).toBeVisible();
-    await expect(bridge.getByText('Velocity estimate', { exact: true })).toBeVisible();
+    await expect(bridge.getByText('Finish forecast', { exact: true })).toBeVisible();
     await expect(bridge.getByText(/est\./)).toBeVisible();
     await expect(bridge.getByText(/\(velocity estimate\)/)).toBeVisible();
     // A velocity_band snapshot must NOT borrow percentile vocabulary.

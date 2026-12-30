@@ -35,6 +35,7 @@ from trueppm_api.apps.projects.models import (
     Project,
     Sprint,
     SprintCloseRequest,
+    SprintCloseRequestStatus,
     SprintState,
     Task,
     TaskStatus,
@@ -88,6 +89,7 @@ def _bound(
     linked: bool = True,
     mode: str = DeliveryMode.SCRUM,
     state: str = SprintState.PLANNED,
+    status: str = TaskStatus.IN_PROGRESS,
 ) -> tuple[Task, Sprint, list[Task]]:
     """A milestone with a bound sprint whose stories are (optionally) linked into it."""
     milestone = Task.objects.create(
@@ -113,7 +115,7 @@ def _bound(
             sprint=sprint,
             story_points=points,
             delivery_mode=mode,
-            status=TaskStatus.IN_PROGRESS,
+            status=status,
             wbs_path=str(n + 2),
         )
         for n in range(stories)
@@ -235,6 +237,77 @@ def test_stories_linked_through_another_task_are_simulated(project: Project) -> 
     assert snapshot.confidence == ForecastConfidence.LOW
 
 
+def test_stories_still_in_backlog_status_are_simulated(project: Project) -> None:
+    """Sprint planning sets the sprint and leaves the status at BACKLOG (#953)."""
+    _history(project)
+    milestone, _sprint, stories = _bound(project, status=TaskStatus.BACKLOG)
+    # Backlog work no sprint committed stays out, linked or not.
+    parked = Task.objects.create(
+        project=project,
+        name="Parked",
+        story_points=8,
+        delivery_mode=DeliveryMode.SCRUM,
+        status=TaskStatus.BACKLOG,
+        wbs_path="9",
+    )
+    Dependency.objects.create(predecessor=parked, successor=milestone, dep_type="FS")
+
+    with _capturing_engine() as calls:
+        snapshot = reforecast_bound_milestone(milestone.pk, broadcast=False)
+
+    assert snapshot is not None
+    assert snapshot.basis == ForecastBasis.MONTE_CARLO
+    simulated = {t.id: t for t in calls[0][0].tasks}
+    for story in stories:
+        assert simulated[str(story.pk)].story_points == 20.0
+    assert str(parked.pk) not in simulated
+
+
+def test_an_unlinked_backlog_status_story_stays_on_the_band(project: Project) -> None:
+    _history(project)
+    milestone, _sprint, _stories = _bound(project, status=TaskStatus.BACKLOG, linked=False)
+
+    _assert_band(reforecast_bound_milestone(milestone.pk, broadcast=False))
+
+
+def test_a_recurring_task_in_the_sprint_does_not_force_the_band(project: Project) -> None:
+    """No schedule or simulation holds a recurring row, so it is never upstream."""
+    _history(project)
+    milestone, sprint, _stories = _bound(project)
+    Task.objects.create(
+        project=project,
+        name="Standup",
+        sprint=sprint,
+        story_points=1,
+        delivery_mode=DeliveryMode.SCRUM,
+        is_recurring=True,
+        duration=1,
+        wbs_path="9",
+    )
+
+    snapshot = reforecast_bound_milestone(milestone.pk, broadcast=False)
+
+    assert snapshot is not None
+    assert snapshot.basis == ForecastBasis.MONTE_CARLO
+
+
+def test_a_story_with_a_subtask_stays_on_the_band(project: Project) -> None:
+    """The schedule holds the subtask in the story's place, so its points are not sampled."""
+    _history(project)
+    milestone, _sprint, stories = _bound(project)
+    Task.objects.create(
+        project=project,
+        name="Sub",
+        wbs_path=f"{stories[0].wbs_path}.1",
+        is_subtask=True,
+        duration=1,
+    )
+
+    with _capturing_engine() as calls:
+        _assert_band(reforecast_bound_milestone(milestone.pk, broadcast=False))
+    assert calls == []
+
+
 def test_pointed_work_that_is_not_a_scrum_story_stays_on_the_band(project: Project) -> None:
     _history(project)
     milestone, _sprint, _stories = _bound(project, mode=DeliveryMode.KANBAN)
@@ -298,7 +371,8 @@ def test_engine_failure_stays_on_the_band(project: Project, raised: Exception) -
         _assert_band(reforecast_bound_milestone(milestone.pk, broadcast=False))
 
 
-def test_soft_time_limit_is_not_swallowed_as_a_fallback(project: Project) -> None:
+def test_soft_time_limit_keeps_the_band_and_is_not_swallowed(project: Project) -> None:
+    """The close has committed, so the computed band is written before the limit raises."""
     _history(project)
     milestone, _sprint, _stories = _bound(project)
 
@@ -307,7 +381,35 @@ def test_soft_time_limit_is_not_swallowed_as_a_fallback(project: Project) -> Non
         pytest.raises(SoftTimeLimitExceeded),
     ):
         reforecast_bound_milestone(milestone.pk, broadcast=False)
-    assert not ForecastSnapshot.objects.filter(milestone=milestone).exists()
+    _assert_band(ForecastSnapshot.objects.get(milestone=milestone))
+
+
+def test_soft_time_limit_in_a_close_keeps_the_band(project: Project) -> None:
+    owner = User.objects.create_user(username="pm", password="pw")
+    _history(project)
+    milestone, sprint, _stories = _bound(project, state=SprintState.ACTIVE)
+    next_sprint = Sprint.objects.create(
+        project=project,
+        name="Next",
+        start_date=date(2026, 4, 15),
+        finish_date=date(2026, 4, 28),
+        state=SprintState.PLANNED,
+        target_milestone=milestone,
+    )
+    req = SprintCloseRequest.objects.create(
+        sprint=sprint, requested_by=owner, carry_over_to=str(next_sprint.pk)
+    )
+
+    with (
+        patch("trueppm_scheduler.monte_carlo", side_effect=SoftTimeLimitExceeded()),
+        pytest.raises(SoftTimeLimitExceeded),
+    ):
+        close_sprint.run(str(req.pk))
+
+    req.refresh_from_db()
+    assert req.status == SprintCloseRequestStatus.COMPLETED
+    snapshot = ForecastSnapshot.objects.get(milestone=milestone)
+    assert snapshot.basis == ForecastBasis.VELOCITY_BAND
 
 
 def test_closing_a_sprint_records_a_simulated_forecast(project: Project) -> None:

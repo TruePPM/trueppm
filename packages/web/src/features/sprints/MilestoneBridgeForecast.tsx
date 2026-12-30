@@ -20,14 +20,14 @@ interface Props {
  * {@link AdvancingToMilestoneCard} beneath the rollup.
  *
  * Co-locates four reads for the active sprint's bound milestone:
- *   1. Scheduled (CPM) finish — the deterministic date — next to the velocity
- *      estimate, so the two forecasts are seen side by side.
+ *   1. Scheduled (CPM) finish — the deterministic date — next to the finish
+ *      forecast, so the two are seen side by side.
  *   2. Delta since last close — how the CPM finish moved and after which sprint.
  *   3. "If velocity holds" — the remaining backlog re-paced by the velocity band.
  *   4. The velocity read itself, which keeps percentile vocabulary honest.
  *
  * web-rule 166/223: the CPM date is exact (deterministic, no qualifier); the
- * velocity read renders a band with an on-screen "(velocity estimate)" qualifier
+ * forecast column renders a band with an on-screen "(velocity estimate)" qualifier
  * unless the snapshot is a real Monte Carlo run (`basis === 'monte_carlo'`), and
  * the delta is derived from `cpm_finish` movement only — never the noisy velocity
  * band. Velocity fields are gated by the ADR-0104 privacy suppression (the
@@ -74,7 +74,7 @@ export function MilestoneBridgeForecast({
   }
 
   const milestone = forecast.milestones.find((m) => m.milestone_id === targetMilestoneId);
-  // No matching snapshot, or no CPM anchor to prove the velocity estimate against.
+  // No matching snapshot, or no CPM anchor to read the forecast against.
   if (!milestone?.cpm_finish) return null;
 
   const { sprints_to_complete_low: stcLow, sprints_to_complete_high: stcHigh } = forecast;
@@ -117,7 +117,7 @@ export function MilestoneBridgeForecast({
 
       <div
         role="group"
-        aria-label="Scheduled finish versus velocity estimate"
+        aria-label="Scheduled finish versus finish forecast"
         className="flex flex-col gap-3 sm:flex-row sm:gap-6"
       >
         <ScheduleColumn
@@ -128,7 +128,7 @@ export function MilestoneBridgeForecast({
         {velocitySuppressed ? (
           <VelocitySuppressedColumn />
         ) : (
-          <VelocityColumn p50={milestone.p50} p80={milestone.p80} basis={milestone.basis} />
+          <ForecastColumn p50={milestone.p50} p80={milestone.p80} basis={milestone.basis} />
         )}
       </div>
 
@@ -209,6 +209,9 @@ function ScheduleColumn({
   );
 }
 
+/** Right-column heading: true of a velocity band and of a simulated range alike. */
+const FORECAST_HEADING = 'Finish forecast';
+
 /**
  * Right column when the reader is outside the velocity audience (#2640, ADR-0104).
  *
@@ -223,7 +226,7 @@ function VelocitySuppressedColumn() {
   return (
     <div className="flex-1 flex flex-col gap-1">
       <span className="text-xs font-medium uppercase tracking-wide text-neutral-text-secondary">
-        Velocity estimate
+        {FORECAST_HEADING}
       </span>
       <SignalPrivacyNote subject="velocity" testId="milestone-bridge-velocity-suppressed" />
     </div>
@@ -231,11 +234,11 @@ function VelocitySuppressedColumn() {
 }
 
 /**
- * Right column — the velocity read (web-rule 166/223). A velocity-band snapshot
+ * Right column — the finish forecast (web-rule 166/223). A velocity-band snapshot
  * renders an "est. {p50}–{p80}" range with an on-screen "(velocity estimate)"
  * qualifier; only a real Monte Carlo snapshot may wear percentile labels.
  */
-function VelocityColumn({
+function ForecastColumn({
   p50,
   p80,
   basis,
@@ -251,7 +254,7 @@ function VelocityColumn({
   return (
     <div className="flex-1 flex flex-col gap-1">
       <span className="text-xs font-medium uppercase tracking-wide text-neutral-text-secondary">
-        Velocity estimate
+        {FORECAST_HEADING}
       </span>
       {p50 == null ? (
         // rule 119: a configured-but-not-yet-computable read shows a reason, never a blank.
@@ -288,15 +291,15 @@ function VelocityColumn({
             )}
           </span>
           {/* Visible on-screen (not a title tooltip — web-rules 22a/121/166): the
-              honesty qualifier keeps a velocity band from reading as false precision. */}
-          {/* Visible on-screen (not a title tooltip — web-rules 22a/121/166): the
               honesty qualifier keeps a velocity band from reading as false precision.
               Deliberately NOT accompanied by #2495's ForecastHorizonHelp — see the
               #2495 scope-boundary test in this component's spec. That affordance
               states a *floor* bias, which comes from the clamped sampler behind
-              /sprint-forecast/. This card reads /forecast/, whose snapshots are the
-              deterministic, unclamped `_velocity_band_percentiles` derivation, so a
-              floor caveat here would claim a bias this number does not have (#2643). */}
+              /sprint-forecast/. A velocity_band snapshot is the deterministic,
+              unclamped `_velocity_band_percentiles` derivation, so the caveat would
+              claim a bias it does not have (#2643). A monte_carlo snapshot is a floor
+              only when a run reaches the engine's hard sprint cap; the payload carries
+              no flag for that, and the server records the snapshot as LOW confidence. */}
           <span className="text-xs italic text-neutral-text-secondary">(velocity estimate)</span>
         </>
       )}

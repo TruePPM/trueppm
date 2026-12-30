@@ -236,22 +236,40 @@ band, so its `basis` is always `velocity_band`.
 
 Closing a sprint reforecasts its bound milestone as a range, P50 to P80, and records
 which method produced it. From 0.5 the close will run the agile-aware
-[Monte Carlo](/features/monte-carlo/) over the whole schedule and record
-`basis: monte_carlo` when all of these are true:
+[Monte Carlo](/features/monte-carlo/) over the schedule and record `basis: monte_carlo`
+when the simulation can price the remaining work.
 
-- two or more closed sprints that count toward velocity have completed points;
-- every unfinished task in the milestone's open sprints has a dependency path into the
-  milestone, directly or through other tasks;
-- every one of those tasks that has story points is a Scrum story (`delivery_mode: scrum`),
-  and at least one has points.
+The remaining work is every unfinished task committed to a sprint that targets the
+milestone and is not completed or canceled. Stories still in **Backlog** status count,
+because sprint planning leaves their status there. Epics, tasks waiting for scope
+acceptance, and recurring tasks do not count.
+
+The close will simulate only when all of these are true:
+
+- At least one of those tasks has story points.
+- Two or more closed sprints that count toward velocity have completed points.
+- The milestone is on the schedule, and every one of those tasks has a dependency path into
+  it, directly or through other scheduled tasks. A story with subtasks never does: the
+  schedule carries the subtasks in its place, so the story's points cannot be sampled.
+- Every one of those tasks that has story points has delivery mode **Scrum**
+  (`delivery_mode: scrum`). A task created in an Agile project on a sprint cadence defaults
+  to Scrum. In a Hybrid project, the default, it defaults to Waterfall, so set it on the
+  stories.
+- The server accepts and finishes the run: it is within the size and time limits, a
+  simulation slot is free, the schedule has no dependency cycle or other invalid input, and
+  the velocity history is usable (not all zero).
 
 Otherwise it will record `basis: velocity_band`, the estimate that re-paces the remaining
 points by the team's recent velocity. The most common reason is missing dependencies: a
 milestone created with **Promote to milestone** has none, so a simulation would report its
 date as certain. Draw a dependency from each story (or from the task that gathers them)
-to the milestone to get simulated dates. The band will also be used when the simulation
-is over the server's size or time limits. The dry run in the promote dialog stays a
-velocity band.
+to the milestone to get simulated dates. The dry run in the promote dialog stays a velocity
+band.
+
+Simulated dates for stories in Backlog status can fall well after the milestone's scheduled
+finish, because the schedule itself does not place those stories yet. If some runs cannot
+finish the work within the engine's sprint limit, the dates are lower bounds and the
+forecast is marked low confidence.
 
 ## Forecast-shift notification on close
 

@@ -6528,8 +6528,9 @@ def _velocity_band_percentiles(
     """Coarse velocity-band percentile derivation (ADR-0106 §E1.1, band fallback).
 
     Shared by the dry-run preview (§E1.1) and the on-close reforecast (§3) so both
-    produce an identical range from the same inputs — the true percentiles arrive
-    with #411's agile-aware Monte Carlo. The 1-σ slow-pace day penalty re-paces the
+    produce an identical range from the same inputs. The reforecast replaces ``p50``
+    and ``p80`` with the agile-aware Monte Carlo's when it can (#953); the band is
+    its fallback and the preview's only basis. The 1-σ slow-pace day penalty re-paces the
     remaining committed work from the team's average to its slow-tail velocity:
     ``penalty = remaining × (sprint_days/velocity_low − sprint_days/avg)``. ``p80``
     takes 0.6 of it, ``p95`` the whole tail. Below the 2-closed-sprint floor (band
@@ -6742,6 +6743,8 @@ def _scan_targeting_sprints(
     - ``remaining_work`` — every incomplete committed task behind
       ``remaining_points`` (unpointed ones included) mapped to its story points,
       which is what the simulation has to model before its range replaces the band.
+      Recurring rows are left out: no schedule or simulation holds them (ADR-0090),
+      so requiring one would keep the band for good.
     """
     from trueppm_api.apps.projects.models import (
         Sprint,
@@ -6750,7 +6753,7 @@ def _scan_targeting_sprints(
         committed_sprint_tasks,
     )
 
-    remaining_work: dict[uuid.UUID, int | None] = {}
+    open_work: dict[uuid.UUID, tuple[int | None, bool]] = {}
     day_lengths: list[int] = []
     drifted = False
     for sprint in Sprint.objects.filter(target_milestone_id=milestone_pk, is_deleted=False).exclude(
@@ -6764,12 +6767,14 @@ def _scan_targeting_sprints(
         if sprint.start_date is not None and sprint.finish_date is not None:
             day_lengths.append(max(1, (sprint.finish_date - sprint.start_date).days + 1))
         if sprint.state != SprintState.COMPLETED:
-            remaining_work.update(
-                committed_sprint_tasks(sprint.pk)
+            open_work.update(
+                (pk, (points, recurring))
+                for pk, points, recurring in committed_sprint_tasks(sprint.pk)
                 .exclude(status=TaskStatus.COMPLETE)
-                .values_list("pk", "story_points")
+                .values_list("pk", "story_points", "is_recurring")
             )
-    remaining = sum(p for p in remaining_work.values() if p is not None)
+    remaining = sum(points for points, _ in open_work.values() if points is not None)
+    remaining_work = {pk: points for pk, (points, recurring) in open_work.items() if not recurring}
     sprint_days = round(sum(day_lengths) / len(day_lengths)) if day_lengths else 14
     return remaining, sprint_days, drifted, remaining_work
 
@@ -6792,10 +6797,13 @@ def reforecast_bound_milestone(
     band + dates — **never** the per-sprint ``completed_points`` series.
 
     ``p50``/``p80`` come from the agile-aware Monte Carlo (``basis`` ``monte_carlo``,
-    #953) when two or more closed sprints carry a velocity and the schedule links
-    the remaining bound work into the milestone; otherwise from the velocity band
-    re-paced over the remaining bound backlog (``velocity_band``). The rule is
-    :func:`~trueppm_api.apps.scheduling.milestone_mc.simulate_milestone_forecast`.
+    #953) or from the velocity band re-paced over the remaining bound backlog
+    (``velocity_band``). Which one applies is decided by
+    :func:`~trueppm_api.apps.scheduling.milestone_mc.simulate_milestone_forecast`,
+    whose module docstring lists the conditions.
+
+    A Celery soft time limit that lands in the simulation does not cost the forecast:
+    the band row is written and announced, then ``SoftTimeLimitExceeded`` is raised.
 
     Call it after the sprint close has committed: the simulation loads the whole
     project network and must not run while the close holds its row locks.
@@ -6864,7 +6872,13 @@ def reforecast_bound_milestone(
         velocity_high = None
 
     basis = ForecastBasis.VELOCITY_BAND
-    simulation = simulate_milestone_forecast(milestone.project_id, milestone.pk, remaining_work)
+    interrupted: SoftTimeLimitExceeded | None = None
+    try:
+        simulation = simulate_milestone_forecast(milestone.project_id, milestone.pk, remaining_work)
+    except SoftTimeLimitExceeded as exc:
+        # The close has committed and nothing re-drives this forecast, so write the
+        # band before the limit stops the task.
+        simulation, interrupted = None, exc
     if simulation is not None:
         basis = ForecastBasis.MONTE_CARLO
         p50, p80 = simulation.p50, simulation.p80
@@ -6936,6 +6950,8 @@ def reforecast_bound_milestone(
 
         transaction.on_commit(_emit)
 
+    if interrupted is not None:
+        raise interrupted
     return snapshot
 
 

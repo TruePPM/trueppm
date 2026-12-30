@@ -212,9 +212,9 @@ interface ApiReforecastPreview {
  * Reads `GET /sprints/{id}/reforecast-preview/` — create-mode omits `milestone_id`
  * (the spine is the sprint finish); bind-mode passes the selected milestone id (its
  * CPM finish is the spine, and its out-of-sprint predecessors light the
- * unmodeled-dependency caveat). Until #411's agile-aware Monte Carlo lands the
- * backend returns `basis="velocity_band"`; the UI keeps its honest "projection,
- * committed on close" framing. Returns `null` when there is no CPM anchor, so the
+ * unmodeled-dependency caveat). The preview is velocity-band only, so the backend
+ * returns `basis="velocity_band"` (a sprint close can simulate, ADR-0106 Amendment
+ * E2); the UI keeps its honest "projection, committed on close" framing. Returns `null` when there is no CPM anchor, so the
  * panel falls back to the "reforecasts on close" note.
  */
 export function useReforecastPreview(

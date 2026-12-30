@@ -6,7 +6,7 @@ import hashlib
 import json
 import logging
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import date as _date
 from datetime import datetime as _datetime
 from typing import Any, ClassVar, TypedDict, cast
@@ -65,6 +65,8 @@ from trueppm_api.apps.projects.models import (
     EstimationMode,
     Project,
     Task,
+    TaskStatus,
+    TaskType,
     format_qualified_task_ref,
     qualified_task_refs,
     task_is_phase,
@@ -3286,12 +3288,26 @@ def _build_cpm_sched_project(project: Project, pk: str) -> Any:
     return _build_cpm_sched_inputs(project, pk)[0]
 
 
-def _cpm_calendar_and_tasks(project: Project) -> tuple[Any, list[Any]]:
-    """The composed calendar and the committed rows a deterministic CPM input is built from."""
+def _cpm_calendar_and_tasks(
+    project: Project, include_backlog_ids: Collection[str] = ()
+) -> tuple[Any, list[Any]]:
+    """The composed calendar and the rows a deterministic CPM input is built from.
+
+    Those are the committed rows. ``include_backlog_ids`` also admits the named tasks
+    while they are in BACKLOG status: sprint planning sets ``Task.sprint`` and leaves
+    the status alone, so a caller that models a sprint's commitment has to name them.
+    """
     sched_calendar = compose_project_calendar(project)
-    db_tasks = list(
-        Task.committed.filter(project=project).select_related("sprint").order_by(*ENGINE_TASK_ORDER)
-    )
+    rows = Task.committed.filter(project=project)
+    if include_backlog_ids:
+        rows |= Task.objects.filter(
+            project=project,
+            pk__in=include_backlog_ids,
+            status=TaskStatus.BACKLOG,
+            is_deleted=False,
+            is_recurring=False,
+        ).exclude(type=TaskType.EPIC)
+    db_tasks = list(rows.select_related("sprint").order_by(*ENGINE_TASK_ORDER))
     return sched_calendar, db_tasks
 
 
@@ -3331,7 +3347,11 @@ def _build_own_cpm_sched_project(project: Project) -> Any:
 
 
 def _build_cpm_sched_inputs(
-    project: Project, pk: str, *, external_links: bool = True
+    project: Project,
+    pk: str,
+    *,
+    external_links: bool = True,
+    include_backlog_ids: Collection[str] = (),
 ) -> tuple[Any, ProjectNetwork]:
     """Build :func:`_build_cpm_sched_project`'s scheduler ``Project`` plus its network.
 
@@ -3342,7 +3362,7 @@ def _build_cpm_sched_inputs(
     this one's. The engine sees those only as start constraints and fixed one-day anchor
     tasks, neither of which says whose they are.
     """
-    sched_calendar, db_tasks = _cpm_calendar_and_tasks(project)
+    sched_calendar, db_tasks = _cpm_calendar_and_tasks(project, include_backlog_ids)
     network = build_project_network(
         project, db_tasks, sched_calendar, external_links=external_links
     )

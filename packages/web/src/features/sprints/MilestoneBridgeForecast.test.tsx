@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { renderWithProviders as render } from '@/test/utils';
 import { MemoryRouter } from 'react-router';
 
@@ -51,7 +51,10 @@ function forecast(milestones: ForecastSnapshot[]): ProjectForecast {
 
 function setup(
   milestones: ForecastSnapshot[] | null,
-  { suppressed = false, velocityLoading = false }: { suppressed?: boolean; velocityLoading?: boolean } = {},
+  {
+    suppressed = false,
+    velocityLoading = false,
+  }: { suppressed?: boolean; velocityLoading?: boolean } = {},
 ) {
   velocityMock.mockReturnValue({
     data: velocityLoading ? undefined : { velocity_suppressed: suppressed },
@@ -183,12 +186,24 @@ describe('MilestoneBridgeForecast (#730)', () => {
     expect(region).not.toHaveTextContent(/\(velocity estimate\)/);
   });
 
+  it.each(['velocity_band', 'monte_carlo'] as const)(
+    'heads the forecast column "Finish forecast" for a %s snapshot',
+    (basis) => {
+      setup([snapshot({ basis })]);
+      const columns = screen.getByRole('group', {
+        name: 'Scheduled finish versus finish forecast',
+      });
+      expect(within(columns).getByText('Finish forecast')).toBeInTheDocument();
+      expect(within(columns).queryByText('Velocity estimate')).not.toBeInTheDocument();
+    },
+  );
+
   /**
    * #2495 scope boundary, asserted so it can't be widened by accident. The clamped
    * sampler that makes a percentile a floor is `_sample_backlog_sprint_counts` behind
-   * `/sprint-forecast/`. This card reads `/forecast/`, whose milestone snapshots are
-   * written `velocity_band` (services.py `_velocity_band_percentiles`) — a deterministic
-   * band, not a simulation, and not clamped. Its existing "(velocity estimate)" is the
+   * `/sprint-forecast/`. This card reads `/forecast/`, where a `velocity_band`
+   * snapshot (services.py `_velocity_band_percentiles`) is a deterministic band, not a
+   * simulation, and not clamped. Its existing "(velocity estimate)" is the
    * correct and sufficient qualifier; adding a floor caveat here would claim a bias
    * this number does not have.
    */
@@ -245,9 +260,7 @@ describe('MilestoneBridgeForecast (#730)', () => {
   });
 
   it('hides the delta chip when the CPM finish did not move', () => {
-    setup([
-      snapshot({ cpm_finish: '2026-04-21', previous: { ...prevOf('2026-04-21') } }),
-    ]);
+    setup([snapshot({ cpm_finish: '2026-04-21', previous: { ...prevOf('2026-04-21') } })]);
     expect(screen.getByTestId('milestone-bridge-forecast')).not.toHaveTextContent(/→/);
   });
 
@@ -300,9 +313,7 @@ describe('MilestoneBridgeForecast (#730)', () => {
    */
   it('#2653: the "if velocity holds" projection is not clamped, so it carries no floor caveat', () => {
     setup([snapshot()]);
-    expect(screen.getByTestId('milestone-bridge-forecast')).toHaveTextContent(
-      /If velocity holds/,
-    );
+    expect(screen.getByTestId('milestone-bridge-forecast')).toHaveTextContent(/If velocity holds/);
     expect(screen.queryByRole('button', { name: /forecast horizon/i })).toBeNull();
   });
 

@@ -96,10 +96,10 @@ function MilestoneForecast({
   p80: string | null;
   basis: string;
 }) {
-  // #1094: the bridge reforecast is a deterministic velocity-band heuristic, not a
-  // Monte Carlo simulation. Reserve P50/P80 percentile vocabulary for when real
-  // agile-aware MC backs it (#953); until then render an honest velocity-estimate
-  // range with a "not simulated" qualifier so a presented "P80" isn't false precision.
+  // #1094: a bridge reforecast is either a simulation (`monte_carlo`, #953) or the
+  // deterministic velocity band. Only a simulation wears P50/P80 percentile
+  // vocabulary; the band renders as a range with a "velocity estimate" qualifier so
+  // a presented "P80" isn't false precision.
   const simulated = basis === 'monte_carlo';
   if (simulated) {
     return (
