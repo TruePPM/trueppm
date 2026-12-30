@@ -2,7 +2,7 @@
  * Board offline — cached read + queued card-status writes (#606, ADR-0220).
  *
  * Exercises the offline → status-change → online round-trip and the
- * server-version conflict path. The "Move to…" menu is used as the status-change
+ * server-version conflict path. The keyboard move is used as the status-change
  * write path: it flows through the identical `updateStatus.mutate` → offline
  * queue → reconnect flush code as drag-end, and is deterministic in Playwright
  * (dnd-kit pointer-drag emulation is flaky), per the E2E-reliability guidance in
@@ -73,7 +73,7 @@ function card(version: number) {
   };
 }
 
-const PENDING_BADGE = { role: 'status' as const, name: /Sync pending/i };
+const PENDING_BADGE = 'Waiting to sync';
 
 /**
  * Mutable route state shared with the test body (route closures run in the test's
@@ -118,14 +118,12 @@ async function setup(page: import('@playwright/test').Page) {
 }
 
 /** Open the card's action menu and move it to the given column label. */
-async function moveCardTo(
-  page: import('@playwright/test').Page,
-  cardName: string,
-  columnLabel: string,
-) {
-  await page.getByRole('button', { name: `Actions for ${cardName}` }).click();
-  await page.getByRole('menuitem', { name: 'Move to…' }).click();
-  await page.getByRole('menuitem', { name: columnLabel, exact: true }).click();
+async function moveCardRight(page: import('@playwright/test').Page, columns: number) {
+  // The shell v2 Board's keyboard move: pick up, arrow across, drop.
+  await page.locator('[data-board2-card="c1"]').focus();
+  await page.keyboard.press('Space');
+  for (let i = 0; i < columns; i++) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Space');
 }
 
 test.describe('Board offline card-status queue (#606)', () => {
@@ -138,16 +136,16 @@ test.describe('Board offline card-status queue (#606)', () => {
     await expect(page.getByText('Frame wall')).toBeVisible();
 
     await context.setOffline(true);
-    await moveCardTo(page, 'Frame wall', 'Review');
+    await moveCardRight(page, 2);
 
     // Queued optimistically: the pending badge shows and no PATCH was attempted.
-    await expect(page.getByRole('status', PENDING_BADGE).first()).toBeVisible();
+    await expect(page.getByText(PENDING_BADGE)).toBeVisible();
     expect(state.patchCount).toBe(0);
 
     // Reconnect → flush. The queued move replays exactly once and the badge clears.
     await context.setOffline(false);
     await expect.poll(() => state.patchCount, { timeout: 10_000 }).toBe(1);
-    await expect(page.getByRole('status', PENDING_BADGE)).toHaveCount(0);
+    await expect(page.getByText(PENDING_BADGE)).toHaveCount(0);
   });
 
   test('server-version conflict reverts the move and toasts instead of clobbering', async ({
@@ -159,8 +157,8 @@ test.describe('Board offline card-status queue (#606)', () => {
     await expect(page.getByText('Frame wall')).toBeVisible();
 
     await context.setOffline(true);
-    await moveCardTo(page, 'Frame wall', 'Review');
-    await expect(page.getByRole('status', PENDING_BADGE).first()).toBeVisible();
+    await moveCardRight(page, 2);
+    await expect(page.getByText(PENDING_BADGE)).toBeVisible();
 
     // Someone else advanced the card on the server while we were offline.
     state.cardVersion = 9;
@@ -168,7 +166,7 @@ test.describe('Board offline card-status queue (#606)', () => {
 
     // Honest conflict: a toast (naming the card), no clobbering PATCH, badge cleared.
     await expect(page.getByText(/changed on the server while you were offline/i)).toBeVisible();
-    await expect(page.getByRole('status', PENDING_BADGE)).toHaveCount(0);
+    await expect(page.getByText(PENDING_BADGE)).toHaveCount(0);
     expect(state.patchCount).toBe(0);
   });
 });
