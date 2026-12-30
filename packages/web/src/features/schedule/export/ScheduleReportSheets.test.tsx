@@ -41,7 +41,13 @@ function renderReport(tasks: Task[]) {
     generatedAtLabel: 'now',
   });
   const facts = toReportFacts({
-    overview: { spi: 0.96 },
+    overview: {
+      spi: 0.96,
+      high_risk_count: 4,
+      critical_task_count: 2,
+      total_tasks: tasks.length,
+      complete_tasks: 0,
+    },
     project: { start_date: '2026-03-02' },
     risks: [
       { status: 'OPEN', severity: 16, tasks: ['1'] },
@@ -76,7 +82,11 @@ describe('Layout B report', () => {
       expect(page.textContent).toContain(`Page ${i + 1} of 3`);
     });
     expect(pages[0].textContent).toContain('SPI 0.96');
-    expect(pages[0].textContent).toContain('1 critical/high risks');
+    expect(pages[0].textContent).toContain('4 critical/high risks');
+    expect(pages[0].textContent).toContain('2 critical activities');
+    // The header prints the data date it was given.
+    expect(pages[0].textContent).toContain('Data date Mar 6');
+    expect(pages[0].textContent).not.toContain('finish-to-start');
     // Only the open critical/high risk earns the chip.
     expect(pages[1].textContent?.match(/RISK/g)).toHaveLength(1);
   });
@@ -87,6 +97,18 @@ describe('Layout B report', () => {
     expect(rows[0]).toContain('Task 1');
     expect(rows[1]).toContain('Task 2');
     expect(rows[1]?.endsWith('1')).toBe(true);
+  });
+
+  it('draws a chain arrow only between linked activities', () => {
+    const later = { start: '2026-03-23', finish: '2026-03-27' };
+    const el = renderReport([
+      task('1'),
+      task('2', { start: '2026-03-16', finish: '2026-03-20' }),
+      task('3', later),
+    ]);
+    const register = el.querySelector('[data-print-section="register"]');
+    // 1 -> 2 is linked; 2 and 3 are only adjacent in start order.
+    expect(register?.textContent?.match(/→/g)).toHaveLength(1);
   });
 
   it('adds Gantt pages for a large schedule and numbers them all', () => {
@@ -100,8 +122,7 @@ describe('Layout B report', () => {
 
   it('prints an em-dash, not zero, when the risk register could not be read', () => {
     expect(
-      toReportFacts({ overview: null, project: null, risks: null, forecast: null, tasks: [] })
-        .openRiskCount,
-    ).toBeNull();
+      toReportFacts({ overview: null, project: null, risks: [], forecast: null, tasks: [] }),
+    ).toMatchObject({ openRiskCount: null, criticalTaskCount: null, totalTasks: null });
   });
 });

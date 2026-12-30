@@ -101,6 +101,8 @@ TruePPM 0.4 has no export on the program schedule.
 
 Choose **Export / Print** in the header, or press <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>. The dialog will offer the same [Layout A and Layout B](/features/schedule/view/#export-to-pdf), paper sizes and **Download** or **Print** destinations as a project export. The sheet will show project lanes, dependencies including cross-project ones, the program critical path and milestones.
 
+Unlike a project export, the program export starts with **Non-critical tasks** on. The program schedule carries no data date, so the sheet will mark today and print when it was generated.
+
 The export is built from the schedule already on screen, so it shows you nothing the page does not. A [limited-view task](#limited-view-tasks) prints its title and dates only. The program sheet will not print progress, owners, a forecast or overdue marks, because the program schedule does not carry them. It is not offered on a phone.
 
 ## Not included yet

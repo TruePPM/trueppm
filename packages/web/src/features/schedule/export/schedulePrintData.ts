@@ -147,6 +147,10 @@ export interface SchedulePrintCpTask {
    * driving-path calculation.
    */
   criticalPredecessors: string[];
+  /** Ids of those same predecessors — the driving-chain strip draws only real links. */
+  criticalPredecessorIds?: string[];
+  /** A summary row; the Layout B register lists activities only. */
+  isPhase?: boolean;
 }
 
 export interface SchedulePrintMasthead {
@@ -611,12 +615,12 @@ function buildKpis(
  */
 function buildCpChain(rows: SchedulePrintRow[], links: TaskLink[]): SchedulePrintCpTask[] {
   const critical = new Map(rows.filter((r) => r.isCritical).map((r) => [r.id, r]));
-  const predecessorsOf = (id: string): string[] =>
+  const predecessorsOf = (id: string): SchedulePrintRow[] =>
     links
       .filter((l) => l.targetId === id)
       .flatMap((l) => {
         const from = critical.get(l.sourceId);
-        return from ? [from.wbsCode || from.name] : [];
+        return from ? [from] : [];
       });
   return rows
     .filter((r) => r.isCritical)
@@ -639,7 +643,9 @@ function buildCpChain(rows: SchedulePrintRow[], links: TaskLink[]): SchedulePrin
       finish: r.finish,
       totalFloat: r.totalFloat,
       owner: r.owner,
-      criticalPredecessors: predecessorsOf(r.id),
+      criticalPredecessors: predecessorsOf(r.id).map((p) => p.wbsCode || p.name),
+      criticalPredecessorIds: predecessorsOf(r.id).map((p) => p.id),
+      isPhase: r.kind === 'phase',
     }));
 }
 

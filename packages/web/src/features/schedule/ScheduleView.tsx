@@ -3177,6 +3177,8 @@ export function ScheduleView() {
   }, [engine]);
 
   const scheduleExport = useScheduleExport({
+    // The one data-date rule the live Schedule uses (#5212), never the client clock.
+    dataDate: previewDataDate(projectDetail),
     projectName: projectDetail?.name ?? 'Schedule',
     projectKey: projectDetail?.code || null,
     workspaceUrl: typeof window !== 'undefined' ? window.location.origin : null,

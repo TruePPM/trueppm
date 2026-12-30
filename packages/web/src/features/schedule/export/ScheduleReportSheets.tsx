@@ -32,6 +32,10 @@ const floatLabel = (days: number | null) => (days === null ? DASH : `${days}d`);
 /** The 5 cover cells. Program exports carry their own (no progress or SPI served). */
 function coverKpis(data: SchedulePrintData, facts: ReportFacts | null): SchedulePrintKpi[] {
   if (data.program) return data.program.kpiCells;
+  const critical = facts?.criticalTaskCount;
+  const total = facts?.totalTasks;
+  const complete = facts?.completeTasks;
+  const done = total == null || complete == null ? DASH : `${complete} / ${total}`;
   const slip = facts?.slipDays;
   const risks = facts?.openRiskCount;
   return [
@@ -40,11 +44,14 @@ function coverKpis(data: SchedulePrintData, facts: ReportFacts | null): Schedule
       value: facts?.spi == null ? DASH : `SPI ${facts.spi.toFixed(2)}`,
       sub: slip == null ? null : `${slip > 0 ? '+' : ''}${slip}d P80 vs CPM`,
     },
-    data.kpis.criticalPath,
+    {
+      ...data.kpis.criticalPath,
+      value: critical == null ? DASH : `${critical} ${critical === 1 ? 'task' : 'tasks'}`,
+    },
     {
       label: 'Overall progress',
       value: data.kpis.progress.value,
-      sub: `${data.kpis.progress.sub ?? ''} · planned ${DASH}`,
+      sub: `${done} done · planned ${DASH}`,
     },
     {
       label: 'Forecast finish',
@@ -96,23 +103,33 @@ export const ScheduleReportSheets = forwardRef<HTMLDivElement, ScheduleReportShe
   ) {
     const { rows, cpChain, masthead, footer, unscheduled, kpis } = data;
     const subtitle = data.program ? 'Program Master Schedule' : 'Master Schedule';
-    const dataDateLabel = dataDate ? fmtUtcShort(dataDate) : masthead.exportDateLabel;
+    // The program payload carries no data date, so its sheet never claims one.
+    const dateLine =
+      !data.program && dataDate
+        ? `Data date ${fmtUtcShort(dataDate)}`
+        : `Generated ${masthead.exportDateLabel}`;
     const riskIds = new Set(facts?.riskTaskIds ?? []);
     const perPage = reportRowsPerPage(paper);
-    const criticalCount = cpChain.length;
-    const { activities: activityCount, milestones: milestoneCount } = data.totals;
+    // Project counts are the server's (`/overview/`); the program payload has no
+    // counts, so its sheet counts the rows it was sent.
+    const chain = data.program ? cpChain : cpChain.filter((t) => !t.isPhase);
+    const criticalCount = data.program ? chain.length : (facts?.criticalTaskCount ?? null);
+    const activityCount = data.program ? data.totals.activities : (facts?.totalTasks ?? null);
+    const milestoneCount = data.totals.milestones;
 
+    const counted = (n: number | null, one: string, many: string) =>
+      n === null ? [] : [`${n} ${n === 1 ? one : many}`];
     const chips = [
-      `${criticalCount} critical ${criticalCount === 1 ? 'activity' : 'activities'}`,
-      ...(facts?.openRiskCount == null ? [] : [`${facts.openRiskCount} critical/high risks`]),
-      `${activityCount} ${activityCount === 1 ? 'activity' : 'activities'}`,
+      ...counted(criticalCount, 'critical activity', 'critical activities'),
+      ...counted(facts?.openRiskCount ?? null, 'critical/high risk', 'critical/high risks'),
+      ...counted(activityCount, 'activity', 'activities'),
       `${milestoneCount} ${milestoneCount === 1 ? 'milestone' : 'milestones'}`,
     ];
     const projectFacts: [string, string][] = [
       ...(masthead.projectKey ? [['Project №', masthead.projectKey] as [string, string]] : []),
       ...(data.program ? [] : [['Start', date(facts?.projectStart)] as [string, string]]),
       ['Schedule window', kpis.window.value],
-      ['Method', 'CPM · finish-to-start'],
+      ['Method', 'CPM'],
     ];
 
     const cover: Section = {
@@ -123,7 +140,7 @@ export const ScheduleReportSheets = forwardRef<HTMLDivElement, ScheduleReportShe
             {masthead.projectName}
           </h1>
           <p data-print-text="masthead" className="text-sm text-neutral-text-secondary">
-            {subtitle} · Data date {dataDateLabel}
+            {subtitle} · {dateLine}
           </p>
           <dl className="mt-6 grid max-w-xl grid-cols-[10rem_1fr] gap-y-1 rounded-card border border-neutral-border p-4 text-sm">
             {projectFacts.map(([term, value]) => (
@@ -261,7 +278,7 @@ export const ScheduleReportSheets = forwardRef<HTMLDivElement, ScheduleReportShe
     );
 
     const unscheduledRows = unscheduled.groups.flatMap((g) =>
-      g.tasks.map((t) => ({ ...t, group: g.sprintName ?? 'No sprint' })),
+      g.tasks.map((t) => ({ ...t, group: data.program ? null : (g.sprintName ?? 'No sprint') })),
     );
     const unscheduledSections: Section[] =
       unscheduledRows.length === 0
@@ -271,7 +288,9 @@ export const ScheduleReportSheets = forwardRef<HTMLDivElement, ScheduleReportShe
             body: (
               <div data-print-section="unscheduled">
                 <h2 data-print-text="unscheduled" className="mb-2 text-sm font-semibold">
-                  Unscheduled — Planned Work (planned, not a committed date)
+                  {data.program
+                    ? 'No scheduled dates'
+                    : 'Unscheduled — Planned Work (planned, not a committed date)'}
                 </h2>
                 {unscheduledRows.slice(from, to).map((t) => (
                   <div
@@ -280,7 +299,8 @@ export const ScheduleReportSheets = forwardRef<HTMLDivElement, ScheduleReportShe
                     style={{ height: ROW_H }}
                     className="truncate text-xs"
                   >
-                    {t.wbsCode} {t.name} · {t.group}
+                    {t.wbsCode} {t.name}
+                    {t.group === null ? '' : ` · ${t.group}`}
                   </div>
                 ))}
               </div>
@@ -290,7 +310,7 @@ export const ScheduleReportSheets = forwardRef<HTMLDivElement, ScheduleReportShe
     const registerCols = includeOwnerColumn
       ? 'grid-cols-[4rem_1fr_4.5rem_4.5rem_3rem_7rem_10rem]'
       : 'grid-cols-[4rem_1fr_4.5rem_4.5rem_3rem_10rem]';
-    const slices = registerSlices(cpChain.length, paper);
+    const slices = registerSlices(chain.length, paper);
     const registerSections: Section[] = slices.map(([from, to], page) => ({
       key: `register-${from}-${page}`,
       body: (
@@ -298,23 +318,26 @@ export const ScheduleReportSheets = forwardRef<HTMLDivElement, ScheduleReportShe
           <h2 data-print-text="cp" className="mb-2 text-sm font-semibold">
             Critical-path activity register{page > 0 ? ' (continued)' : ''}
           </h2>
-          {page === 0 && cpChain.length > 0 && (
+          {page === 0 && chain.length > 0 && (
             <div data-print-text="cp" className="mb-3 flex flex-wrap items-center gap-1 text-xs">
               <span className="mr-1 font-semibold uppercase">Driving chain</span>
-              {cpChain.slice(0, CHAIN_STRIP_MAX).map((t, i) => (
+              {chain.slice(0, CHAIN_STRIP_MAX).map((t, i) => (
                 <span key={t.id} className="inline-flex items-center gap-1">
-                  {i > 0 && <span aria-hidden="true">→</span>}
+                  {/* The strip is in start order: an arrow only where a link exists. */}
+                  {i > 0 && t.criticalPredecessorIds?.includes(chain[i - 1].id) && (
+                    <span aria-hidden="true">→</span>
+                  )}
                   <span className="max-w-[10rem] truncate rounded-chip border border-semantic-critical px-1">
                     {t.wbsCode} {t.name}
                   </span>
                 </span>
               ))}
-              {cpChain.length > CHAIN_STRIP_MAX && (
-                <span>+{cpChain.length - CHAIN_STRIP_MAX} more in the register</span>
+              {chain.length > CHAIN_STRIP_MAX && (
+                <span>+{chain.length - CHAIN_STRIP_MAX} more in the register</span>
               )}
             </div>
           )}
-          {cpChain.length === 0 ? (
+          {chain.length === 0 ? (
             <p data-print-text="cp" className="text-sm">
               No critical-path activities
             </p>
@@ -332,7 +355,7 @@ export const ScheduleReportSheets = forwardRef<HTMLDivElement, ScheduleReportShe
                 {includeOwnerColumn && <span>Owner</span>}
                 <span>Critical predecessor</span>
               </div>
-              {cpChain.slice(from, to).map((t) => (
+              {chain.slice(from, to).map((t) => (
                 <div
                   key={t.id}
                   data-print-text="cp"
@@ -354,7 +377,7 @@ export const ScheduleReportSheets = forwardRef<HTMLDivElement, ScheduleReportShe
           {page === slices.length - 1 && (
             <div className="mt-3 grid grid-cols-2 gap-2">
               {[
-                ['Total float on chain', cpChain.length ? (kpis.criticalPath.sub ?? DASH) : DASH],
+                ['Total float on chain', chain.length ? (kpis.criticalPath.sub ?? DASH) : DASH],
                 ['Top schedule-risk driver', facts?.topDriverName ?? DASH],
               ].map(([label, value]) => (
                 <div
@@ -390,7 +413,7 @@ export const ScheduleReportSheets = forwardRef<HTMLDivElement, ScheduleReportShe
               <span className="truncate">
                 {masthead.projectName} · {subtitle}
               </span>
-              <span className="flex-shrink-0">Data date {dataDateLabel}</span>
+              <span className="flex-shrink-0">{dateLine}</span>
             </div>
             <div className="min-h-0 flex-1">{section.body}</div>
             <div className="border-t border-neutral-border pt-1 text-xs text-neutral-text-secondary">

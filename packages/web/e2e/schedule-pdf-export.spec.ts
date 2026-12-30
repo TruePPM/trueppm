@@ -162,6 +162,20 @@ test.describe('Schedule export surfaces (issue 1438)', () => {
   test('Layout B downloads a three-page report (#1439)', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await setup(page);
+    // The cover prints the server's counts, so the read it takes them from is mocked.
+    await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/overview/`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          spi: null,
+          high_risk_count: 0,
+          critical_task_count: 2,
+          total_tasks: 3,
+          complete_tasks: 0,
+        }),
+      }),
+    );
     await page.goto(BASE_URL);
 
     const toolbar = page.getByRole('toolbar', { name: 'Schedule toolbar' });

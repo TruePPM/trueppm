@@ -439,9 +439,23 @@ In the export dialog, set **Layout** to **B — Report** for a stakeholder packe
 2. **The Gantt**, beside an activity table with number, activity, finish, float and owner. Critical activities carry a `CP` chip, and activities linked to an open critical or high risk carry a `RISK` chip.
 3. **The critical-path register**: the driving chain, a table with early start, early finish, float, owner and critical predecessor, and cards for float on the chain and the top schedule-risk driver from the last simulation.
 
-A short schedule will be three pages. A large or long one will add pages to the Gantt or register section. Every page will carry the project name, the data date and **Page X of N**.
+A project report's Gantt section will chart **critical activities only** by default, while the cover's activity count and progress describe the whole project. Turn on **Non-critical tasks** in the dialog to chart everything. (The [program export](/features/program-schedule/#export-or-print) starts with it on.)
 
-A value the server does not provide prints as an em-dash, including planned progress. The report will not print client, contract or scheduler fields, because a project has none. **Critical-path summary box** and **Steering snapshot** apply to Layout A only.
+The driving chain lists critical activities in start order. An arrow joins two neighbors only when a dependency links them.
+
+A short schedule will be three pages. A large or long one will add pages to the Gantt or register section. Every page will carry the project name, the data date (the project's status date, or today when none is set) and **Page X of N**.
+
+A value the server does not provide prints as an em-dash, including planned progress. A chip whose count could not be read is left out.
+
+The report will not print:
+
+- A client, contract, scheduler or substantial completion date, or a report issue number. A project has no field for them.
+- A planned progress percentage (shown as an em-dash).
+- A long-lead risk count. The chip counts open critical and high risks instead.
+- The length of the longest path in weeks.
+- The driving predecessor. The register lists each activity's predecessors that are also critical.
+
+ **Critical-path summary box** and **Steering snapshot** apply to Layout A only.
 
 ### Steering snapshot
 

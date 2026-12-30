@@ -101,6 +101,40 @@ describe('program print projection (issue 1292)', () => {
     }
   });
 
+  it('claims no data date, sprint, plan status or link type the payload lacks', () => {
+    const undated = {
+      ...schedule,
+      tasks: [
+        ...schedule.tasks,
+        { ...schedule.tasks[0], id: 't3', name: 'Undated', early_start: null, early_finish: null },
+      ],
+    } as ProgramSchedule;
+    const data = buildProgramPrintData({
+      schedule: undated,
+      programName: 'Harbor Program',
+      userName: null,
+      workspaceUrl: null,
+      generatedAtIso: '2026-03-06T00:00:00Z',
+      includeNonCritical: true,
+    });
+    expect(data.unscheduled.count).toBe(1);
+    for (const layout of ['gantt', 'report'] as const) {
+      const { container } = render(
+        <SchedulePrintLayout data={data} dataDate="2026-03-06" layoutChoice={layout} />,
+      );
+      expect(container.textContent).toContain('No scheduled dates');
+      expect(container.innerHTML).not.toMatch(
+        /data date|Planned Work|committed date|CPM · finish-to-start/i,
+      );
+      // Layout A keeps the sprint sub-header hidden; Layout B omits it.
+      expect(
+        [...container.querySelectorAll('[data-print-text="unscheduled"]:not(.hidden)')]
+          .map((n) => n.textContent)
+          .join(),
+      ).not.toContain('No sprint');
+    }
+  });
+
   it('keeps the project lanes when only the critical path is charted', () => {
     expect(build(false).rows.map((r) => r.name)).toEqual(['Alpha', 'Pour slab', 'Bravo']);
   });

@@ -512,7 +512,7 @@ export const SchedulePrintLayout = forwardRef<HTMLDivElement, SchedulePrintLayou
           {dataDateX != null && (
             <span
               style={{ left: dataDateX }}
-              title="Data date"
+              title={data.program ? 'Today' : 'Data date'}
               className={`absolute top-0 bottom-0 w-0.5 ${roleBgClass('dataDateLine')}`}
             />
           )}
@@ -918,7 +918,7 @@ export const SchedulePrintLayout = forwardRef<HTMLDivElement, SchedulePrintLayou
                 {drawn.today && (
                   <span className="inline-flex items-center gap-1">
                     <span className="inline-block h-3 w-0.5 bg-brand-primary" />
-                    Today (data date)
+                    {data.program ? 'Today' : 'Data date'}
                   </span>
                 )}
                 {drawn.guide && (
@@ -1005,18 +1005,20 @@ export const SchedulePrintLayout = forwardRef<HTMLDivElement, SchedulePrintLayou
                   className="mb-1.5 flex items-baseline justify-between gap-2"
                 >
                   <span className="whitespace-nowrap text-xs font-semibold uppercase tracking-wide text-neutral-text-primary">
-                    Unscheduled — Planned Work
+                    {data.program ? 'No scheduled dates' : 'Unscheduled — Planned Work'}
                   </span>
                   <span className="whitespace-nowrap text-xs text-neutral-text-secondary">
-                    {countRows(unscheduled.count)} · planned, not a committed date
+                    {countRows(unscheduled.count)}
+                    {data.program ? '' : ' · planned, not a committed date'}
                   </span>
                 </div>
                 <div className="flex flex-col gap-2">
                   {unscheduled.groups.map((group) => (
                     <div key={group.key}>
+                      {/* The program payload serves no sprint, so no group is named. */}
                       <div
                         data-print-text="unscheduled"
-                        className="mb-0.5 flex items-baseline gap-2"
+                        className={data.program ? 'hidden' : 'mb-0.5 flex items-baseline gap-2'}
                       >
                         <span className="text-xs font-medium text-neutral-text-primary">
                           {group.sprintName ? `Targeted: ${group.sprintName}` : 'No sprint'}

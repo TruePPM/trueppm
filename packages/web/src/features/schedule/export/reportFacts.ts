@@ -21,16 +21,29 @@ export interface ReportFacts {
   p80: string | null;
   /** The project's own start date, or null. */
   projectStart: string | null;
-  /** Open critical/high risks; null when the register could not be read. */
+  /** Server `high_risk_count` (open critical/high risks); null when not read. */
   openRiskCount: number | null;
+  /** Server overview task counts; null when not read. */
+  criticalTaskCount: number | null;
+  totalTasks: number | null;
+  completeTasks: number | null;
   /** Task ids linked to those risks (the `RISK` chip). */
   riskTaskIds: string[];
   /** The server sensitivity ranking's first task, or null. */
   topDriverName: string | null;
 }
 
+/** The `/overview/` figures Layout B prints as served. */
+interface OverviewFigures {
+  spi?: number | null;
+  high_risk_count?: number;
+  critical_task_count?: number;
+  total_tasks?: number;
+  complete_tasks?: number;
+}
+
 export function toReportFacts(input: {
-  overview: { spi?: number | null } | null;
+  overview: OverviewFigures | null;
   project: { start_date?: string | null } | null;
   risks: readonly Pick<Risk, 'status' | 'severity' | 'tasks'>[] | null;
   forecast: MonteCarloResult | null;
@@ -48,7 +61,10 @@ export function toReportFacts(input: {
     p50: forecast?.p50 ?? null,
     p80: forecast?.p80 ?? null,
     projectStart: project?.start_date ?? null,
-    openRiskCount: high ? high.length : null,
+    openRiskCount: overview?.high_risk_count ?? null,
+    criticalTaskCount: overview?.critical_task_count ?? null,
+    totalTasks: overview?.total_tasks ?? null,
+    completeTasks: overview?.complete_tasks ?? null,
     riskTaskIds: high ? high.flatMap((r) => r.tasks) : [],
     topDriverName: top ? (tasks.find((t) => t.id === top.taskId)?.name ?? null) : null,
   };
@@ -61,11 +77,7 @@ export async function loadReportFacts(
 ): Promise<ReportFacts> {
   const orNull = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
   const [overview, project, risks] = await Promise.all([
-    orNull(
-      apiClient
-        .get<{ spi?: number | null }>(`/projects/${projectId}/overview/`)
-        .then((r) => r.data),
-    ),
+    orNull(apiClient.get<OverviewFigures>(`/projects/${projectId}/overview/`).then((r) => r.data)),
     orNull(
       apiClient.get<{ start_date?: string | null }>(`/projects/${projectId}/`).then((r) => r.data),
     ),

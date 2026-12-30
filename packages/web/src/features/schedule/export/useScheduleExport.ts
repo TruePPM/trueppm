@@ -44,6 +44,8 @@ interface UseScheduleExportArgs {
   /** Project sprints — label the "Unscheduled — Planned Work" groups (#1799). */
   sprints?: ApiSprint[];
   forecast: MonteCarloResult | null;
+  /** The project's data date (status date, else today); absent → the dialog-open day. */
+  dataDate?: string;
   /** The active baseline's name for the masthead provenance block. */
   baselineName?: string | null;
   /** Snapshot the currently-visible [start,end] ISO window; null when unavailable. */
@@ -112,6 +114,7 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
     links,
     sprints,
     forecast,
+    dataDate,
     baselineName,
     getVisibleWindow,
     visibleWindowAvailable,
@@ -216,7 +219,7 @@ export function useScheduleExport(args: UseScheduleExportArgs): UseScheduleExpor
   // Revoke any lingering blob URL on unmount.
   useEffect(() => () => revokeBlob(), [revokeBlob]);
 
-  const printDataDate = openedAtIso || '';
+  const printDataDate = dataDate ?? openedAtIso;
 
   const printData = useMemo(
     () =>
