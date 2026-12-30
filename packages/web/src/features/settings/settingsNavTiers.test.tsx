@@ -142,6 +142,21 @@ describe('SettingsShell — Advanced disclosure', () => {
     expect(advanced()).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('never commits a closed tier naming the row it is about to unfold', async () => {
+    // Watch from before the render: the bad frame is committed while the deep link resolves.
+    const added: string[] = [];
+    const collect = (records: MutationRecord[]) =>
+      records.forEach((r) => r.addedNodes.forEach((n) => added.push(n.textContent ?? '')));
+    const observer = new MutationObserver(collect);
+    observer.observe(document.body, { childList: true, subtree: true });
+    renderShell('/projects/p1/settings#sharing');
+    await within(rail()).findByRole('button', { name: 'Sharing' });
+    collect(observer.takeRecords());
+    observer.disconnect();
+    expect(advanced()).toHaveAttribute('aria-expanded', 'true');
+    expect(added.filter((text) => text.includes('Current:'))).toEqual([]);
+  });
+
   it('names the current section when closed by hand around it', async () => {
     renderShell('/projects/p1/settings#sharing');
     await within(rail()).findByRole('button', { name: 'Sharing' });
