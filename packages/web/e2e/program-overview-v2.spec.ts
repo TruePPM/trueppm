@@ -9,7 +9,6 @@ import { test, expect, type Page } from './fixtures/coverage';
 import { pinShellV1 } from './fixtures/shell-pin';
 import { setupCatchAll } from './fixtures/api-mocks';
 import { expectNoA11yViolationsBothThemes } from './fixtures/a11y';
-import { pinShellV1 } from './fixtures/shell-pin';
 
 const PROGRAM_ID = 'e2e-program-v2-0000-0000-0000-000000004799';
 const A = '00000000-0000-0000-0000-0000000000a1';
