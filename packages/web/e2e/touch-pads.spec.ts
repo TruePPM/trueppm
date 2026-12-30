@@ -13,7 +13,7 @@
  *  - A pad must not poke out of the surface that hosts it, and must not swallow a
  *    sibling control's own box (hit-test the sibling's centre).
  */
-import { test, expect, type Locator, type Page } from './fixtures/coverage';
+import { test, expect, type Browser, type Locator, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { measure, type Extent } from './fixtures/tap-pad';
 import { pinShellV1 } from './fixtures/shell-pin';
@@ -530,9 +530,8 @@ test.describe('Tap-pad measurement (#4966)', () => {
 });
 
 test.describe('shell v2 Board targets (#4966)', () => {
-  test('coarse pointer: lane, backlog and card-menu controls meet their floors', async ({
-    browser,
-  }) => {
+  /** A tablet with a coarse pointer, above the phone breakpoint. */
+  async function openOnTablet(browser: Browser) {
     const ctx = await browser.newContext({
       hasTouch: true,
       isMobile: true,
@@ -546,22 +545,31 @@ test.describe('shell v2 Board targets (#4966)', () => {
     ]);
     await page.goto(`/projects/${PROJECT_ID}/board`);
     await expect(page.locator('[data-board2-card="t-1"]')).toBeVisible({ timeout: 10_000 });
+    return { ctx, page };
+  }
 
-    const targets: [Locator, number, number][] = [
-      // [control, minimum width, minimum height]; 43 allows a half-pixel centre.
-      [page.getByRole('button', { name: 'Add a card to Phase One' }), 43, 43],
-      [page.getByRole('heading', { level: 2 }).getByRole('button', { name: /Phase One/ }), 43, 43],
-      [page.getByRole('button', { name: /^(Backlog|Not started), \d+ items?$/ }), 43, 43],
-      // The card's delete menu is smaller than 44px above the phone breakpoint: AA floor only.
-      [page.getByRole('button', { name: 'Actions for Child Card' }), 24, 24],
-    ];
-    for (const [control, minWidth, minHeight] of targets) {
-      await expect(control).toBeVisible();
-      const m = await measure(control);
-      expect(m.width, JSON.stringify(m)).toBeGreaterThanOrEqual(minWidth);
-      expect(m.height, JSON.stringify(m)).toBeGreaterThanOrEqual(minHeight);
-      console.log(`[v2 target] ${await control.getAttribute('aria-label')} ${m.width}x${m.height}`);
-    }
+  /** 43 allows a half-pixel centre. */
+  async function expect44px(control: Locator) {
+    await expect(control).toBeVisible();
+    const m = await measure(control);
+    expect(m.width, JSON.stringify(m)).toBeGreaterThanOrEqual(43);
+    expect(m.height, JSON.stringify(m)).toBeGreaterThanOrEqual(43);
+  }
+
+  test('coarse pointer: lane and backlog controls measure 44px', async ({ browser }) => {
+    const { ctx, page } = await openOnTablet(browser);
+    await expect44px(page.getByRole('button', { name: 'Add a card to Phase One' }));
+    await expect44px(
+      page.getByRole('heading', { level: 2 }).getByRole('button', { name: /Phase One/ }),
+    );
+    await expect44px(page.getByRole('button', { name: /^(Backlog|Not started), \d+ items?$/ }));
+    await ctx.close();
+  });
+
+  // The previous Board's card menu measures 44px (the backlog card menu test above).
+  test('coarse pointer: the card menu measures 44px', async ({ browser }) => {
+    const { ctx, page } = await openOnTablet(browser);
+    await expect44px(page.getByRole('button', { name: 'Actions for Child Card' }));
     await ctx.close();
   });
 });
