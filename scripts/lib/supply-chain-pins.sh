@@ -48,7 +48,7 @@ install_osv_scanner() {
   arch="$(_pin_arch)" || return 1
   if [ "$arch" = amd64 ]; then want="$OSV_SCANNER_SHA256_LINUX_AMD64"; else want="$OSV_SCANNER_SHA256_LINUX_ARM64"; fi
   tmp="$(mktemp)"
-  curl --proto '=https' --tlsv1.2 -fsSL --max-time 120 --retry 3 -o "$tmp" \
+  curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --max-time 120 --retry 3 -o "$tmp" \
     "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_linux_${arch}" || { rm -f "$tmp"; return 1; }
   _pin_verify_sha256 "$tmp" "$want" || { rm -f "$tmp"; return 1; }
   install -m 0755 "$tmp" "$dest/osv-scanner" && rm -f "$tmp"
@@ -60,7 +60,7 @@ install_trivy() {
   arch="$(_pin_arch)" || return 1
   if [ "$arch" = amd64 ]; then want="$TRIVY_SHA256_LINUX_AMD64" name=64bit; else want="$TRIVY_SHA256_LINUX_ARM64" name=ARM64; fi
   tmp="$(mktemp)"; dir="$(mktemp -d)"
-  curl --proto '=https' --tlsv1.2 -fsSL --max-time 180 --retry 3 -o "$tmp" \
+  curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --max-time 180 --retry 3 -o "$tmp" \
     "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-${name}.tar.gz" || { rm -rf "$tmp" "$dir"; return 1; }
   _pin_verify_sha256 "$tmp" "$want" || { rm -rf "$tmp" "$dir"; return 1; }
   { tar -xzf "$tmp" -C "$dir" trivy && install -m 0755 "$dir/trivy" "$dest/trivy"; } || rc=$?
