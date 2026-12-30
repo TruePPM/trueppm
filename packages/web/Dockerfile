@@ -31,6 +31,12 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY . .
+# Build-time feature-flag defaults (src/lib/featureFlags.ts), for someone who
+# builds this image: --build-arg VITE_FEATURE_FLAGS='{"shell_v2": false}' starts
+# the install on the previous layout (ADR-1774). Empty keeps the product
+# defaults. A `.env` file cannot set it: .dockerignore keeps those out.
+ARG VITE_FEATURE_FLAGS=
+ENV VITE_FEATURE_FLAGS=${VITE_FEATURE_FLAGS}
 RUN npm run build
 
 # Prior-release assets (ADR-1249, #4341). A tab opened before an upgrade still
