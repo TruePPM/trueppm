@@ -318,6 +318,25 @@ test.describe('shell v2 (shell_v2 flag)', () => {
       await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/today$`));
     });
 
+    test('opens the v1 new-project and import dialogs', async ({ page }, testInfo) => {
+      await setup(page);
+      await mockPins(page);
+      await page.goto('/work');
+      await expectNoA11yViolations(page, testInfo);
+
+      await page.getByRole('button', { name: '+ New project' }).click();
+      const newProject = page.getByRole('dialog', { name: 'New project' });
+      await expect(newProject).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(newProject).toBeHidden();
+
+      await page.getByRole('button', { name: 'Import a project from a file' }).click();
+      const importDialog = page.getByRole('dialog', { name: /import/i });
+      await expect(importDialog).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(importDialog).toBeHidden();
+    });
+
     test('search narrows the tree without losing focus in the box', async ({ page }) => {
       await setup(page);
       await mockPins(page);
@@ -352,6 +371,9 @@ test.describe('shell v2 (shell_v2 flag)', () => {
         page.getByRole('heading', { name: 'No programs or projects yet' }),
       ).toBeVisible();
       await expect(page.getByRole('tree')).toHaveCount(0);
+      for (const name of ['+ New project', 'Import a project from a file']) {
+        await expect(page.getByRole('button', { name })).toBeVisible();
+      }
       // The rail holds People at this width, so the page does not repeat it.
       await expect(page.getByRole('main').getByRole('link', { name: /^People/ })).toHaveCount(0);
     });

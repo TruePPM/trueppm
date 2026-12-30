@@ -1,1 +1,1 @@
-Shell v2: on a phone the Work page now links to People (capacity and the resource directory), which the bottom bar does not hold.
+Shell v2: the Work page has New project and Import a project from a file, which only the old sidebar offered. On a phone it also links to People (capacity and the resource directory), which the bottom bar does not hold.

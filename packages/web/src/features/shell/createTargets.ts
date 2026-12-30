@@ -7,7 +7,8 @@
  * sense *there* — never a generic dialog. Routes not listed resolve to `[]`
  * (the "+ New" is suppressed): overview, calendar, resources, reports, settings,
  * My Work (Priya — contributor surface), risk (its view owns a prominent create),
- * and the unscoped workspace root (the Sidebar owns workspace project-create).
+ * and the unscoped workspace root (workspace-level create lives in the v1 Sidebar
+ * and, under shell v2, on the Work page).
  */
 export type CreateTargetKind = 'task' | 'milestone' | 'story' | 'project';
 

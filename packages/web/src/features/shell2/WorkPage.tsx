@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
 import { useFeatureFlag } from '@/lib/featureFlags';
+import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
 import { FolderIcon, ResourcesIcon, SearchIcon } from '@/components/Icons';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
@@ -9,6 +10,7 @@ import { HealthBandChip } from '@/components/page2/StatusChip';
 import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { ReconfirmHealthNotice } from '@/features/me/ReconfirmHealthNotice';
 import { PEOPLE_PATH } from '@/features/people/peoplePath';
+import { CreateWorkModals, type WorkCreateDialog } from '@/features/shell/CreateWorkModals';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useProgramsHealthSummary } from '@/hooks/useProgramsHealthSummary';
 import { useProjectsHealthSummary } from '@/hooks/useProjectsHealthSummary';
@@ -49,7 +51,9 @@ export function visibleTreeRows(
  * cannot disagree. Behind the `shell_v2` flag: with it off `/work` sends the
  * person to the v1 programs list.
  *
- * On a phone it also carries the way to People, which the five-item phone bar
+ * It also carries what the v1 rail's browse list carried: New project and Import
+ * a project (the v1 dialogs, shown to everyone as v1 did; the server decides who
+ * may create) and, on a phone, the way to People, which the five-item phone bar
  * has no room for (rule 436).
  *
  * The tree follows the WAI-ARIA tree pattern. Each row is an `<a role="treeitem">`
@@ -69,6 +73,7 @@ function WorkPageBody() {
   const [q, setQ] = useState('');
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [createDialog, setCreateDialog] = useState<WorkCreateDialog | null>(null);
   const phone = useBreakpoint() === 'sm';
   const { isPathOff } = useCapabilities();
   const itemRefs = useRef(new Map<string, HTMLElement>());
@@ -169,7 +174,24 @@ function WorkPageBody() {
 
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-4 md:py-6">
-      <h1 className="text-lg font-semibold text-p1-text-1">Work</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-lg font-semibold text-p1-text-1">Work</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="lg" className="min-h-11" onClick={() => setCreateDialog('project')}>
+            + New project
+          </Button>
+          <Button
+            variant="secondary"
+            size="lg"
+            className="min-h-11"
+            aria-label="Import a project from a file"
+            title="Import a project from a file"
+            onClick={() => setCreateDialog('import')}
+          >
+            Import a project
+          </Button>
+        </div>
+      </div>
       {/* The rail holds People from 768px up, so only a phone needs it here (rule 211). */}
       {phone && !isPathOff(PEOPLE_PATH) && (
         <section aria-labelledby="work-organization">
@@ -209,7 +231,7 @@ function WorkPageBody() {
         <EmptyState
           icon={FolderIcon}
           title="No programs or projects yet"
-          description="Programs group related projects. Create one from the Programs page to see it here."
+          description="Programs group related projects. Create or import one above, or load a demo from the Programs page."
           action={
             <Link
               to="/programs"
@@ -323,6 +345,7 @@ function WorkPageBody() {
           )}
         </>
       )}
+      <CreateWorkModals dialog={createDialog} onClose={() => setCreateDialog(null)} />
     </div>
   );
 }
