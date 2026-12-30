@@ -1,4 +1,5 @@
 import { CelebrationIcon, WarningIcon } from '@/components/Icons';
+import { QueryErrorState } from '@/components/QueryErrorState';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 
@@ -11,7 +12,9 @@ import {
 } from '@/hooks/useBlockedRollup';
 
 type Props =
-  | { scope: 'project'; projectId: string }
+  // `listOnly` drops the panel's own collapse header, for a host that already
+  // discloses the list from its count (the shell v2 Overview, #4758).
+  | { scope: 'project'; projectId: string; listOnly?: boolean }
   // Sprint scope carries `projectId` too (both live under /projects/:projectId)
   // so blocked rows can deep-link into the task drawer (issue #2159).
   | { scope: 'sprint'; sprintId: string; projectId: string };
@@ -47,6 +50,9 @@ export function BlockedRollupPanel(props: Props) {
   // The server caps the roll-up (#2855). Say so rather than letting the count
   // read as the whole picture — rows are oldest-first, so the tail is dropped.
   const truncated = query.data?.truncated ?? false;
+  const listOnly = props.scope === 'project' && props.listOnly === true;
+  // A failed refetch keeps the rows already read; only a read with nothing to show fails.
+  const failed = query.isError && !query.data;
 
   const [open, setOpen] = useState(true);
   const [group, setGroup] = useState<SprintGroup>('all');
@@ -64,38 +70,42 @@ export function BlockedRollupPanel(props: Props) {
 
   // Open by default — a zero panel shows the reassuring "no blockers" state (a
   // good standup outcome), and the user can collapse the header to hide it.
-  const expanded = open;
+  const expanded = listOnly || open;
 
   return (
     <section
       aria-label={title}
       className="rounded-card border border-neutral-border bg-neutral-surface"
     >
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={expanded}
-        className="flex w-full items-center gap-2 px-4 py-3 text-left
-          focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
-      >
-        <span className="text-sm font-semibold text-neutral-text-primary">{title}</span>
-        <span className="tppm-mono text-xs text-neutral-text-secondary">({count})</span>
-        {isSprint && count > 0 && (
-          <span className="text-xs text-neutral-text-secondary">
-            <WarningIcon
-              className="inline-block h-3 w-3 align-[-0.125em] mr-1"
-              aria-hidden="true"
-            />
-            {`${impedimentCount} impediment${impedimentCount === 1 ? '' : 's'} · ${pausedCount} paused`}
+      {!listOnly && (
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={expanded}
+          className="flex w-full items-center gap-2 px-4 py-3 text-left
+            focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
+        >
+          <span className="text-sm font-semibold text-neutral-text-primary">{title}</span>
+          {!failed && (
+            <span className="tppm-mono text-xs text-neutral-text-secondary">({count})</span>
+          )}
+          {isSprint && count > 0 && (
+            <span className="text-xs text-neutral-text-secondary">
+              <WarningIcon
+                className="inline-block h-3 w-3 align-[-0.125em] mr-1"
+                aria-hidden="true"
+              />
+              {`${impedimentCount} impediment${impedimentCount === 1 ? '' : 's'} · ${pausedCount} paused`}
+            </span>
+          )}
+          <span className="ml-auto text-xs text-neutral-text-secondary">
+            {truncated ? `oldest ${count} shown` : 'oldest first'}
           </span>
-        )}
-        <span className="ml-auto text-xs text-neutral-text-secondary">
-          {truncated ? `oldest ${count} shown` : 'oldest first'}
-        </span>
-      </button>
+        </button>
+      )}
 
       {expanded && (
-        <div className="border-t border-neutral-border px-2 pb-2">
+        <div className={listOnly ? 'px-2 py-1' : 'border-t border-neutral-border px-2 pb-2'}>
           {/* Sprint group toggle — client-side (server-side filters are a follow-up). */}
           {isSprint && count > 0 && (
             <div role="group" aria-label="Filter blocked tasks" className="flex gap-1 px-2 py-2">
@@ -128,6 +138,14 @@ export function BlockedRollupPanel(props: Props) {
                 />
               ))}
             </ul>
+          ) : failed ? (
+            // A read that failed is not an empty list (rule 246).
+            <QueryErrorState
+              variant="inline"
+              message="Blocked tasks didn’t load."
+              error={query.error}
+              onRetry={() => void query.refetch()}
+            />
           ) : count === 0 ? (
             <p role="status" className="px-3 py-6 text-center text-sm text-neutral-text-secondary">
               <CelebrationIcon
@@ -142,6 +160,19 @@ export function BlockedRollupPanel(props: Props) {
                 <BlockedRowItem key={row.task_id} row={row} projectId={props.projectId} />
               ))}
             </ul>
+          )}
+          {listOnly && truncated && (
+            // The way past the server's row cap (rule 296).
+            <p className="px-3 py-2 text-xs text-neutral-text-secondary">
+              Showing the oldest {count}.{' '}
+              <Link
+                className="underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+                to={`/projects/${props.projectId}/grid?blocked=1`}
+              >
+                The Grid&rsquo;s Blocked filter
+              </Link>{' '}
+              lists them all, along with tasks waiting on a predecessor.
+            </p>
           )}
         </div>
       )}

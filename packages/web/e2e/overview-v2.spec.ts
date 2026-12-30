@@ -242,7 +242,8 @@ async function open(
     baseline = true,
     cost = COST,
     role = 300,
-  }: { baseline?: boolean; cost?: object; role?: number } = {},
+    blocked = 0,
+  }: { baseline?: boolean; cost?: object; role?: number; blocked?: number } = {},
 ) {
   await setupAuth(page);
   await setupCatchAll(page);
@@ -368,11 +369,32 @@ async function open(
         critical_count: 0,
         at_risk_tasks: [],
         critical_tasks: [],
-        blocked_count: 0,
+        blocked_count: blocked,
         last_saved: null,
         recalculated_at: null,
         as_of: '2026-11-20T09:12:00Z',
         definitions: {},
+      }),
+    ),
+  );
+  await page.route(`**/api/v1/projects/${PID}/blocked/`, (r) =>
+    r.fulfill(
+      json({
+        project_id: PID,
+        count: blocked,
+        truncated: false,
+        blocked: Array.from({ length: blocked }, () => ({
+          task_id: 't9',
+          task_short_id: 'T-9',
+          task_qualified_id: 'PLAT-T-9',
+          title: 'Pour foundation',
+          assignee: null,
+          blocker_type: null,
+          blocked_since: '2026-11-18T09:12:00Z',
+          blocked_age_seconds: 172_800,
+          blocked_by: null,
+          blocking_task: null,
+        })),
       }),
     ),
   );
@@ -431,6 +453,19 @@ test.describe('shell v2 project overview', () => {
     const drift = page.getByRole('region', { name: 'Baseline drift' });
     await expect(drift).toContainText('4 tasks moved');
     await expect(drift).toContainText('5 working days later than the baseline');
+  });
+
+  test('the blocked count opens the tasks it counted (#4758)', async ({ page }) => {
+    await open(page, 'ready', { blocked: 1 });
+    const counts = page.getByRole('list', { name: 'Needs attention' });
+    await expect(counts.getByText('1 blocked task')).toBeVisible();
+    const list = page.getByRole('region', { name: 'Blocked' });
+    await expect(list).toHaveCount(0);
+    await counts.getByRole('button', { name: 'View blocked task' }).click();
+    await expect(list.getByRole('link', { name: /Pour foundation/ })).toHaveAttribute(
+      'href',
+      `/projects/${PID}/tasks/t9`,
+    );
   });
 
   test('P80 cost sits beside the P80 date, with cost to date below (#4810)', async ({

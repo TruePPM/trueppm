@@ -54,6 +54,12 @@ vi.mock('@/hooks/useDemoMode', () => ({
   useDemoMode: () => ({ isDemoReadOnly: h.demo }),
 }));
 vi.mock('@/hooks/useShellStats', () => ({ useShellStats: () => ({ data: h.stats }) }));
+// The list itself is BlockedRollupPanel's own test; here only its disclosure.
+vi.mock('@/features/blocker/BlockedRollupPanel', () => ({
+  BlockedRollupPanel: ({ projectId, listOnly }: { projectId: string; listOnly?: boolean }) => (
+    <div data-testid="blocked-list">{`${projectId} ${listOnly ? 'list-only' : 'panel'}`}</div>
+  ),
+}));
 vi.mock('@/hooks/useCanRunMonteCarlo', () => ({ useCanRunMonteCarlo: () => true }));
 vi.mock('@/hooks/useProject', () => ({
   useProject: () => ({
@@ -252,12 +258,21 @@ describe('ProjectOverview2', () => {
     const list = screen.getByRole('list', { name: 'Needs attention' });
     expect(within(list).getByText('2 overdue tasks')).toBeInTheDocument();
     expect(within(list).getByText('1 blocked task')).toBeInTheDocument();
-    // Overdue links to the Grid rows the count counted; blocked has no such view.
+    // Overdue links to the Grid rows the count counted. The Grid has no filter that
+    // matches the blocked count, so that one opens the list here instead.
     expect(within(list).getByRole('link', { name: 'View overdue tasks' })).toHaveAttribute(
       'href',
       '/projects/p1/grid?due=overdue&leaf=1',
     );
     expect(within(list).getAllByRole('link')).toHaveLength(1);
+    const view = within(list).getByRole('button', { name: 'View blocked task' });
+    expect(view).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('blocked-list')).not.toBeInTheDocument();
+    fireEvent.click(view);
+    expect(view).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('blocked-list')).toHaveTextContent('p1 list-only');
+    fireEvent.click(view);
+    expect(screen.queryByTestId('blocked-list')).not.toBeInTheDocument();
   });
 
   it('states a zero as a value, and leaves out a count that has not arrived', async () => {
@@ -267,6 +282,7 @@ describe('ProjectOverview2', () => {
     const list = screen.getByRole('list', { name: 'Needs attention' });
     expect(within(list).getByText('0 overdue tasks')).toBeInTheDocument();
     expect(within(list).queryByRole('link')).not.toBeInTheDocument();
+    expect(within(list).queryByRole('button')).not.toBeInTheDocument();
     // No status summary yet: no "0 blocked" claim.
     expect(within(list).queryByText(/blocked/)).not.toBeInTheDocument();
   });

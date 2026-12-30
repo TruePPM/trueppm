@@ -10,9 +10,10 @@ import { PageTitle, SectionHeading } from '@/components/page2/PageTitle';
 import { StatusChip, type StatusTone } from '@/components/page2/StatusChip';
 import { TYPE } from '@/components/page2/typeScale';
 import { SCurveChart, forecastToSCurveProps } from '@/features/charts';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { ScheduleDrivingChain } from '@/api/types';
 import { BaselineDriftSummary } from '@/features/project/BaselineDriftSummary';
+import { BlockedRollupPanel } from '@/features/blocker/BlockedRollupPanel';
 import { isTabVisibleForMethodology } from '@/features/shell/methodologyTabs';
 import type { ChangelogEntry, ChangeType } from '@/features/project/activity/useProjectChangelog';
 import {
@@ -115,52 +116,68 @@ export function commitmentChip(
  * that figure (ADR-1314). A count that has not arrived is left out, never shown
  * as zero (rule 364), and a zero is neutral, not on-track (rule 416).
  *
- * Only overdue links: the Grid's `due=overdue&leaf=1` lists the tasks counted,
- * while its `blocked=1` also lists tasks waiting on a predecessor, so it would
- * not match the flagged-blocked count beside it.
+ * Each count opens the tasks it counted. Overdue links to the Grid's
+ * `due=overdue&leaf=1`. Blocked discloses the server's flagged-blocked roll-up
+ * here instead, because the Grid's `blocked=1` also lists tasks waiting on a
+ * predecessor and so would not match the count beside it (#4758).
  */
 function AttentionCounts({
-  base,
+  projectId,
   overdue,
   blocked,
 }: {
-  base: string;
+  projectId: string;
   overdue: number | undefined;
   blocked: number | undefined;
 }) {
+  const [showBlocked, setShowBlocked] = useState(false);
+  const listId = useId();
   if (overdue == null && blocked == null) return null;
   const tasks = (n: number) => (n === 1 ? 'task' : 'tasks');
+  const action = `${HIT_44} ${FOCUS_RING} rounded text-xs text-p1-brand underline`;
+  const listOpen = showBlocked && blocked != null && blocked > 0;
   return (
-    <ul
-      aria-label="Needs attention"
-      className="flex flex-wrap items-center gap-x-4 gap-y-2"
-      data-testid="overview2-attention"
-    >
-      {overdue != null && (
-        <li className="flex items-center gap-x-2">
-          <StatusChip
-            tone={overdue > 0 ? 'risk' : 'neutral'}
-            label={`${overdue} overdue ${tasks(overdue)}`}
-          />
-          {overdue > 0 && (
-            <Link
-              className={`${HIT_44} ${FOCUS_RING} rounded text-xs text-p1-brand underline`}
-              to={`${base}/grid?due=overdue&leaf=1`}
-            >
-              View overdue {tasks(overdue)}
-            </Link>
-          )}
-        </li>
+    <div className="flex flex-col gap-3" data-testid="overview2-attention">
+      <ul aria-label="Needs attention" className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {overdue != null && (
+          <li className="flex items-center gap-x-2">
+            <StatusChip
+              tone={overdue > 0 ? 'risk' : 'neutral'}
+              label={`${overdue} overdue ${tasks(overdue)}`}
+            />
+            {overdue > 0 && (
+              <Link className={action} to={`/projects/${projectId}/grid?due=overdue&leaf=1`}>
+                View overdue {tasks(overdue)}
+              </Link>
+            )}
+          </li>
+        )}
+        {blocked != null && (
+          <li className="flex items-center gap-x-2">
+            <StatusChip
+              tone={blocked > 0 ? 'blocked' : 'neutral'}
+              label={`${blocked} blocked ${tasks(blocked)}`}
+            />
+            {blocked > 0 && (
+              <button
+                type="button"
+                className={action}
+                aria-expanded={listOpen}
+                aria-controls={listOpen ? listId : undefined}
+                onClick={() => setShowBlocked((open) => !open)}
+              >
+                View blocked {tasks(blocked)}
+              </button>
+            )}
+          </li>
+        )}
+      </ul>
+      {listOpen && (
+        <div id={listId}>
+          <BlockedRollupPanel scope="project" projectId={projectId} listOnly />
+        </div>
       )}
-      {blocked != null && (
-        <li>
-          <StatusChip
-            tone={blocked > 0 ? 'blocked' : 'neutral'}
-            label={`${blocked} blocked ${tasks(blocked)}`}
-          />
-        </li>
-      )}
-    </ul>
+    </div>
   );
 }
 
@@ -735,7 +752,7 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
   return (
     <PageFrame width="contained" header={<PageTitle visuallyHidden>Overview</PageTitle>}>
       <AttentionCounts
-        base={base}
+        projectId={projectId}
         overdue={overview.isError ? undefined : o?.tasks_late_count}
         blocked={shellStats?.blockedCount}
       />
