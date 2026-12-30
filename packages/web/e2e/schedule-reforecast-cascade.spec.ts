@@ -16,7 +16,7 @@
  * The tasks list mock is stateful for the same reason as in
  * `schedule-reconcile-markers.spec.ts`: the list serves the moved dates once the
  * frame has been sent, as a real server would. A stateless mock would re-serve the
- * old dates on the next 2 s refetch.
+ * old dates on the next refetch.
  */
 import { test, expect, type WebSocketRoute } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';

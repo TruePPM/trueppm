@@ -23,6 +23,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
 import {
+  outlineShape,
   setupAuth,
   setupApiMocks,
   setupCatchAll,
@@ -258,35 +259,6 @@ async function setupGroupStore(page: Page): Promise<GroupStore> {
   return store;
 }
 
-/**
- * The outline's shape as the DOM reports it: row name → `"<wbs code>@<depth>"`.
- *
- * Two independent signals per row, because either alone can miss a real change.
- * `aria-level` is the nesting the tree exposes to assistive tech; the WBS code is what
- * the planner reads. A group both nests the wrapped rows *and* renumbers the level — a
- * restore that put the levels back but not the numbering would pass on one and fail on
- * the other.
- *
- * A row nested under a freshly-made phase reports `absent`: the Schedule folds a row the
- * moment it becomes a summary, so the child is genuinely not on screen. That is a real
- * part of the shape, and the assertion that matters — undo returns the outline to exactly
- * what it was — holds regardless of which side of the fold a row is on.
- */
-async function outlineShape(page: Page, names: string[]): Promise<Record<string, string>> {
-  const shape: Record<string, string> = {};
-  for (const name of names) {
-    const row = page.getByRole('row').filter({ hasText: name }).first();
-    if ((await row.count()) === 0) {
-      shape[name] = 'absent';
-      continue;
-    }
-    const level = (await row.getAttribute('aria-level')) ?? '?';
-    const code = new RegExp(`([\\d.]+)${name}`).exec((await row.textContent()) ?? '')?.[1] ?? '?';
-    shape[name] = `${code}@${level}`;
-  }
-  return shape;
-}
-
 const NAMES = ['Survey', 'Permits', 'Closeout'];
 
 async function outlineReady(page: Page) {
@@ -300,11 +272,10 @@ async function outlineReady(page: Page) {
  *
  * Deliberately the button rather than the ⌥⌘G chord. Both route through the same
  * handler, so the act under test is identical — but a global keystroke depends on
- * ambient DOM focus, and `useScheduleTasks`' 2 s `refetchInterval` re-renders the row
- * list on its own schedule; when that lands between the shift-click and the chord, the
- * roving tabindex re-seats focus and the selection is gone. The result is "nothing
- * happened", intermittently, only under worker contention (the #2974 lesson). ⌘Z *is*
- * exercised as a keystroke below, because that binding is the thing under test there.
+ * ambient DOM focus, and a read that lands while the page is still loading re-renders
+ * the row list; when that falls between the shift-click and the chord, the roving
+ * tabindex re-seats focus and the selection is gone. ⌘Z *is* exercised as a keystroke
+ * below, because that binding is the thing under test there.
  */
 async function groupSurveyAndPermits(page: Page, store: GroupStore) {
   await clickRowName(page, 'Survey');

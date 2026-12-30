@@ -18,7 +18,7 @@
  */
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
-import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { outlineShape, setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 
 const PROJECT_ID = 'e2e-undo-000000000-0000-0000-0000-000000002974';
 const BASE_URL = `/projects/${PROJECT_ID}/schedule`;
@@ -158,45 +158,17 @@ async function setupStructuralStore(page: Page): Promise<UndoStore> {
   return store;
 }
 
-/**
- * The outline's shape as the DOM reports it: row name → `"<wbs code>@<depth>"`.
- *
- * Two independent signals per row, because either alone can miss a real change.
- * `aria-level` is the nesting the tree exposes to assistive tech; the WBS code is what
- * the planner reads. Indenting Survey both nests it *and* renumbers Closeout from 3 to
- * 2 — a restore that put the level back but not the numbering would pass on one and
- * fail on the other.
- *
- * A row nested under a freshly-made phase reports `absent`: the Schedule folds a row
- * the moment it becomes a summary, so the child is genuinely not on screen. That is a
- * real part of the shape, and the assertion that matters — undo returns the outline to
- * exactly what it was — holds regardless of which side of the fold a row is on.
- */
-async function outlineShape(page: Page): Promise<Record<string, string>> {
-  const shape: Record<string, string> = {};
-  for (const name of ['Mobilization', 'Survey', 'Closeout']) {
-    const row = page.getByRole('row').filter({ hasText: name }).first();
-    if ((await row.count()) === 0) {
-      shape[name] = 'absent';
-      continue;
-    }
-    const level = (await row.getAttribute('aria-level')) ?? '?';
-    const code = new RegExp(`([\\d.]+)${name}`).exec((await row.textContent()) ?? '')?.[1] ?? '?';
-    shape[name] = `${code}@${level}`;
-  }
-  return shape;
-}
+const NAMES = ['Mobilization', 'Survey', 'Closeout'];
 
 /**
  * Indent Survey under Mobilization, via the row's own Indent control.
  *
  * Deliberately the button rather than the ⌥→ keybinding. Both route through the same
  * `buildMode.indent`, so the act under test is identical — but the keystroke depends on
- * ambient DOM focus, and `useScheduleTasks`' 2 s `refetchInterval` re-renders the row
- * list on its own schedule. When that lands between focusing the row and pressing the
- * key, the roving tabindex re-seats focus on the first row and ⌥→ tries to indent
- * *Mobilization*, which is first at its level and refuses. The result is "nothing
- * happened", intermittently, only under worker contention — and no timeout can fix it,
+ * ambient DOM focus, and a read that lands while the page is still loading re-renders
+ * the row list. When that falls between focusing the row and pressing the key, the
+ * roving tabindex re-seats focus on the first row and ⌥→ tries to indent
+ * *Mobilization*, which is first at its level and refuses. No timeout can fix that,
  * because the keystroke was already delivered to the wrong row.
  *
  * The keybinding itself is not left untested: `⌘Z` is exercised as a keystroke below,
@@ -217,8 +189,8 @@ async function indentSurvey(page: Page, store: UndoStore) {
   // Then gate on the app having *processed* the response, not merely sent the request.
   // The trail button only exists once `recordAct` has run, which happens in the same
   // pass that binds the ledger handle — so its appearance is the earliest point at
-  // which reading the outline back is meaningful. Without this the next assertion
-  // races the refetch and fails as "the outline never changed".
+  // which reading the outline back is meaningful. The refetch may still be in flight
+  // here, so callers poll for the new shape.
   await expect(
     page.getByRole('button', { name: /structural change.* this session/i }),
   ).toBeVisible({ timeout: 15_000 });
@@ -226,7 +198,7 @@ async function indentSurvey(page: Page, store: UndoStore) {
 
 /** Gate on the whole outline being on screen before reading a baseline from it. */
 async function outlineReady(page: Page) {
-  for (const name of ['Mobilization', 'Survey', 'Closeout']) {
+  for (const name of NAMES) {
     await expect(page.getByRole('row').filter({ hasText: name }).first()).toBeVisible();
   }
 }
@@ -248,14 +220,14 @@ test.describe('Schedule outline — structural undo (#2974)', () => {
     await page.goto(BASE_URL);
     await outlineReady(page);
 
-    const before = await outlineShape(page);
+    const before = await outlineShape(page, NAMES);
     expect(before).toEqual({ Mobilization: '1@1', Survey: '2@1', Closeout: '3@1' });
 
     await indentSurvey(page, store);
 
     // The act landed: Survey went into Mobilization, and Closeout took its number.
     await expect
-      .poll(async () => await outlineShape(page), { timeout: 20_000 })
+      .poll(async () => await outlineShape(page, NAMES), { timeout: 20_000 })
       .toEqual({ Mobilization: '1@1', Survey: 'absent', Closeout: '2@1' });
 
     await openTrail(page);
@@ -264,7 +236,7 @@ test.describe('Schedule outline — structural undo (#2974)', () => {
     await expect.poll(() => store.undos.length).toBe(1);
     // The assertion the issue is about: the *structure* came back, not just a 200.
     await expect
-      .poll(async () => await outlineShape(page), { timeout: 20_000 })
+      .poll(async () => await outlineShape(page, NAMES), { timeout: 20_000 })
       .toEqual(before);
   });
 
@@ -293,17 +265,17 @@ test.describe('Schedule outline — structural undo (#2974)', () => {
     await page.goto(BASE_URL);
     await outlineReady(page);
 
-    const before = await outlineShape(page);
+    const before = await outlineShape(page, NAMES);
     await indentSurvey(page, store);
     await expect
-      .poll(async () => (await outlineShape(page)).Closeout, { timeout: 20_000 })
+      .poll(async () => (await outlineShape(page, NAMES)).Closeout, { timeout: 20_000 })
       .toBe('2@1');
 
     await page.keyboard.press('ControlOrMeta+z');
 
     await expect.poll(() => store.undos).toEqual([OPERATION_ID]);
     await expect
-      .poll(async () => await outlineShape(page), { timeout: 20_000 })
+      .poll(async () => await outlineShape(page, NAMES), { timeout: 20_000 })
       .toEqual(before);
   });
 
@@ -317,9 +289,9 @@ test.describe('Schedule outline — structural undo (#2974)', () => {
 
     await indentSurvey(page, store);
     await expect
-      .poll(async () => (await outlineShape(page)).Closeout, { timeout: 20_000 })
+      .poll(async () => (await outlineShape(page, NAMES)).Closeout, { timeout: 20_000 })
       .toBe('2@1');
-    const afterIndent = await outlineShape(page);
+    const afterIndent = await outlineShape(page, NAMES);
 
     store.refuseWith = {
       code: 'shape_changed',
@@ -332,7 +304,7 @@ test.describe('Schedule outline — structural undo (#2974)', () => {
 
     await expect(page.getByText(/can no longer be undone/i)).toBeVisible();
     // Refusing means refusing: the indent is still in place.
-    expect(await outlineShape(page)).toEqual(afterIndent);
+    expect(await outlineShape(page, NAMES)).toEqual(afterIndent);
   });
 
   test('the trail states the boundary rather than promising a general undo', async ({

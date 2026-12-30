@@ -19,8 +19,8 @@ import { taskMatchBody } from './task-match';
  * committed value survives only the few tens of milliseconds between the optimistic
  * render and the refetch landing. Under CI worker contention Playwright's poll misses
  * that window and the spec fails — nondeterministically, and only ever on a loaded
- * runner (#2752). `useScheduleTasks`' 2 s `refetchInterval` closes the same window a
- * second time even where nothing invalidates.
+ * runner (#2752). `useScheduleTasks`' fallback poll (30 s while the socket is down)
+ * closes the same window later even where nothing invalidates.
  *
  * Raising the assertion timeout does not help: after the refetch the value is gone
  * permanently, so a 5 s and a 60 s `toBeVisible` fail identically. The fix is to make
