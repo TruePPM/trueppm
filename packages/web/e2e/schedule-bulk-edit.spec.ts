@@ -15,6 +15,7 @@ import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { toggleAuthorMode, expectScheduleMode } from './fixtures/schedule-mode';
 import { setupTaskStore, type TaskStoreHandle } from './fixtures/task-store';
+import { setupScheduleColumns } from './fixtures/shell2';
 
 const PROJECT_ID = 'e2e-bulk-0000-0000-0000-000000002756';
 const BASE_URL = `/projects/${PROJECT_ID}/schedule`;
@@ -92,6 +93,7 @@ const ROSTER = [
 
 async function setup(page: Page, opts: { demoReadOnly?: boolean } = {}): Promise<TaskStoreHandle> {
   await setupAuth(page);
+  await setupScheduleColumns(page, ['mode', 'dur']);
   await setupCatchAll(page);
   // No `tasks:` — setupTaskStore owns every /tasks/ read below, and leaving the
   // stateless default registered too would put two sources of truth for the

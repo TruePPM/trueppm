@@ -11,6 +11,7 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { setScheduleLayout } from './fixtures/shell2';
 
 const PROJECT_ID = 'e2e-tlmenu-00000000-0000-0000-0000-000000002978';
 
@@ -59,7 +60,7 @@ test.describe('Timeline right-click (#2978)', () => {
     await expect(page.getByRole('toolbar', { name: 'Schedule toolbar' })).toBeVisible({
       timeout: 10_000,
     });
-    await page.getByRole('radio', { name: 'Timeline' }).click();
+    await setScheduleLayout(page, 'Timeline');
     await expect(page.getByTestId('schedule-canvas-scroll')).toBeVisible();
   });
 

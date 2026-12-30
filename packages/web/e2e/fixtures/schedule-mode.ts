@@ -35,6 +35,8 @@ export async function toggleAuthorMode(page: Page): Promise<void> {
  * not depend on the How-to bar being up.
  */
 export async function openScheduleCheatsheet(page: Page): Promise<void> {
+  // The key is dropped until the outline is up, and a second press would close the sheet.
+  await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible();
   await page.keyboard.press('?');
   await expect(page.getByRole('dialog', { name: 'Schedule shortcuts' })).toBeVisible();
 }

@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures';
-import { layoutLinks, openMoreViews, openView, viewTabs } from './fixtures/shell2';
+import { boardColumn, layoutLinks, openMoreViews, openView, viewTabs } from './fixtures/shell2';
 
 /**
  * View-switching E2E flows — navigate between Schedule, Grid, and Board views.
@@ -13,10 +13,6 @@ import { layoutLinks, openMoreViews, openView, viewTabs } from './fixtures/shell
  *
  * These run against the production build with intercepted API routes.
  */
-
-/** The shell v2 Board's row of column headers. */
-const boardColumns = (page: import('@playwright/test').Page) =>
-  page.getByRole('group', { name: 'Columns' });
 
 const FIXTURE_PROJECT_ID = 'e2e-view-00000000-0000-0000-0000-000000000002';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}`;
@@ -236,7 +232,7 @@ test.describe('View switching', () => {
   test('navigate to Board — columns render and URL updates', async ({ page }) => {
     await openView(page, 'Board');
     await expect(page).toHaveURL(/\/board$/);
-    await expect(boardColumns(page).getByText('To Do', { exact: true })).toBeVisible();
+    await expect(boardColumn(page, 'To Do')).toBeVisible();
   });
 
   test('Grid mode toggle switches between Outline and Flat without changing the URL', async ({ page }) => {
@@ -255,7 +251,7 @@ test.describe('View switching', () => {
     await expect(page.getByRole('treegrid', { name: 'Outline task tree' })).toBeVisible();
 
     await openView(page, 'Board');
-    await expect(boardColumns(page).getByText('To Do', { exact: true })).toBeVisible();
+    await expect(boardColumn(page, 'To Do')).toBeVisible();
 
     await openView(page, 'Schedule');
     await expect(page).toHaveURL(/\/schedule$/);

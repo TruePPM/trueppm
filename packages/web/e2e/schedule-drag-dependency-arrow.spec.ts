@@ -47,6 +47,7 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { settledBarBox } from './fixtures/shell2';
 
 const PROJECT_ID = 'e2e-arrowtrack-0000-0000-0000-000000001499';
 const BASE_URL = `/projects/${PROJECT_ID}/schedule`;
@@ -86,9 +87,7 @@ async function barRect(page: import('@playwright/test').Page, namePrefix: string
     `[role="listbox"][aria-label="Schedule chart"] [role="option"][aria-label^="${namePrefix},"]`,
   );
   await expect(cell).toBeVisible({ timeout: 10_000 });
-  const box = await cell.boundingBox();
-  if (!box) throw new Error(`no bounding box for bar "${namePrefix}"`);
-  return box;
+  return settledBarBox(page, cell);
 }
 
 /**
@@ -140,6 +139,8 @@ test.describe('Schedule drag preview keeps dependency arrows intact (#1499)', ()
   test('dragging a predecessor with a live successor link previews genuinely new dates and keeps the dependency accessible before Confirm', async ({
     page,
   }) => {
+    // A few days before the first bar, so the opening window holds the whole chain.
+    await page.clock.setFixedTime(new Date('2026-04-01T12:00:00Z'));
     await setupAuth(page);
     await setupCatchAll(page);
     await setupApiMocks(page, {

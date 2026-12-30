@@ -131,6 +131,11 @@ export async function openView(page: Page, view: string): Promise<void> {
 // Board
 // ---------------------------------------------------------------------------
 
+/** A desktop Board column's name in the header row, which is up once the board has loaded. */
+export function boardColumn(page: Page, label: string): Locator {
+  return page.getByRole('group', { name: 'Columns' }).getByText(label, { exact: true });
+}
+
 /** Open the Board's ⋯ menu (card fields, WIP limits, sort, collapse, export, trash). */
 export async function openBoardOptions(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: /^More board options/ }).click();
@@ -215,4 +220,32 @@ export async function setupScheduleColumns(
     // Only on a fresh browser: a reload keeps what the spec toggled since.
     if (window.localStorage.getItem(key) === null) window.localStorage.setItem(key, value);
   }, JSON.stringify(choice));
+}
+
+/**
+ * Where a bar on the Schedule chart is, once the chart has made its opening scroll. `bar` is
+ * the bar's `role="option"` in the chart's listbox.
+ *
+ * Shell v2 opens the chart on a 12-week window with today in its left fifth, and that scroll
+ * lands up to a second after the first paint. A box read before then is off by the whole
+ * scroll, so a click or drag aimed at it lands on empty canvas and nothing happens.
+ * `toBeInViewport` does not catch it: the early box is often on screen too.
+ *
+ * The window is placed from the clock, not from the plan, so pin the clock to a date just
+ * before the bar (`page.clock.setFixedTime`) or the bar never comes on screen.
+ */
+export async function settledBarBox(
+  page: Page,
+  bar: Locator,
+): Promise<{ x: number; y: number; width: number; height: number }> {
+  let box: Awaited<ReturnType<Locator['boundingBox']>> = null;
+  await expect(async () => {
+    const before = await bar.boundingBox({ timeout: 1_000 });
+    await page.waitForTimeout(1_500);
+    box = await bar.boundingBox({ timeout: 1_000 });
+    expect(box).toEqual(before);
+  }).toPass();
+  await expect(bar).toBeInViewport({ ratio: 1 });
+  if (!box) throw new Error('the bar has no box');
+  return box;
 }

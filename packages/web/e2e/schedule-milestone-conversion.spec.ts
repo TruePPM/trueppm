@@ -19,6 +19,7 @@
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { setupTaskStore, type TaskRow } from './fixtures/task-store';
+import { setupScheduleColumns } from './fixtures/shell2';
 
 const PROJECT_ID = 'e2e-conv-00000000-0000-0000-0000-000000003256';
 
@@ -86,6 +87,7 @@ function applyPatch(body: Record<string, unknown>, current: TaskRow): TaskRow {
 
 async function gotoSchedule(page: import('@playwright/test').Page) {
   await setupAuth(page);
+  await setupScheduleColumns(page, ['dur', 'start', 'finish']);
   await setupCatchAll(page);
   await setupApiMocks(page, { projects: PROJECTS, projectId: PROJECT_ID, tasks: TASKS });
   const store = await setupTaskStore(page, { tasks: TASKS, applyPatch });

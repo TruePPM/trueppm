@@ -6,7 +6,7 @@ import {
   setupCatchAll,
   type UserFixture,
 } from './fixtures';
-import { searchButton } from './fixtures/shell2';
+import { boardColumn, searchButton } from './fixtures/shell2';
 
 /**
  * Role-context lens — "View focus" (issue 1263, ADR-0162).
@@ -87,7 +87,7 @@ test.describe('Role-context lens (ADR-0162)', () => {
   // URL and then error the view out).
   for (const { lens, view, rendered } of [
     { lens: 'pm', view: 'schedule', rendered: (p: Page) => p.getByRole('treegrid', { name: 'Item list' }) },
-    { lens: 'scrum_master', view: 'board', rendered: (p: Page) => p.getByRole('heading', { name: /To Do/ }) },
+    { lens: 'scrum_master', view: 'board', rendered: (p: Page) => boardColumn(p, 'To Do') },
     { lens: 'unified', view: 'today', rendered: (p: Page) => p.getByRole('heading', { level: 1, name: 'Today' }) },
   ]) {
     test(`the ${lens} lens lands the project index on ${view}`, async ({ page }) => {
@@ -144,6 +144,6 @@ test.describe('Role-context lens (ADR-0162)', () => {
 
     // Board, not schedule — and the drawer parameter survives the jump.
     await page.waitForURL(`**/projects/${PROJECT_ID}/board?task=story-login`);
-    await expect(page.getByRole('heading', { name: /To Do/ })).toBeVisible({ timeout: 10_000 });
+    await expect(boardColumn(page, 'To Do')).toBeVisible({ timeout: 10_000 });
   });
 });

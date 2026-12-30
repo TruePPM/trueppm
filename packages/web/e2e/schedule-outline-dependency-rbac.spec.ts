@@ -15,6 +15,7 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { ROLE_VIEWER, ROLE_MEMBER, ROLE_SCHEDULER } from '../src/lib/roles';
+import { setupScheduleColumns } from './fixtures/shell2';
 
 const PROJECT_ID = 'e2e-outline-rbac-0000-0000-0000-00000003142';
 
@@ -78,6 +79,7 @@ async function serveSelfRole(page: Page, role: number) {
 
 async function gotoOutline(page: Page, role: number, canEdit: boolean) {
   await setupAuth(page);
+  await setupScheduleColumns(page, ['links']);
   await setupCatchAll(page);
   await setupApiMocks(page, {
     projects: FIXTURE_PROJECTS,

@@ -27,9 +27,8 @@ import {
   setupAuth,
   setupApiMocks,
   setupCatchAll,
-  setupScheduleDisplayOptions,
-  useFullToolbar,
 } from './fixtures';
+import { runScheduleAction, setupScheduleColumns } from './fixtures/shell2';
 
 const PROJECT_ID = 'e2e-group-0000000-0000-0000-0000-000000002955';
 const BASE_URL = `/projects/${PROJECT_ID}/schedule`;
@@ -294,7 +293,7 @@ async function groupSurveyAndPermits(page: Page, store: GroupStore) {
     'aria-selected',
     'true',
   );
-  await page.getByTestId('group-rows-button').click();
+  await runScheduleAction(page, 'Group');
   // Assert the act left the browser before assuming anything about the DOM: a click that
   // lands mid-re-render hits a node the handler is already detached from, and Playwright
   // reports a successful click either way.
@@ -347,29 +346,9 @@ async function leaveCellEdit(page: Page) {
 
 test.describe('Schedule outline — Group and Ungroup (#2955)', () => {
   test.beforeEach(async ({ page }) => {
-    // Opting the buttons in is necessary but no longer sufficient: since #3076
-    // the fit ladder collapses the structure trio into a `Structure ▾` menu
-    // before it demotes anything, and it reaches that rung well above 1280. The
-    // subject here is what a group/ungroup does to the OUTLINE, so the spec
-    // takes the width at which the trio is buttons rather than re-deriving
-    // where the ladder moved them.
-    await useFullToolbar(page);
     await setupAuth(page);
+    await setupScheduleColumns(page, ['dur']);
     await setupCatchAll(page);
-    await setupScheduleDisplayOptions(page, PROJECT_ID, {
-      structureButtons: true,
-      // Unpinned to buy the structure trio room, not because this spec has an
-      // opinion about them: `structure-collapse` is only the ladder's third
-      // rung, and at 1920 the default composition sits close enough to it that
-      // the CI image's font metrics tip over where a dev machine's do not (the
-      // first fix for #3076's spec fallout picked a width and got exactly that).
-      // Export, the counts readout and Today are asserted nowhere below, so
-      // spending them is free and makes the trio's presence a fact rather than
-      // a margin. + Milestone stays pinned — a peer assertion needs its peer.
-      pinExportPdf: false,
-      pinCounts: false,
-      pinToday: false,
-    });
     await setupApiMocks(page, { projects: PROJECTS, projectId: PROJECT_ID, tasks: TASKS });
   });
 
@@ -463,13 +442,7 @@ test.describe('Schedule outline — Group and Ungroup (#2955)', () => {
     // `deriveUngroupTarget` reads the focused row either way — cell-edit is a state of
     // the same focused row, not a different one.
     await clickRowName(page, 'New phase');
-    // The group this test just performed adds the session trail and the insert
-    // sentence to the bar, so the trio only stays a set of buttons here because
-    // the unpins above bought the room for it. Without them the ladder takes
-    // its structure-collapse rung at this point and Ungroup is behind
-    // `Structure ▾` instead.
-    await expect(page.getByTestId('ungroup-rows-button')).toBeEnabled();
-    await page.getByTestId('ungroup-rows-button').click();
+    await runScheduleAction(page, 'Ungroup');
     await expect.poll(() => store.ungroups.length, { timeout: 10_000 }).toBe(1);
 
     // Only the wrapper went: the rows are back at the top level, in their original order.
@@ -534,7 +507,7 @@ test.describe('Schedule outline — Group and Ungroup (#2955)', () => {
       'aria-selected',
       'true',
     );
-    await page.getByTestId('group-rows-button').click();
+    await runScheduleAction(page, 'Group');
     await expect.poll(() => store.groups.length, { timeout: 10_000 }).toBe(1);
 
     await expect(page.getByText(/sits inside another one you selected/i)).toBeVisible({
@@ -560,25 +533,5 @@ test.describe('Schedule outline — Group and Ungroup (#2955)', () => {
     );
     // Never the raw token — humanized or explained, never leaked (web rule 301(c)).
     await expect(page.getByTestId('group-outcome-warning')).not.toContainText('has_assignments');
-  });
-
-  test('the structure buttons are absent until the Display option turns them on', async ({
-    browser,
-  }) => {
-    // The default from the other side. `⌥⌘G` and `⇥` already make phases, so the leaner
-    // reading won (#2959) — and a ruling nothing asserts is one the next toolbar change
-    // quietly reverses.
-    const context = await browser.newContext();
-    const fresh = await context.newPage();
-    await setupAuth(fresh);
-    await setupCatchAll(fresh);
-    await setupApiMocks(fresh, { projects: PROJECTS, projectId: PROJECT_ID, tasks: TASKS });
-    await fresh.goto(BASE_URL);
-    await expect(fresh.getByRole('treegrid', { name: 'Item list' })).toBeVisible({
-      timeout: 10_000,
-    });
-    await expect(fresh.getByTestId('group-rows-button')).toHaveCount(0);
-    await expect(fresh.getByTestId('ungroup-rows-button')).toHaveCount(0);
-    await context.close();
   });
 });

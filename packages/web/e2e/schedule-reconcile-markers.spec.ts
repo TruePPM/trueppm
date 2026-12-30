@@ -19,6 +19,7 @@
  */
 import { test, expect, type WebSocketRoute } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { setupScheduleColumns } from './fixtures/shell2';
 
 const FIXTURE_PROJECT_ID = 'e2e-recon-00000000-0000-0000-0000-000000002725';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}/schedule`;
@@ -126,6 +127,7 @@ async function setupStatefulTasks(page: import('@playwright/test').Page) {
 test.describe('Schedule reconciliation markers (#2725)', () => {
   test.beforeEach(async ({ page }) => {
     await setupAuth(page);
+    await setupScheduleColumns(page, ['start', 'finish', 'totalFloat']);
     await setupCatchAll(page);
     await setupApiMocks(page, {
       projects: FIXTURE_PROJECTS,
@@ -204,6 +206,7 @@ test.describe('Schedule reconciliation markers (#2725)', () => {
 test.describe('Schedule reconciliation — refusals (#2725)', () => {
   test.beforeEach(async ({ page }) => {
     await setupAuth(page);
+    await setupScheduleColumns(page, ['start', 'finish', 'totalFloat']);
     await setupCatchAll(page);
     await setupApiMocks(page, {
       projects: FIXTURE_PROJECTS,

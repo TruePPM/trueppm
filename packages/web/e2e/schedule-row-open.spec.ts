@@ -26,6 +26,7 @@ import {
   useFullToolbar,
   openScheduleCheatsheet,
 } from './fixtures';
+import { setScheduleLayout } from './fixtures/shell2';
 
 const PROJECT_ID = 'e2e-open-0000-0000-0000-000000002979';
 const BASE_URL = `/projects/${PROJECT_ID}/schedule`;
@@ -62,7 +63,6 @@ const TASKS = [
   { ...baseRow, id: 'r2', wbs_path: '2', name: 'Pour the slab', parent_id: null },
 ];
 
-const layout = (page: Page) => page.getByRole('radiogroup', { name: 'Schedule layout' });
 const outline = (page: Page) => page.getByRole('treegrid', { name: 'Item list' });
 
 /**
@@ -103,7 +103,7 @@ test.describe('Schedule row — the Open affordance (#2979)', () => {
   test('the Timeline row offers the same Open — one row model, one affordance', async ({
     page,
   }) => {
-    await layout(page).getByRole('radio', { name: 'Timeline' }).click();
+    await setScheduleLayout(page, 'Timeline');
     // The Timeline keeps the outline (#2960) with the {wbs, task} column set, so
     // the affordance rides the same row rather than being rebuilt for the canvas.
     await expect(outline(page)).toBeVisible();

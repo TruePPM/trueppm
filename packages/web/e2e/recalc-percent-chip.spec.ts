@@ -7,6 +7,7 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { setupScheduleColumns } from './fixtures/shell2';
 
 const PROJECT_ID = 'e2e-recalc-00000000-0000-0000-0000-000000001254';
 const BASE_URL = `/projects/${PROJECT_ID}/schedule`;
@@ -54,6 +55,7 @@ async function editDurationTo(page: import('@playwright/test').Page, value: stri
 test.describe('Recalc %? inline prompt — confirm policy', () => {
   test.beforeEach(async ({ page }) => {
     await setupAuth(page);
+    await setupScheduleColumns(page, ['dur', 'progress']);
     await setupCatchAll(page);
     await setupApiMocks(page, {
       projects: [PROJECT_CONFIRM],
@@ -147,6 +149,7 @@ test.describe('Recalc %? inline prompt — mobile suppressed', () => {
           : orig(q);
     });
     await setupAuth(page);
+    await setupScheduleColumns(page, ['dur', 'progress']);
     await setupCatchAll(page);
     await setupApiMocks(page, {
       projects: [PROJECT_CONFIRM],
@@ -223,6 +226,7 @@ test.describe('Schedule row names and controls at the default width (#5355)', ()
     page,
   }) => {
     await setupAuth(page);
+    await setupScheduleColumns(page, ['dur', 'progress']);
     await setupCatchAll(page);
     await setupApiMocks(page, {
       projects: [PROJECT_CONFIRM],
