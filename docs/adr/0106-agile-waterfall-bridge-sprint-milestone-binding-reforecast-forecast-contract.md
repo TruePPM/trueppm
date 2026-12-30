@@ -187,3 +187,20 @@ The four sign-off choices were confirmed at their proposed defaults when §3/§5
 **E1.4 — RBAC (C).** Both new GETs are read-only and carry no schedule write: `[IsAuthenticated, IsProjectMember, IsProjectNotArchived]` (any project member, matching the §5 forecast-read posture and `ProjectVelocityView`). Promote/unbind stay `>= SCHEDULER` per §2. The preview is sprint-scoped; `milestone_id`, when supplied, is validated to the **same project** (404 otherwise) — no cross-project read.
 
 **E1.5 — Durability.** Both GETs are pure reads (no async, no broadcast — N/A). The create-override path inherits §2's durability verbatim (synchronous FK/provenance write; `enqueue_recalculate` + `milestone_rollup_updated`/`sprint_updated` broadcast deferred in `transaction.on_commit()`); overrides only change the new milestone's `name`/`planned_start` before that existing flow.
+
+## Amendment E2 — the simulated basis, as built (#953)
+
+§3.2 left "MC is unavailable" undefined. It is defined here, and implemented by
+`simulate_milestone_forecast` in `apps/scheduling/milestone_mc.py`. A close records
+`basis=monte_carlo` when two or more velocity-eligible closed sprints carry completed
+points, at least one unfinished task in the milestone's open sprints has story points,
+every such unfinished task is upstream of the milestone in the schedule network, and
+every pointed one is a Scrum story. Otherwise, or when the run is refused (run, task,
+cell, slot or time limit), it records the velocity band.
+
+The upstream condition is the point of the rule: a milestone minted by promote has no
+incoming links, so a simulation would report its date as certain and label it P80.
+
+The reforecast now runs after the close transaction commits, as §3 described, not
+inside it: a simulation must not run while the close holds its row locks. The
+`reforecast-preview` dry run (§E1.1) stays velocity-band only.

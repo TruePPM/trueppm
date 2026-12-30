@@ -1228,7 +1228,7 @@ def test_scan_targeting_sprints_counts_the_span_inclusively(project: Project) ->
         finish_date=MONDAY + timedelta(days=13),
         target_milestone=ms,
     )
-    _remaining, sprint_days, _drifted = _scan_targeting_sprints(ms.pk)
+    _remaining, sprint_days, _drifted, _work = _scan_targeting_sprints(ms.pk)
     assert sprint_days == 14
 
 

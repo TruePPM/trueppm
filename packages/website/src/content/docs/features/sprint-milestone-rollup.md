@@ -227,6 +227,32 @@ The authoritative recompute always runs inside the
 close, after the immutable `completed_*` snapshot lands, so the final value
 is correct even if a live recompute was missed during an outage.
 
+## The forecast range at sprint close
+
+:::note[Ships in 0.5]
+Simulated dates at sprint close ship in 0.5. In 0.4 every reforecast uses the velocity
+band, so its `basis` is always `velocity_band`.
+:::
+
+Closing a sprint reforecasts its bound milestone as a range, P50 to P80, and records
+which method produced it. From 0.5 the close will run the agile-aware
+[Monte Carlo](/features/monte-carlo/) over the whole schedule and record
+`basis: monte_carlo` when all of these are true:
+
+- two or more closed sprints that count toward velocity have completed points;
+- every unfinished task in the milestone's open sprints has a dependency path into the
+  milestone, directly or through other tasks;
+- every one of those tasks that has story points is a Scrum story (`delivery_mode: scrum`),
+  and at least one has points.
+
+Otherwise it will record `basis: velocity_band`, the estimate that re-paces the remaining
+points by the team's recent velocity. The most common reason is missing dependencies: a
+milestone created with **Promote to milestone** has none, so a simulation would report its
+date as certain. Draw a dependency from each story (or from the task that gathers them)
+to the milestone to get simulated dates. The band will also be used when the simulation
+is over the server's size or time limits. The dry run in the promote dialog stays a
+velocity band.
+
 ## Forecast-shift notification on close
 
 Sprints are usually closed by the team, often outside the project manager's

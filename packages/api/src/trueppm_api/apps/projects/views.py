@@ -21093,8 +21093,9 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
         """Dry-run reforecast for the promote dialog (ADR-0106 §E1.1, #928).
 
         Computes the same dates + team-pace band the on-close reforecast (§3)
-        will, but **live and persisting nothing**. Velocity-band only until #411
-        Monte Carlo lands (``basis="velocity_band"``). ``?milestone_id=<uuid>``
+        falls back to, **live and persisting nothing**. Velocity-band only
+        (``basis="velocity_band"``): the close may instead simulate, and then
+        stores ``basis="monte_carlo"``. ``?milestone_id=<uuid>``
         previews against an existing milestone (same project; ``404`` otherwise);
         omitted previews the to-be-created milestone. Any project member.
         """
