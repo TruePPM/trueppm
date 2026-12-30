@@ -94,7 +94,7 @@ test.describe('Schedule with a slow or failing dependency read (#3382)', () => {
 
   test('keeps the tasks when the walk fails, and Retry brings the links', async ({ page }) => {
     let fail = true;
-    await setup(page, async () => (fail ? 502 : 200));
+    await setup(page, () => Promise.resolve(fail ? 502 : 200));
     await page.goto(`/projects/${PROJECT_ID}/schedule`);
 
     const notice = page.getByTestId('schedule-links-error');
