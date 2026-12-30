@@ -250,14 +250,13 @@ bounds the longest dependency chain, not the task count, so parallel work no lon
 per task against a 2 GiB worker limit; 0.5 will improve that to about 7 KiB per task,
 measured up to 64,000 tasks (#3831). In 0.4 every remote edit
 re-fetches the whole project for everyone watching. From 0.5 plain field, status, progress,
-duration, actual-date, blocker and dependency edits, and owner or assignee edits on a small
-schedule, will read back only the affected rows; planned-date, parent, order and sprint edits
-will still re-fetch, as will an owner or assignee edit that can move more than 20 rows, a
-status change that opens or closes a task when overload flags can move, and any
-edit to a task in a sprint that targets a milestone (#4950). Overload flags on other rows will
+duration, actual-date, blocker, dependency, owner and assignee edits, closing or reopening a
+task, and sprint milestone rollups will read back only the rows they can move; planned-date,
+parent, order and sprint edits will still re-fetch, as will a change that can move more than
+1,000 rows (#4950). Overload flags on other rows will
 also be able to lag a duration or date change, including the schedule recalculation that follows
-it, until the next full load; that remainder is tracked on #4950. And a program with cross-project dependencies
-recalculates as one project the size of all its members together. The remaining edits are tracked on #4950. The other limits are tracked for
+it, until the next full load; that remainder is tracked on #5634. And a program with cross-project dependencies
+recalculates as one project the size of all its members together. The other limits are tracked for
 0.5, along with a first measurement of the browser at this scale (#3832); the sequence is
 on #3383. We are not publishing a target number until that work is measured — this page
 published two figures in 2026 that better measurement overturned.
