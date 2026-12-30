@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from './fixtures/coverage';
+import { test, expect, type Locator } from './fixtures/coverage';
 import { setupAuth } from './fixtures/auth';
 import { setupCatchAll } from './fixtures/api-mocks';
 
