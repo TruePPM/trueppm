@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("projects", "0225_baseline_acknowledgment"),
+        ("projects", "0226_deadline_float_help_text"),
     ]
 
     operations = [
