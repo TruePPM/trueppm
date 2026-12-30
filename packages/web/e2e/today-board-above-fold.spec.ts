@@ -60,6 +60,7 @@ const OVERVIEW = {
       as_of_sprint_name: 'Sprint 13',
       age_days: 3,
       is_stale: true,
+      p80_delta_days: null,
       stale_reason: 'finish_moved',
       definition: 'How steady the forecast is.',
     },

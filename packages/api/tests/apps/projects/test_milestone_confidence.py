@@ -40,6 +40,7 @@ KEYS = {
     "reason",
     "p50",
     "p80",
+    "p80_delta_days",
     "confidence",
     "basis",
     "as_of",
@@ -155,6 +156,8 @@ def test_every_read_serves_the_same_band(project: Project) -> None:
     assert set(body) == KEYS
     assert (body["status"], body["reason"]) == ("computed", None)
     assert (body["p50"], body["p80"]) == ("2099-05-01", "2099-05-10")
+    # Friday finish to a Sunday P80: no working time passes over the weekend days.
+    assert isinstance(body["p80_delta_days"], int)
     assert (body["confidence"], body["basis"]) == ("medium", "velocity_band")
     assert body["as_of_sprint_name"] == "Sprint 6"
     assert body["age_days"] == 0
@@ -338,3 +341,29 @@ def test_overview_filter_pair_returns_the_counted_tasks(project: Project) -> Non
         # The plain filter also returns the phase and the drawer subtask, which is why
         # the links carry the pair.
         assert every["count"] == 4, count_key
+
+
+@pytest.mark.parametrize(
+    ("p80", "expected"),
+    [
+        (FINISH, 0),
+        (FINISH + timedelta(days=13), 13),  # Friday to the Thursday after next
+        (FINISH - timedelta(days=1), -1),  # P80 earlier than the scheduled finish
+    ],
+)
+def test_p80_delta_is_signed_days_from_the_scheduled_finish(
+    project: Project, p80: date, expected: int
+) -> None:
+    milestone = _milestone(project)
+    _bind(project, milestone)
+    _snap(milestone, p80=p80)
+
+    assert milestone_confidence([milestone])[milestone.pk]["p80_delta_days"] == expected
+
+
+def test_p80_delta_is_null_without_a_scheduled_finish(project: Project) -> None:
+    milestone = _milestone(project, finish=None)
+    _bind(project, milestone)
+    _snap(milestone)
+
+    assert milestone_confidence([milestone])[milestone.pk]["p80_delta_days"] is None

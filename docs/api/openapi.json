@@ -96715,6 +96715,11 @@
                         "format": "date",
                         "nullable": true
                     },
+                    "p80_delta_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Calendar days, measured in working time, from the milestone's scheduled finish to `p80`; positive = `p80` is later. Null with no band or no scheduled finish."
+                    },
                     "confidence": {
                         "nullable": true,
                         "description": "How steady the forecast behind a milestone's P50 and P80 dates is. High when the team's completed work changes little from sprint to sprint, medium when it changes somewhat, low when it changes a lot. Always low when the milestone waits on work no bound sprint holds, when a bound sprint's scope changed after it was bound, or when some simulated runs ran out of sprints before finishing the work, which makes P50 and P80 the earliest the dates could be. It is not the probability of meeting the date. P50 and P80 are the finish dates with even odds and with some slow sprints allowed for; under the basis velocity_band they are estimated from recent sprints, not simulated. The risk register is not included.\n\n* `high` - High\n* `medium` - Medium\n* `low` - Low",
@@ -96785,6 +96790,7 @@
                     "is_stale",
                     "p50",
                     "p80",
+                    "p80_delta_days",
                     "reason",
                     "stale_reason",
                     "status"

@@ -97,6 +97,22 @@ no-op-safe: an already-unbound sprint returns **200** unchanged.
 | **409** | `{"code": "sprint_already_bound", "current_milestone_id": "<uuid>"}` | Binding a different milestone while the sprint is already bound. Unbind first. |
 | **400** | `{"milestone_id": "Milestone not found in this project."}` | `milestone_id` does not name a milestone in the sprint's project. |
 
+## Export the milestone forecast as a PDF
+
+:::note[Ships in 0.5]
+The milestone forecast PDF and the `p80_delta_days` field are not in a tagged release yet.
+:::
+
+**Export forecast PDF** on the **Advancing to Milestone** card will download one page:
+the milestone's scheduled date, the projected finish with its basis beside it, the day
+difference, the confidence tier and when the forecast was taken. A band taken from recent
+sprints prints as a **velocity estimate**; only a simulated band is labeled P50 and P80.
+The button is disabled until the milestone has a forecast.
+
+The difference is the server's `p80_delta_days` on the milestone's `forecast` object:
+calendar days, measured in working time, from the scheduled finish to P80. Positive means
+P80 is later, and a Friday finish against a following-Monday start counts as 0.
+
 ## Calculation
 
 The rollup uses points by default and falls back to task counts when no team

@@ -80,7 +80,9 @@ def milestone_confidence(milestones: Iterable[Any]) -> dict[Any, dict[str, Any]]
         project_ids = {by_pk[pk].project_id for pk in usable}
         zones = project_zones(project_ids)
         closes = _sprint_closes(project_ids)
-        moved = _finish_moved({pk: (by_pk[pk], snap) for pk, snap in usable.items()})
+        pairs = {pk: (by_pk[pk], snap) for pk, snap in usable.items()}
+        moved = _finish_moved(pairs)
+        deltas = _p80_deltas(pairs)
         for pk, snap in usable.items():
             project_id = by_pk[pk].project_id
             out[pk] = _computed(
@@ -88,6 +90,7 @@ def milestone_confidence(milestones: Iterable[Any]) -> dict[Any, dict[str, Any]]
                 zone=zones.get(project_id),
                 closes=closes.get(project_id, []),
                 finish_moved=pk in moved,
+                p80_delta_days=deltas.get(pk),
                 sprint_days=bound[pk],
             )
     for pk in by_pk:
@@ -224,12 +227,41 @@ def _finish_moved(pairs: dict[Any, tuple[Any, Any]]) -> set[Any]:
     return moved
 
 
+def _p80_deltas(pairs: dict[Any, tuple[Any, Any]]) -> dict[Any, int]:
+    """Days from each milestone's scheduled finish to its P80 (#1102); + = P80 is later.
+
+    Calendar days measured in working time (#4178), like every other finish move: a P80
+    on a Friday and a milestone shown at the start of the next Monday are 0 apart. A
+    milestone with no scheduled finish has no entry.
+    """
+    from trueppm_api.apps.scheduling.calendars import project_sched_calendars
+    from trueppm_api.apps.scheduling.finish_reading import (
+        finish_shift_days,
+        task_finish_at_day_start,
+    )
+
+    dated = {pk: pair for pk, pair in pairs.items() if pair[0].early_finish is not None}
+    differs = {m.project_id for m, snap in dated.values() if m.early_finish != snap.p80}
+    calendars = project_sched_calendars(differs) if differs else {}
+    return {
+        pk: finish_shift_days(
+            (milestone.early_finish, task_finish_at_day_start(milestone)),
+            (snap.p80, False),
+            calendars.get(str(milestone.project_id)),
+        )
+        if milestone.early_finish != snap.p80
+        else 0
+        for pk, (milestone, snap) in dated.items()
+    }
+
+
 def _computed(
     snap: Any,
     *,
     zone: Any,
     closes: list[tuple[Any, str]],
     finish_moved: bool,
+    p80_delta_days: int | None,
     sprint_days: int,
 ) -> dict[str, Any]:
     from django.utils import timezone
@@ -249,6 +281,7 @@ def _computed(
         "reason": None,
         "p50": snap.p50,
         "p80": snap.p80,
+        "p80_delta_days": p80_delta_days,
         "confidence": snap.confidence,
         "basis": snap.basis,
         "as_of": snap.taken_at,
@@ -268,6 +301,7 @@ def _not_computed(reason: MilestoneForecastReason) -> dict[str, Any]:
         "reason": reason.value,
         "p50": None,
         "p80": None,
+        "p80_delta_days": None,
         "confidence": None,
         "basis": None,
         "as_of": None,

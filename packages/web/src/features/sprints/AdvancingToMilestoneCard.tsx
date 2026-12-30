@@ -11,12 +11,10 @@ import { PromoteMilestoneDialog } from './PromoteMilestoneDialog';
 import type { IterationLabelForms } from '@/lib/iterationLabel';
 import { ScopeChangedChip } from './ScopeChangedChip';
 import { MilestoneBridgeForecast } from './MilestoneBridgeForecast';
+import { MilestoneForecastExport } from './export/MilestoneForecastExport';
 import { useSprintScopeChanges } from '@/hooks/useSprints';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
-import {
-  milestoneVarianceAnnotation,
-  varianceToneChipClass,
-} from '@/lib/milestoneVariance';
+import { milestoneVarianceAnnotation, varianceToneChipClass } from '@/lib/milestoneVariance';
 
 interface Props {
   sprint: ApiSprint;
@@ -139,7 +137,7 @@ export function AdvancingToMilestoneCard({ sprint, projectId, predecessorsInSpri
             </p>
           )}
 
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <Link
               to={`/projects/${projectId}/schedule#task-${detail.id}`}
               className="text-xs font-medium text-brand-primary hover:text-brand-primary-dark
@@ -157,6 +155,11 @@ export function AdvancingToMilestoneCard({ sprint, projectId, predecessorsInSpri
                 Change milestone
               </button>
             )}
+            <MilestoneForecastExport
+              milestone={detail}
+              iteration={itl.lower}
+              scopeDrifted={rollup?.binding_drifted === true}
+            />
           </div>
         </>
       ) : (
@@ -224,7 +227,8 @@ function BindingProvenance({ sprint, drifted }: { sprint: ApiSprint; drifted: bo
       )}
       {showAttribution && (
         <span className="text-xs text-neutral-text-secondary">
-          Bound by {boundBy} on <span className="tppm-mono">{formatInstantDate(boundAt, 'short')}</span>
+          Bound by {boundBy} on{' '}
+          <span className="tppm-mono">{formatInstantDate(boundAt, 'short')}</span>
         </span>
       )}
     </div>

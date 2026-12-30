@@ -58,6 +58,7 @@ const FORECAST = {
   as_of_sprint_name: 'Sprint 13',
   age_days: 3,
   is_stale: false,
+  p80_delta_days: null,
   stale_reason: null,
   definition: 'How steady the forecast is.',
 };
