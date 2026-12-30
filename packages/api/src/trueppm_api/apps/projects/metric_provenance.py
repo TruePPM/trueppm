@@ -66,9 +66,18 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "list uses, counted in full rather than capped at the list's row limit."
     ),
     # ── monte-carlo/latest ────────────────────────────────────────────────
-    "p50": "The finish date half of the simulated schedules finish on or before.",
-    "p80": "The finish date 80% of the simulated schedules finish on or before.",
-    "p95": "The finish date 95% of the simulated schedules finish on or before.",
+    "p50": (
+        "The finish date half of the simulated schedules finish on or before. "
+        "The risk register is not included."
+    ),
+    "p80": (
+        "The finish date 80% of the simulated schedules finish on or before. "
+        "The risk register is not included."
+    ),
+    "p95": (
+        "The finish date 95% of the simulated schedules finish on or before. "
+        "The risk register is not included."
+    ),
     "p80_delta_vs_commitment_days": (
         "The P80 finish minus the commitment date, in calendar days measured in "
         "working time; positive means the forecast is later than the commitment."
@@ -124,10 +133,13 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "How steady the forecast behind a milestone's P50 and P80 dates is. High when the "
         "team's completed work changes little from sprint to sprint, medium when it changes "
         "somewhat, low when it changes a lot. Always low when the milestone waits on work "
-        "no bound sprint holds, or when a bound sprint's scope changed after it was bound. "
+        "no bound sprint holds, when a bound sprint's scope changed after it was bound, "
+        "or when some simulated runs ran out of sprints before finishing the work, which "
+        "makes P50 and P80 the earliest the dates could be. "
         "It is not the probability of meeting the date. P50 and P80 are the finish dates with "
         "even odds and with some slow sprints allowed for; under the basis velocity_band "
-        "they are estimated from recent sprints, not simulated."
+        "they are estimated from recent sprints, not simulated. The risk register is not "
+        "included."
     ),
     "next_milestone_total_float": (
         "Working days the next milestone can slip before it moves the project finish or "
@@ -198,7 +210,7 @@ METRIC_DEFINITIONS: dict[str, str] = {
     "my_work_p80_finish": (
         "The latest P80 finish among your member projects that are not drafts, each "
         "read from that project's latest Monte Carlo result: the same date its "
-        "forecast endpoint serves."
+        "forecast endpoint serves. The risk register is not included."
     ),
     # ── programs/{id}/rollup (#4779) ──────────────────────────────────────
     # The payload keys these by KPI name; the "rollup." prefix only keeps them apart
@@ -264,21 +276,22 @@ METRIC_DEFINITIONS: dict[str, str] = {
     "rollup.p80_completion": (
         "The latest P80 finish among the contributing projects' own Monte Carlo "
         "forecasts. Not a joint simulation of the program, whose P80 would be this "
-        "date or later, unless projects_ignoring_external_links is above zero."
+        "date or later, unless projects_ignoring_external_links is above zero. "
+        "The risk register is not included."
     ),
     "rollup.p50_completion": (
         "The latest P50 finish among the contributing projects' own Monte Carlo "
         "forecasts, read from the same runs as the program P80. Each project's P50 is "
         "its own; the latest of them is not a joint probability, so the program's P50 "
         "would be this date or later, unless projects_ignoring_external_links is above "
-        "zero."
+        "zero. The risk register is not included."
     ),
     "rollup.p95_completion": (
         "The latest P95 finish among the contributing projects' own Monte Carlo "
         "forecasts, read from the same runs as the program P80. Each project's P95 is "
         "its own; the latest of them is not a joint probability, so the program's P95 "
         "would be this date or later, unless projects_ignoring_external_links is above "
-        "zero."
+        "zero. The risk register is not included."
     ),
     # ── me/people-load (#4777): a person's load across projects ─────────
     "people_load.load_pct": (
