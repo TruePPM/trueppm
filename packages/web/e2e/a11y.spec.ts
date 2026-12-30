@@ -8,6 +8,7 @@ import {
   type ProjectFixture,
 } from './fixtures';
 import { A11Y_ROUTE_MANIFEST, isWaiver, type ScanEntry } from './fixtures/a11y-route-manifest';
+import { searchButton } from './fixtures/shell2';
 
 /**
  * Accessibility gate (#1685, expanded #2202).
@@ -788,7 +789,7 @@ test.describe('accessibility @a11y — routes', () => {
     page,
   }, testInfo) => {
     await page.goto('/me/work');
-    await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
     await page.keyboard.press('Control+k');
     await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible();
 

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { runScheduleAction } from './fixtures/shell2';
 
 /**
  * Baseline capture & management E2E (#1864).
@@ -198,8 +199,7 @@ async function gotoSchedule(page: Page, { role, baselines }: GotoOpts) {
 }
 
 async function openManager(page: Page) {
-  await page.getByRole('button', { name: 'Project actions' }).click();
-  await page.getByRole('menuitem', { name: 'Baselines…' }).click();
+  await runScheduleAction(page, 'Baselines…');
   await expect(page.getByRole('dialog', { name: 'Baselines' })).toBeVisible();
 }
 
@@ -217,8 +217,7 @@ test.beforeEach(async ({ page }) => {
 test.describe('Baseline capture & management', () => {
   test('admin captures a baseline via the educational confirm (toast confirms)', async ({ page }) => {
     await gotoSchedule(page, { role: 300, baselines: [baseline()] });
-    await page.getByRole('button', { name: 'Project actions' }).click();
-    await page.getByRole('menuitem', { name: 'Capture baseline' }).click();
+    await runScheduleAction(page, 'Capture baseline');
     // The confirm dialog explains the action before anything is captured.
     const confirm = page.getByRole('dialog', { name: 'Capture a baseline?' });
     await expect(confirm).toBeVisible();

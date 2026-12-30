@@ -8,6 +8,7 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect, type Page } from './fixtures/coverage';
 import { paletteSearch, setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { searchButton } from './fixtures/shell2';
 
 const PROJECT_ID = 'e2e-feedback-0000-0000-0000-000000002392';
 
@@ -199,7 +200,7 @@ test.describe('Report a bug (#2392)', () => {
     await setup(page);
     await page.goto('/me/work');
 
-    await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
     await page.keyboard.press('Control+k');
     const palette = page.getByRole('dialog', { name: 'Command palette' });
     await expect(palette).toBeVisible();

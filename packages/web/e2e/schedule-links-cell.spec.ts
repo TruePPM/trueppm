@@ -18,6 +18,7 @@
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { setupScheduleColumns } from './fixtures/shell2';
 
 const PROJECT_ID = 'e2e-lk-00000000-0000-0000-0000-000000003023';
 const BASE_URL = `/projects/${PROJECT_ID}/schedule`;
@@ -107,6 +108,8 @@ async function goto(page: Page, opts: { role?: number } = {}) {
     dependencies: DEPENDENCIES,
   });
   if (opts.role !== undefined) await setRole(page, opts.role);
+  // Off by default in shell v2; a planner turns it on in More > Columns.
+  await setupScheduleColumns(page, ['links']);
   await page.goto(BASE_URL);
   await expect(outline(page)).toBeVisible({ timeout: 10_000 });
   // The flag needs the dependencies query too — gate on a row that has one,

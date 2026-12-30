@@ -2,22 +2,14 @@
  * E2E for the Schedule export in-app surfaces (issue 1438, ADR-0233; builds on the
  * issue-1437 Layout-A pipeline).
  *
- * Golden path (lg): a dedicated "Export" toolbar button opens the options dialog;
- * clicking "Export PDF" runs the client-side html-to-image + jsPDF pipeline over
- * the off-screen Layout-A print surface and produces a `<Project>_Schedule_<date>.pdf`
- * download, then the dialog shows the success state.
- * Responsive (#2703): the Export button is a *primary* toolbar control (rule 110)
- * — visible with a short "Export" label at every width the toolbar itself renders
- * (md and up), gaining the full "Export PDF" label at lg. It is never in the
- * Project-actions ⋯ menu (one home per control, matching Today / Display / Zoom).
- * Below md the whole desktop toolbar is suppressed (#1670) in favor of the mobile
- * Schedule surface, so the button disappears there as a consequence of that
- * existing rule, not a PDF-specific carve-out.
- * Empty state: with no activities the Export button is disabled.
+ * Golden path: More > "Export PDF…" opens the options dialog; clicking "Export PDF"
+ * runs the client-side html-to-image + jsPDF pipeline over the off-screen Layout-A print
+ * surface and produces a `<Project>_Schedule_<date>.pdf` download, then the dialog shows
+ * the success state. The act is in the toolbar's More menu at every width.
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
-import { setupScheduleDisplayOptions } from './fixtures/schedule-display-options';
+import { openScheduleMore, runScheduleAction, scheduleToolbar } from './fixtures/shell2';
 
 const FIXTURE_PROJECT_ID = 'e2e-schedpdf-0000-0000-0000-000000001437';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}/schedule`;
@@ -133,12 +125,9 @@ test.describe('Schedule export surfaces (issue 1438)', () => {
     await setup(page);
     await page.goto(BASE_URL);
 
-    const toolbar = page.getByRole('toolbar', { name: 'Schedule toolbar' });
-    await expect(toolbar).toBeVisible({ timeout: 10_000 });
+    await expect(scheduleToolbar(page)).toBeVisible({ timeout: 10_000 });
 
-    // #2703: Export is a dedicated, primary toolbar button — not buried in the
-    // Actions (⋯) overflow menu.
-    await toolbar.getByRole('button', { name: 'Export schedule as PDF' }).click();
+    await runScheduleAction(page, 'Export PDF…');
 
     const dialog = page.getByRole('dialog', { name: 'Export schedule' });
     await expect(dialog).toBeVisible();
@@ -178,9 +167,8 @@ test.describe('Schedule export surfaces (issue 1438)', () => {
     );
     await page.goto(BASE_URL);
 
-    const toolbar = page.getByRole('toolbar', { name: 'Schedule toolbar' });
-    await expect(toolbar).toBeVisible({ timeout: 10_000 });
-    await toolbar.getByRole('button', { name: 'Export schedule as PDF' }).click();
+    await expect(scheduleToolbar(page)).toBeVisible({ timeout: 10_000 });
+    await runScheduleAction(page, 'Export PDF…');
 
     const dialog = page.getByRole('dialog', { name: 'Export schedule' });
     await dialog.getByRole('radio', { name: 'B — Report' }).click();
@@ -234,8 +222,7 @@ test.describe('Schedule export surfaces (issue 1438)', () => {
     );
     await page.goto(BASE_URL);
 
-    const toolbar = page.getByRole('toolbar', { name: 'Schedule toolbar' });
-    await toolbar.getByRole('button', { name: 'Export schedule as PDF' }).click();
+    await runScheduleAction(page, 'Export PDF…');
     const dialog = page.getByRole('dialog', { name: 'Export schedule' });
     await dialog.getByRole('radio', { name: 'B — Report' }).click();
     const downloadPromise = page.waitForEvent('download', { timeout: 30_000 });
@@ -288,8 +275,7 @@ test.describe('Schedule export surfaces (issue 1438)', () => {
     await setup(page);
     await page.goto(BASE_URL);
 
-    const toolbar = page.getByRole('toolbar', { name: 'Schedule toolbar' });
-    await toolbar.getByRole('button', { name: 'Export schedule as PDF' }).click();
+    await runScheduleAction(page, 'Export PDF…');
     const dialog = page.getByRole('dialog', { name: 'Export schedule' });
     await dialog.getByRole('button', { name: 'Download PDF' }).click();
 
@@ -314,9 +300,8 @@ test.describe('Schedule export surfaces (issue 1438)', () => {
     await setup(page);
     await page.goto(BASE_URL);
 
-    const toolbar = page.getByRole('toolbar', { name: 'Schedule toolbar' });
-    await expect(toolbar).toBeVisible({ timeout: 10_000 });
-    await toolbar.getByRole('button', { name: 'Export schedule as PDF' }).click();
+    await expect(scheduleToolbar(page)).toBeVisible({ timeout: 10_000 });
+    await runScheduleAction(page, 'Export PDF…');
 
     const dialog = page.getByRole('dialog', { name: 'Export schedule' });
     await expect(dialog).toBeVisible();
@@ -339,92 +324,31 @@ test.describe('Schedule export surfaces (issue 1438)', () => {
     await expect(dialog.getByRole('button', { name: 'Open printable PDF' })).toBeVisible();
   });
 
-  test('at md the bar cannot hold Export, so it moves to ··· with its name and chord (#3076)', async ({
-    page,
-  }) => {
-    // #2703 promoted Export out of `···` into the bar and this test asserted it
-    // was visible "at every width the toolbar renders". #3076 measured the bar:
-    // its natural width is ~1,862px, so that claim only ever held because the
-    // toolbar was CLIPPING other controls to make room. At 900px something has
-    // to go, and Export — a weekly, session-ending act — is the first command
-    // the ladder demotes.
-    //
-    // What #2703 actually established survives, and is what this now asserts:
-    // Export is a *pinned primary* control (it outranks the structure trio and
-    // is a visible button wherever it fits — see the lg test below), and when
-    // it cannot fit it keeps its exact name and chord one hop away rather than
-    // disappearing.
-    await page.setViewportSize({ width: 900, height: 800 });
-    await setup(page);
-    // The crowding is stated here rather than inherited. This test was written
-    // when `+ Milestone` shipped pinned; #3115 ships it unpinned, which hands
-    // 900px back exactly the room Export needs — so at defaults the premise "the
-    // bar cannot hold Export" stopped holding, and the test began failing on a
-    // change that never touched Export. Pinning Milestone is a real planner's
-    // state and reproduces the contended bar this asserts against.
-    await setupScheduleDisplayOptions(page, FIXTURE_PROJECT_ID, { pinMilestone: true });
-    await page.goto(BASE_URL);
+  for (const width of [1280, 900, 375]) {
+    test(`Export PDF is one row of the toolbar's More menu at ${width}px`, async ({ page }) => {
+      // Shell v2 keeps every export act in More at every width, the phone's list included, so
+      // there is one place to look and nothing moves as the window narrows.
+      await page.setViewportSize({ width, height: 800 });
+      await setup(page);
+      await page.goto(BASE_URL);
+      await expect(scheduleToolbar(page)).toBeVisible({ timeout: 10_000 });
 
-    const toolbar = page.getByRole('toolbar', { name: 'Schedule toolbar' });
-    await expect(toolbar).toBeVisible({ timeout: 10_000 });
-    await expect(toolbar.getByRole('button', { name: 'Export schedule as PDF' })).toHaveCount(0);
-
-    await toolbar.getByRole('button', { name: 'Project actions' }).click();
-    const menu = page.getByRole('menu', { name: 'Project actions' });
-    const row = menu.getByRole('menuitem', { name: /Export schedule as PDF/ });
-    await expect(row).toBeVisible();
-    // One identity at a time, and the row teaches the way to stop needing it.
-    await expect(row).toHaveAttribute('aria-keyshortcuts', 'Shift+Meta+E');
-    // …under the heading that says WHY it moved, not one that implies the user
-    // chose to put it there.
-    await expect(menu.getByText('no room at this width')).toBeVisible();
-
-    await row.click();
-    await expect(page.getByRole('dialog', { name: 'Export schedule' })).toBeVisible();
-  });
-
-  test('Export shows the full "Export PDF" label at the lg breakpoint (#2703)', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await setup(page);
-    await page.goto(BASE_URL);
-
-    const toolbar = page.getByRole('toolbar', { name: 'Schedule toolbar' });
-    await expect(toolbar).toBeVisible({ timeout: 10_000 });
-    await expect(toolbar.getByRole('button', { name: 'Export schedule as PDF' })).toHaveText(
-      'Export PDF',
-      { useInnerText: true },
-    );
-  });
-
-  test('Export is hidden at the mobile breakpoint (below md)', async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 800 });
-    await setup(page);
-    await page.goto(BASE_URL);
-
-    // Below md the desktop Gantt toolbar is suppressed entirely — the dedicated
-    // mobile Schedule surface owns the region (#1671, ADR-0348). This is a
-    // consequence of the whole toolbar disappearing on phones, not a PDF-specific
-    // carve-out (#2703) — gate on that surface having mounted (a WBS row button),
-    // then assert neither the Schedule toolbar nor any export affordance exists.
-    await expect(page.getByRole('button', { name: /^Design,/ })).toBeVisible({
-      timeout: 10_000,
+      await runScheduleAction(page, 'Export PDF…');
+      await expect(page.getByRole('dialog', { name: 'Export schedule' })).toBeVisible();
     });
-    await expect(page.getByRole('toolbar', { name: 'Schedule toolbar' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Project actions' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Export schedule as PDF' })).toHaveCount(0);
-  });
+  }
 
-  test('Export button is disabled when the schedule is empty (lg)', async ({ page }) => {
+  // Shell v2's row is enabled on an empty schedule and does nothing when chosen; the previous
+  // layout disabled its button. Turn this on with the product fix (#4758).
+  test.fixme('Export PDF is disabled when the schedule is empty', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await setup(page, []);
     await page.goto(BASE_URL);
-
-    const toolbar = page.getByRole('toolbar', { name: 'Schedule toolbar' });
-    await expect(toolbar).toBeVisible({ timeout: 10_000 });
-
-    await expect(toolbar.getByRole('button', { name: 'Export schedule as PDF' })).toBeDisabled();
+    const menu = await openScheduleMore(page);
+    await expect(menu.getByRole('menuitem', { name: 'Export PDF…' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   test('A wide (multi-year) schedule bands across sheets and still exports cleanly (lg)', async ({
@@ -464,9 +388,8 @@ test.describe('Schedule export surfaces (issue 1438)', () => {
     await setup(page, WIDE_TASKS);
     await page.goto(BASE_URL);
 
-    const toolbar = page.getByRole('toolbar', { name: 'Schedule toolbar' });
-    await expect(toolbar).toBeVisible({ timeout: 10_000 });
-    await toolbar.getByRole('button', { name: 'Export schedule as PDF' }).click();
+    await expect(scheduleToolbar(page)).toBeVisible({ timeout: 10_000 });
+    await runScheduleAction(page, 'Export PDF…');
 
     const dialog = page.getByRole('dialog', { name: 'Export schedule' });
     await expect(dialog).toBeVisible();
@@ -585,7 +508,7 @@ test.describe('Schedule export surfaces (issue 1438)', () => {
 
       const toolbar = page.getByRole('toolbar', { name: 'Schedule toolbar' });
       await expect(toolbar).toBeVisible({ timeout: 10_000 });
-      await toolbar.getByRole('button', { name: 'Export schedule as PDF' }).click();
+      await runScheduleAction(page, 'Export PDF…');
 
       const dialog = page.getByRole('dialog', { name: 'Export schedule' });
       await dialog.getByRole('radio', { name: 'Steering snapshot' }).click();

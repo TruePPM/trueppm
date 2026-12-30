@@ -16,6 +16,7 @@
 import { test, expect, type WebSocketRoute } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { setupTaskStore } from './fixtures/task-store';
+import { statusSlot } from './fixtures/shell2';
 
 const FIXTURE_PROJECT_ID = 'e2e-ws-00000000-0000-0000-0000-000000000321';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}`;
@@ -114,8 +115,7 @@ test.describe('WebSocket event replay (#321)', () => {
     await setup(page);
     await page.goto(`${BASE_URL}/board`);
 
-    const statusBar = page.getByRole('contentinfo', { name: 'Application status' });
-    await expect(statusBar).toContainText('Live', { timeout: 10_000 });
+    await expect.poll(() => connectCount, { timeout: 10_000 }).toBe(1);
 
     // First connect must not request replay.
     expect(urls[0]).toContain('ticket=');
@@ -130,7 +130,7 @@ test.describe('WebSocket event replay (#321)', () => {
     expect(urls[1]).toContain('since=1');
 
     // The app survived the replayed event + resync_required frame.
-    await expect(page.getByRole('contentinfo', { name: 'Application status' })).toBeVisible();
+    await expect(statusSlot(page)).toHaveText('Synced');
   });
 
   test('a remote plain-field task_updated splices one row via GET /tasks/{id}/ and does not re-list (#2341)', async ({
@@ -160,10 +160,7 @@ test.describe('WebSocket event replay (#321)', () => {
     });
 
     await page.goto(`${BASE_URL}/schedule`);
-    await expect(page.getByRole('contentinfo', { name: 'Application status' })).toContainText(
-      'Live',
-      { timeout: 10_000 },
-    );
+    await expect.poll(() => socket !== undefined, { timeout: 10_000 }).toBe(true);
     await expect(page.getByText('Alpha Phase').first()).toBeVisible();
     const listBefore = listGets;
 

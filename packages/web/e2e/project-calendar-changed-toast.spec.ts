@@ -114,10 +114,7 @@ async function openLive(page: Page) {
   await expect(
     page.getByRole('region', { name: 'Labels', exact: true }).getByTestId('label-row-label-bug'),
   ).toBeVisible();
-  await expect(page.getByRole('contentinfo', { name: 'Application status' })).toContainText(
-    'Live',
-    { timeout: 10_000 },
-  );
+  await expect.poll(() => socket !== undefined, { timeout: 10_000 }).toBe(true);
   if (!socket) throw new Error('expected the project WebSocket to have connected');
   // Each frame needs a fresh seq: the client's seq gate drops a repeated one as a replay.
   let seq = 0;

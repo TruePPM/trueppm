@@ -298,10 +298,7 @@ test.describe('Decisions view — live oversight-visibility sync (#4283)', () =>
     // Wait for the socket to actually be connected before relying on it —
     // mirrors connection-status.spec.ts's "Live" wait, so a push below is never
     // racing the handshake.
-    await expect(page.getByRole('contentinfo', { name: 'Application status' })).toContainText(
-      'Live',
-      { timeout: 10_000 },
-    );
+    await expect.poll(() => socket !== undefined, { timeout: 10_000 }).toBe(true);
     if (!socket) throw new Error('expected the project WebSocket to have connected');
 
     // Another admin flips the switch server-side. The client's cache is still

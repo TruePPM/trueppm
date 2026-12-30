@@ -6,6 +6,7 @@ import {
   setupCatchAll,
   type ProjectFixture,
 } from './fixtures';
+import { searchButton } from './fixtures/shell2';
 
 /**
  * E2E coverage for the ⌘K command palette (v2, #1166).
@@ -35,7 +36,7 @@ test.describe('command palette', () => {
     await setup(page);
 
     // Wait for the shell to mount (so the global ⌘K listener is attached).
-    await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
     await page.keyboard.press('Control+k');
     const dialog = page.getByRole('dialog', { name: 'Command palette' });
     await expect(dialog).toBeVisible();
@@ -56,7 +57,7 @@ test.describe('command palette', () => {
   test('opens from the visible trigger and shows the no-match empty state', async ({ page }) => {
     await setup(page);
 
-    await page.getByRole('button', { name: /command palette/i }).click();
+    await searchButton(page).click();
     const dialog = page.getByRole('dialog', { name: 'Command palette' });
     await expect(dialog).toBeVisible();
 
@@ -67,7 +68,7 @@ test.describe('command palette', () => {
   test('Escape closes the palette without navigating', async ({ page }) => {
     await setup(page);
 
-    await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
     await page.keyboard.press('Control+k');
     await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible();
 
@@ -80,7 +81,7 @@ test.describe('command palette', () => {
 
   test('shows the off-project hint when opened away from a project', async ({ page }) => {
     await setup(page); // lands on /me/work — no project in context
-    await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
     await page.keyboard.press('Control+k');
     const dialog = page.getByRole('dialog', { name: 'Command palette' });
     await expect(dialog).toBeVisible();
@@ -107,7 +108,7 @@ test.describe('command palette', () => {
       }),
     );
     await page.goto('/me/work');
-    await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
 
     await page.keyboard.press('Control+k');
     const dialog = page.getByRole('dialog', { name: 'Command palette' });
@@ -147,7 +148,7 @@ test.describe('command palette', () => {
       }),
     );
     await page.goto('/me/work'); // off-project, so the palette opens cold
-    await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
 
     await page.keyboard.press('Control+k');
     const dialog = page.getByRole('dialog', { name: 'Command palette' });
@@ -208,7 +209,7 @@ test.describe('command palette', () => {
       }),
     );
     await page.goto('/me/work');
-    await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
 
     await page.keyboard.press('Control+k');
     const dialog = page.getByRole('dialog', { name: 'Command palette' });
@@ -282,7 +283,7 @@ test.describe('command palette', () => {
     });
 
     await page.goto('/me/work');
-    await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
     await page.keyboard.press('Control+k');
     const dialog = page.getByRole('dialog', { name: 'Command palette' });
     await expect(dialog).toBeVisible();
@@ -330,7 +331,7 @@ test.describe('command palette', () => {
     });
     // Land on a project route so task search is scoped to it.
     await page.goto(`/projects/${PROJECTS[0].id}/schedule`);
-    await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
 
     await page.keyboard.press('Control+k');
     const dialog = page.getByRole('dialog', { name: 'Command palette' });
@@ -395,7 +396,7 @@ test.describe('command palette', () => {
       }),
     );
     await page.goto(`/projects/${PROJECTS[0].id}/schedule`);
-    await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
     await page.keyboard.press('Control+k');
     const dialog = page.getByRole('dialog', { name: 'Command palette' });
 
@@ -438,7 +439,7 @@ test.describe('command palette', () => {
       ],
     });
     await page.goto(`/projects/${DEMO_PROJECTS[0].id}/schedule`);
-    await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
     await page.keyboard.press('Control+k');
     const dialog = page.getByRole('dialog', { name: 'Command palette' });
     await expect(dialog).toBeVisible();
@@ -458,7 +459,7 @@ test.describe('command palette', () => {
     await setupCatchAll(page);
     await setupApiMocks(page, { projects: DEMO_PROJECTS, projectId: DEMO_PROJECTS[1].id });
     await page.goto(`/projects/${DEMO_PROJECTS[1].id}/schedule`);
-    await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
     await page.keyboard.press('Control+k');
     const dialog = page.getByRole('dialog', { name: 'Command palette' });
     await expect(dialog).toBeVisible();

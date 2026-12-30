@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { openWorkDialog } from './fixtures/shell2';
 
 /**
  * The Start sheet's unsaved-changes guard (web-rule 217, #3310).
@@ -66,14 +67,10 @@ async function setupRoutes(page: Page): Promise<void> {
   });
 }
 
-/**
- * The rail's "+ New project" control lives inside the Tier-3 "Browse"
- * disclosure, closed by default. Opening it is part of reaching the sheet.
- */
+/** "+ New project" is on the Work page, one click from the rail. */
 async function openSheet(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Browse projects and programs' }).click();
-  await page.getByRole('button', { name: '+ New project' }).click();
+  await openWorkDialog(page, 'project');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   return dialog;

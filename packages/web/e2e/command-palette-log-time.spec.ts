@@ -7,6 +7,8 @@ import {
   setupCatchAll,
   type ProjectFixture,
 } from './fixtures';
+import type { Locator } from '@playwright/test';
+import { searchButton } from './fixtures/shell2';
 
 /**
  * E2E for the ⌘K "Log time on <last task>" quick action (#1211, carved from #647).
@@ -47,11 +49,7 @@ async function setup(page: Page, opts: { selfRole?: number; seed?: boolean } = {
   await page.goto('/me/work');
   // `goto` resolves before the app has mounted (the shell also waits on the
   // /edition/ read), and a ⌘K pressed before then is dropped. Wait for the shell.
-  await expect(
-    page.getByRole('button', {
-      name: 'Search tasks, people, epics, projects and settings (command palette)',
-    }),
-  ).toBeVisible();
+  await expect(searchButton(page)).toBeVisible();
 }
 
 const CREATED = {
@@ -65,6 +63,10 @@ const CREATED = {
   server_version: 1,
   created_at: new Date().toISOString(),
 };
+
+/** The one-row action for the last task opened; "Log time…" beside it opens the full form. */
+const lastTaskRow = (dialog: Locator) =>
+  dialog.getByRole('option', { name: /Log time on Wire the settings form/ });
 
 test.describe('command palette: log time on last task', () => {
   test('open → action → minutes → submit logs and closes the palette', async ({ page }) => {
@@ -81,9 +83,9 @@ test.describe('command palette: log time on last task', () => {
 
     const { dialog, search } = await openCommandPalette(page);
     await search.fill('log time');
-    const option = dialog.getByRole('option', { name: /Log time on Wire the settings form/ });
+    const option = lastTaskRow(dialog);
     await expect(option).toBeVisible();
-    await search.press('Enter');
+    await option.click();
 
     const minutes = dialog.getByLabel(/minutes/i);
     await expect(minutes).toBeFocused();
@@ -109,7 +111,7 @@ test.describe('command palette: log time on last task', () => {
 
     const { dialog, search } = await openCommandPalette(page);
     await search.fill('log time');
-    await search.press('Enter');
+    await lastTaskRow(dialog).click();
     const minutes = dialog.getByLabel(/minutes/i);
     await minutes.fill('30');
     await minutes.press('Enter');
@@ -124,7 +126,7 @@ test.describe('command palette: log time on last task', () => {
     await setup(page);
     const { dialog, search } = await openCommandPalette(page);
     await search.fill('log time');
-    await search.press('Enter');
+    await lastTaskRow(dialog).click();
     await expect(dialog.getByLabel(/minutes/i)).toBeFocused();
     await dialog.getByRole('button', { name: 'Back' }).click();
     await expect(paletteSearch(page, dialog)).toBeFocused();
@@ -134,7 +136,8 @@ test.describe('command palette: log time on last task', () => {
     await setup(page, { selfRole: 1 });
     const { dialog, search } = await openCommandPalette(page);
     await search.fill('log time');
-    await expect(dialog.getByText(/No matches/)).toBeVisible();
+    // "Log time…" is the full form for any of the person's tasks, not this project's.
+    await expect(dialog.getByRole('option', { name: /^Log time…/ })).toBeVisible();
     await expect(dialog.getByRole('option', { name: /Log time on/ })).toHaveCount(0);
   });
 
@@ -159,7 +162,7 @@ test.describe('command palette: log time on last task', () => {
 
     const first = await openCommandPalette(page);
     await first.search.fill('log time');
-    await first.search.press('Enter');
+    await lastTaskRow(first.dialog).click();
     const minutes = first.dialog.getByLabel(/minutes/i);
     await minutes.fill('30');
     await minutes.press('Enter');

@@ -6,6 +6,7 @@ import {
   setupCatchAll,
   type ProjectFixture,
 } from './fixtures';
+import { searchButton } from './fixtures/shell2';
 
 /**
  * E2E coverage for the ⌘K "Labels" group (#2334).
@@ -47,7 +48,7 @@ async function setup(page: Page, { inProject = true } = {}): Promise<void> {
 
 /** Open the palette and wait for the combobox to be ready. */
 async function openPalette(page: Page) {
-  await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+  await expect(searchButton(page)).toBeVisible();
   await page.keyboard.press('Control+k');
   const dialog = page.getByRole('dialog', { name: 'Command palette' });
   await expect(dialog).toBeVisible();

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { openCommandPalette, setupApiMocks, setupAuth, setupCatchAll } from './fixtures';
+import { searchButton } from './fixtures/shell2';
 
 /**
  * ⌘K findability: the in-context project's settings sections (#2322) and the
@@ -33,7 +34,7 @@ test.describe('Command palette findability', () => {
   test('from the Schedule, deep-links a section of the project in context', async ({ page }) => {
     await setup(page);
     await page.goto(`/projects/${PROJECT_ID}/schedule`);
-    await expect(page.getByRole('button', { name: /command palette/i }).first()).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
 
     const { dialog, search } = await openCommandPalette(page);
     await search.fill('working calendar');
@@ -46,7 +47,7 @@ test.describe('Command palette findability', () => {
   test('off any project, says project settings are not listed', async ({ page }) => {
     await setup(page);
     await page.goto('/me/work');
-    await expect(page.getByRole('button', { name: /command palette/i }).first()).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
 
     const { dialog, search } = await openCommandPalette(page);
     await search.fill('guardrails');
@@ -92,7 +93,7 @@ test.describe('Command palette findability', () => {
       }),
     );
     await page.goto('/me/work');
-    await expect(page.getByRole('button', { name: /command palette/i }).first()).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
 
     const { dialog, search } = await openCommandPalette(page);
     await search.fill('rate limiting');
@@ -115,19 +116,15 @@ test.describe('Command palette findability', () => {
     ).toHaveAttribute('placeholder', /tasks, people, epics, projects, settings/);
   });
 
-  // v1 only: the sidebar holds the shell's one ⌘K opener, and it is not on screen
-  // on a phone (closed drawer) or at the collapsed rail.
   for (const [where, width] of [
     ['on a phone', 390],
-    ['with the sidebar collapsed', 900],
+    ['with the rail collapsed', 900],
   ] as const) {
     test(`is reachable by click from the Schedule ${where}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await setup(page);
       await page.goto(`/projects/${PROJECT_ID}/schedule`);
-      await page
-        .getByRole('button', { name: 'Search tasks, people, epics, projects and settings' })
-        .click();
+      await searchButton(page).click();
       await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible();
     });
   }

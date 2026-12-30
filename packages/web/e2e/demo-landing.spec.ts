@@ -21,7 +21,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { setupTaskStore } from './fixtures/task-store';
-import { expectV2Mode } from './fixtures/schedule-mode';
+import { expectScheduleMode } from './fixtures/schedule-mode';
 import { setupUnscheduled, unscheduledAnswer } from './fixtures/unscheduled';
 
 const PROJECT_ID = 'e2e-demo-00000000-0000-0000-0000-000000004050';
@@ -295,7 +295,7 @@ test.describe('Demo landing — Read mode (#4050 A6)', () => {
     await expect(page.getByRole('option', { name: /Performance tuning/ })).toBeVisible();
 
     // Shell v2 states the mode in the More menu (no chip).
-    await expectV2Mode(page, 'read');
+    await expectScheduleMode(page, 'read');
 
     // And the mode is real, not just labelled: Read withholds the authoring
     // apparatus rather than dimming it (web rule 302, #3748). "+ Item" is

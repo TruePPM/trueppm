@@ -6,6 +6,7 @@ import {
   setupCatchAll,
   type UserFixture,
 } from './fixtures';
+import { searchButton } from './fixtures/shell2';
 
 /**
  * Role-context lens — "View focus" (issue 1263, ADR-0162).
@@ -131,7 +132,7 @@ test.describe('Role-context lens (ADR-0162)', () => {
     );
 
     await page.goto('/me/work');
-    await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
     await page.keyboard.press('Control+k');
     const dialog = page.getByRole('dialog', { name: 'Command palette' });
     await expect(dialog).toBeVisible();
