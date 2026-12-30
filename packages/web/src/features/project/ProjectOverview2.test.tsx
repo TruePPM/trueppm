@@ -41,6 +41,7 @@ const h = vi.hoisted(() => ({
   role: 300 as number | null,
   methodology: 'HYBRID' as string,
   demo: false,
+  stats: undefined as { blockedCount?: number } | undefined,
   me: { workspace_role: 300 } as Record<string, unknown>,
 }));
 vi.mock('@/hooks/useCurrentUser', () => ({
@@ -52,6 +53,7 @@ vi.mock('@/hooks/useCurrentUserRole', () => ({
 vi.mock('@/hooks/useDemoMode', () => ({
   useDemoMode: () => ({ isDemoReadOnly: h.demo }),
 }));
+vi.mock('@/hooks/useShellStats', () => ({ useShellStats: () => ({ data: h.stats }) }));
 vi.mock('@/hooks/useCanRunMonteCarlo', () => ({ useCanRunMonteCarlo: () => true }));
 vi.mock('@/hooks/useProject', () => ({
   useProject: () => ({
@@ -187,6 +189,7 @@ beforeEach(() => {
   h.role = 300;
   h.methodology = 'HYBRID';
   h.demo = false;
+  h.stats = undefined;
 });
 
 function renderPage() {
@@ -239,6 +242,33 @@ describe('ProjectOverview2', () => {
     expect(screen.getByTestId('overview2-lead-footer')).toHaveTextContent('5,000 runs');
     await userEvent.setup().hover(screen.getByRole('button', { name: 'Forecast finish · P80' }));
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Server P80 sentence.');
+  });
+
+  it('states the server overdue and blocked counts on landing (#5512)', async () => {
+    h.overview = { ...OVERVIEW, tasks_late_count: 2 };
+    h.stats = { blockedCount: 1 };
+    renderPage();
+    await screen.findByTestId('overview2-tiles');
+    const list = screen.getByRole('list', { name: 'Needs attention' });
+    expect(within(list).getByText('2 overdue tasks')).toBeInTheDocument();
+    expect(within(list).getByText('1 blocked task')).toBeInTheDocument();
+    // Overdue links to the Grid rows the count counted; blocked has no such view.
+    expect(within(list).getByRole('link', { name: 'View overdue tasks' })).toHaveAttribute(
+      'href',
+      '/projects/p1/grid?due=overdue&leaf=1',
+    );
+    expect(within(list).getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('states a zero as a value, and leaves out a count that has not arrived', async () => {
+    h.overview = { ...OVERVIEW, tasks_late_count: 0 };
+    renderPage();
+    await screen.findByTestId('overview2-tiles');
+    const list = screen.getByRole('list', { name: 'Needs attention' });
+    expect(within(list).getByText('0 overdue tasks')).toBeInTheDocument();
+    expect(within(list).queryByRole('link')).not.toBeInTheDocument();
+    // No status summary yet: no "0 blocked" claim.
+    expect(within(list).queryByText(/blocked/)).not.toBeInTheDocument();
   });
 
   it('keeps the added-time card on the read-only demo only (#5326)', async () => {

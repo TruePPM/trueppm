@@ -101,6 +101,8 @@ export interface StatusSummaryFixture {
   critical_tasks: unknown[];
   last_saved: string | null;
   recalculated_at: string | null;
+  /** Live tasks flagged blocked (ADR-1314). Absent from payloads that predate it. */
+  blocked_count?: number;
 }
 
 /**

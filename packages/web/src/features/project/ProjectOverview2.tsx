@@ -3,6 +3,7 @@ import { SeedUnconfirmedNote } from './SeedUnconfirmedNote';
 import { apiClient } from '@/api/client';
 import { useQuery } from '@tanstack/react-query';
 import { QueryErrorState } from '@/components/QueryErrorState';
+import { FOCUS_RING, HIT_44 } from '@/components/page2/classes';
 import { DefinitionTip } from '@/components/page2/DefinitionTip';
 import { PageFrame } from '@/components/page2/PageFrame';
 import { PageTitle, SectionHeading } from '@/components/page2/PageTitle';
@@ -53,6 +54,8 @@ export interface Overview2Data extends AddedTimeFacts {
   seed_unowned_task_count?: number;
   seed_unconfirmed_milestone_count?: number;
   critical_task_count: number;
+  /** Committed leaf tasks past their finish date and not done. */
+  tasks_late_count?: number;
   total_tasks: number;
   complete_tasks: number;
   /** Leaf tasks with a planned duration above zero (#5103). */
@@ -104,6 +107,61 @@ export function commitmentChip(
   if (delta > 0) return { tone: 'risk', label: `+${delta}d past commitment` };
   if (delta < 0) return { tone: 'ok', label: `${Math.abs(delta)}d ahead of commitment` };
   return { tone: 'ok', label: 'on commitment' };
+}
+
+/**
+ * What needs attention, stated on landing (#5512). Both counts are the server's:
+ * overdue from the overview read, blocked from the status summary, which owns
+ * that figure (ADR-1314). A count that has not arrived is left out, never shown
+ * as zero (rule 364), and a zero is neutral, not on-track (rule 416).
+ *
+ * Only overdue links: the Grid's `due=overdue&leaf=1` lists the tasks counted,
+ * while its `blocked=1` also lists tasks waiting on a predecessor, so it would
+ * not match the flagged-blocked count beside it.
+ */
+function AttentionCounts({
+  base,
+  overdue,
+  blocked,
+}: {
+  base: string;
+  overdue: number | undefined;
+  blocked: number | undefined;
+}) {
+  if (overdue == null && blocked == null) return null;
+  const tasks = (n: number) => (n === 1 ? 'task' : 'tasks');
+  return (
+    <ul
+      aria-label="Needs attention"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2"
+      data-testid="overview2-attention"
+    >
+      {overdue != null && (
+        <li className="flex items-center gap-x-2">
+          <StatusChip
+            tone={overdue > 0 ? 'risk' : 'neutral'}
+            label={`${overdue} overdue ${tasks(overdue)}`}
+          />
+          {overdue > 0 && (
+            <Link
+              className={`${HIT_44} ${FOCUS_RING} rounded text-xs text-p1-brand underline`}
+              to={`${base}/grid?due=overdue&leaf=1`}
+            >
+              View overdue {tasks(overdue)}
+            </Link>
+          )}
+        </li>
+      )}
+      {blocked != null && (
+        <li>
+          <StatusChip
+            tone={blocked > 0 ? 'blocked' : 'neutral'}
+            label={`${blocked} blocked ${tasks(blocked)}`}
+          />
+        </li>
+      )}
+    </ul>
+  );
 }
 
 /**
@@ -676,6 +734,11 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
   ) : null;
   return (
     <PageFrame width="contained" header={<PageTitle visuallyHidden>Overview</PageTitle>}>
+      <AttentionCounts
+        base={base}
+        overdue={overview.isError ? undefined : o?.tasks_late_count}
+        blocked={shellStats?.blockedCount}
+      />
       <div className="flex flex-col gap-6 py-4" data-testid="overview2">
         <SeedUnconfirmedNote
           projectId={projectId}

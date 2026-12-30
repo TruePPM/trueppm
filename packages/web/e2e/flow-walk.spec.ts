@@ -171,7 +171,8 @@ async function open(page: Page, path: string) {
     ],
     projectId: PID,
     tasks: TASKS,
-    statusSummary: { task_count: TASKS.length, health_band: 'at_risk' },
+    statusSummary: { task_count: TASKS.length, health_band: 'at_risk', blocked_count: 1 },
+    overview: { tasks_late_count: 1 },
   });
   await page.route('**/api/v1/programs/', (route) => route.fulfill(json(paged([]))));
   await page.route('**/api/v1/resources/**', (route) => route.fulfill(json(paged(PEOPLE))));
@@ -209,11 +210,9 @@ for (const size of [
       const main = page.getByRole('main');
       await expect(page.getByTestId('overview2')).toBeVisible();
       await expect(page.getByText('At risk').first()).toBeVisible();
-      // Blocked by #5512: shell v2's Overview states neither an overdue nor a
-      // blocked count. Everything above must still pass.
-      test.fail();
-      await expect(main.getByText(/overdue/i).first()).toBeVisible({ timeout: 2_000 });
-      await expect(main.getByText(/blocked/i).first()).toBeVisible({ timeout: 2_000 });
+      const counts = main.getByRole('list', { name: 'Needs attention' });
+      await expect(counts.getByText('1 overdue task')).toBeInViewport();
+      await expect(counts.getByText('1 blocked task')).toBeInViewport();
     });
 
     test('find a task by name with ⌘K and open it: 2 interactions, one result row', async ({

@@ -413,6 +413,13 @@ test.describe('shell v2 project overview', () => {
     );
     await expect(page.getByTestId('overview2-lead-footer')).toContainText('5,000 runs');
     await expect(page.getByTestId('overview2-tile')).toHaveCount(4);
+    // The overdue count, linked to the Grid rows it counted (#5512).
+    const counts = page.getByRole('list', { name: 'Needs attention' });
+    await expect(counts.getByText('1 overdue task')).toBeVisible();
+    await expect(counts.getByRole('link', { name: 'View overdue task' })).toHaveAttribute(
+      'href',
+      `/projects/${PID}/grid?due=overdue&leaf=1`,
+    );
     await expect(page.getByTestId('not-computable')).toContainText(
       'no cost rates are set for 9 of 12 people',
     );
