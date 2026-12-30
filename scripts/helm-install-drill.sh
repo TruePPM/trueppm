@@ -2355,9 +2355,11 @@ kubectl get namespace ingress-nginx > /dev/null 2>&1 || kubectl create namespace
 # URLError (DNS/connection) is caught separately from HTTPError so a
 # connectivity failure reports as a distinct sentinel rather than an unhandled
 # traceback that `set -e` would turn into an opaque red with no message.
-admin_code="$(kubectl run admin-probe -n ingress-nginx \
+# Run to completion, then read the log. Not `kubectl run --attach`: a probe that
+# exits before the attach connects returns no output at all, which read here as
+# "Django admin is published".
+kubectl run admin-probe -n ingress-nginx \
   --image="$API_IMAGE" --image-pull-policy=IfNotPresent --restart=Never \
-  --attach --rm --quiet \
   --command -- python -c "
 import urllib.request, urllib.error
 url = 'http://${web_svc}.${web_ns}.svc.cluster.local/admin/'
@@ -2367,7 +2369,11 @@ except urllib.error.HTTPError as e:
     print(e.code)
 except Exception as e:
     print('UNREACHABLE:%s' % e)
-" 2>&1 | tr -d '[:space:]' || true)"
+"
+# A pod that never succeeds leaves no status code, so the check below fails on
+# whatever the log says.
+kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/admin-probe -n ingress-nginx --timeout=90s || true
+admin_code="$(kubectl logs admin-probe -n ingress-nginx 2>&1 | tr -d '[:space:]' || true)"
 # The demo leg's web tier is a completely different nginx server block
 # (templates/web/configmap.yaml's `else if .Values.demo.enabled` branch, #2440):
 # it has no web.adminAccess allow/deny logic at all — every /admin/ location is a
