@@ -43,6 +43,40 @@ fragments triaged below were classifiable **only** because their authors recorde
 reachability analysis when the memory was fresh; a fragment that says "bumped X to Y" and
 nothing else costs a fresh investigation.
 
+## How a scan finding feeds the decision
+
+`security:osv` reads the branch a pipeline checks out. The scheduled `cve-scan` job
+(`.gitlab/ci/cve-scan.yml`, #5628) also scans the newest `v*` release, pre-releases
+included: its lockfiles and the `ghcr.io/trueppm/api` and `web` images it published.
+`main` is scanned beside it, lockfiles and the images built from the same commit. Each
+HIGH, CRITICAL or unscored advisory with a published fix becomes one **confidential**
+issue per advisory, package and line (`newest` or `default`), updated on later runs.
+
+For a `newest` issue, the **Default branch** line says which case you are in:
+
+| The issue says | What it means for the release decision |
+|---|---|
+| `still affected` | No release can carry the fix yet. Fix it on `main` first; the finding also has, or gets, a `default` issue. |
+| `not reported in ...` | `main` appears to carry the fix (or does not use the package, or the risk is accepted there). Confirm, then apply [the release trigger](#the-release-trigger): if the fix changes the artifact a user on the latest tag is running, cut an out-of-band release; if it is toolchain only, do not. |
+| `not known` | The scan of `main` did not complete or had no image to compare. Do not read it as fixed; rerun the schedule first. |
+
+Severity does not decide, exactly as above: reachability does. Record the answer in the
+issue. Closing it records a decision, and the scan does not reopen it
+(`CVE_SCAN_REOPEN` does). To accept a risk with an expiry date, use `osv-scanner.toml`
+next to the lockfile, or `.trivyignore.yaml` for images; an entry on `main` also applies
+to the scan of the release.
+
+Advisories with no published fix are counted in the job log and not filed. A run that
+cannot scan something fails, so a red `cve-scan` job on the nightly means "not checked",
+not "vulnerable". The job log never names an advisory.
+
+The job needs two settings a maintainer makes in GitLab: the CI/CD variable
+`CVE_SCAN_ISSUES_TOKEN` (project access token, Planner or higher, `api` scope, masked and
+protected) and `CVE_SCAN_SCHEDULED=true` on the existing nightly schedule. A schedule
+carrying only that variable creates no pipeline. To see what a run would report without
+writing anything, run `scripts/check-release-cves.py --dry-run` with `CVE_SCAN_LINES` and
+`CVE_SCAN_IMAGES` set (its header lists every variable).
+
 ## What this repo does NOT do, and why
 
 There is **no from-tag release mode**. `scripts/release.sh` bumps from the current `main`

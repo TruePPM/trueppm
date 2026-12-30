@@ -14,6 +14,8 @@ include:
   - local: .gitlab/ci/deploy-drills.yml
   - local: .gitlab/ci/otel-e2e.yml
   - local: .gitlab/ci/scheduler.yml
+  # Scheduled CVE scan of main and the newest published release (#5628).
+  - local: .gitlab/ci/cve-scan.yml
 
 default:
   interruptible: true
@@ -182,7 +184,9 @@ workflow:
     # `changes:` (always true on a schedule). There is deliberately no RENOVATE
     # arm: a schedule carrying only RENOVATE=true ran the whole main pipeline a
     # few hours after the nightly had run it on the same commit (#5362), so it
-    # now creates no pipeline. Day-to-day MR/push pipelines are unaffected.
+    # now creates no pipeline. The CVE scan (#5628) rides the nightly the same
+    # way, with CVE_SCAN_SCHEDULED == "true". Day-to-day MR/push pipelines are
+    # unaffected.
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $SONAR_SCHEDULED != "true" && $SSO_NIGHTLY != "true" && $REGISTRY_NIGHTLY != "true"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -855,7 +859,7 @@ scripts:test:
         - .claude/hooks/{pre-bash-deny.sh,lib/pre_bash_deny.py,user-skill-unlock.sh,pre-tool-safety.sh,pre-mr-followups.sh,pre-tool-agent-budget.sh,on-stop.sh,context-nudge.sh}
         # pre-tool-agent-budget.test.sh also reads the /wave skill and its agent file (#5001).
         - ".claude/{settings.json,skills/wave/SKILL.md,agents/wave-harness-worker.md,agents/completeness-check.md}"
-        - .gitlab-ci.yml
+        - "{.gitlab-ci.yml,.gitlab/ci/cve-scan.yml}"
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes:
         - scripts/rotate-scheduler-changelog.sh
@@ -911,7 +915,7 @@ scripts:test:
         - .claude/hooks/{pre-bash-deny.sh,lib/pre_bash_deny.py,user-skill-unlock.sh,pre-tool-safety.sh,pre-mr-followups.sh,pre-tool-agent-budget.sh,on-stop.sh,context-nudge.sh}
         # pre-tool-agent-budget.test.sh also reads the /wave skill and its agent file (#5001).
         - ".claude/{settings.json,skills/wave/SKILL.md,agents/wave-harness-worker.md,agents/completeness-check.md}"
-        - .gitlab-ci.yml
+        - "{.gitlab-ci.yml,.gitlab/ci/cve-scan.yml}"
   script:
     - bash scripts/tests/demo-init-secrets.test.sh
     - bash scripts/tests/rotate-scheduler-changelog.test.sh
@@ -933,6 +937,7 @@ scripts:test:
     - bash scripts/tests/wt-testdb.test.sh
     - bash scripts/tests/heavy-lock.test.sh
     - bash scripts/tests/osv-severity-gate.test.sh
+    - bash scripts/tests/cve-scan-module.test.sh
     - bash scripts/tests/scorecard-report.test.sh
     - bash scripts/tests/mcp-registry-publish.test.sh
     - bash scripts/tests/pre-bash-deny.test.sh

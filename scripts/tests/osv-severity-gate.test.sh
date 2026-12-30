@@ -216,6 +216,24 @@ NOARG_RC=$?
 set -e
 check "no-arg invocation exits 3 (usage, hard block)" "$([ "$NOARG_RC" -eq 3 ] && echo 0 || echo 1)"
 
+# --- --findings mode, for scripts/check-release-cves.py (#5628) -------------
+findings() { set +e; OUT="$(sh "$GATE" --findings "$1" 2>/dev/null)"; RC=$?; set -e; }
+one_group "5.3" "MODERATE" "some-pkg" > "$TMP/f.json"
+findings "$TMP/f.json"
+check "--findings exits 0 and reports a WARN at the default threshold" "$([ "$RC" -eq 0 ] && jq -e '.[0].bucket == "WARN" and .[0].names == ["GHSA-x"]' <<<"$OUT" >/dev/null && echo 0 || echo 1)"
+OSV_SEVERITY_THRESHOLD=MEDIUM findings "$TMP/f.json"
+check "--findings honors OSV_SEVERITY_THRESHOLD" "$(jq -e '.[0].bucket == "FAIL"' <<<"$OUT" >/dev/null && echo 0 || echo 1)"
+OSV_SEVERITY_THRESHOLD=MEDIUM run_gate "$TMP/f.json"
+check "the gate mode ignores the threshold and still only warns" "$([ "$RC" -eq 2 ] && echo 0 || echo 1)"
+echo '{"results":null}' > "$TMP/null.json"
+findings "$TMP/null.json"
+check "--findings reads results:null as none" "$([ "$RC" -eq 0 ] && [ "$OUT" = "[]" ] && echo 0 || echo 1)"
+echo '{}' > "$TMP/nores.json"
+findings "$TMP/nores.json"
+check "--findings refuses a file without results" "$([ "$RC" -eq 1 ] && echo 0 || echo 1)"
+findings "$TMP/absent.json"
+check "--findings refuses a missing file" "$([ "$RC" -eq 1 ] && echo 0 || echo 1)"
+
 echo ""
 if [[ "$fail" -eq 0 ]]; then
   echo "osv-severity-gate.test.sh: all $pass checks passed"

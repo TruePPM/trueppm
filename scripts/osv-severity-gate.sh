@@ -40,6 +40,18 @@
 # Usage: sh scripts/osv-severity-gate.sh <osv-results.json>
 set -eu
 
+# --findings <results.json>: print the classification as one JSON array (every
+# advisory group, with its names and FAIL or WARN bucket) and exit 0 whether or not
+# there are findings. For scripts/check-release-cves.py (#5628), which must not carry
+# a second copy of the severity rules. A file that is missing, empty, unparseable or
+# has no `results` key is exit 1. OSV_SEVERITY_THRESHOLD (LOW, MEDIUM, HIGH, CRITICAL;
+# default HIGH) applies to this mode only: the security:osv gate stays at HIGH.
+MODE=""
+if [ "${1:-}" = "--findings" ]; then
+  MODE=findings
+  shift
+fi
+
 RESULTS="${1:-}"
 if [ -z "$RESULTS" ]; then
   echo "osv-severity-gate: usage: sh scripts/osv-severity-gate.sh <osv-results.json>" >&2
@@ -50,6 +62,25 @@ fi
 if [ ! -s "$RESULTS" ]; then
   echo "osv-severity-gate: results file '$RESULTS' is missing or empty — treating as scan failure." >&2
   exit 1
+fi
+
+THRESHOLD_CVSS=7.0
+THRESHOLD_RANK=3
+if [ "$MODE" = findings ]; then
+  case "${OSV_SEVERITY_THRESHOLD:-HIGH}" in
+    LOW) THRESHOLD_CVSS=0.1; THRESHOLD_RANK=1 ;;
+    MEDIUM) THRESHOLD_CVSS=4.0; THRESHOLD_RANK=2 ;;
+    HIGH) ;;
+    CRITICAL) THRESHOLD_CVSS=9.0; THRESHOLD_RANK=4 ;;
+    *)
+      echo "osv-severity-gate: OSV_SEVERITY_THRESHOLD must be one of LOW, MEDIUM, HIGH, CRITICAL." >&2
+      exit 3
+      ;;
+  esac
+  if ! jq -e 'type == "object" and has("results")' "$RESULTS" >/dev/null 2>&1; then
+    echo "osv-severity-gate: not an OSV-Scanner results file." >&2
+    exit 1
+  fi
 fi
 
 # Suppression-expiry warning (#4391). NON-BLOCKING: it prints to stderr and never
@@ -101,13 +132,14 @@ warn_expiring_suppressions() {
     } >&2
   fi
 }
-warn_expiring_suppressions
+[ "$MODE" = findings ] || warn_expiring_suppressions
 
 # jq filter: flatten OSV JSON to one record per advisory group. The numeric
 # severity is group.max_severity (a CVSS base score string, "" when unscored).
 # The fallback label is the max database_specific.severity across the group's
 # member vulnerabilities (matched by id OR alias). A group FAILs when the CVSS
-# score is >= 7.0, or (unscored) the label is HIGH/CRITICAL.
+# score is >= $threshold_cvss (7.0 in the gate), or the label ranks >= $threshold_rank
+# (HIGH/CRITICAL in the gate).
 # shellcheck disable=SC2016  # $-vars below are jq variables, not shell — single-quote intentionally.
 FILTER='
 [ .results[]
@@ -122,19 +154,28 @@ FILTER='
        | select(([.id] + (.aliases // [])) as $names
                 | ($g.ids // []) | any(. as $id | $names | index($id)))
        | (.database_specific.severity // "" | ascii_upcase) ]) as $labels
-  | (($cvss != null and $cvss >= 7.0)
-     or ($labels | any(. == "HIGH" or . == "CRITICAL"))) as $fail
+  | ($labels | map({"LOW":1,"MEDIUM":2,"MODERATE":2,"HIGH":3,"CRITICAL":4}[.] // 0) | (max // 0)) as $label_rank
+  | (($cvss != null and $cvss >= $threshold_cvss) or ($label_rank >= $threshold_rank)) as $fail
   | { src: $src, pkg: $pkg.name, version: $pkg.version,
-      ids: ($g.ids | join(",")),
+      ids: ($g.ids | join(",")), names: (($g.ids // []) + ($g.aliases // []) | unique),
       cvss: ($cvss // "n/a"),
       label: ($labels | map(select(. != "")) | (first // "UNSCORED")),
       bucket: (if $fail then "FAIL" else "WARN" end) }
 ]'
 
-FINDINGS="$(jq -c "$FILTER" "$RESULTS")" || {
+# `results: null` is OSV-Scanner's clean scan with no lockfiles: an empty list to
+# --findings. The gate keeps refusing it, as before.
+[ "$MODE" != findings ] || FILTER=".results //= [] | $FILTER"
+
+FINDINGS="$(jq -c --argjson threshold_cvss "$THRESHOLD_CVSS" --argjson threshold_rank "$THRESHOLD_RANK" "$FILTER" "$RESULTS")" || {
   echo "osv-severity-gate: could not parse '$RESULTS' as OSV-Scanner JSON." >&2
   exit 1
 }
+
+if [ "$MODE" = findings ]; then
+  printf '%s\n' "$FINDINGS"
+  exit 0
+fi
 
 TOTAL="$(printf '%s' "$FINDINGS" | jq 'length')"
 FAILS="$(printf '%s' "$FINDINGS" | jq '[.[] | select(.bucket == "FAIL")] | length')"
