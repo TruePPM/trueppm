@@ -5,7 +5,7 @@
  * its bar) so the two can never disagree about the same row.
  *
  * The bands are the server's (`float_band`, the driving-chain payload):
- * critical is float 0, near-critical is `0 < float <= threshold`, ample is
+ * critical is float 0 or less, near-critical is `0 < float <= threshold`, ample is
  * above it. So float 0 is never near-critical here, even on a task whose
  * `isCritical` flag has not caught up.
  *

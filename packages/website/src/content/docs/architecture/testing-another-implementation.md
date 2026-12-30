@@ -124,7 +124,7 @@ Compare dates as ISO strings and float as seconds, exactly.
 | `tasks[].early_start`, `early_finish` | Forward-pass dates. For an in-progress task these are the **remaining-work** window, not the whole span. |
 | `tasks[].late_start`, `late_finish` | Backward-pass dates. |
 | `tasks[].total_float`, `free_float` | Seconds of slack against the project finish and against the earliest successor. |
-| `tasks[].is_critical` | True when total float is zero. |
+| `tasks[].is_critical` | True when total float is zero or less and the task is not complete. |
 | `tasks[].scheduled_start` | The task's whole span start, which differs from `early_start` for a task with recorded progress. |
 | `tasks[].milestone_at_day_end` | Present only when true: a zero-duration milestone sits at the end of its shown day rather than the start. |
 | `critical_path` | Task ids on the critical path. |

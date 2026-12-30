@@ -266,7 +266,7 @@ export function MyWorkTaskRow({ task }: Props) {
           // text to keep in sync with).
           <span
             className="text-semantic-critical text-sm leading-none"
-            title="On the critical path — a delay here delays the project end date"
+            title="On the critical path — a delay here delays the project end date or misses a deadline"
             aria-label="On the critical path"
             role="img"
           >

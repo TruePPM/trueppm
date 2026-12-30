@@ -332,7 +332,7 @@ makes a half-done task look like it has barely begun.
 | Field | Meaning |
 |-------|---------|
 | `early_start` | Start of the **remaining** work. For an in-progress task this is the data date (`status_date`), or a later `planned_start` or predecessor constraint, not the day work began. |
-| `late_finish` | The latest finish that does not delay the project finish. `late_start` is the matching start; `total_float` is the gap between early and late. |
+| `late_finish` | The latest finish that does not delay the project finish or, from 0.5, miss a `planned_finish` deadline. `late_start` is the matching start; `total_float` is the gap between early and late. |
 | `scheduled_start` | Start of the task's **whole span**: `actual_start` when recorded; for in-progress work with no `actual_start`, the full duration backed off from `early_finish`; otherwise (not started or complete) `early_start`. Draw bars from this. |
 | `early_finish` | Finish of both the remaining work and the whole span. Remaining work ends when the task ends. |
 | `milestone_at_day_end` | For a zero-duration milestone, whether `early_finish` is the end of that day (`True`) or the start of it (`False`). Never diff two shown days as a slip; see the `ScheduleResult` docstring. |
@@ -589,7 +589,7 @@ docstrings. Whether to give one of them a distinct name is an API decision for t
 | Span | The whole of a task's work, from `scheduled_start` to `early_finish`, whatever its state |
 | Reference ruler | In a Monte Carlo run over several calendars, the shared working-time axis onto which each calendar's per-run offsets are mapped so their finishes compare |
 | Binding | The one constraint among those a derivation weighs whose date the value took |
-| Total float | How long a task can slip without delaying the project finish, in the task's own working days |
+| Total float | How long a task can slip without delaying the project finish (from 0.5, or missing a `planned_finish` deadline; negative when it cannot be met), in the task's own working days |
 
 ## How to report a wrong date
 

@@ -61,6 +61,7 @@ const KIND_TEXT: Record<string, string> = {
   actual_start: 'The recorded actual start',
   actual_finish: 'The recorded actual finish',
   project_finish: 'The project finish',
+  deadline: 'The deadline set on this task or its phase',
   early_start: 'This task’s early start',
   early_finish: 'This task’s early finish',
   late_start: 'This task’s latest start',

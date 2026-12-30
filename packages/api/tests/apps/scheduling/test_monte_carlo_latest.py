@@ -324,8 +324,8 @@ class TestMonteCarloLatest:
             if branch == "history":
                 cache.clear()
             data = member_client.get(self.url(project.pk)).json()
-            assert data["sensitivity"], branch
-            for row in data["sensitivity"]:
+            assert data["sensitivity"] and data["criticality"], branch
+            for row in data["sensitivity"] + data["criticality"]:
                 assert row["qualified_id"].startswith("PLAT-T-"), (branch, row)
 
     def test_sensitivity_qualification_query_count_is_flat(

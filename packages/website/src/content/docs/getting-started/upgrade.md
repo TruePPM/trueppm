@@ -200,6 +200,12 @@ projects that use a status date or signed-off milestones:
   the Monte Carlo seed change once, so P50/P80/P95 can shift slightly on the
   next run.
 
+Deadlines you already stored behave the same way: the upgrade does not
+recalculate float, so a task that cannot meet its deadline will show negative
+float only after its project is next recalculated, for example by a change to a
+task duration or a dependency
+([#804](https://gitlab.com/trueppm/trueppm/-/issues/804)).
+
 ### Helm: the Ingress body ceiling is now tight by default
 
 :::note[Ships in 0.5]

@@ -353,7 +353,7 @@ function Header({
               <span
                 role="img"
                 className="inline-flex items-center gap-1 rounded border border-semantic-critical/40 px-1.5 text-semantic-critical"
-                title="On the critical path — a delay on any of these tasks delays the project end date"
+                title="On the critical path — a delay on any of these tasks delays the project end date or misses a deadline"
                 aria-label={`${criticalCount} ${criticalCount === 1 ? 'task' : 'tasks'} on the critical path`}
               >
                 <WarningIcon className="inline-block h-3 w-3 align-[-0.125em]" aria-hidden="true" />

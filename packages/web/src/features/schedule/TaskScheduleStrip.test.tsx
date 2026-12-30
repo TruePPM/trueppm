@@ -668,6 +668,19 @@ describe('TaskScheduleStrip', () => {
       expect(negative.querySelector('.text-semantic-critical')).not.toBeNull();
     });
 
+    it('says how far behind a deadline a critical task is (#804)', () => {
+      const { rerender } = render(
+        <TaskScheduleStrip task={makeTask({ isCritical: true, totalFloat: -3 })} />,
+      );
+      expect(screen.getByText(/^Behind a deadline by 3 working days\./)).toBeInTheDocument();
+      expect(screen.queryByText(/zero float/)).not.toBeInTheDocument();
+
+      rerender(<TaskScheduleStrip task={makeTask({ isCritical: true, totalFloat: -1 })} />);
+      expect(screen.getByText(/^Behind a deadline by 1 working day\./)).toBeInTheDocument();
+      rerender(<TaskScheduleStrip task={makeTask({ isCritical: true, totalFloat: 0 })} />);
+      expect(screen.getByText(/zero float/)).toBeInTheDocument();
+    });
+
     it('never marks a milestone Date as computed', () => {
       render(
         <TaskScheduleStrip

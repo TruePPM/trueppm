@@ -28,11 +28,12 @@ export const ABBREVIATIONS = {
   // wrong on the drawer and the table, where a phase's Float cell was already
   // being explained in terms of a "task". Any entry that a locked surface renders
   // must use `ROW_VOCABULARY`'s neutral noun.
-  FLOAT: 'Float (slack) — working days this row can slip before it moves the project finish date',
+  FLOAT:
+    'Float (slack) — working days this row can slip before it moves the project finish date or misses a deadline; negative means it is behind a deadline',
   FREE_FLOAT:
     'Free float — working days this row can slip before it delays the row that follows it, which is usually less than its total float',
   CRITICAL:
-    'On the critical path — this task has no float, so any slip moves the project finish date',
+    'On the critical path — this task has no float, so any slip moves the project finish date or misses a deadline',
   EVM: 'Earned Value Management — progress measured in planned cost rather than percent complete',
   CPI: 'Cost Performance Index — earned value divided by actual cost; above 1.0 means under budget',
   SPI: 'Schedule Performance Index — earned value divided by planned value; above 1.0 means ahead of plan',

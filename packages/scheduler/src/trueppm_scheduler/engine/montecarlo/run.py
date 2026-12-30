@@ -59,6 +59,10 @@ from trueppm_scheduler.engine.montecarlo.cost import (
     _CostCollector,
     _validate_cost,
 )
+from trueppm_scheduler.engine.montecarlo.criticality import (
+    _CriticalityCollector,
+    _single_outcome_criticality,
+)
 from trueppm_scheduler.engine.montecarlo.forward import (
     _completed_edge_constraints,
     _index_offset,
@@ -145,6 +149,10 @@ _MC_REFERENCE_BLOCK_CELLS = 65_536
 # instant ordinal, display flag and deficit are now held for milestone and zero-base
 # columns only, so a cell is 16 bytes plus 13 per instant column, and the same 8M-cell
 # chunk holds ~128 MB of ES/EF (50,000 x 1,000 replayed: ~590 MB -> ~475 MB RSS).
+# The criticality pass (#4134) keeps one bool a cell over at most
+# ``MC_SENSITIVITY_SUBSAMPLE`` runs, and beside a chunk's matrices only the late positions
+# of tasks a predecessor has still to read: 20,000 x 1,000 peaked at 479 MB with it and
+# 476 MB without, for 5.2 s -> 7.7 s (200 x 10,000: 0.25 s -> 0.28 s).
 _MC_FORWARD_CHUNK_CELLS = 8_000_000
 
 # Cells (runs x tasks) above which the sampled-duration matrix is replayed a row block
@@ -260,6 +268,7 @@ def _replayed_chunks(
     forward: Callable[[int, int, np.ndarray], _ForwardChunk],
     collector: _SampleCollector | None = None,
     pricer: _CostCollector | None = None,
+    criticality: _CriticalityCollector | None = None,
 ) -> Callable[[int, int], _ForwardChunk]:
     """``forward(lo, hi, block)`` over runs ``[lo, hi)`` of ``durations``, one block at a time.
 
@@ -276,6 +285,8 @@ def _replayed_chunks(
             pricer.add(lo, block)
         if collector is not None:
             collector.add(lo, block, out[1], out[3])
+        if criticality is not None:  # before the finishes move to the shared ruler (#4134)
+            criticality.add(lo, *out)
         return out
 
     return chunk
@@ -781,7 +792,8 @@ def monte_carlo(
                    so lowering it does not make the call faster. The tornado
                    is ranked over the first ``MC_SENSITIVITY_SUBSAMPLE`` runs, so
                    its cost stays flat as ``runs`` grows; P50/P80/P95 always use
-                   every run.
+                   every run. ``MonteCarloResult.criticality_index`` lists every
+                   unfinished task whatever this is.
         max_lag_delta_cells: Ceiling on the lag-delta precompute, counted as
                    (distinct dependency type/lag/calendar-pair keys) x (working-day
                    index span) cells, each stored as a 4-byte int32. Default
@@ -845,7 +857,8 @@ def monte_carlo(
         MonteCarloResult with P50, P80, P95 completion dates — each an order
         statistic over working-time finish positions, with its edge-of-day reading
         in ``p50_at_day_start`` etc. (#4204) — the full sorted distribution of shown
-        finish days, and the duration-sensitivity tornado (``sensitivity``).
+        finish days, the duration-sensitivity tornado (``sensitivity``) and each
+        unfinished task's criticality index (``criticality_index``).
 
     Raises:
         SimulationCapExceeded: If ``runs x tasks`` exceeds the 250,000,000-cell
@@ -1235,6 +1248,34 @@ def monte_carlo(
     target_collector = None if target_ids is None else _TargetCollector(target_ids, task_idx, runs)
     pricer, velocity = _cost_collector(cost, topo_order, task_map, elapsed_days, runs, velocity)
 
+    # Critical-path membership (#4134), over the runs the tornado reads. Both use the
+    # sampled runs as they are: no draw is taken, so the seeded percentiles are the same.
+    tornado_rows = min(runs, MC_SENSITIVITY_SUBSAMPLE)
+    single_outcome = (
+        None
+        if velocity_points
+        else _single_outcome_criticality(
+            project, topo_order, task_map, durations.leading_column(tornado_rows)
+        )
+    )
+    criticality = (
+        _CriticalityCollector(
+            tornado_rows,
+            topo_order,
+            g,
+            task_map,
+            mc_index.wd_ord_of_col,
+            edge_lag_delta,
+            completed_edge,
+            milestone_ids,
+            completed_dates,
+            completed_instants,
+            check=lambda: _check_deadline(deadline),
+        )
+        if single_outcome is None
+        else None
+    )
+
     shown_offsets, completion_offsets, milestone_finish_floor, verbatim_days = _mc_chunked_finishes(
         _replayed_chunks(
             durations,
@@ -1254,11 +1295,13 @@ def monte_carlo(
                     verbatim_actuals=verbatim_actuals,
                     milestone_floors=milestone_floors,
                     zero_base_ids=zero_base_ids,
+                    instants_out=None if criticality is None else criticality.instants,
                 ),
                 velocity,
             ),
             collector,
             pricer,
+            criticality,
         ),
         runs,
         chunk_rows,
@@ -1316,10 +1359,12 @@ def monte_carlo(
     # above use the FULL distribution; only the ranking is subsampled.
     _check_deadline(deadline)
     sensitivity = _duration_sensitivity(
-        durations.leading_column(min(runs, MC_SENSITIVITY_SUBSAMPLE)),
+        durations.leading_column(tornado_rows),
         completion_offsets[:MC_SENSITIVITY_SUBSAMPLE],
         topo_order,
         sensitivity_cap,
+        None if criticality is None else criticality.matrix,
+        check=lambda: _check_deadline(deadline),
     )
     target_forecasts = (
         None
@@ -1360,4 +1405,5 @@ def monte_carlo(
         samples=None if collector is None else collector.result(),
         targets=target_forecasts,
         cost=_cost_result(cost, pricer),
+        criticality_index=criticality.index() if criticality is not None else single_outcome,
     )

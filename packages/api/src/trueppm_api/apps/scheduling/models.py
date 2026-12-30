@@ -389,7 +389,7 @@ class MonteCarloRun(models.Model):
     n_simulations = models.PositiveIntegerField()
     task_count = models.PositiveIntegerField(null=True, blank=True)
     # The full per-run distribution payload — the same
-    # ``{histogram_buckets, confidence_curve, sensitivity, targets,
+    # ``{histogram_buckets, confidence_curve, sensitivity, criticality, targets,
     # targets_truncated}`` shape written to the
     # ``mc_latest`` cache (#1231, ADR-0144; key built by
     # ``views.mc_latest_cache_key``). Persisted so the histogram +

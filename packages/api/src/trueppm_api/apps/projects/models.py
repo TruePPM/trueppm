@@ -4677,18 +4677,22 @@ class Task(VersionedModel):
     )
 
     # Soft deadline (#690, ADR-1049 §2) — the date the PM committed to, distinct from
-    # the CPM-computed ``early_finish``. Deliberately an ANNOTATION: neither engine
-    # reads it, so it never moves a date or changes float. It drives the "past
-    # deadline" reading in the task drawer and the outbound ``task.due_date_changed``
-    # webhook. Feeding it into the backward pass as a reporting ceiling (negative
-    # float) is #804. Not named ``planned_finish``: that key is already the write-only
-    # Gantt-resize input on the task serializer (#951), which derives ``duration``.
+    # the CPM-computed ``early_finish``. It never moves an early date or the project
+    # finish. The backward pass reads it as a reporting ceiling (ADR-1763), so
+    # ``total_float`` is negative by the working days it is missed by. It also drives
+    # the "past deadline" reading in the task drawer and the outbound
+    # ``task.due_date_changed`` webhook. Not named ``planned_finish``: that key is
+    # already the write-only Gantt-resize input on the task serializer (#951), which
+    # derives ``duration``.
     deadline = models.DateField(
         null=True,
         blank=True,
         help_text=(
-            "Soft deadline (committed finish date). Annotation only: the scheduler does "
-            "not read it, so it never moves dates or float. Null means no deadline."
+            "Soft deadline (committed finish date, inclusive). It never moves the task or "
+            "the project finish. Late dates and float are measured against it: when it "
+            "cannot be met, `total_float` is negative by the working days it is missed by, "
+            "on this task and on what feeds it. On a phase it applies to every task inside. "
+            "Null means no deadline."
         ),
     )
 
@@ -4728,7 +4732,9 @@ class Task(VersionedModel):
     total_float = models.IntegerField(
         null=True,
         blank=True,
-        help_text=CPM_OUTPUT_HELP.format(what="Total float in working days"),
+        help_text=CPM_OUTPUT_HELP.format(
+            what="Total float in working days (negative: days behind a deadline)"
+        ),
     )
     free_float = models.IntegerField(
         null=True,

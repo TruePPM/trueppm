@@ -1424,6 +1424,22 @@ async def test_get_task_why_omitted_for_unscheduled_task(settings: Settings) -> 
     assert "why" not in result
 
 
+async def test_get_task_why_says_how_far_behind_a_deadline_the_task_is(
+    settings: Settings,
+) -> None:
+    """Negative float is critical too, but "zero total float" would be wrong (ADR-1763)."""
+    routes: Routes = {
+        "tasks/t-5/": _json(
+            {"id": "t-5", "name": "Late", "project": "p-1", "is_critical": True, "total_float": -3}
+        )
+    }
+    async with _client(settings, routes) as client:
+        result = await _get_task(client, "t-5")
+    explanation = result["why"]["explanation"]
+    assert explanation.startswith("This task is 3 working day(s) behind a deadline")
+    assert "zero total float" not in explanation
+
+
 async def test_get_task_why_never_surfaces_a_suppressed_field(settings: Settings) -> None:
     """A token whose response omits ``total_float`` gets a ``why`` that omits it too.
 

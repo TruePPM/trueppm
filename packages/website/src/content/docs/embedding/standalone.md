@@ -123,7 +123,10 @@ except CyclicDependencyError as exc:
 
 ## See also
 
+- [Critical path method in Python](/embedding/critical-path-method-python/)
+- [Monte Carlo schedule risk in Python](/embedding/monte-carlo-schedule-risk-python/)
+- [PERT estimates in Python](/embedding/pert-estimate-python/)
 - [Django Integration](/embedding/django/) — ORM translation and Celery dispatch
 - [FastAPI Integration](/embedding/fastapi/) — async thread-pool pattern
 - [CPM Scheduler reference](/features/scheduler/) — full API reference
-- [Interactive notebooks](https://gitlab.com/trueppm/trueppm/-/tree/main/packages/scheduler/notebooks/) — runnable examples
+- [Scheduler notebooks](/embedding/notebooks/): runnable examples

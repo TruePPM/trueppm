@@ -3,6 +3,7 @@ import type { Task } from '@/types';
 import { isTaskScheduled } from '@/lib/task';
 import { formatShortDate } from '@/features/schedule/scheduleUtils';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
+import { cardFloatDays } from '../card/useBoardCardView';
 import { ReadinessChip } from '../ReadinessChip';
 
 export interface CardPopoverBodyAProps {
@@ -73,11 +74,12 @@ export function CardPopoverBodyA({ task, sprintName }: CardPopoverBodyAProps) {
   const scheduled = isTaskScheduled(task);
   const showCp = task.isCritical && scheduled;
   // Float chip is meaningful only on scheduled tasks (#332). CP tasks render
-  // a "0d float — on critical path" red chip; non-CP tasks render a neutral
+  // a red "0d float — on critical path" chip, or the days they are behind a
+  // deadline when their float is negative; non-CP tasks render a neutral
   // chip when totalFloat is set; otherwise the row is suppressed.
   const showFloat =
     scheduled && (task.isCritical || (task.totalFloat !== undefined && task.totalFloat !== null));
-  const floatDays = task.isCritical ? 0 : (task.totalFloat ?? 0);
+  const floatDays = cardFloatDays(task);
   const accentClass = showCp ? 'bg-semantic-critical' : 'bg-brand-primary';
 
   return (
@@ -103,7 +105,9 @@ export function CardPopoverBodyA({ task, sprintName }: CardPopoverBodyAProps) {
               className="inline-flex items-center px-1.5 py-0.5 rounded-chip border border-brand-primary/40 bg-transparent text-brand-primary text-xs font-medium"
               title={`${itl.singular}: ${sprintName}`}
             >
-              <span className="truncate max-w-[14ch]">{itl.singular}: {sprintName}</span>
+              <span className="truncate max-w-[14ch]">
+                {itl.singular}: {sprintName}
+              </span>
             </span>
           )}
           <span className="flex-1" />
@@ -182,7 +186,9 @@ export function CardPopoverBodyA({ task, sprintName }: CardPopoverBodyAProps) {
           <MetaRow label="Float">
             {showCp ? (
               <span className="inline-flex items-center px-1.5 py-px rounded-chip tppm-mono text-xs bg-semantic-critical-bg text-semantic-critical">
-                0d float — on critical path
+                {floatDays < 0
+                  ? `${floatDays}d float — behind a deadline`
+                  : '0d float — on critical path'}
               </span>
             ) : (
               <span className="tppm-mono text-xs text-neutral-text-secondary">

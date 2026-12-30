@@ -96,8 +96,8 @@ class GraphNode:
         name: Task name.
         early_start: Earliest start of the remaining work.
         early_finish: Earliest finish.
-        late_start: Latest start that does not delay the project finish.
-        late_finish: Latest finish that does not delay the project finish.
+        late_start: Latest start that delays no project finish or deadline.
+        late_finish: Latest finish that delays no project finish or deadline.
         total_float_days: Total float in working days of the task's calendar
             (not calendar days, unlike ``GraphEdge.lag_days``).
         is_critical: Mirrors ``ScheduleResult`` ``is_critical``; completed tasks

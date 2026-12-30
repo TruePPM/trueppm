@@ -1173,10 +1173,13 @@ def test_a_milestones_total_float_is_measured_between_its_instants(
     seen: list[tuple[date, date] | None] = []
 
     def spy(
-        task: Task, cal: Calendar, instants: tuple[date, date] | None = None
+        task: Task,
+        cal: Calendar,
+        instants: tuple[date, date] | None = None,
+        deadline_days: int | None = None,
     ) -> tuple[int, list[DerivationContribution]]:
         seen.append(instants)
-        return _derive_total_float(task, cal, instants)
+        return _derive_total_float(task, cal, instants, deadline_days)
 
     monkeypatch.setattr("trueppm_scheduler.derive._derive_total_float", spy)
     milestone = next(t for t in result.tasks if t.id == "M")

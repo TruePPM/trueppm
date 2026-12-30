@@ -174,6 +174,7 @@ export function MonteCarloDetailPanel({ result, cpmFinish, tasks, isOpen, onClos
           </h3>
           <SensitivityList
             sensitivity={result.sensitivity}
+            criticality={result.criticality}
             tasks={tasks}
             limit={8}
             forecastDiagnostic={result.forecastDiagnostic}

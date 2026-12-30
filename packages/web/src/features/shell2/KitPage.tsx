@@ -241,7 +241,7 @@ function KitPass2() {
         <p className={`${TYPE.meta} text-p1-text-2`}>
           <DefinitionTip
             term="Float"
-            definition="How many working days a task can slip before it moves the project finish."
+            definition="How many working days a task can slip before it moves the project finish or misses a deadline."
             asOf="2026-11-07T09:00:00Z"
           />
         </p>

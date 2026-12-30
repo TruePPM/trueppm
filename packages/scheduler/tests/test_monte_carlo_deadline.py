@@ -256,8 +256,8 @@ def _expire_after_sensitivity(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     clock = _fake_clock(monkeypatch)
     real = mc_run._duration_sensitivity
 
-    def slow(*args: Any) -> Any:
-        out = real(*args)
+    def slow(*args: Any, **kwargs: Any) -> Any:
+        out = real(*args, **kwargs)
         clock[0] += 60
         return out
 

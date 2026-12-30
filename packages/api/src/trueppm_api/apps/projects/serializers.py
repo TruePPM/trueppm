@@ -5686,7 +5686,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "this date on the project calendar. It is NOT a finish-no-later-than "
             "constraint and is not currently enforced by the CPM backward pass, so a "
             "later change to a predecessor can move the task's finish past this date. "
-            "Whether it becomes an enforced constraint is tracked in #3345."
+            "To record a date the task should finish by, write `deadline`."
         ),
     )
 
@@ -6148,8 +6148,9 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
             "notes",
             "planned_start",
             "planned_finish",
-            # Soft deadline (#690) — a persisted annotation, unlike the write-only
-            # ``planned_finish`` resize input above. Never read by the scheduler.
+            # Soft deadline (#690) — a stored date, unlike the write-only
+            # ``planned_finish`` resize input above. The scheduler measures late dates
+            # and float against it (ADR-1763).
             "deadline",
             "actual_start",
             "actual_finish",

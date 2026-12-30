@@ -80,7 +80,7 @@ class TaskData:
     # import has no previous run, so the importer seeds the hand-back from this.
     actual_finish_at_day_end: bool = False
     # <Deadline> as an ISO date string (#690) — MS Project's soft deadline, which
-    # maps one-to-one onto the annotation-only Task.deadline (ADR-1049 §4).
+    # maps one-to-one onto Task.deadline, which also pins no date (ADR-1049 §4).
     deadline: str | None = None
     predecessor_links: list[PredecessorLinkData] = field(default_factory=list)
     resource_assignments: list[AssignmentData] = field(default_factory=list)

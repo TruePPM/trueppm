@@ -350,7 +350,7 @@ function BacklogGroup({ sprintId, group, onRemoveTask, onOpenTask, iterationLowe
                 {t.is_critical && (
                   <span
                     className="tppm-mono text-xs border border-semantic-critical/40 text-semantic-critical bg-transparent rounded px-1 py-0.5"
-                    title="This task is on the critical path — delays here delay the project end date"
+                    title="This task is on the critical path — delays here delay the project end date or miss a deadline"
                     role="img"
                     aria-label="Critical path task"
                   >

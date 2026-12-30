@@ -801,7 +801,7 @@ export function buildSchedulePrintData(args: BuildSchedulePrintArgs): SchedulePr
     footer: {
       generatedAtLabel: args.generatedAtLabel,
       userName: args.userName,
-      signOff: 'Critical path computed by the CPM engine · float = 0 on highlighted tasks.',
+      signOff: 'Critical path computed by the CPM engine · highlighted tasks have no float or miss a deadline.',
       contentSha: args.contentSha ?? scheduleContentSha(rows, links, kpis),
     },
   };

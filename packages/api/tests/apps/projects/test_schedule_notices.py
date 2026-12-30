@@ -117,6 +117,25 @@ def test_a_first_schedule_sends_neither_notice(
     assert _notices(owner, CRITICAL) == []
 
 
+def test_a_deadline_only_critical_task_is_not_told_it_only_moves_the_finish(
+    project: Project, diamond: dict[str, Task], django_capture_on_commit_callbacks: Any
+) -> None:
+    """#804: "Short" keeps float to the project finish but misses its own deadline."""
+    owner = _person(project, "deadline_owner")
+    _assign(diamond["short"], owner)
+    _recalc(project, django_capture_on_commit_callbacks)
+    assert not Task.objects.get(pk=diamond["short"].pk).is_critical
+
+    Task.objects.filter(pk=diamond["short"].pk).update(deadline=date(2026, 1, 1))
+    _recalc(project, django_capture_on_commit_callbacks)
+
+    short = Task.objects.get(pk=diamond["short"].pk)
+    assert short.is_critical
+    assert short.total_float < 0
+    [notice] = _notices(owner, CRITICAL)
+    assert "any delay to it now moves the project finish or misses a deadline." in notice.body
+
+
 def test_a_slip_float_absorbs_tells_nobody(
     project: Project, diamond: dict[str, Task], django_capture_on_commit_callbacks: Any
 ) -> None:

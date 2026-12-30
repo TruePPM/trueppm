@@ -729,7 +729,7 @@ def record_monte_carlo_run(
     here behind IsAuthenticated) is normalized to ``None``.
 
     ``distribution`` is the size-bounded ``{histogram_buckets, confidence_curve,
-    sensitivity, targets, targets_truncated}`` payload (#1231) persisted so the
+    sensitivity, criticality, targets, targets_truncated}`` payload (#1231) persisted so the
     histogram survives cache expiry; ``None`` (legacy / no distribution) renders
     the empty-state prose on read.
 
@@ -1186,6 +1186,32 @@ def recalc_tasks_prefetch() -> Any:
     return Prefetch("tasks", queryset=queryset.order_by(*ENGINE_TASK_ORDER))
 
 
+def _effective_deadlines(db_tasks: list[Any]) -> dict[Any, date]:
+    """The deadline each task must meet, by primary key: the tightest of its own and its phases'.
+
+    A phase finishes by a date exactly when everything in it does, and phase rows are
+    stripped before the engine runs (:func:`build_sched_graph`), so their deadline is
+    handed to the rows beneath them here, where every caller converts its tasks
+    (ADR-1763). Keyed by project as well as path: a WBS path is unique only within one
+    project, and one caller converts the rows of several.
+    """
+    by_path = {
+        (t.project_id, str(t.wbs_path)): t.deadline
+        for t in db_tasks
+        if t.deadline is not None and t.wbs_path
+    }
+    result: dict[Any, date] = {t.pk: t.deadline for t in db_tasks if t.deadline is not None}
+    if not by_path:
+        return result
+    for t in db_tasks:
+        parts = str(t.wbs_path or "").split(".")
+        for depth in range(1, len(parts)):
+            phase = by_path.get((t.project_id, ".".join(parts[:depth])))
+            if phase is not None:
+                result[t.pk] = min(result.get(t.pk, phase), phase)
+    return result
+
+
 def build_sched_tasks(db_tasks: list[Any], *, suggest_approve: bool) -> list[Any]:
     """Convert Django ``Task`` rows into scheduler ``Task`` dataclasses.
 
@@ -1204,6 +1230,10 @@ def build_sched_tasks(db_tasks: list[Any], *, suggest_approve: bool) -> list[Any
             means a single ``None`` falls back to the deterministic duration.
             (No-op for the deterministic CPM pass, which ignores PERT, but applied
             uniformly so the two paths share one code path.)
+
+    ``Task.deadline`` becomes the engine's ``planned_finish``, a ceiling on late dates
+    that lets total float go negative and moves nothing (ADR-1763). An engine older
+    than 0.5 accepts the field and ignores it.
     """
     from datetime import timedelta
 
@@ -1223,6 +1253,7 @@ def build_sched_tasks(db_tasks: list[Any], *, suggest_approve: bool) -> list[Any
     # declared floor admits a published engine without it, which refuses the keyword.
     hands_back_edge = hasattr(SchedTask, "live_link_at_day_end")
     no_edge: dict[str, Any] = {}
+    deadlines = _effective_deadlines(db_tasks)
 
     return [
         SchedTask(
@@ -1233,6 +1264,7 @@ def build_sched_tasks(db_tasks: list[Any], *, suggest_approve: bool) -> list[Any
             # on duration only, so normalise at the boundary.
             duration=timedelta(days=0) if t.is_milestone else timedelta(days=t.duration),
             planned_start=effective_start_floor(t),
+            planned_finish=deadlines.get(t.pk),
             percent_complete=t.percent_complete,
             actual_start=t.actual_start,
             actual_finish=t.actual_finish,
@@ -1907,7 +1939,7 @@ def capture_forecast_snapshot(project_id: str | uuid.UUID, trigger: str) -> Any 
 
     # One aggregate query for the whole-project schedule shape. cpm_finish is the
     # latest task finish; total_float_days is the tightest slack across the project's
-    # incomplete leaves (negative = a constraint is breached; #5205 — see
+    # incomplete leaves (negative = a deadline cannot be met, ADR-1763; #5205 — see
     # _open_leaf_tightest_float for why finished work is left out).
     #
     # The population is Task.committed, NOT Task.objects (#3539). A snapshot must

@@ -1957,7 +1957,7 @@ export function drawTaskBar(
   // not satisfy 1.4.1 for the bar itself.
   const atRest = _chartOptions.criticalAtRest;
   // The drawer's predicate, so a framed bar and the drawer's "Why critical?"
-  // agree on every row: float 0 is critical, never near-critical, and no frame
+  // agree on every row: float 0 or less is critical, never near-critical, and no frame
   // is drawn until the project's threshold has loaded.
   const nearCriticalFrame =
     atRest != null &&

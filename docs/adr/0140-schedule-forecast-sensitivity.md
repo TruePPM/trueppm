@@ -122,8 +122,63 @@ state — never a faked ranking.
   backward pass (late-finish/float) — more engine work and more perf risk for a
   marginally different ranking. Deferred; the tornado is the lower-risk, equally
   defensible choice (decision confirmed with the requester).
+  *Superseded 2026-12-29 by the amendment below (#4134).*
 - **Reuse the existing PERT-spread "top drivers"**: rejected — it is not sensitivity
   (ignores network position) and is the very misrepresentation this ADR removes.
 - **A new `monte-carlo/sensitivity/` endpoint**: rejected — sensitivity is a property
   of the same simulation; splitting it would force a second simulation or a second
   round-trip for one coherent result.
+
+## Amendment (2026-12-29, #4134): criticality index, SSI and cruciality
+
+The deferral above no longer holds. A rank correlation says how closely the finish
+follows a task, not how often the task drives it, and a planner placing contingency needs
+both. The engine now adds the three measures commercial risk tools report beside duration
+sensitivity.
+
+**Definitions.** *Criticality index*: the share of runs in which the task is critical.
+*SSI*: criticality index x std(task duration) / std(project finish). *Cruciality*:
+|spearman(duration, finish)| over the runs where the task is critical, and none below 30
+such runs, because a correlation over a handful is near 1 by chance.
+
+**"Critical in a run" is about the project finish only.** A task is critical when any slip
+of it moves that run's finish. A deadline (ADR-1763) is not a second ceiling here:
+`schedule()` marks a task behind its deadline critical, Monte Carlo does not read
+deadlines, and a share that mixed the two would answer neither question. So on a project
+with one possible outcome the index is 0 or 1 and equals `is_critical` of the project
+**without its deadlines**. It is read from `schedule()` itself in that case, not
+reproduced.
+
+**A backward pass, not binding links.** The issue offered a cheaper test: walk back from
+the finish along the links that bind. It is wrong with calendar-day lags. When one day's
+slip of a predecessor moves its successor across a weekend by three, the predecessor has no
+float while the successor still has two days, and a walk that starts from critical
+successors never reaches it. The pass therefore carries late positions, by inverting the
+forward pass's own link tables.
+
+**The part of a day.** Sampled durations are continuous, so slack is too, and a task with a
+tenth of a day of it is not critical. A start at the opening of a day slips by whole days,
+as `schedule()` counts float; without that rule the two would disagree on whole-day runs.
+
+**Milestones are compared in working time**, like every Monte Carlo finish. `schedule()`
+also holds one to the day it is shown on, so a milestone at the start of the finish day can
+read as critical there and not in a run. The simulated share is never the larger.
+
+**Shared team capacity (ADR-1412) is not a link.** The delay a scrum task causes by taking
+capacity from another is not counted.
+
+**Cost and memory.** The pass reads the tornado's runs (at most
+`MC_SENSITIVITY_SUBSAMPLE`), consumes no random numbers, and keeps one boolean per task
+per run read. Late positions are dropped once their last predecessor has used them, so there
+is no further float64 matrix (#3824). Measured on one machine: 200 tasks x 10,000 runs
+0.25 s to 0.28 s, 5,000 x 500 0.56 s to 0.81 s, 20,000 x 1,000 5.2 s to 7.7 s with peak
+memory 476 MB to 479 MB.
+
+**Contract.** `TaskSensitivity` gains three optional fields, appended. The ranking and its
+cap are unchanged. `MonteCarloResult.criticality_index` maps every unfinished task to its
+share, because the tasks that matter most to it (a fixed duration, a milestone) have no
+place in a list of correlations. The API serves the top 20 of it as `criticality`, and adds
+to `sensitivity` any task in the top 20 by SSI or cruciality, so that no measure is ranked
+from rows another measure picked. An API on an older engine serves neither.
+
+**No Rust port** (ADR-1573). Monte Carlo was never in that engine.

@@ -129,7 +129,10 @@ class ScheduleResult:
     Each task in ``tasks`` carries early/late start and finish, total float, free
     float, and an ``is_critical`` flag. ``free_float``, ``total_float``, and
     ``is_critical`` all account for every dependency type (FS/SS/FF/SF) per the
-    standard critical-path float definitions.
+    standard critical-path float definitions, and for deadlines
+    (``Task.planned_finish``): ``total_float`` is negative on a task that must move
+    earlier for a deadline to be met, and ``is_critical`` means ``total_float <= 0``
+    on work that is not complete.
 
     Task ordering contract (#1862): **the order of tasks in** ``tasks`` **is
     unspecified.** The Python engine happens to preserve input order and the
@@ -183,7 +186,7 @@ class ScheduleResult:
         tasks: Copies of the input tasks with every CPM field populated. Order
             is unspecified; look tasks up by ``id``.
         critical_path: Ids of every critical task, in topological order (not a
-            single chain).
+            single chain). Tasks behind a deadline are listed too.
         driving_edges: Dependencies that bind their successor or have zero
             relationship free float, sorted deterministically.
     """
@@ -274,20 +277,45 @@ class TaskSensitivity:
         task_id: Id of the task whose duration is measured.
         index: Absolute Spearman rank correlation in [0, 1] between the task's
             sampled duration and the project's completion offset.
+        criticality_index: Share of the simulated runs, in [0, 1], in which the task is
+            on the critical path: any slip of it would move that run's project finish.
+            Measured to the project finish only, so a deadline (``Task.planned_finish``)
+            does not count.
+        ssi: Schedule sensitivity index: ``criticality_index`` times the standard
+            deviation of the task's duration over that of the project finish. Not
+            negative, and not bounded by 1: a task that varies more than the finish
+            does can exceed it.
+        cruciality: Absolute Spearman rank correlation in [0, 1] between the task's
+            duration and the finish over **only the runs where the task is critical**.
+            Equal to ``index`` for a task critical in every run. ``None`` when it was
+            critical in fewer than 30 of the runs read, too few to correlate, or when
+            its duration or the finish did not vary over them.
+
+    The last three are ``None`` on an entry built without them.
     """
 
     task_id: str
     index: float
+    criticality_index: float | None = None
+    ssi: float | None = None
+    cruciality: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Return this sensitivity entry as a JSON-serializable dict.
 
         Returns:
-            ``{"task_id", "index"}`` — the correlation of this task's sampled
-            duration with the project finish. Tasks with no sampled variance are
+            ``{"task_id", "index", "criticality_index", "ssi", "cruciality"}``.
+            ``index`` is the correlation of this task's sampled duration with the
+            project finish. Tasks with no sampled variance are
             absent from the list entirely rather than reported as ``0``.
         """
-        return {"task_id": self.task_id, "index": self.index}
+        return {
+            "task_id": self.task_id,
+            "index": self.index,
+            "criticality_index": self.criticality_index,
+            "ssi": self.ssi,
+            "cruciality": self.cruciality,
+        }
 
 
 _Date = date  # ``Percentile.date`` shadows the name inside its own class body
@@ -477,6 +505,14 @@ class MonteCarloResult:
             otherwise (#4135).
         cost: Cost percentiles priced from the same runs as the dates, when
             ``monte_carlo(cost=...)`` asked for them; ``None`` otherwise (#4809).
+        criticality_index: For every task that is not complete, the share of runs in
+            [0, 1] in which it is on the critical path (#4134): any slip of it would move
+            that run's project finish. Milestones and tasks with a fixed duration are
+            included, which ``sensitivity`` leaves out. Read over the same runs as
+            ``sensitivity``, the first ``MC_SENSITIVITY_SUBSAMPLE``. When no duration
+            varies, each value is 0 or 1 and equals ``Task.is_critical`` of a project
+            without deadlines: only the project finish counts here, so a task that is
+            critical solely because of a deadline reads 0.
     """
 
     project_id: str
@@ -489,6 +525,7 @@ class MonteCarloResult:
     samples: MonteCarloSamples | None = field(default=None, compare=False)
     targets: dict[str, TargetForecast] | None = None
     cost: CostForecast | None = None
+    criticality_index: dict[str, float] = field(default_factory=dict)
 
     def __init__(
         self,
@@ -509,6 +546,7 @@ class MonteCarloResult:
         samples: MonteCarloSamples | None = None,
         targets: dict[str, TargetForecast] | None = None,
         cost: CostForecast | None = None,
+        criticality_index: dict[str, float] | None = None,
     ) -> None:
         """Build a Monte Carlo result from legacy keywords or ``percentiles=``.
 
@@ -544,6 +582,8 @@ class MonteCarloResult:
                 defaults to ``None``.
             cost: Cost percentiles from the same runs (#4809). Keyword-only;
                 defaults to ``None``.
+            criticality_index: Critical-path share per unfinished task (#4134).
+                Keyword-only; defaults to an empty dict.
 
         Raises:
             TypeError: If both forms are given, if neither is complete, or if
@@ -583,6 +623,7 @@ class MonteCarloResult:
         self.samples = samples
         self.targets = targets
         self.cost = cost
+        self.criticality_index = {} if criticality_index is None else criticality_index
 
     def __repr__(self) -> str:
         """Summarize the result: run count, the confidence-level dates, a few ids.
@@ -658,7 +699,8 @@ class MonteCarloResult:
             serializing), the duration-sensitivity tornado, and each percentile's
             edge-of-day reading (``p50_at_day_start`` etc., #4204), and
             ``velocity_saturated_runs`` (#2469), and ``velocity_fallback_reasons``
-            as a list (#5013). ``targets`` (a list of
+            as a list (#5013), and ``criticality_index`` as a map of task id to share
+            (#4134). ``targets`` (a list of
             :meth:`TargetForecast.to_dict`, #4135) and ``cost``
             (:meth:`CostForecast.to_dict`, #4809) are each
             added only when the run computed them, so a default run's shape is
@@ -677,6 +719,7 @@ class MonteCarloResult:
             "sensitivity": [s.to_dict() for s in self.sensitivity],
             "velocity_saturated_runs": self.velocity_saturated_runs,
             "velocity_fallback_reasons": list(self.velocity_fallback_reasons),
+            "criticality_index": dict(self.criticality_index),
         }
         if self.targets is not None:
             out["targets"] = [t.to_dict() for t in self.targets.values()]

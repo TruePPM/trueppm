@@ -9,8 +9,10 @@ violation is evidence for a bug report, not a reason to refuse a schedule.
 
 The checks, cheapest first:
 
-* ``negative_float``: ``total_float >= 0`` on every live task.
-* ``critical_float_mismatch``: ``is_critical`` holds exactly when ``total_float == 0``
+* ``negative_float``: ``total_float >= 0`` on every live task, unless some live task has
+  a deadline before the project finish (ADR-1763), the only thing that can make float
+  negative; ``free_float >= 0`` always.
+* ``critical_float_mismatch``: ``is_critical`` holds exactly when ``total_float <= 0``
   on a live task.
 * ``finish_not_critical_max``: the project finish equals the latest ``early_finish``
   among the critical tasks, unless a completed task sets it.
@@ -194,13 +196,22 @@ def _live(task: Any) -> bool:
 
 
 def check_negative_float(result: Any) -> bool:
-    """``True`` when every live task has ``total_float >= 0``."""
-    return all(t.total_float >= _ZERO for t in result.tasks if _live(t))
+    """``True`` when no live task has a negative float a deadline does not explain."""
+    live = [t for t in result.tasks if _live(t)]
+    if any(t.free_float < _ZERO for t in live):
+        return False
+    # The API hands a phase's deadline to its leaves, so every deadline is on a row here.
+    if any(
+        getattr(t, "planned_finish", None) is not None and t.planned_finish < result.project_finish
+        for t in live
+    ):
+        return True
+    return all(t.total_float >= _ZERO for t in live)
 
 
 def check_critical_float(result: Any) -> bool:
-    """``True`` when ``is_critical`` holds exactly when ``total_float == 0`` (live tasks)."""
-    return all(bool(t.is_critical) == (t.total_float == _ZERO) for t in result.tasks if _live(t))
+    """``True`` when ``is_critical`` holds exactly when ``total_float <= 0`` (live tasks)."""
+    return all(bool(t.is_critical) == (t.total_float <= _ZERO) for t in result.tasks if _live(t))
 
 
 def check_finish_is_critical_max(result: Any) -> bool:

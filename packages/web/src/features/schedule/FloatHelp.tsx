@@ -22,11 +22,12 @@ export function FloatHelp() {
           <ul className="flex flex-col gap-1 text-xs text-neutral-text-secondary">
             <li>
               <strong className="text-neutral-text-primary">Total float</strong> — slip before the{' '}
-              <em>project finish</em> moves. Zero means the task is on the critical path.
+              <em>project finish</em> moves or a deadline is missed. Zero means the task is on the
+              critical path.
             </li>
             <li>
               <strong className="text-neutral-text-primary">Free float</strong> — slip before the{' '}
-              <em>next task</em> has to move. Never larger than total float.
+              <em>next task</em> has to move. Never below zero.
             </li>
           </ul>
           <p>
@@ -35,8 +36,9 @@ export function FloatHelp() {
             row cannot both use all of theirs.
           </p>
           <p className="text-xs text-neutral-text-secondary">
-            A negative value means the task is already late against the project finish. A dash means
-            the schedule has not been calculated for this row yet, which is not the same as zero.
+            A negative total float means a deadline cannot be met: -3d is 3 working days behind. The
+            deadline is on this task, its phase, or a task that follows it. A dash means the
+            schedule has not been calculated for this row yet, which is not the same as zero.
           </p>
         </div>
       }

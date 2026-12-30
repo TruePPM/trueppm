@@ -80,7 +80,7 @@ print(schedule(estimated).project_finish)  # 2026-01-23: the CPM finish, the opt
 print(forecast.p50, forecast.p80, forecast.p95)  # 2026-01-27 2026-01-29 2026-02-03 (0.4.0, the latest stable, prints P95 2026-02-02)
 ```
 
-The [notebooks](https://gitlab.com/trueppm/trueppm/-/tree/main/packages/scheduler/notebooks) are executable versions of these examples.
+The [notebooks](https://docs.trueppm.com/embedding/notebooks/) are runnable walkthroughs, with links to open them in Colab or nbviewer. Step-by-step pages: [critical path method in Python](https://docs.trueppm.com/embedding/critical-path-method-python/), [Monte Carlo schedule risk in Python](https://docs.trueppm.com/embedding/monte-carlo-schedule-risk-python/) and [PERT estimates in Python](https://docs.trueppm.com/embedding/pert-estimate-python/).
 
 ## Read the result: which date to commit to
 
@@ -93,7 +93,7 @@ The [notebooks](https://gitlab.com/trueppm/trueppm/-/tree/main/packages/schedule
 | `p80` | 4 in 5 runs finished by this date | **Internal and stakeholder plans** |
 | `p95` | 19 in 20 runs finished by this date | Contracts, launches, regulatory submissions |
 
-If `p50 == p80 == p95`, nothing that drives the finish varied. Add estimates to the tasks that drive the date; `forecast.sensitivity` ranks them.
+If `p50 == p80 == p95`, nothing that drives the finish varied. Add estimates to the tasks that drive the date; `forecast.sensitivity` ranks them, and `forecast.criticality_index` says how often each one is on the critical path.
 
 For work in progress, draw each bar from `scheduled_start`, not `early_start`, which is where the *remaining* work begins:
 
@@ -119,7 +119,7 @@ More on [reading the result](https://docs.trueppm.com/embedding/scheduler-guide/
 2. **Lag and lead snap forward, never back.** A date landing on a non-working day moves to the next working day.
 3. **Whole days only.** A sub-day duration or lag is refused. `Calendar.hours_per_day` and `timezone` change no date.
 4. **`schedule()` schedules every task as a leaf.** A summary (phase) row needs expanding first, or `children_map` from 0.5. Otherwise it is scheduled as ordinary work, with no error.
-5. **The only date constraint is start-no-earlier-than** (`planned_start`). There are no deadlines or finish constraints, and `planned_finish` is inert.
+5. **The only date constraint is start-no-earlier-than** (`planned_start`). There are no finish constraints. From 0.5, `planned_finish` is a deadline: it moves no date, but `total_float` goes negative by the working days a task is behind it. Earlier versions ignore it.
 
 Where these differ from MS Project and Primavera P6, and every other modeling rule, is in [Scheduler Conventions](https://docs.trueppm.com/features/scheduler-conventions/).
 

@@ -69,8 +69,16 @@ const TASKS = [
   // The pair's whole reason for existing: eight days of project slack, but this
   // row's own successor starts in two, so it has two.
   { ...baseRow, id: 'gap', wbs_path: '2', name: 'Cladding order', total_float: 8, free_float: 2 },
-  // Already late against the project finish.
-  { ...baseRow, id: 'late', wbs_path: '3', name: 'Permit renewal', total_float: -3, free_float: -3 },
+  // Three days behind a deadline, as the server sends it: critical, no free float.
+  {
+    ...baseRow,
+    id: 'late',
+    wbs_path: '3',
+    name: 'Permit renewal',
+    is_critical: true,
+    total_float: -3,
+    free_float: 0,
+  },
   // CPM has not reached this row. Not zero.
   { ...baseRow, id: 'raw', wbs_path: '4', name: 'Snagging' },
 ];
@@ -114,7 +122,9 @@ test.describe('Schedule float columns — Waterfall (#3344)', () => {
     await expect(gap.getByRole('gridcell', { name: 'Total float: 8 working days' })).toHaveText(
       '8d',
     );
-    await expect(gap.getByRole('gridcell', { name: 'Free float: 2 working days' })).toHaveText('2d');
+    await expect(gap.getByRole('gridcell', { name: 'Free float: 2 working days' })).toHaveText(
+      '2d',
+    );
   });
 
   test('a negative float says "late" in words, not only in red', async ({ page }) => {

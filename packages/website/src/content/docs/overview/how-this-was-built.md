@@ -146,7 +146,7 @@ scheduling engine because it is the core IP:
 
 - **Property-based testing** generates thousands of inputs and checks invariants that
   must always hold — a task never starts before its predecessor finishes, float is
-  never negative — instead of a handful of hand-picked examples.
+  never negative without a deadline — instead of a handful of hand-picked examples.
 - **Contract fuzzing** drives every documented API operation with generated input and
   flags any unhandled 500 or response that violates the published OpenAPI schema.
 - **Mutation testing** deliberately corrupts the source — flips a comparison, negates

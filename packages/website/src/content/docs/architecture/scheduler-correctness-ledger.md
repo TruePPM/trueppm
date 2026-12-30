@@ -103,13 +103,15 @@ has no defect.
 | Behavior | Status | Evidence | Applies to |
 |---|---|---|---|
 | Start-no-earlier-than (`planned_start`) holds a task | Verified | [`tests/test_cpm_oracle.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_cpm_oracle.py) | 0.4, 0.5 |
-| No finish, must-start-on, as-late-as-possible or deadline constraint; `planned_finish` is inert | Deliberate limitation | [#3345](https://gitlab.com/trueppm/trueppm/-/issues/3345), [#804](https://gitlab.com/trueppm/trueppm/-/issues/804), [`tests/test_reserved_fields_inert.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_reserved_fields_inert.py) | 0.5 |
+| No finish, must-start-on or as-late-as-possible constraint | Deliberate limitation | [#3345](https://gitlab.com/trueppm/trueppm/-/issues/3345) | 0.4, 0.5 |
+| A deadline (`planned_finish`) moves no early date, and the late starts it sets are the latest the forward pass accepts | Verified | [`tests/test_deadline_negative_float.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_deadline_negative_float.py) | 0.5 |
+| The Rust/WASM engine ignores a deadline | Deliberate limitation | [ADR-1763](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/adr/1763-deadline-driven-negative-float.md), [`tests/test_deadline_negative_float.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_deadline_negative_float.py) | 0.5 |
 
 ## Float and the critical path
 
 | Behavior | Status | Evidence | Applies to |
 |---|---|---|---|
-| Total float is never negative, and the critical-path tasks have zero total float | Verified | [`tests/test_cpm_invariants.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_cpm_invariants.py) | 0.4, 0.5 |
+| With no deadline, total float is never negative and the critical-path tasks have zero total float | Verified | [`tests/test_cpm_invariants.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_cpm_invariants.py) | 0.4, 0.5 |
 | Total and free float hold under a slip: slipping by the float moves nothing, one day more does | Verified | [`tests/test_cpm_oracle.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_cpm_oracle.py) | 0.5 (changed since 0.4.0) |
 | Milestone total float is the working-day span between the shown early and late starts | Verified | [`tests/test_total_float_shown_span.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_total_float_shown_span.py) | 0.5 |
 | Some invariant assertions are true by construction and prove less than their names | Not independently verified | [#5041](https://gitlab.com/trueppm/trueppm/-/issues/5041) | 0.5 |
@@ -125,6 +127,8 @@ has no defect.
 | Network-level percentiles on 0.4, including plain FS and SS networks of work: 0.4's one shared random stream makes seeded run-for-run parity with the reference impossible | Not independently verified | The shared stream is the reason: [`tests/oracle/reference_monte_carlo.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/oracle/reference_monte_carlo.py) reproduces the 0.5 per-task streams, which 0.4 does not have | 0.4 |
 | Velocity and throughput sampling for agile tasks, and shared team capacity | Not independently verified | [`tests/test_monte_carlo_agile.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_monte_carlo_agile.py), [`tests/test_monte_carlo_velocity.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_monte_carlo_velocity.py), [`tests/test_monte_carlo_shared_capacity.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_monte_carlo_shared_capacity.py), [#5333](https://gitlab.com/trueppm/trueppm/-/issues/5333) | 0.5 (changed since 0.4.0) |
 | Per-milestone percentiles | Not independently verified | [`tests/test_monte_carlo_milestones.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_monte_carlo_milestones.py), [#5333](https://gitlab.com/trueppm/trueppm/-/issues/5333) | 0.5 |
+| The criticality index: a two-branch network against the closed-form probability, and whole-day runs of work against `schedule()` task by task, and part-day runs against holding each task back and simulating again, over all four link types, lags, two working weeks and progress | Verified | [`tests/test_monte_carlo_criticality.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_monte_carlo_criticality.py), [#4134](https://gitlab.com/trueppm/trueppm/-/issues/4134) | 0.5 |
+| The criticality index reads a milestone in working time, so it can be lower than `is_critical` for one shown at the start of the finish day, or for the work that feeds it | Deliberate limitation | [`tests/test_monte_carlo_criticality.py`](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/tests/test_monte_carlo_criticality.py), [#4134](https://gitlab.com/trueppm/trueppm/-/issues/4134) | 0.5 |
 | PERT estimates are fitted by moments to the PERT mean and (P-O)/6, not a lambda=4 Beta-PERT | Deliberate limitation | [#4133](https://gitlab.com/trueppm/trueppm/-/issues/4133), [ADR-1245](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/adr/1245-pert-sampler-moment-fit-convention.md) | 0.4, 0.5 |
 | Every sampled duration is floored at the planned duration | Deliberate limitation | [#3765](https://gitlab.com/trueppm/trueppm/-/issues/3765) | 0.4, 0.5 |
 | A percentile can land before the CPM finish on FF or SF networks | Deliberate limitation | [#3806](https://gitlab.com/trueppm/trueppm/-/issues/3806) | 0.4, 0.5 |
@@ -215,9 +219,7 @@ what 0.5 commits to.
 
 May also land in 0.5, but not yet committed (reserve, stretch, or not yet
 triaged): the calendar-day-versus-working-day lag question
-([#2535](https://gitlab.com/trueppm/trueppm/-/issues/2535)), deadline-driven
-negative float, shown as "behind committed date" in CPM output
-([#804](https://gitlab.com/trueppm/trueppm/-/issues/804)), and the remaining
+([#2535](https://gitlab.com/trueppm/trueppm/-/issues/2535)), and the remaining
 MS-Project-parity gaps
 ([#4327](https://gitlab.com/trueppm/trueppm/-/issues/4327),
 [#4319](https://gitlab.com/trueppm/trueppm/-/issues/4319)).

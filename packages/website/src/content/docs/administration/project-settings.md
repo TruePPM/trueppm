@@ -368,7 +368,8 @@ The near-critical threshold ships in 0.5, together with the driving-chain view i
 shades (ADR-1381).
 :::
 
-A task is **critical** when its total float is zero. It is **near-critical** when it
+A task is **critical** when its total float is zero (from 0.5, zero or less, which
+includes a task that misses a deadline). It is **near-critical** when it
 has float, but no more than the **near-critical threshold** —
 `near_critical_threshold_days`, counted in **working days**, default **10** (two
 weeks). The driving-chain view marks near-critical tasks amber and returns the same

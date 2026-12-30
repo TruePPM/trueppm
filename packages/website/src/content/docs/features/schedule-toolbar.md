@@ -228,7 +228,7 @@ The task list shows ten columns in **Grid**, eight of them on every project and 
 | Finish | 74 px | Computed early finish (read-only). |
 | % | 44 px | Percent complete. |
 | Owner | 72 px | Up to three 24 px assignee avatars overlapping; "+N" overflow chip. Each avatar's allocation is stated beside the cluster as a positional run — `100%` for one owner, `100/50%` for two, in avatar order. At two or more owners the run is wider than the default column and clips with an ellipsis; widen the column to read it in full. Screen readers get the same figures from the cell itself, which announces as `Owner: Alice Chen (100%), Bob Martinez (50%)`. |
-| Float | 56 px | Total float in working days (`8d`) — how long this row can slip before the project finish moves. Read-only. |
+| Float | 56 px | Total float in working days (`8d`) — how long this row can slip before the project finish moves (from 0.5, or a deadline is missed). Read-only. |
 | Free | 56 px | Free float in working days (`2d`) — how long it can slip before its own successor has to move. Read-only. |
 
 Column widths are persisted per-browser under `trueppm.schedule.columnWidths.v5`.

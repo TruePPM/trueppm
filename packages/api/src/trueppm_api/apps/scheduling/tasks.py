@@ -550,7 +550,7 @@ def execute_monte_carlo_task_run(
     from trueppm_api.apps.projects.models import Project
     from trueppm_api.apps.scheduling.views import (
         MC_TASK_NAME,
-        _qualified_drivers,
+        _qualified_risk_drivers,
         _qualified_targets,
         mc_worker_authorization,
         simulate_and_record_monte_carlo,
@@ -609,7 +609,7 @@ def execute_monte_carlo_task_run(
                 run_project = Project.objects.only("id", "code").get(pk=project_id)
                 summary["result"] = {
                     **result,
-                    "sensitivity": _qualified_drivers(run_project, result.get("sensitivity")),
+                    **_qualified_risk_drivers(run_project, result),
                     "targets": _qualified_targets(run_project, result.get("targets", [])),
                 }
             tracker.set_result(summary)

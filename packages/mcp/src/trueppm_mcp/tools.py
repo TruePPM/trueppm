@@ -458,13 +458,13 @@ def _schedule_summary_why(
             # rows, so state it as an upper bound rather than a confident driver count.
             segments.append(
                 f"driven by up to {critical_task_count} critical-path row(s) (the count "
-                "may include phase rows — see caveat) — zero float, so any slip moves "
-                "the finish"
+                "may include phase rows — see caveat) — no float, so any slip moves "
+                "the finish or misses a deadline"
             )
         else:
             segments.append(
-                f"driven by {critical_task_count} critical-path task(s) — zero float, so "
-                "any slip moves the finish"
+                f"driven by {critical_task_count} critical-path task(s) — no float, so "
+                "any slip moves the finish or misses a deadline"
             )
     if not segments:
         return {}
@@ -489,15 +489,22 @@ def _task_why(payload: Mapping[str, Any]) -> dict[str, Any]:
     is_critical = payload.get("is_critical")
     total_float = payload.get("total_float")
 
-    if is_critical is True:
+    if isinstance(total_float, int) and total_float < 0:
+        # Only a deadline can make float negative (ADR-1763); it may be on this task or
+        # on one it feeds, which the derivation names.
+        explanation = (
+            f"This task is {-total_float} working day(s) behind a deadline: its own, its "
+            "phase's, or that of a task it feeds."
+        )
+    elif is_critical is True:
         explanation = (
             "This task is on the critical path (zero total float) — any slip moves the "
-            "project finish."
+            "project finish or misses a deadline."
         )
     elif is_critical is False and isinstance(total_float, int):
         explanation = (
             f"This task has {total_float} working day(s) of total float before a slip "
-            "affects the project finish."
+            "affects the project finish or misses a deadline."
         )
     elif is_critical is False:
         explanation = "This task is not on the critical path."
@@ -1768,7 +1775,10 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         Includes a compact ``why`` — the P80 risk premium over the deterministic CPM
         finish and the single largest duration-sensitivity driver — so the percentile
         is explained by default. Cite tasks by ``qualified_id`` (``PLAT-T-10``): each
-        ``sensitivity`` row and ``why.top_driver`` carry it. Call
+        ``sensitivity`` row and ``why.top_driver`` carry it. From 0.5
+        ``criticality`` ranks tasks by the share of runs they were on the critical path
+        in, and each ``sensitivity`` row adds ``criticality_index``, ``ssi`` and
+        ``cruciality``. Call
         ``get_schedule_derivation`` (quantity=p50/p80/p95) for the full per-driver
         breakdown.
 

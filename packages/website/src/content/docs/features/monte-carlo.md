@@ -385,6 +385,14 @@ the forecast is measured against. Every field is described in the
 [API reference](/api/reference/scheduling/#latest-and-history).
 
 :::note[Ships in 0.5]
+**What's holding the date** will rank tasks by four measures: how closely the finish
+follows a task's duration, how often the task is on the critical path (its criticality
+index), the schedule sensitivity index, and cruciality. See
+[the Forecast bar](/features/schedule/view/#forecast) for the picker and
+[what each one means](/features/scheduler/#criticality-ssi-and-cruciality).
+:::
+
+:::note[Ships in 0.5]
 The commitment comparison ships in 0.5 (ADR-1314). In 0.4 the
 forecast has none.
 :::

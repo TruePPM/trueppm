@@ -559,7 +559,7 @@ def _working_days_between(start: date, end: date, calendar: Calendar) -> int:
     """Count working days in [start, end) — start inclusive, end exclusive.
 
     Used to compute total float: working_days_between(early_start, late_start).
-    Returns 0 when end <= start.
+    Returns 0 when end <= start; :func:`_signed_working_days_between` keeps the sign.
 
     Counted arithmetically rather than day by day (#4161): mask days in the span,
     minus mask days inside each exception run that overlaps it. It backs
@@ -582,6 +582,18 @@ def _working_days_between(start: date, end: date, calendar: Calendar) -> int:
     if calendar.exceptions:
         count -= calendar._exception_mask_days(lo, hi)
     return count
+
+
+def _signed_working_days_between(start: date, end: date, calendar: Calendar) -> int:
+    """:func:`_working_days_between`, negative when ``end`` is before ``start``.
+
+    Only total float against a deadline needs the sign (ADR-1763). The clamp in
+    :func:`_working_days_between` stays: link slack, Monte Carlo and the public
+    :class:`WorkingDayCounter` rely on an inverted span counting as empty.
+    """
+    if end < start:
+        return -_working_days_between(end, start, calendar)
+    return _working_days_between(start, end, calendar)
 
 
 class WorkingDayCounter:

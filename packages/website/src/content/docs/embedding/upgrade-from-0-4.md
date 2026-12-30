@@ -71,6 +71,10 @@ A stored baseline of P50, P80 and P95 from a seeded 0.4 run will not match a see
 
 Re-record your baselines once on 0.5; from then on seeded results are reproducible again. Do not compare a 0.4 seeded run to a 0.5 one to decide whether a project got worse.
 
+### `planned_finish` is now a deadline
+
+0.4 accepted `Task.planned_finish` and ignored it. 0.5 bounds the backward pass with it, so a task that stores a value there can get different `late_start`, `late_finish`, `total_float`, `free_float` and `is_critical`, and a different `critical_path`. `total_float` can be negative when the date cannot be met, and a task is critical when `total_float <= 0` and it is not complete. Early dates, the project finish and Monte Carlo percentiles do not change. `ContributionKind` gains `DEADLINE`, so handle it wherever you match on the kind. If you used the field to store something that is not a deadline, move that value elsewhere.
+
 ## 3. Rules that move a date on unchanged input
 
 These change a date `schedule()` returns, with no change to your data. Run both versions on a representative project and compare `early_start`, `early_finish` and `project_finish` before you ship.
@@ -97,7 +101,8 @@ If you persist schedule output, new fields round-trip it: persist `milestone_lin
 3. Replace any import of `trueppm_scheduler.engine.nx`.
 4. Load your stored project documents with `Project.from_json()` and remove any key it refuses.
 5. Re-record stored seeded percentiles, or set `runs=1_000` and expect them to differ regardless.
-6. Compare dates for a few real projects between 0.4 and 0.5, using section 3 to explain differences.
-7. Read the [changelog](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/CHANGELOG.md) for anything this page does not name that touches a feature you use.
+6. Check whether you set `planned_finish` on any task; it is now a deadline.
+7. Compare dates for a few real projects between 0.4 and 0.5, using section 3 to explain differences.
+8. Read the [changelog](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/CHANGELOG.md) for anything this page does not name that touches a feature you use.
 
 A wrong date after upgrading may be a defect: see [How to report a scheduling bug](/overview/known-issues/#how-to-report-a-scheduling-bug).

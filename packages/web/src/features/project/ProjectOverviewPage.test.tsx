@@ -790,6 +790,12 @@ describe('CriticalPathPanel', () => {
     expect(screen.getByText(/total slack: -3d/i)).toBeInTheDocument();
   });
 
+  it('says a negative-float task is behind a deadline, not that a slip would cost one', () => {
+    renderPanel([{ id: 't1', name: 'Foundation', duration: 10, total_float: -3 }]);
+    expect(screen.getByText(/behind a deadline by 3 working days\./i)).toBeInTheDocument();
+    expect(screen.queryByText(/any slip here/i)).not.toBeInTheDocument();
+  });
+
   it('shows dash for total slack when null', () => {
     renderPanel([{ id: 't1', name: 'Foundation', duration: 10, total_float: null }]);
     expect(screen.getByText(/total slack: —/i)).toBeInTheDocument();

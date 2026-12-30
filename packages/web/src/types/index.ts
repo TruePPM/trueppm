@@ -399,13 +399,14 @@ export interface Task {
   pessimisticDuration?: number | null;
   /** Approval state in suggest_approve mode; null in open/pm_only modes. */
   estimateStatus?: 'pending' | 'accepted' | null;
-  /** Total float in working days from CPM; negative = already late. Absent until CPM runs. */
+  /** Total float in working days from CPM; negative = days behind a deadline. Absent until CPM runs. */
   totalFloat?: number | null;
   /**
    * Free float in working days from CPM — how far this task can slip before it
    * delays its own successors, as opposed to {@link totalFloat}, which measures
    * the slip the *project finish* absorbs. Free float is therefore ≤ total float
-   * for any task with a successor, and equal to it for a task with none.
+   * for any task with a successor, and equal to it for a task with none; when a
+   * missed deadline makes total float negative, free float is 0.
    * Absent until CPM runs.
    */
   freeFloat?: number | null;
@@ -1128,6 +1129,23 @@ export interface McSensitivity {
   taskId: string;
   /** Absolute rank correlation with the project finish, 0–1. */
   index: number;
+  /** Share of runs in which the task was on the critical path, 0–1. */
+  criticalityIndex?: number | null;
+  /** Schedule sensitivity index: criticality times duration spread over finish spread. */
+  ssi?: number | null;
+  /** `index` over only the runs where the task was critical; null when too few were. */
+  cruciality?: number | null;
+}
+
+/**
+ * One entry in the critical-path ranking of a Monte Carlo run. Separate from
+ * {@link McSensitivity} because a fixed-duration task or a milestone can be here: neither
+ * has a duration to correlate, and either can drive the finish.
+ */
+export interface McCriticality {
+  taskId: string;
+  /** Share of runs in which the task was on the critical path, 0–1. */
+  criticalityIndex: number;
 }
 
 /**
@@ -1272,6 +1290,11 @@ export interface MonteCarloResult {
    * persisted) — consumers degrade gracefully, same as `confidenceCurve`.
    */
   sensitivity: McSensitivity[];
+  /**
+   * Tasks by how often they were on the critical path, highest first and capped
+   * server-side. Undefined on a run recorded before it was measured.
+   */
+  criticality?: McCriticality[];
   /**
    * Why the forecast does (or doesn't) carry an uncertainty band (issue 1340).
    * Optional for resilience against cached/persisted payloads written before the

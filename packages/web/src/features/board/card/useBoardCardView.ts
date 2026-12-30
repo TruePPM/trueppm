@@ -134,6 +134,16 @@ interface SignalFacts {
   floatDays: number;
 }
 
+/**
+ * The float a card shows. A critical task has none, so it reads 0 even before its float
+ * is known, but one behind a deadline is critical *and* negative, and the days it is
+ * behind are the point of the signal: clamping it to 0 hid them.
+ */
+export function cardFloatDays(task: Pick<Task, 'isCritical' | 'totalFloat'>): number {
+  const float = task.totalFloat ?? 0;
+  return task.isCritical ? Math.min(float, 0) : float;
+}
+
 function deriveSignals(task: Task, isScheduled: boolean): SignalFacts {
   const predecessorCount = task.predecessorCount ?? 0;
   const linkedRisksCount = task.linkedRisksCount ?? 0;
@@ -151,8 +161,7 @@ function deriveSignals(task: Task, isScheduled: boolean): SignalFacts {
     showChain: predecessorCount > 0,
     showRisk: linkedRisksCount > 0 && linkedRisksMaxSeverity !== null && linkedRisksMaxSeverity > 0,
     hasFloatData,
-    // CP tasks have 0d float by definition; otherwise show totalFloat when set.
-    floatDays: task.isCritical ? 0 : (task.totalFloat as number),
+    floatDays: cardFloatDays(task),
   };
 }
 

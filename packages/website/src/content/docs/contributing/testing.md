@@ -103,7 +103,7 @@ scheduler because it is the core IP:
 
 - **Property-based testing** (Hypothesis) generates thousands of inputs and checks
   invariants that must always hold — a schedule never starts a task before its
-  predecessor finishes, float is never negative — rather than a handful of
+  predecessor finishes, float is never negative without a deadline — rather than a handful of
   hand-picked examples. Runs as a deterministic gate on every scheduler MR and,
   under a large stochastic budget, nightly via `scheduler:fuzz-deep`.
 - **Contract fuzzing** (Schemathesis) drives every documented API operation with

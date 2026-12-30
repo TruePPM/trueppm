@@ -209,7 +209,7 @@ TruePPM ships its own canvas Schedule renderer in `packages/web/src/features/sch
 | Bar type | Token | Meaning |
 |----------|-------|---------|
 | Normal | `barNormal` | Standard task, not on the critical path |
-| Critical | `barCritical` (`semantic-critical`) | Task is on the critical path (total float = 0). Drawn as a **dashed** red frame around the bar's state color, so it stays distinct from the solid selection ring without relying on hue |
+| Critical | `barCritical` (`semantic-critical`) | Task is on the critical path (total float = 0; from 0.5, zero or less, which includes a task that misses a deadline). Drawn as a **dashed** red frame around the bar's state color, so it stays distinct from the solid selection ring without relying on hue |
 | Complete | `barComplete` (`semantic-on-track`) | Task marked as 100% complete |
 | Summary | `barSummary` 8px tall | WBS parent / summary row |
 | Milestone | Diamond | Zero-duration event (`is_milestone=true`), drawn at the instant it sits on: a milestone that follows work sits at the **end** of its day, exactly where its predecessor's bar ends (`milestone_at_day_end=true`); one held by the project start or a start-no-earlier-than date sits at the **start** of its day. When a lag, or a predecessor's recorded finish, puts a milestone after a weekend or holiday, it sits at the **start** of the next working day instead (`milestone_at_day_end=false`) |
@@ -383,6 +383,10 @@ Below the timeline, a collapsible **Forecast** bar surfaces the Monte Carlo resu
 
 - **Finish-date forecast** — the simulated finish-date histogram with the P50–P80 band and the P50/P80/P95 commit dates.
 - **What's holding the date** — a sensitivity ranking of the tasks whose duration moves the project finish most, shown as labeled percent bars (critical-path tasks in red). This is a real duration-sensitivity tornado from the simulation, not a guess based on estimate spread — a high-variance task with plenty of float ranks low, while a task on the binding path ranks high. See the [scheduler reference](/features/scheduler/#sensitivity-whats-holding-the-date) for the underlying metric.
+
+:::note[Ships in 0.5]
+**Rank by** will change what the bars measure: **Duration sensitivity** (the ranking above, and the default), **Criticality index** (how often the task was on the critical path), **Schedule sensitivity index**, or **Cruciality**. A line under the picker says what the chosen measure means, and [the scheduler reference](/features/scheduler/#criticality-ssi-and-cruciality) defines each one. Use the criticality index to check that a task near the top actually drives the date before you spend contingency on it. A forecast saved before 0.5 has no picker until you run a new one.
+:::
 
 Run a simulation from the Monte Carlo row to populate it; the expand/collapse choice is remembered per user.
 

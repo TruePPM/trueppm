@@ -15,6 +15,11 @@ from trueppm_scheduler.engine.backward import (
 from trueppm_scheduler.engine.calendar_math import (
     _WorkingDayCounter,
 )
+from trueppm_scheduler.engine.deadline import (
+    _apply_deadlines,
+    _deadline_ceilings,
+    _deadline_windows,
+)
 from trueppm_scheduler.engine.digraph import (
     _GraphHasCycle,
     _topological_order,
@@ -51,6 +56,7 @@ from trueppm_scheduler.engine.validate import (
     _validate_project,
 )
 from trueppm_scheduler.models import (
+    Calendar,
     Project,
 )
 
@@ -127,6 +133,7 @@ def schedule(project: Project) -> ScheduleResult:
     _require_project(project)
     # The WBS carried on the project is applied before anything else reads it
     # (#4171): every pass below runs on the leaf network.
+    given = project
     project = _leaf_project(project)
     if not project.tasks:
         raise InvalidScheduleInput("Project must have at least one task.")
@@ -226,6 +233,21 @@ def schedule(project: Project) -> ScheduleResult:
         link_instants,
         free_instants,
     )
+
+    # Committed finish dates (ADR-1763): a second sweep that only lowers late dates and
+    # floats, and does not run at all on a project without a live deadline.
+    ceilings = _deadline_ceilings(
+        given.tasks, tasks, given.children_map, project.start_date, project_finish
+    )
+    if ceilings:
+
+        def cal_for(tid: str) -> Calendar:
+            if task_calendars is None:
+                return project.calendar
+            return task_calendars.get(tid, project.calendar)
+
+        windows = _deadline_windows(task_map, topo_order, g, ceilings, instants, cal_for)
+        _apply_deadlines(task_map, windows, instants, link_instants, project_finish, cal_for)
 
     # Order the critical path deterministically AND topologically. Filtering a
     # topological order keeps every predecessor ahead of its successor. A

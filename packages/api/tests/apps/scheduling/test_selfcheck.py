@@ -77,6 +77,28 @@ class TestChecks:
             in selfcheck.evaluate(_project(), result, run_sampled=_all)["violations"]
         )
 
+    def test_a_missed_deadline_explains_negative_float(self) -> None:
+        # ADR-1763: a real schedule against a missed deadline is not an engine defect.
+        project = _project()
+        tasks = [
+            dataclasses.replace(t, planned_finish=project.start_date) if t.id == "C" else t
+            for t in project.tasks
+        ]
+        late = dataclasses.replace(project, tasks=tasks)
+        result = schedule(late)
+        assert min(t.total_float for t in result.tasks) < timedelta(0)
+        assert selfcheck.evaluate(late, result, run_sampled=_all)["violations"] == []
+
+    def test_negative_free_float_is_caught_even_with_a_deadline(self) -> None:
+        result = _with_task(
+            schedule(_project()), "C", free_float=-D, planned_finish=date(2026, 3, 2)
+        )
+        assert not selfcheck.check_negative_float(result)
+
+    def test_a_late_task_that_is_not_critical_is_a_mismatch(self) -> None:
+        result = _with_task(schedule(_project()), "C", total_float=-D, is_critical=False)
+        assert not selfcheck.check_critical_float(result)
+
     def test_a_finished_task_is_not_held_to_float_invariants(self) -> None:
         result = _with_task(
             schedule(_project()), "C", total_float=-D, actual_finish=date(2026, 3, 3)
@@ -306,7 +328,7 @@ class TestRunPostRecompute:
         otel.install_metrics(ctx, meter_provider=provider)
         try:
             project = _project()
-            result = _with_task(schedule(project), "C", total_float=-D)
+            result = _with_task(schedule(project), "C", total_float=-D, is_critical=True)
             selfcheck._budget.deposit(30.0)  # enough credit for both expensive checks
             with caplog.at_level("WARNING", logger=selfcheck.__name__):
                 selfcheck.run_post_recompute_selfcheck("proj-1", project, result, cpm_seconds=0.001)

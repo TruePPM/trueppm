@@ -33,7 +33,8 @@ When at least one sprint targets a milestone task:
   sprint's finish date against the milestone's date on the schedule. Sprint dates are
   never automatically changed to match.
 - The variance chip **is annotated with float** *(shipped in 0.4)* — **float** is
-  how many days a task can slip before it delays the project, the schedule's built-in
+  how many days a task can slip before it delays the project (from 0.5, or misses a
+  deadline), the schedule's built-in
   tolerance — so a slip reads against how much room the plan actually has, not just its
   raw size. Off the critical path it reads `Sprint plan: +3d slip · 8d float` and its
   color band reflects slip-vs-float — red when the slip exceeds the available float, amber

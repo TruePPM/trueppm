@@ -164,6 +164,15 @@ function statusPill(status: string): { label: string; cls: string } | null {
   }
 }
 
+/** The slack line under a critical-path row: what a slip costs, or how late it already is. */
+export function criticalSlackLine(totalFloat: number | null): string {
+  if (totalFloat !== null && totalFloat < 0) {
+    return `Total slack: ${totalFloat}d · Behind a deadline by ${-totalFloat} working ${totalFloat === -1 ? 'day' : 'days'}.`;
+  }
+  const slack = totalFloat === null ? '—' : `${totalFloat}d`;
+  return `Total slack: ${slack} · Any slip here slips the project end date or misses a deadline.`;
+}
+
 // ---------------------------------------------------------------------------
 // Hooks
 // ---------------------------------------------------------------------------
@@ -851,7 +860,7 @@ export function CriticalPathPanel({ tasks, projectId }: CriticalPathPanelProps) 
             <Link
               to={taskDetailPath(projectId, task.id)}
               aria-label={`${task.name}, ${task.duration} days, on the critical path. View task.`}
-              title="This task is on the critical path — a delay here delays the project end date"
+              title="This task is on the critical path — a delay here delays the project end date or misses a deadline"
               className={`flex flex-col gap-0.5 px-3 py-2 rounded-card border border-neutral-border
                 bg-neutral-surface-raised text-sm min-h-[44px] ${TASK_ROW_LINK_CLASS}`}
             >
@@ -872,9 +881,7 @@ export function CriticalPathPanel({ tasks, projectId }: CriticalPathPanelProps) 
                 </span>
               </div>
               <p className="text-xs text-neutral-text-secondary pl-8">
-                {task.total_float !== null
-                  ? `Total slack: ${task.total_float}d · Any slip here slips the project end date.`
-                  : 'Total slack: — · Any slip here slips the project end date.'}
+                {criticalSlackLine(task.total_float)}
               </p>
             </Link>
           </li>

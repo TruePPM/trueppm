@@ -100,7 +100,7 @@ Each contribution carries:
 | `value_at_day_start` | `boolean \| null` | Which edge of the shown day the finish is: `true` the start of the day (a milestone), `false` the end. `null` on a run recorded before this was stored |
 | `cpm_finish`, `cpm_finish_at_day_start` | `date \| null`, `boolean \| null` | The deterministic finish, and its edge of the day |
 | `delta_vs_cpm_days` | `integer \| null` | The percentile minus the CPM finish, in calendar days measured in working time |
-| `drivers` | `array` | The tasks that drive the spread: `{task_id, qualified_id, index}`, `index` being the sensitivity score |
+| `drivers` | `array` | The tasks that drive the spread: `{task_id, qualified_id, index}`, `index` being the sensitivity score. From 0.5 each row also has the three measures described under [`sensitivity`](#latest-and-history) |
 | `n_simulations` | `integer` | Simulations the figure comes from. `runs` is a deprecated alias of the same number |
 | `last_run_at` | `datetime` | When the simulation ran |
 | `forecast_staleness`, `plan_version`, `plan_version_current` | | The same fields as on [the latest forecast](#latest-and-history) |
@@ -254,7 +254,8 @@ Each history row carries `id`, `taken_at`, `p50`, `p80`, `p95`, `cpm_finish` and
 | `risk_premium_reason`, `risk_premium_as_of`, `risk_premium_cpm_finish`, `risk_premium_p80` | | A sentence explaining the state, the as-of time, and the two finishes the premium was measured between |
 | `histogram_buckets` | `array` | The finish-date distribution as buckets |
 | `confidence_curve` | `array` | The cumulative probability of finishing by each date |
-| `sensitivity` | `array` | The tasks that move the finish most, with their index |
+| `sensitivity` | `array` | The tasks that move the finish most, by `index` descending. From 0.5 each row will also carry `criticality_index` (the share of runs, 0 to 1, in which the task was on the critical path), `ssi` (the schedule sensitivity index, which can be more than 1) and `cruciality` (`null` when the task was critical in too few runs to measure). The list then holds the top 20 by each of `index`, `ssi` and `cruciality`, so up to 60 rows. The three are absent on a run recorded before 0.5 |
+| `criticality` | `array` | From 0.5. The 20 tasks most often on the critical path: `task_id`, `qualified_id` and `criticality_index`, highest first. It can name a milestone or a task with a fixed duration, which `sensitivity` cannot. Absent on a run recorded before 0.5 |
 | `targets` | `array` | From 0.5. Percentiles for each committed milestone, up to 50 in WBS order: `task_id`, `qualified_id`, `p50`, `p80`, `p95` and `p50_at_day_start`, `p80_at_day_start`, `p95_at_day_start`. A milestone deleted since the run is left out of the latest forecast and the run history; the stored task-run result of a run that did not become latest is not filtered again. Absent on a run recorded before 0.5 |
 | `targets_truncated` | `boolean` | From 0.5. `true` when the project had more than 50 committed milestones, so `targets` is not all of them. Absent when `targets` is |
 | `distribution` | `array` | The full sorted per-run finish sample. Present on a live run or a cache hit; absent on the persisted fallback |

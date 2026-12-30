@@ -186,7 +186,7 @@ true (an unfinished predecessor) or `blocked_since` set (flagged by a person).
 | Tool | Arguments | Returns |
 |------|-----------|---------|
 | `get_schedule_summary` | `project_id` | CPM finish, Monte Carlo P50/P80/P95, and the critical-task count, plus a compact `why` citing the CPM finish and how many critical-path tasks drive it. Against a server that predates the phase filter the count may include phase rows; the result then carries a `caveat` saying so and the `why` states the count as an upper bound. |
-| `get_monte_carlo_forecast` | `project_id` | The latest **persisted** Monte Carlo run (P50/P80/P95, `cpm_finish`, delta). Read-only — never triggers a new simulation. Carries a compact `why` — the P80 added time over the CPM finish and the single largest duration-sensitivity driver. That added time comes from task duration uncertainty only; risk-register scores do not feed the forecast (see [Known issues](/overview/known-issues/)). |
+| `get_monte_carlo_forecast` | `project_id` | The latest **persisted** Monte Carlo run (P50/P80/P95, `cpm_finish`, delta). Read-only — never triggers a new simulation. Carries a compact `why` — the P80 added time over the CPM finish and the single largest duration-sensitivity driver. From 0.5 it will also list the tasks most often on the critical path (`criticality`). That added time comes from task duration uncertainty only; risk-register scores do not feed the forecast (see [Known issues](/overview/known-issues/)). |
 | `get_release_forecast` | `project_id` | Backlog delivery forecast from the team's velocity Monte Carlo: P50/P80 **sprint counts** and calendar dates to clear the remaining sprint work (plus P95 date). Always a range, never a single date; returns a `warming_up` shape when velocity history is thin. |
 | `whatif` | `project_id`, `task_id`, one of `duration_delta` / `new_duration`, optional `n_simulations` | **What breaks if this task's duration changes.** Perturbs one task and recomputes CPM + Monte Carlo **in memory, persisting nothing**. Returns `current` vs. `whatif` P50/P80/P95, the deterministic CPM finish for each, `critical_path_changed`, and `delta_vs_current` (signed calendar-day shifts, positive = later/worse), plus a compact `why`. |
 | `get_schedule_derivation` | `project_id`, `quantity`, `task_id?` | The server-computed *why* behind a value **in full**: the driving predecessor/successor, the binding constraint, lag and calendar contributions, and which pass set it. `quantity` is a CPM value (`early_start`, `early_finish`, `late_start`, `late_finish`, `total_float`, `free_float`) or a Monte Carlo percentile (`p50`, `p80`, `p95`). `task_id` is required for the CPM quantities and omitted for `p50`/`p80`/`p95`, which are project-level. The primary answer tools above carry a one-line `why`; call this for the complete contribution chain. |
@@ -257,7 +257,8 @@ tasks without a UUID too. `get_schedule_derivation` (`qualified_id`,
 `source_qualified_id`), `get_baseline_variance` (`task_qualified_id`),
 `get_schedule_whatif` and `whatif` (`qualified_id`, plus a `…_qualified_ids` list beside
 each list of task ids) do the same for the tasks they name.
-`get_monte_carlo_forecast` carries `qualified_id` on each `sensitivity` row and on
+`get_monte_carlo_forecast` carries `qualified_id` on each `sensitivity` row, on each
+`criticality` row from 0.5, and on
 `why.top_driver`, and its `why` sentence names that driver by it. `get_sprint_commitment_status`
 carries `task_qualified_id` on each `at_risk` and `open_scope_changes` row.
 

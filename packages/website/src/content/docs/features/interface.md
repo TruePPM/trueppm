@@ -236,7 +236,8 @@ health as the server decides it, and a project manager's **manual health report*
 outranks the task counts. So the word can be worse (or better) than anything in
 the rows beneath it: a PM who reports **Critical** on a plan with no at-risk and
 no critical tasks knows something the schedule's own numbers — float included
-(how many days a task can slip before it delays the project) — do not.
+(how many days a task can slip before it delays the project or, from 0.5, misses a
+deadline) — do not.
 
 When that is what you are looking at, the popover says so. Under the word you get
 **Reported by the project manager**, with **View on Dashboard ›** taking you to

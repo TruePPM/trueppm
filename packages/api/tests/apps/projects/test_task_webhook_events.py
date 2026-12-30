@@ -266,20 +266,20 @@ def test_deadline_round_trips_and_defaults_to_null(client: APIClient, project: P
 
 
 @pytest.mark.django_db
-def test_deadline_only_change_does_not_enqueue_recalc(
+def test_deadline_only_change_recalculates_the_schedule(
     client: APIClient,
     project: Project,
     task: Task,
     django_capture_on_commit_callbacks: Callable[..., Any],
 ) -> None:
-    """Annotation only (ADR-1049 §2): the engines never read ``deadline``."""
+    """Late dates and float are measured against ``deadline`` (ADR-1763)."""
     with (
         patch.object(views, "_enqueue_recalculate") as mock_recalc,
         django_capture_on_commit_callbacks(execute=True),
     ):
         resp = client.patch(_task_url(project, task), {"deadline": "2026-09-30"}, format="json")
     assert resp.status_code == 200, resp.data
-    mock_recalc.assert_not_called()
+    mock_recalc.assert_called_once_with(str(project.pk))
 
 
 @pytest.mark.django_db

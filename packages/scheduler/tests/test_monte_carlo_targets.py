@@ -70,7 +70,6 @@ class TestDefaultsOff:
         r = monte_carlo(_two_branch(), runs=200, seed=1)
         assert r.targets is None
         assert "targets" not in r.to_dict()
-        assert all(set(s.to_dict()) == {"task_id", "index"} for s in r.sensitivity)
 
     def test_options_leave_the_project_reading_byte_identical(self) -> None:
         base = monte_carlo(_two_branch(), runs=3_000, seed=5)

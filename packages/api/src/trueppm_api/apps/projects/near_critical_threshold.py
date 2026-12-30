@@ -1,7 +1,7 @@
 """Workspace → Program → Project resolution for the near-critical float threshold (ADR-1381, #4907).
 
 A task is *near-critical* when its total float is above zero but no more than this
-many **working days**; float 0 is critical. The threshold only shades a display band
+many **working days**; float 0 or less is critical. The threshold only shades a display band
 on the driving-chain payload — it never moves a date. It is set at the workspace by
 default (10 working days, two weeks) and may be overridden per program or project.
 The *effective* value is resolved here, computed-on-read (ADR-0108) — there is no

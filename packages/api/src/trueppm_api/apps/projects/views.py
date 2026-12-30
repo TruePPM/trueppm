@@ -743,9 +743,9 @@ _VALID_SOURCE = re.compile(r"[a-z_]{1,64}")
 # construction: it is the board's presentation axis over ``status`` and nothing in
 # the engine, the rollup or any export reads it — a card dragged from Review into
 # QA must not cost the project a full reschedule.
-# ``deadline`` is an annotation the engines never read (#690, ADR-1049 §2), so an
-# edit to it alone must not enqueue a full-project CPM recalc.
-_NON_SCHEDULE_TASK_FIELDS = frozenset({"notes", "name", "board_lane", "deadline"})
+# ``deadline`` is NOT here: it moves no date, but late dates, float and criticality are
+# measured against it (ADR-1763), so an edit to it has to recalculate them.
+_NON_SCHEDULE_TASK_FIELDS = frozenset({"notes", "name", "board_lane"})
 
 # Root-task discriminator — wbs_path matches a single integer with no dot. The
 # Workflow settings (phases) surface edits these and nothing else.
@@ -5016,8 +5016,9 @@ class ProjectViewSet(
         Returns task counts, health signals, and recency metadata in a single
         request so the shell avoids waterfall fetches on every project view.
 
-        At-risk: incomplete tasks with total_float <= 5 working days. Negative
-        float is not computed yet, so late tasks are not singled out.
+        At-risk: incomplete tasks with total_float <= 5 working days. From 0.5
+        that includes negative float, the working days a task is behind a
+        deadline.
         Critical: incomplete tasks where is_critical=True.
 
         Both counts are leaf rows only — a phase's ``total_float`` and

@@ -162,8 +162,8 @@ export interface UpdateTaskPayload {
   duration?: number;
   percent_complete?: number;
   planned_start?: string | null;
-  /** Soft deadline (#690), `YYYY-MM-DD` or null to clear. Annotation only — the
-   *  server does not recompute the schedule for a deadline-only write. */
+  /** Soft deadline (#690), `YYYY-MM-DD` or null to clear. Moves no date;
+   *  the server recalculates late dates and float against it (ADR-1763). */
   deadline?: string | null;
   status?: string;
   actual_start?: string | null;
@@ -1456,9 +1456,7 @@ export function formatCycleMessage(err: CyclicDependencyError): string {
     (node) => node.name || node.hex_id || node.id || RESTRICTED_CYCLE_NODE_LABEL,
   );
   const path =
-    names.length <= 4
-      ? names.join(' → ')
-      : `${names[0]} → ${names[1]} → … → ${names.at(-1)}`;
+    names.length <= 4 ? names.join(' → ') : `${names[0]} → ${names[1]} → … → ${names.at(-1)}`;
   return `This would create a circular dependency: ${path}. Remove one of these edges first.`;
 }
 

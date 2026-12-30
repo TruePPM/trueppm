@@ -211,6 +211,33 @@ fn conformance_all_fixtures() {
     assert!(checked > 0, "every fixture is on the divergence allowlist?");
 }
 
+/// A deadline (`planned_finish`) is a Python-only feature (ADR-1763): this crate is
+/// retiring (ADR-1573) and keeps ignoring it. Pinned so the difference stays a stated
+/// one; the Python half is `tests/test_deadline_negative_float.py`.
+#[test]
+fn planned_finish_is_ignored() {
+    let path = fixtures_dir().join("reserved_fields_and_met_deadline.json");
+    let text = fs::read_to_string(path).expect("fixture reads");
+    let late = text.replace("2999-12-31", "1990-01-01");
+    assert_ne!(late, text, "the fixture must carry the deadline this test moves");
+    let base: Project = serde_json::from_str(&text).expect("fixture parses");
+    let missed: Project = serde_json::from_str(&late).expect("missed deadline parses");
+    let want = schedule_impl(&base).expect("base schedules");
+    let got = schedule_impl(&missed).expect("missed deadline schedules");
+    assert_eq!(got.project_finish, want.project_finish);
+    assert_eq!(got.critical_path, want.critical_path);
+    for w in &want.tasks {
+        let g = got.tasks.iter().find(|t| t.id == w.id).expect("same tasks");
+        assert_eq!(
+            (g.early_start, g.early_finish, g.late_start, g.late_finish),
+            (w.early_start, w.early_finish, w.late_start, w.late_finish),
+            "{}",
+            w.id
+        );
+        assert_eq!((g.total_float, g.is_critical), (w.total_float, w.is_critical));
+    }
+}
+
 /// Property test (#1505): for every fixture and every possible drag target, the
 /// result of `incremental_update` must equal the corresponding
 /// tasks from a fresh full `schedule_impl`, and it must return every task whose

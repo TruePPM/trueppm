@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { SensitivityList } from './SensitivityList';
-import type { McSensitivity, Task } from '@/types';
+import type { McCriticality, McSensitivity, Task } from '@/types';
 
 function task(id: string, name: string, isCritical = false): Task {
   return {
@@ -88,5 +89,117 @@ describe('SensitivityList (issue 1222)', () => {
     const normalBar = screen.getByRole('img', { name: /MEP rough-in/i });
     expect(critBar.querySelector('.bg-semantic-critical')).not.toBeNull();
     expect(normalBar.querySelector('.bg-brand-primary')).not.toBeNull();
+  });
+});
+
+describe('SensitivityList measures', () => {
+  const SENSITIVITY: McSensitivity[] = [
+    { taskId: 't1', index: 0.9, criticalityIndex: 0.05, ssi: 0.04, cruciality: null },
+    { taskId: 't2', index: 0.5, criticalityIndex: 0.996, ssi: 1.6, cruciality: 0.61 },
+    { taskId: 't3', index: 0.2, criticalityIndex: 0.004, ssi: 0.8, cruciality: 0.75 },
+  ];
+  // t4 has a fixed duration, so only this ranking can hold it.
+  const CRITICALITY: McCriticality[] = [
+    { taskId: 't4', criticalityIndex: 1 },
+    { taskId: 't2', criticalityIndex: 0.996 },
+    { taskId: 't1', criticalityIndex: 0.05 },
+    { taskId: 't3', criticalityIndex: 0.004 },
+  ];
+  const ALL = [...TASKS, task('t4', 'Permit hold')];
+  const names = () => screen.getAllByRole('img').map((el) => el.getAttribute('aria-label'));
+
+  function setup() {
+    render(<SensitivityList sensitivity={SENSITIVITY} criticality={CRITICALITY} tasks={ALL} />);
+    return screen.getByRole('combobox', { name: 'Rank by' });
+  }
+
+  it('starts on duration sensitivity, unchanged', () => {
+    const select = setup();
+    expect(select).toHaveValue('duration');
+    expect(select).toHaveAccessibleDescription(/finish date follows the task/i);
+    expect(names()).toEqual([
+      'Structural steel: 90% sensitivity, on the critical path',
+      'MEP rough-in: 50% sensitivity',
+      'Range safety review: 20% sensitivity',
+    ]);
+  });
+
+  it('ranks by criticality index, a fixed-duration task included', async () => {
+    const select = setup();
+    await userEvent.selectOptions(select, 'Criticality index');
+    expect(names()).toEqual([
+      'Permit hold: critical in 100% of runs',
+      'MEP rough-in: critical in >99% of runs',
+      'Structural steel: critical in 5% of runs, on the critical path',
+      'Range safety review: critical in <1% of runs',
+    ]);
+    expect(select).toHaveAccessibleDescription(/share of the simulated runs/i);
+  });
+
+  it('ranks by schedule sensitivity index as a number, scaling bars above 1', async () => {
+    const select = setup();
+    await userEvent.selectOptions(select, 'Schedule sensitivity index');
+    expect(names()).toEqual([
+      'MEP rough-in: schedule sensitivity index 1.60',
+      'Range safety review: schedule sensitivity index 0.80',
+      'Structural steel: schedule sensitivity index 0.04, on the critical path',
+    ]);
+    const widths = screen
+      .getAllByRole('img')
+      .map((el) => (el.firstElementChild as HTMLElement).style.width);
+    expect(widths).toEqual(['100%', '50%', '3%']);
+  });
+
+  it('ranks by cruciality, leaving out a task it could not be measured for', async () => {
+    const select = setup();
+    await userEvent.selectOptions(select, 'Cruciality');
+    expect(names()).toEqual([
+      'Range safety review: 75% cruciality',
+      'MEP rough-in: 61% cruciality',
+    ]);
+  });
+
+  it('offers no choice for a run recorded before the measures', () => {
+    render(<SensitivityList sensitivity={[{ taskId: 't1', index: 0.9 }]} tasks={ALL} />);
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(names()).toEqual(['Structural steel: 90% sensitivity, on the critical path']);
+  });
+
+  it('falls back to duration sensitivity when the run is replaced by an older one', async () => {
+    const { rerender } = render(
+      <SensitivityList sensitivity={SENSITIVITY} criticality={CRITICALITY} tasks={ALL} />,
+    );
+    await userEvent.selectOptions(screen.getByRole('combobox'), 'Criticality index');
+    rerender(<SensitivityList sensitivity={[{ taskId: 't1', index: 0.9 }]} tasks={ALL} />);
+    expect(names()).toEqual(['Structural steel: 90% sensitivity, on the critical path']);
+  });
+
+  it.each([
+    ['Schedule sensitivity index', /This forecast has no schedule sensitivity values/],
+    ['Cruciality', /No task was critical in enough runs to measure/],
+  ])('gives %s its own reason when no task has a value', async (measure, reason) => {
+    render(
+      <SensitivityList
+        sensitivity={[{ taskId: 't1', index: 0.9 }]}
+        criticality={CRITICALITY}
+        tasks={ALL}
+      />,
+    );
+    await userEvent.selectOptions(screen.getByRole('combobox'), measure);
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(screen.queryByText(/No task moved the finish/)).not.toBeInTheDocument();
+  });
+
+  it('says deadlines do not count toward the criticality index', async () => {
+    const select = setup();
+    await userEvent.selectOptions(select, 'Criticality index');
+    expect(screen.getByText(/Deadlines do not count\./)).toBeInTheDocument();
+  });
+
+  it('still ranks criticality when no duration varies', async () => {
+    render(<SensitivityList sensitivity={[]} criticality={CRITICALITY} tasks={ALL} />);
+    expect(screen.getByText(/No task moved the finish enough to rank/i)).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole('combobox'), 'Criticality index');
+    expect(names()).toHaveLength(4);
   });
 });

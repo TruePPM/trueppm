@@ -37,7 +37,7 @@ You are working on trueppm-scheduler, a pure Python library with ZERO Django dep
 3. Forward pass (topological order): compute early_start, early_finish
 4. Backward pass (reverse topological): compute late_start, late_finish
 5. Float: total_float = late_start - early_start; free_float = min(succ.early_start) - early_finish
-6. Critical path: tasks where total_float == 0
+6. Critical path: incomplete tasks where total_float <= 0. Float is negative only behind a deadline (`Task.planned_finish`, Python only, ADR-1763)
 7. Dependency types: FS (default), SS, FF, SF — each modifies which date is used
 8. Calendar-aware: working days expansion, skip holidays
 9. Incremental mode: recompute the downstream cone plus every task whose CPM output moved (backward-pass values change outside the cone, #4101)
@@ -85,7 +85,7 @@ change-gated to `packages/wasm-scheduler` and skips cleanly when cargo is absent
 
 ## Testing Requirements
 - Known-answer tests for all 4 dependency types
-- Property-based tests (total_float ≥ 0, critical path correctness)
+- Property-based tests (total_float ≥ 0 without a deadline, critical path correctness)
 - Statistical convergence tests for Monte Carlo
 - Performance benchmarks tracked across commits
 - Coverage ≥ 95%

@@ -58,11 +58,12 @@ the outline as their own columns:
 
 | Column | Reads | Answers |
 |---|---|---|
-| **Float** | Total float | How long can this task slip before the **project finish** moves? |
+| **Float** | Total float | How long can this task slip before the **project finish** moves (from 0.5, or a deadline is missed)? |
 | **Free** | Free float | How long can it slip before **the task after it** has to move? |
 
-Free float is never larger than total float, and the two are equal for a task with
-nothing downstream of it. The gap between them is the useful part: a task with
+Free float is never larger than total float (from 0.5, unless a missed deadline
+makes total float negative; free float is then zero), and the two are equal for a
+task with nothing downstream of it. The gap between them is the useful part: a task with
 `8d` of total float and `2d` of free float has eight days of room in the plan but
 only two before its own successor is pushed, so spending the other six costs
 somebody else their start date. See the [scheduler
@@ -74,9 +75,10 @@ Both columns are read-only, right-aligned, and set in tabular figures so a
 column of them scans. A task the scheduler has not reached yet shows an em
 dash rather than `0d` — no answer yet and no slack left are opposite readings, and
 only one of them is a warning. **Negative float** (how far a task is already
-behind a finish or deadline it has to meet) is not computed yet
-([#804](https://gitlab.com/trueppm/trueppm/-/issues/804)), so do not wait for a
-red, below-zero value to tell you a task is late.
+behind a deadline it has to meet) ships in 0.5. A task that cannot meet its
+[deadline](/features/schedule/dates/), and every task that feeds it, will show a red
+value such as `-3d`: three working days behind. A task with no deadline on it or after
+it will never show a negative value. In 0.4 and earlier, float stops at zero.
 
 Which of them you see by default follows the project's [methodology
 preset](/features/methodology-preset/): both are **on** for Waterfall and

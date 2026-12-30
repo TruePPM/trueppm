@@ -678,7 +678,7 @@ def _build_task_object(
         actual_finish=actual_finish,
         early_finish=actual_finish if seed_day_end else None,
         milestone_at_day_end=seed_day_end,
-        # Soft deadline (#690): annotation only, so it carries across verbatim.
+        # Soft deadline (#690): it pins no date, so it carries across verbatim.
         deadline=date.fromisoformat(td.deadline) if td.deadline else None,
         optimistic_duration=opt,
         most_likely_duration=ml,

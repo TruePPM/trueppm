@@ -38,7 +38,7 @@ Each row shows:
   - `Ends with sprint` — the task is in a sprint and the project manager hasn't committed a date for it, so it ends when the sprint ends. The scheduling engine's own estimate never overrides the sprint end for a sprint task, so an on-track task doesn't read as due early
   - `Done May 28` — the task is already complete
 
-A `⚠` icon to the left of the row appears when the task is on the schedule's critical path — a delay on that task delays the whole project. The icon's tooltip explains it in plain English; the words "critical path" never appear on the page.
+A `⚠` icon to the left of the row appears when the task is on the schedule's critical path — a delay on that task delays the whole project or, from 0.5, misses a deadline. The icon's tooltip explains it in plain English; the words "critical path" never appear on the page.
 
 ## Narrowing to one project *(ships in 0.5)*
 

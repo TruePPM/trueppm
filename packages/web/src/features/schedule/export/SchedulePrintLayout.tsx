@@ -914,7 +914,7 @@ export const SchedulePrintLayout = forwardRef<HTMLDivElement, SchedulePrintLayou
             {/* Critical-path summary box (issue 1437): the ordered driving chain in a
               bordered card — a lightweight form of Layout B's activity register.
               Each entry shows its WBS + name and inclusive date range; the header
-              states that this chain drives the project finish (float = 0). */}
+              states that this chain drives the project finish. */}
             {includeCpSummary && cpChain.length > 0 && (
               <div
                 data-print-vmark="cp"
