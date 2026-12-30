@@ -4,26 +4,33 @@ These rules are enforced at review time. Violations block merge.
 
 **Test environment:** vitest's default DOM is happy-dom (`vitest.config.ts`); a file that needs jsdom's quirks, accessible-name computation, clipboard, storage/history, or style fidelity opts out with `// @vitest-environment jsdom` as line 1, and the jsdom-quirk rules below (e.g. 433, `:focus-visible`) apply to those files.
 
-> ## ⭐ Design System v2 — the golden standard (ADR-0126)
+> ## The shell and the design system (ADR-1298, ADR-1774)
 >
-> The canonical UI is the **v2 redesign** (`docs/design/v2-golden-standard.md`,
-> upstream `design_handoff_trueppm_v2/`). Every new screen, component, fix, and
-> feature must conform. Foundation tokens are in `globals.css` + `tailwind.config.ts`;
-> conformance is machine-checked by `scripts/check-design-system-v2.sh` (in `make lint`
-> / CI). Key invariants beyond the numbered rules below:
-> - **Warm-paper canvas:** page backgrounds use `bg-app-canvas` (warm `#F2EEE5`),
->   cards use `bg-neutral-surface` (white) and pop against it. Never a cool-grey or
->   pure-white app canvas.
-> - **Sage has two roles (ADR-0126 §3):** `--sage` `#3E8C6D` is the **fill/accent**
->   (with navy or white text); normal-weight **text/border/ring** use
->   `brand-primary` (sage-700, AA). sage-600 is 4.06:1 on white — never body text.
-> - **One status vocabulary:** a **dot** = health, a **pill/chip** = state; color is
->   signal only, calm-neutral by default.
-> - **Borders over shadows:** `shadow-card`/`shadow-pop` are reserved for
->   popover/drawer/modal/command-palette/toast (see rule 1).
-> - **Full Light/Dark/Auto** via the `.dark` token swap on `<html>` — never a dark
->   sidebar on a light app.
-> Staged adoption of the remaining surfaces is tracked in epic #1163.
+> **Shell v2 (`features/shell2/`) is the shell.** Every new screen, component and fix is
+> built for it, on the `p1` token family (`--p1-*` in `globals.css`, `p1-*` in
+> `tailwind.config.ts`). The `brand` skill says where each part lives. The invariants:
+> - **Surfaces:** the canvas is `p1-surface-0`, the sheet and cards `p1-surface-1`, hover and
+>   wells `p1-surface-2`, selected `p1-surface-3`. `bg-app-canvas` on a page both shells render
+>   already resolves to the sheet's color inside shell v2; do not add it to a new page.
+> - **Brand is for actions and selection, never a status.** Success is `p1-ok`. Red
+>   (`p1-critical`) means critical path or blocked, nothing else.
+> - **A page composes the kit** in `components/page2/` (rules 439 and 471).
+> - **Borders over shadows** (rule 1), and light, dark and auto through the `.dark` swap.
+>
+> **The v1 shell (`features/shell/AppShell.tsx`, `Sidebar.tsx`, `TopBar.tsx`, `BottomNav.tsx`
+> and the v1 page branches) is a frozen opt-out**, removed in 0.6: security and data-loss
+> fixes only, no features, no parity work. `docs/design/v2-golden-standard.md` describes it and
+> goes with it. A rule below that names the v1 rail, `Sidebar` or `TopBar` binds v1 only.
+> Many modules under `features/shell/` (account menu, command palette, dialogs) are shared by
+> both shells and are not frozen.
+>
+> **Pages not redesigned yet** still use the older `neutral-*`, `brand-primary` and
+> `semantic-*` tokens in both shells. Keep one family per component: edit such a page in the
+> tokens it has, and move it to `p1` as a whole. `scripts/check-design-system-v2.sh` (in
+> `make lint` and CI) checks both.
+>
+> A test that asserts a v1 page calls `pinShellV1()` (`src/test/pinShellV1.ts`; Playwright:
+> `e2e/fixtures/shell-pin.ts`). One that says nothing gets shell v2.
 
 ## Foundations
 

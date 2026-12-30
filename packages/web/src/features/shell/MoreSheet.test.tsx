@@ -1,3 +1,4 @@
+import { pinShellV1 } from '@/test/pinShellV1';
 import type { ComponentProps } from 'react';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -30,6 +31,8 @@ function renderSheet(
     </MemoryRouter>,
   );
 }
+
+pinShellV1();
 
 describe('MoreSheet', () => {
   it('surfaces My Work as the first personal destination (#1770)', () => {

@@ -5,9 +5,9 @@ on-brand. Open `brand-guidelines.html` in a browser for the full visual referenc
 
 > **Scope.** This package governs identity assets (logo, mark, wordmark, favicon),
 > and `tokens.json` also supplies the mobile app's UI tokens (`packages/mobile`).
-> For the web application UI, Design System v2 (`docs/design/v2-golden-standard.md`,
-> tokens in `packages/web/src/styles/globals.css` and `tailwind.config.ts`) governs:
-> the neutral surfaces here are superseded there by warm paper (ADR-0126).
+> For the web application UI, shell v2 and its `p1` tokens govern (ADR-1298, ADR-1774;
+> values in `packages/web/src/styles/globals.css` and `tailwind.config.ts`): the neutral
+> surfaces here are superseded there.
 
 > **Locked palette** — True Navy `#1B2A4A` · Truth Sage `#4FA884` · Reversed Ink `#E9EDF3`
 > Navy ink reverses to pale on dark; sage holds in both modes.

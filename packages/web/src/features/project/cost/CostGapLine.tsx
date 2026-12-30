@@ -78,7 +78,7 @@ export function CostGapLine({
       );
     } else {
       // Without the preview, /people redirects to the catalog, which has no rate editor.
-      fix = <span>Set them in People with the shell v2 preview on, or through the API.</span>;
+      fix = <span>Set them in People in the new layout, or through the API.</span>;
     }
   } else if (reason === 'rates_added_since' || reason === 'no_simulation') {
     fix = (

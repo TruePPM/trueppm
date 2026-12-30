@@ -1,12 +1,17 @@
 # ADR-1298: Shell v2 — "where I am" and "how I look at it" are two different surfaces
 
 ## Status
-Proposed (2026-10-31). Ships behind the `shell_v2` client flag; supersedes the
+Accepted (2026-12-30), on the maintainer's instruction and together with
+[ADR-1774](1774-shell-v2-is-the-default.md), which makes shell v2 the default. The
+first-click test #5550 asks for had not been run at that point; #5550 stays open.
+
+Proposed 2026-10-31, behind the `shell_v2` client flag. Supersedes the
 rail bands of [ADR-0942](0942-project-rail-verb-bands-and-a-workspace-scope-band.md) and the
 view-switching parts of the v2 golden standard
 ([ADR-0126](0126-design-system-v2-golden-standard.md), `docs/design/v2-golden-standard.md`)
-**only while the flag is on**. The v1 shell is unchanged and remains the default
-until a later ADR flips the default.
+**only while the flag is on**, which since ADR-1774 is the default. The v1 shell is a
+frozen opt-out until 0.6 removes it. Where the text below says "flag off" or "v1 stays the
+default", read it as of October 2026.
 
 ## Context
 
@@ -228,8 +233,8 @@ resolver fails open to `contributor`.
 
 **`home_override` and `default_landing`.** A write to `default_landing` clears
 `home_override` (the newer choice wins); writing `home_override` leaves
-`default_landing`, and therefore the v1 front door, alone. #4758 merges the two
-into one setting.
+`default_landing`, and therefore the v1 front door, alone. ADR-1774 §4 defers merging
+the two into one setting until v1 is removed.
 
 **Executive home is one program at a time.** `landing.home_program` is
 `{id, code, name}` when `home = exec`, else null: the program of the most recent

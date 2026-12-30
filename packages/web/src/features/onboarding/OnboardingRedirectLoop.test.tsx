@@ -9,7 +9,6 @@ import { OnboardingPage } from './OnboardingPage';
 const get = vi.hoisted(() => vi.fn());
 const patch = vi.hoisted(() => vi.fn());
 vi.mock('@/api/client', () => ({ apiClient: { get, patch } }));
-vi.mock('@/hooks/useFeatureFlag', () => ({ useFeatureFlag: () => false }));
 
 const trail: string[] = [];
 function Spy() {
@@ -53,7 +52,7 @@ describe('onboarding vs the cached /auth/me/ flag', () => {
     setup(() =>
       Promise.resolve({ data: { state: 'completed', stage: 'invite', completed_at: 'x' } }),
     );
-    await waitFor(() => expect(trail.at(-1)).toBe('/me/work'));
+    await waitFor(() => expect(trail.at(-1)).toBe('/home'));
     expect(trail.filter((p) => p === '/onboarding')).toHaveLength(1);
   });
 
@@ -63,7 +62,7 @@ describe('onboarding vs the cached /auth/me/ flag', () => {
         Object.assign(new Error('x'), { isAxiosError: true, response: { status: 403 } }),
       ),
     );
-    await waitFor(() => expect(trail.at(-1)).toBe('/me/work'));
+    await waitFor(() => expect(trail.at(-1)).toBe('/home'));
     expect(trail.filter((p) => p === '/onboarding')).toHaveLength(1);
   });
 });
@@ -97,12 +96,12 @@ describe('leaving setup from its own buttons', () => {
       Promise.resolve({ data: { state: 'pending', stage: 'invite', completed_at: null } }),
     );
     await userEvent.setup().click(await screen.findByRole('button', { name: button }));
-    await waitFor(() => expect(trail.at(-1)).toBe('/me/work'));
+    await waitFor(() => expect(trail.at(-1)).toBe('/home'));
     // Let the mutation settle: the late navigate ran after its refetch.
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     const leaving = trail.slice(trail.lastIndexOf('/onboarding') + 1);
     expect(leaving.filter((p, i) => p === '/' && leaving[i - 1] !== '/')).toHaveLength(1);
-    expect(trail.at(-1)).toBe('/me/work');
+    expect(trail.at(-1)).toBe('/home');
   });
 });

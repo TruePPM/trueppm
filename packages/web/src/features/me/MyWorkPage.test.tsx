@@ -54,6 +54,7 @@ describe('MyWorkPage getting-started row', () => {
   afterEach(() => localStorage.clear());
 
   it('is on My Work in the v1 shell only; shell v2 has it on /home', () => {
+    setFeatureFlag(SHELL_V2_FLAG, false);
     const v1 = renderPage();
     expect(screen.getByTestId('phone-row')).toBeInTheDocument();
     v1.unmount();

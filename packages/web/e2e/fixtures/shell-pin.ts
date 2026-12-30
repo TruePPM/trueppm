@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 
 /**
  * Pin the page to the v1 shell by seeding `shell_v2: false` as a localStorage
- * override, which outranks the read-only demo's shell v2 default (#5325).
+ * override, which outranks the shell v2 default (ADR-1774).
  *
  * For specs that assert the v1 shell on purpose: a visitor's explicit v1 choice
  * and the v1-only Board filter popover.

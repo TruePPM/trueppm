@@ -9,6 +9,7 @@ import {
   renderKpi,
   type ProgramForecastPercentiles,
 } from './ProgramOverviewPage';
+import { pinShellV1 } from '@/test/pinShellV1';
 
 // Hoisted so the vi.mock factory can reference it without a value-level
 // reference to apiClient.get (which the unbound-method lint rule rejects).
@@ -82,6 +83,8 @@ function renderPage() {
     </QueryClientProvider>,
   );
 }
+
+pinShellV1();
 
 describe('ProgramOverviewPage (#713)', () => {
   beforeEach(() => {

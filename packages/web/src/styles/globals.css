@@ -53,6 +53,7 @@
        pop against the warm `--app-canvas`; raised/sunken/border warmed from the
        old cool greys to the golden paper/line tones. Navy ink keeps ~12:1. */
     --app-canvas:              242 238 229;   /* #F2EEE5 — paper-2: the app canvas */
+    --app-canvas-sheet:        254 253 251;   /* --app-canvas inside the shell v2 sheet = --p1-surface-1 (ADR-1774) */
     --neutral-surface:         255 255 255;   /* #FFFFFF — card (raised over paper) */
     --neutral-surface-raised:  250 248 243;   /* #FAF8F3 — paper (was cool #F5F5F0) */
     --neutral-surface-sunken:  234 229 217;   /* #EAE5D9 — paper-3 (warm, was #EBEBEB) */
@@ -323,6 +324,7 @@
     /* Dark navy family already matches the v2 golden values (ADR-0126):
        canvas #0E1626, surface #15223C, card #1B2A4A. */
     --app-canvas:              14 22 38;      /* #0E1626 — paper (darkest): the canvas */
+    --app-canvas-sheet:        19 25 39;      /* = dark --p1-surface-1 (ADR-1774) */
     --neutral-surface:         21 34 60;      /* #15223C — navy-800 (brand dark surface) */
     --neutral-surface-raised:  27 42 74;      /* #1B2A4A — navy-700 */
     --neutral-surface-sunken:  11 18 32;      /* #0B1220 */

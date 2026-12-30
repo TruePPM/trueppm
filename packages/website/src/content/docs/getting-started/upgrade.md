@@ -309,6 +309,23 @@ Before you roll back, stop new imports and exports and keep the 0.5 workers (or
 one started with `-Q heavy`) running until the `heavy` queue is empty:
 `redis-cli -n <db> LLEN heavy` reads `0`.
 
+### The app opens in a new layout
+
+0.5 will open in a redesigned layout ([shell v2](/features/interface/#the-new-layout-shell-v2))
+on every install. No operator step is needed, but tell people before you upgrade, because the
+navigation changes:
+
+- The left rail holds Home, Inbox, Work and People. A project's views move from that rail to
+  tabs above the page: Overview, Plan, Deliver, Risks and People, with the rest under **More**.
+- The Schedule, Board, Overview and Settings pages change too, and some options are gone.
+  [What moved and what was removed](/features/interface/#what-moved-and-what-was-removed)
+  lists each one. Update your own training pages and screenshots from it.
+
+**To go back**, a person opens the account menu and chooses **Switch to previous layout**. The
+choice is kept in that browser. If you build the web image yourself, you can start everyone on
+the previous layout with `VITE_FEATURE_FLAGS='{"shell_v2": false}'`; the published image has no
+setting for it. **0.6 will remove the previous layout**, so treat either as time to adjust.
+
 ### Existing accounts get a one-time layout notice
 
 The upgrade will mark every account that exists at that moment, so that person sees a short

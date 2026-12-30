@@ -1,3 +1,4 @@
+import { setFeatureFlag } from '@/lib/featureFlags';
 import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -311,6 +312,8 @@ const DEFAULT_USER = {
 
 beforeEach(() => {
   localStorage.clear();
+  // The rail exists only in the v1 shell (ADR-1774).
+  setFeatureFlag('shell_v2', false);
   useShellStore.setState({
     sidebarCollapsed: false,
     sidebarUserControlled: false,

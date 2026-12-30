@@ -253,7 +253,7 @@ projects.
 ### Program overview in the new interface
 
 :::note[Ships in 0.5]
-This overview ships in 0.5 in the new interface (turned on with `?ff=shell_v2`).
+This overview ships in 0.5 in the new interface (the default layout from 0.5).
 In 0.4 the program overview is the KPI tiles described above.
 :::
 

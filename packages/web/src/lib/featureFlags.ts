@@ -72,40 +72,27 @@ function subscribe(cb: () => void): () => void {
   };
 }
 
-// Defaults that come from what kind of deployment this is, learned at runtime
-// (the read-only demo, from `/edition/`). They live in memory only: a default is
-// not a choice, so it is never written to localStorage, and a visitor's own
-// override still wins. A build-time default cannot do this job, because the demo
-// runs the same published image as every other install.
-let deploymentDefaults: FlagMap = {};
+// What a flag resolves to when neither the browser nor the build says otherwise.
+// `shell_v2` is on since ADR-1774; the entry goes when the v1 shell is removed.
+const PRODUCT_DEFAULTS: Readonly<FlagMap> = { shell_v2: true };
 
-/**
- * Replace the deployment-derived flag defaults and re-render subscribers when
- * they changed. Pass `{}` to clear them.
- */
-export function setDeploymentFlagDefaults(flags: FlagMap): void {
-  const keys = Object.keys(flags);
-  const unchanged =
-    keys.length === Object.keys(deploymentDefaults).length &&
-    keys.every((k) => deploymentDefaults[k] === flags[k]);
-  if (unchanged) return;
-  deploymentDefaults = { ...flags };
-  notifySubscribers();
+/** The value with no per-browser override: the build's default, else the product's. */
+function defaultValue(name: string): boolean {
+  if (name in ENV_DEFAULTS) return ENV_DEFAULTS[name];
+  return PRODUCT_DEFAULTS[name] ?? false;
 }
 
 function getSnapshot(name: string): boolean {
   const stored = readStoredFlags();
   if (name in stored) return stored[name];
-  if (name in deploymentDefaults) return deploymentDefaults[name];
-  if (name in ENV_DEFAULTS) return ENV_DEFAULTS[name];
-  return false;
+  return defaultValue(name);
 }
 
 /**
  * Read a runtime feature flag. Resolution order:
  *   1. localStorage runtime override (per-browser, persists)
- *   2. Deployment defaults (`setDeploymentFlagDefaults`, in memory only)
- *   3. `VITE_FEATURE_FLAGS` env-var build-time defaults (dev/test/CI)
+ *   2. `VITE_FEATURE_FLAGS` build-time defaults (an install-wide choice)
+ *   3. `PRODUCT_DEFAULTS`
  *   4. Off
  *
  * The hook re-renders when the flag is toggled in this tab (via setFeatureFlag)
@@ -115,16 +102,8 @@ export function useFeatureFlag(name: string): boolean {
   return useSyncExternalStore(
     subscribe,
     () => getSnapshot(name),
-    () => (name in ENV_DEFAULTS ? ENV_DEFAULTS[name] : false),
+    () => defaultValue(name),
   );
-}
-
-/**
- * Whether the visitor holds an explicit runtime override for `name` (localStorage
- * or `?ff`). A deployment default never counts: it is not a choice.
- */
-export function hasStoredFlag(name: string): boolean {
-  return name in readStoredFlags();
 }
 
 /** Imperative override — writes to localStorage and re-renders all subscribers. */
@@ -140,8 +119,9 @@ export function isFeatureFlagEnabled(name: string): boolean {
 
 /**
  * Apply `?ff=flag_name` URL params on app start. Comma-separates multiple
- * (`?ff=a,b`). Each named flag is set to true in localStorage so it persists
- * across navigations. Strips the `ff` param from the URL after applying.
+ * (`?ff=a,b`). A named flag is set to true, and one with a leading `-`
+ * (`?ff=-a`) to false, in localStorage, so the choice persists across
+ * navigations and outranks every default. Strips the `ff` param after applying.
  */
 export function applyFeatureFlagsFromUrl(): void {
   if (typeof window === 'undefined') return;
@@ -151,10 +131,13 @@ export function applyFeatureFlagsFromUrl(): void {
   const names = param
     .split(',')
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter((s) => s && s !== '-');
   if (!names.length) return;
   const current = readStoredFlags();
-  for (const name of names) current[name] = true;
+  for (const name of names) {
+    if (name.startsWith('-')) current[name.slice(1)] = false;
+    else current[name] = true;
+  }
   writeStoredFlags(current);
   url.searchParams.delete(URL_PARAM);
   window.history.replaceState(null, '', url.toString());

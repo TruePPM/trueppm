@@ -61,7 +61,7 @@ started** while you are on My Work.
 
 ## In shell v2
 
-With the [shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag) on, the
+In the [new layout](/features/interface/#the-new-layout-shell-v2), the default from 0.5, the
 checklist will sit at the top of **Home** instead of in the left rail, whichever home your
 role gives you. On a phone it will be the same collapsed row, at the top of Home rather than
 My Work. The items, who sees them and how dismissal is saved do not change.

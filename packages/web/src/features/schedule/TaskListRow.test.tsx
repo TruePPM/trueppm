@@ -6,6 +6,7 @@ import { useScheduleStore } from '@/stores/scheduleStore';
 import { TaskListRow, truncateWbsPath } from './TaskListRow';
 import type { Task } from '@/types';
 import type { ColumnWidths } from '@/hooks/useColumnWidths';
+import { pinShellV1 } from '@/test/pinShellV1';
 
 const defaultWidths: ColumnWidths['widths'] = {
   wbs: 48,
@@ -58,6 +59,8 @@ const defaultTreeProps = {
   isExpanded: false,
   onToggleId: vi.fn(),
 };
+
+pinShellV1();
 
 describe('truncateWbsPath', () => {
   it('returns paths that fit unchanged', () => {

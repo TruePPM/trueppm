@@ -99,7 +99,7 @@ export function ProjectBudgetPage() {
         subtitle={
           shellV2
             ? 'One number for the whole project. The Overview compares it with actual cost and the P80 cost.'
-            : 'One number for the whole project. With the shell v2 preview on, the Overview compares it with actual cost and the P80 cost.'
+            : 'One number for the whole project. In the new layout, the Overview compares it with actual cost and the P80 cost.'
         }
       />
       <div className="px-6 pb-8 max-w-[720px]">

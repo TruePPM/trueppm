@@ -202,10 +202,10 @@ describe('useGroupedProjectViews', () => {
 
   it('names the overview page as the active shell does (#5357)', () => {
     const { result } = renderHook(() => useGroupedProjectViews('p1'));
-    expect(result.current.labelFor('overview')).toBe('Dashboard');
-    act(() => setFeatureFlag('shell_v2', true));
     expect(result.current.labelFor('overview')).toBe('Overview');
     act(() => setFeatureFlag('shell_v2', false));
+    expect(result.current.labelFor('overview')).toBe('Dashboard');
+    act(() => setFeatureFlag('shell_v2', true));
   });
 
   it('gives Schedule exactly one home — the placement opt-in is retired (#3137)', () => {

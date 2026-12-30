@@ -273,7 +273,7 @@ describe('LoginPage', () => {
     });
   });
 
-  it('completes sign-in: stores the token, seeds the me cache, and navigates to the resolved landing', async () => {
+  it('completes sign-in: stores the token, seeds the me cache, and navigates to the role home', async () => {
     const currentUser = makeCurrentUser({
       landing: {
         intent: 'project_overview',
@@ -292,7 +292,7 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/projects/abc/overview', { replace: true });
+      expect(mockNavigate).toHaveBeenCalledWith('/home', { replace: true });
     });
 
     // eslint-disable-next-line @typescript-eslint/unbound-method -- mockedAxios.post is a vi.mocked mock, not a bound method
@@ -306,8 +306,8 @@ describe('LoginPage', () => {
     expect(queryClient.getQueryData(['current-user'])).toEqual(currentUser);
   });
 
-  it('with shell_v2 on, sign-in lands on /home instead of landing.path', async () => {
-    setFeatureFlag(SHELL_V2_FLAG, true);
+  it('in the v1 shell, sign-in lands on landing.path instead of /home', async () => {
+    setFeatureFlag(SHELL_V2_FLAG, false);
     try {
       meHandler = () =>
         Promise.resolve({
@@ -330,10 +330,10 @@ describe('LoginPage', () => {
       await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
       await waitFor(() => {
-        expect(mockNavigate).toHaveBeenCalledWith('/home', { replace: true });
+        expect(mockNavigate).toHaveBeenCalledWith('/projects/abc/overview', { replace: true });
       });
     } finally {
-      act(() => setFeatureFlag(SHELL_V2_FLAG, false));
+      act(() => localStorage.removeItem('trueppm.featureFlags'));
     }
   });
 
@@ -352,8 +352,8 @@ describe('LoginPage', () => {
     });
   });
 
-  it('first-run setup sends shell v2 users to /onboarding too, not /home', async () => {
-    setFeatureFlag(SHELL_V2_FLAG, true);
+  it('first-run setup sends v1 shell users to /onboarding too, not landing.path', async () => {
+    setFeatureFlag(SHELL_V2_FLAG, false);
     try {
       meHandler = () => Promise.resolve({ data: makeCurrentUser({ onboarding_required: true }) });
       mockedAxios.post.mockResolvedValueOnce({ data: { access: 'minted-token' } });
@@ -368,7 +368,7 @@ describe('LoginPage', () => {
         expect(mockNavigate).toHaveBeenCalledWith('/onboarding', { replace: true });
       });
     } finally {
-      act(() => setFeatureFlag(SHELL_V2_FLAG, false));
+      act(() => localStorage.removeItem('trueppm.featureFlags'));
     }
   });
 
@@ -389,7 +389,7 @@ describe('LoginPage', () => {
     });
   });
 
-  it('onboarding_required false keeps the resolved landing', async () => {
+  it('onboarding_required false goes to the role home', async () => {
     meHandler = () =>
       Promise.resolve({
         data: makeCurrentUser({
@@ -406,7 +406,7 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/me/work', { replace: true });
+      expect(mockNavigate).toHaveBeenCalledWith('/home', { replace: true });
     });
   });
 

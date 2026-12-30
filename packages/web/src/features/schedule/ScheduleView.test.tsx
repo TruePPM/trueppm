@@ -21,6 +21,7 @@ import { AUTHOR_PARENT_PARAM } from './authorParam';
 import { TaskGroupingRefused } from '@/hooks/useTaskGrouping';
 import { useWbsStore } from '@/stores/wbsStore';
 import { useDragStore } from '@/stores/dragStore';
+import { pinShellV1 } from '@/test/pinShellV1';
 
 // ---------------------------------------------------------------------------
 // matchMedia stub (jsdom lacks it). `mockMobile` flips the max-width branch that
@@ -1042,6 +1043,8 @@ function renderSchedule(initialEntries: string[] = ['/']) {
   // For the module-level data mocks: change one, then render the same view again.
   return { ...view, rerenderSchedule: () => view.rerender(tree()) };
 }
+
+pinShellV1();
 
 beforeEach(() => {
   mockPasteMany = null;

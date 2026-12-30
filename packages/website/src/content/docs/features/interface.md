@@ -9,6 +9,13 @@ The v2 interface refresh (epic #1163) was added in the 0.3 milestone, available
 since the `0.3.0-alpha.1` pre-release (Jun 28, 2026).
 :::
 
+:::note[Ships in 0.5]
+0.5 will open in a [new layout](#the-new-layout-shell-v2), and the shell bar and left rail
+described on this page will become the **previous layout**. You will be able to
+[switch back](#switch-back-to-the-previous-layout) from your account menu until 0.6.
+The command palette, keyboard shortcuts and pins work in both.
+:::
+
 TruePPM's v2 interface is a single, calm workspace shell built on the navy/sage
 design system. Everything you need to orient — where you are, what's healthy,
 what to do next — lives in **one** top bar, and a keyboard-first command palette
@@ -52,8 +59,8 @@ it, and it's announced to screen readers as a live status update.
 The badge updates itself the moment a background job starts or finishes. It is
 fed by the live connection of the project you have open, so it counts the runs
 announced there while you were connected. It is not a list of every run you
-have in flight, and you cannot open it to see run details. The newer shell
-behind the `shell_v2` flag does not show this badge.
+have in flight, and you cannot open it to see run details. The new layout
+that ships in 0.5 will not show this badge.
 
 The only other places the web app uses run records are the Monte Carlo
 simulation, which waits on its own run, and the Schedule view, which reads the
@@ -317,8 +324,8 @@ can never be hidden, so your navigation can never end up empty.
 :::note[Ships in 0.5]
 In the new project header (shell v2), the views kept out of your tabs are set per
 project, and your [View focus](/features/view-focus/#suggested-views-per-focus) suggests a
-starting set the first time you open each project. The classic header, still the
-default, keeps one **Customize views** list that applies to every project you belong to.
+starting set the first time you open each project. The previous layout
+keeps one **Customize views** list that applies to every project you belong to.
 Until then, every view starts visible and Customize views hides a view in every project
 at once.
 :::
@@ -408,7 +415,7 @@ reveals it too.
 ### Arranging your pins
 
 :::note[Ships in 0.5]
-Arranging pins will ship in 0.5, in [shell v2](#shell-v2-preview-behind-a-flag).
+Arranging pins will ship in 0.5, in [shell v2](#the-new-layout-shell-v2).
 In earlier releases pins are listed most recently pinned first.
 :::
 
@@ -515,23 +522,34 @@ tab brings the others back without a second sign-in. If you sign in as a differe
 person, the other tabs drop what they had loaded for the previous account. A tab
 waiting on another tab's sign-in shows "Signing in…" in the status bar.
 
-## Shell v2 preview (behind a flag)
+## The new layout (shell v2)
 
 :::note[Ships in 0.5]
-The redesigned shell described in this section is a **preview behind a client
-flag** and is not on by default on a self-hosted install. Everything above this
-section describes the shell a self-hosted install gets today. The hosted
-read-only demo is the exception: from 0.5.0-alpha.1 on, it will open in shell v2 by
-default. That default is never saved, and the console override below switches a
-demo browser back to the current shell. Turn the preview on per browser with
-`?ff=shell_v2` on any TruePPM URL (it sticks in that browser's local storage);
-turn it off again from the browser console with
-`localStorage.setItem('trueppm.featureFlags', '{"shell_v2": false}')`, which
-also overrides an install-wide default. An operator can turn it on for a whole
-install by setting `VITE_FEATURE_FLAGS='{"shell_v2": true}'` at web build time.
+0.5 will open in the layout described in this section, called **shell v2**, on every
+install. In 0.4 the layout is the one described above.
 :::
 
-Shell v2 separates two questions the current chrome answers in one place:
+### Switch back to the previous layout
+
+The previous layout will stay available for one release, and 0.6 will remove it. It will get
+security and data-loss fixes only. To use it:
+
+- **From the app:** open your account menu and choose **Switch to previous layout**. The same
+  menu offers **Switch to new layout** when you want to return. You stay on the page you were
+  on. If a settings form has unsaved changes, save or discard them first.
+- **From a link:** add `?ff=-shell_v2` to any TruePPM address. `?ff=shell_v2` returns you to
+  the new layout.
+
+Either way the choice belongs to that browser. It survives a reload and signing out, and it
+does not follow you to another device. A browser that turned the preview on or off before the
+upgrade will keep that choice.
+
+An operator who builds the web app can start everyone on the previous layout with
+`VITE_FEATURE_FLAGS='{"shell_v2": false}'`. A person's own choice still wins.
+
+### What is different
+
+Shell v2 separates two questions the previous layout answers in one place:
 
 - **Where am I** is the **global rail** on the left: Home, Inbox, Work, People,
   and — when a program is in context — Agents, followed by your pins and your
@@ -549,9 +567,9 @@ Shell v2 separates two questions the current chrome answers in one place:
   toggle row; if you hid Grid, it opens on the first layout you still have. A
   view you hid in your own settings stays hidden.
 
-Other changes you will notice with the flag on:
+Other changes you will notice:
 
-- **A home for your role.** With the flag on, signing in, opening `/`, and the
+- **A home for your role.** Signing in, opening `/`, and the
   rail's **Home** item take you to `/home`, which shows the home the server
   picked for you. If you are a Scheduler, Admin or Owner on any project or
   program you get the delivery home; if you are a Member, or have tasks
@@ -598,8 +616,8 @@ Other changes you will notice with the flag on:
     (**Open on the Resource Manager home**); turning it off returns you to the
     home that fits your role. Saving a **Default landing screen** also turns it
     off. **Make this my home** on the People page sets the same choice in one
-    step, and then reads "Capacity is your home screen." With the flag off,
-    `/home` sends you to your usual landing page.
+    step, and then reads "Capacity is your home screen." In the previous
+    layout, `/home` sends you to your usual landing page.
 - **The getting-started checklist is on Home.** Workspace admins will see the
   [getting-started checklist](/features/getting-started-checklist/#in-shell-v2) at the
   top of Home, not in the rail.
@@ -615,7 +633,7 @@ Other changes you will notice with the flag on:
   computed. 0.5 will disclose this and will not change it: feeding the register into the
   forecast is planned for 0.6 ([#3660](https://gitlab.com/trueppm/trueppm/-/issues/3660)). A project that has never been forecast says **Not run yet**. When the project has changed since the last
   run, the view says so in place of the "as of" time and asks you to run it
-  again. With the flag off the address sends you to the project's Overview.
+  again. In the previous layout the address sends you to the project's Overview.
   Below the curve, a histogram shows how many runs finished in each day, or
   each few days when the spread is over 30 days, and marks the bars that hold
   P50, P80 and P95. Each bar is dated by its last day. Open the view from the
@@ -646,8 +664,8 @@ Other changes you will notice with the flag on:
   **Work** opens `/work`: your pins, a search box, and every program with its
   projects as a keyboard-operable tree. Use the up and down arrows to move,
   the right and left arrows to expand or collapse a program, and Enter to open
-  the item. It shows the same items in the same order as the flyout. With the
-  flag off, `/work` sends you to the Programs list.
+  the item. It shows the same items in the same order as the flyout. In the
+  previous layout, `/work` sends you to the Programs list.
 - **Health on the Work page.** Each program and each project in the tree will show its own
   health badge, the same one its overview shows. A program that is **Not computable** will
   say why under its name: it has no projects, or no project has both a commitment and a
@@ -660,8 +678,8 @@ Other changes you will notice with the flag on:
   button on each project you are a member of.
 - **Program names that tell you whether you can go there.** Being on a project does not
   put you in its program. The Work page will list the project under its program's name
-  either way, and the name will be a link only if you are a member of the program. With
-  the flag on or off, on the Programs directory a program you are not in will read **Not a member** and will not
+  either way, and the name will be a link only if you are a member of the program. In
+  either layout, on the Programs directory a program you are not in will read **Not a member** and will not
   be a link, and the command palette will leave it out.
 - **A bottom bar on every phone route.** Home, Inbox, a Log time button, Work
   and Search are always present — including on My Work, which previously had no
@@ -701,11 +719,11 @@ options on purpose. They will be revisited only if users ask for them:
 ### What moved and what was removed
 
 People who already had an account when an install upgrades to 0.5 will see a short notice
-the first time they open shell v2: **The layout has changed**. It lists the main moves and
-links here. Dismiss it once and it stays dismissed on every device; an account created
+the first time they open shell v2: **The layout has changed**. It lists the main moves, says
+how to switch back, and links here. Dismiss it once and it stays dismissed on every device; an account created
 after the upgrade never sees it. The read-only demo does not show it.
 
-| In the current shell | In shell v2 |
+| In the previous layout | In shell v2 |
 |---|---|
 | **My Work** in the sidebar | **Home** opens the home for your role; the contributor home is your assigned work. **My Work** itself is in your account menu. |
 | **Notifications** in the sidebar | **Inbox** in the rail. |

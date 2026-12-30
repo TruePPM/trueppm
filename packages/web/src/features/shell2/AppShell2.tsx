@@ -42,8 +42,8 @@ import { WhatMovedNotice } from './whatMoved/WhatMovedNotice';
 const RAIL_EXPAND_MIN_WIDTH = 1280;
 
 /**
- * Shell v2 (Pass 1 redesign), mounted in place of `AppShell` when the
- * `shell_v2` flag is on. Same route tree, same overlay hosts, same hotkeys —
+ * Shell v2, the default shell (ADR-1774); `ShellGate` mounts `AppShell` instead for
+ * someone who switched back. Same route tree, same overlay hosts, same hotkeys —
  * only the chrome changes: a 5-item rail, one breadcrumb, one status slot,
  * and a context header with a ≤5-tab row instead of a 14-row sidebar and four
  * stackable banners.
@@ -103,10 +103,12 @@ export function AppShell2() {
         {!phone && <Rail2 collapsed={collapsed} canExpand={wide} />}
 
         <div className="flex min-h-0 flex-1 flex-col">
-          {/* The sheet: inset 8px from the canvas, radius 10, container-queried. */}
+          {/* The sheet: inset 8px from the canvas, radius 10, container-queried. Pages
+              shared with the v1 shell paint `bg-app-canvas`; here that token is the
+              sheet's own color, so none of them draws a second canvas on the sheet. */}
           <div
             className={[
-              'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-p1-surface-1 [container:main/inline-size]',
+              'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-p1-surface-1 [--app-canvas:var(--app-canvas-sheet)] [container:main/inline-size]',
               phone ? '' : 'my-2 mr-2 rounded-[10px] border border-p1-hairline',
             ].join(' ')}
           >

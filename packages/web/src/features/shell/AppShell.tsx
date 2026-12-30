@@ -36,6 +36,10 @@ import { DisplayFormatSync } from './DisplayFormatSync';
 import { useBlockerOffline } from '@/features/blocker/offline/useBlockerOffline';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 
+/**
+ * The v1 shell: a frozen opt-out since ADR-1774, removed in 0.6. Security and data-loss
+ * fixes only; build new chrome in `features/shell2/`.
+ */
 export function AppShell() {
   // `<main>` outlives routes, so a scrolled page would hand its offset to the next.
   const [mainEl, setMainEl] = useState<HTMLElement | null>(null);

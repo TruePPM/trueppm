@@ -13,21 +13,51 @@ import { renderWithRouter } from '@/test/utils';
 import { TaskListRow, formatFloatCell, floatCellAriaLabel } from './TaskListRow';
 import type { Task } from '@/types';
 import type { ColumnWidths } from '@/hooks/useColumnWidths';
+import { pinShellV1 } from '@/test/pinShellV1';
 
 const widths: ColumnWidths['widths'] = {
-  wbs: 48, task: 180, mode: 96, links: 76, dur: 52, start: 74, finish: 74,
-  progress: 52, owner: 72, totalFloat: 64, freeFloat: 64,
+  wbs: 48,
+  task: 180,
+  mode: 96,
+  links: 76,
+  dur: 52,
+  start: 74,
+  finish: 74,
+  progress: 52,
+  owner: 72,
+  totalFloat: 64,
+  freeFloat: 64,
 };
 const visible: ColumnWidths['visible'] = {
-  wbs: true, task: true, mode: false, links: true, dur: true, start: true, finish: true,
-  progress: true, owner: true, totalFloat: true, freeFloat: true,
+  wbs: true,
+  task: true,
+  mode: false,
+  links: true,
+  dur: true,
+  start: true,
+  finish: true,
+  progress: true,
+  owner: true,
+  totalFloat: true,
+  freeFloat: true,
 };
 
 const base: Task = {
-  id: 't1', wbs: '1.1', name: 'Design', start: '2026-10-05', finish: '2026-10-15',
-  duration: 10, progress: 50, parentId: null,
-  isCritical: false, isComplete: false, isSummary: false, isMilestone: false,
-  status: 'NOT_STARTED', assignees: [], notes: '',
+  id: 't1',
+  wbs: '1.1',
+  name: 'Design',
+  start: '2026-10-05',
+  finish: '2026-10-15',
+  duration: 10,
+  progress: 50,
+  parentId: null,
+  isCritical: false,
+  isComplete: false,
+  isSummary: false,
+  isMilestone: false,
+  status: 'NOT_STARTED',
+  assignees: [],
+  notes: '',
 };
 
 const tree = { hasChildren: false, isExpanded: false, onToggleId: vi.fn() };
@@ -37,6 +67,8 @@ function renderRow(over: Partial<Task>, vis: ColumnWidths['visible'] = visible) 
     <TaskListRow task={{ ...base, ...over }} level={1} widths={widths} visible={vis} {...tree} />,
   );
 }
+
+pinShellV1();
 
 describe('formatFloatCell', () => {
   it('renders a bare Nd, and an em-dash for a value CPM has not produced', () => {
@@ -91,12 +123,12 @@ describe('floatCellAriaLabel band (shell v2)', () => {
 describe('TaskListRow — float cells', () => {
   it('renders both columns, each naming which float it is', () => {
     renderRow({ totalFloat: 5, freeFloat: 2 });
-    expect(
-      screen.getByRole('gridcell', { name: 'Total float: 5 working days' }),
-    ).toHaveTextContent('5d');
-    expect(
-      screen.getByRole('gridcell', { name: 'Free float: 2 working days' }),
-    ).toHaveTextContent('2d');
+    expect(screen.getByRole('gridcell', { name: 'Total float: 5 working days' })).toHaveTextContent(
+      '5d',
+    );
+    expect(screen.getByRole('gridcell', { name: 'Free float: 2 working days' })).toHaveTextContent(
+      '2d',
+    );
   });
 
   it('turns a NEGATIVE cell critical, in colour AND weight', () => {

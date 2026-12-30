@@ -19,6 +19,7 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { RoleContextMenuRow } from '@/features/shell/RoleContextMenuRow';
 import { useShortcutsModalStore } from '@/stores/shortcutsModalStore';
 import { GettingStartedMenuRow } from '@/features/shell/gettingStarted/GettingStartedMenuRow';
+import { ShellSwitchMenuRow } from '@/features/shell/ShellSwitchMenuRow';
 import { useIntentPrefetch } from '@/hooks/useIntentPrefetch';
 import { prefetch } from '@/hooks/destinationPrefetch';
 
@@ -236,6 +237,9 @@ function MenuContent({
       >
         Keyboard shortcuts
       </button>
+
+      {/* The way between the two shells, in both of them, while v1 exists (ADR-1774). */}
+      <ShellSwitchMenuRow onClose={onClose} className={rowInteractive} />
 
       {/* Report a bug / send feedback (#2392) — grouped with the other help
           affordances. Omitted entirely when the operator disabled it, rather

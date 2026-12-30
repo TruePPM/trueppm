@@ -129,7 +129,7 @@ In 0.5, people who can edit the plan will see a quick-add row above the phone's 
 ## Redesigned toolbar and legend
 
 :::note[Ships in 0.5]
-This section describes the redesigned Schedule page that ships in 0.5 behind the `shell_v2` preview flag (add `?ff=shell_v2` to the URL). The current release uses the toolbar described in [Schedule toolbar](/features/schedule-toolbar/), with a show/hide **Legend** button and a forecast strip docked under the chart.
+This section describes the redesigned Schedule page, the default from 0.5. You will be able to [switch back](/features/interface/#switch-back-to-the-previous-layout) to the previous one until 0.6. The current release uses the toolbar described in [Schedule toolbar](/features/schedule-toolbar/), with a show/hide **Legend** button and a forecast strip docked under the chart.
 :::
 
 In 0.5 the redesigned Schedule page will put a smaller set of controls in its toolbar, and every action of the current toolbar that does not get a control of its own will move into its **More** menu. A few display options are removed rather than moved; they are listed under [Removed from the redesigned page](#removed-from-the-redesigned-page). The redesigned toolbar will hold:
@@ -278,8 +278,8 @@ you reload the page.
 The Schedule will keep two things for each project, separately for each person: where
 you left the divider between the outline and the chart, and the zoom you chose. Both
 will come back when you reopen the project in the same browser, with the chart placed
-around today. The exception is with the [new shell](/features/interface/#shell-v2-preview-behind-a-flag)
-off: with a remembered zoom and the work mostly behind today, the chart will open at the
+around today. The exception is the [previous layout](/features/interface/#switch-back-to-the-previous-layout):
+with a remembered zoom and the work mostly behind today, the chart will open at the
 project start instead. A project you have not adjusted opens on its default view, whatever
 you did on another one. The other column widths stay the same across projects.
 

@@ -99,7 +99,8 @@ describe('MyGeneralPreferencesPage (ADR-0129, #1181)', () => {
   it('blocks the PATCH while offline and shows the offline note', () => {
     const spy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     renderWithRouter(<MyGeneralPreferencesPage />);
-    expect(screen.getByText(/reconnect to change your home screen/i)).toBeInTheDocument();
+    // One note per control: the landing choice and the Resource Manager home.
+    expect(screen.getAllByText(/reconnect to change your home screen/i)).toHaveLength(2);
     fireEvent.click(screen.getByRole('radio', { name: /My Work/i }));
     expect(mutate).not.toHaveBeenCalled();
     spy.mockRestore();

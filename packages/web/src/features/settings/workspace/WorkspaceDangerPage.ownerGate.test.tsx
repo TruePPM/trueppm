@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { WorkspaceDangerPage } from './WorkspaceDangerPage';
+import { setFeatureFlag } from '@/lib/featureFlags';
 
 /**
  * #4210 — Export / Transfer ownership / Delete are Owner-only server-side, but
@@ -58,7 +59,13 @@ beforeEach(() => {
   isWorkspaceOwner.mockReset();
 });
 
-describe('WorkspaceDangerPage — Owner gate (#4210)', () => {
+// Each shell draws its own delete confirmation, so the gate is checked on both.
+describe.each([
+  ['shell v2', true, /Type acme to delete this workspace/i],
+  ['the v1 shell', false, /Confirm delete by typing the workspace name/i],
+])('WorkspaceDangerPage — Owner gate (#4210), %s', (_shell, v2, confirmLabel) => {
+  beforeEach(() => setFeatureFlag('shell_v2', v2));
+
   it('an Admin (workspace_role 300) sees every danger-zone control disabled, with the reason stated', () => {
     isWorkspaceOwner.mockReturnValue(false);
     renderPage();
@@ -66,9 +73,7 @@ describe('WorkspaceDangerPage — Owner gate (#4210)', () => {
     expect(screen.getByRole('button', { name: 'Export all data' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Transfer ownership/i })).toBeDisabled();
     expect(screen.getByLabelText('New owner')).toBeDisabled();
-    expect(
-      screen.getByLabelText(/Confirm delete by typing the workspace name/i),
-    ).toBeDisabled();
+    expect(screen.getByLabelText(confirmLabel)).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Delete workspace permanently' })).toBeDisabled();
 
     // One "Requires the workspace Owner role." note per gated card.
@@ -79,9 +84,7 @@ describe('WorkspaceDangerPage — Owner gate (#4210)', () => {
     isWorkspaceOwner.mockReturnValue(false);
     renderPage();
 
-    const input = screen.getByLabelText<HTMLInputElement>(
-      /Confirm delete by typing the workspace name/i,
-    );
+    const input = screen.getByLabelText<HTMLInputElement>(confirmLabel);
     expect(input).toBeDisabled();
     // The confirm phrase can't even be typed — the input itself stays inert, so
     // there is no path from "knows the name" to an enabled delete button.

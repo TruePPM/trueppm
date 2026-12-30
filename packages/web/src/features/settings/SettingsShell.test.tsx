@@ -16,6 +16,7 @@ import { useSettingsSaveStore, DEFAULT_SECTION_KEY } from './hooks/useSettingsSa
 import { useSettingsSectionId } from './SettingsSectionContext';
 import { setFeatureFlag } from '@/lib/featureFlags';
 import { auditDialogsAfterEach } from '@/test/a11y';
+import { pinShellV1 } from '@/test/pinShellV1';
 
 auditDialogsAfterEach();
 
@@ -114,6 +115,8 @@ function renderShell(initialEntries: string[] = ['/projects/p1/settings']) {
     </MemoryRouter>,
   );
 }
+
+pinShellV1();
 
 describe('<SettingsShell>', () => {
   beforeEach(() => {

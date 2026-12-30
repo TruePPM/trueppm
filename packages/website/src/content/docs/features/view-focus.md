@@ -65,7 +65,7 @@ tabs:
   its link, and you can bring it back to your tabs at any time.
 - **Per project, in the new project header.** Suggestions and per-project hiding apply in
   the new project header (shell v2): each project keeps its own set, and hiding a view in
-  one project leaves the others alone. The classic header, still the default, keeps one
+  one project leaves the others alone. The previous layout keeps one
   **Customize views** list for all your projects, so a change made there applies to every
   project you belong to, as before. Those choices carry into the new header as your own,
   including into a project you join after making them.

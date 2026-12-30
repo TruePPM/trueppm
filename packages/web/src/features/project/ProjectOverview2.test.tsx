@@ -704,7 +704,7 @@ describe('ProjectOverview2 cost variance and baseline drift', () => {
     setFeatureFlag('shell_v2', false);
     renderPage();
     expect(await screen.findByTestId('not-computable')).toHaveTextContent(
-      'Set them in People with the shell v2 preview on, or through the API.',
+      'Set them in People in the new layout, or through the API.',
     );
     expect(screen.queryByRole('link', { name: 'Set rates in People' })).not.toBeInTheDocument();
   });
