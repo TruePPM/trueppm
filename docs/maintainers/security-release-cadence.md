@@ -66,9 +66,19 @@ issue. Closing it records a decision, and the scan does not reopen it
 next to the lockfile, or `.trivyignore.yaml` for images; an entry on `main` also applies
 to the scan of the release.
 
-Advisories with no published fix are counted in the job log and not filed. A run that
-cannot scan something fails, so a red `cve-scan` job on the nightly means "not checked",
-not "vulnerable". The job log never names an advisory.
+Advisories with no published fix are counted in the job log and not filed. The job log
+never names an advisory. A red `cve-scan` job on the nightly is not a finding by itself,
+so read the log:
+
+- `UNRESOLVED`: something was not checked. Do not read it as clean.
+- `FAIL:` mentioning **confidential**: an issue on this public project is, or may be,
+  readable by anyone. Act at once.
+- `FAIL:` mentioning `CVE_SCAN_MAX_NEW_ISSUES`: some findings have no issue yet.
+- `CONFIG ERROR`: a variable is missing or wrong.
+
+A red scan also reds the nightly pipeline on that commit. `scripts/wait-for-main-pipeline.sh`
+reads the newest `main` pipeline for a commit, so a release tag on the same commit would be
+held until the scan job is green.
 
 The job needs two settings a maintainer makes in GitLab: the CI/CD variable
 `CVE_SCAN_ISSUES_TOKEN` (project access token, Planner or higher, `api` scope, masked and
