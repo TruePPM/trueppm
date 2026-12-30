@@ -324,7 +324,7 @@ env:
 ```
 
 ```yaml
-# B: Sentinel — experimental in 0.4; validate a real failover in staging first
+# B: Sentinel — experimental in 0.4, will be supported from 0.5; test a failover in staging first
 valkey:
   enabled: false
   sentinel:
