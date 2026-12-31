@@ -1,7 +1,6 @@
 # ADR-1696: The project notification matrix suppresses, it never enables
 
-- **Status:** Accepted (status changed 2026-12-31 with #3016: shipped source cites this record, and
-  `task_assigned` and the §4 risk and sprint rows are implemented)
+- **Status:** Proposed
 - **Date:** 2026-12-25
 - **Issues:** #3016 (`task_assigned`; §4 adds the risk and sprint rows, 2026-12-31), #2904, #3378
 - **Relates to:** ADR-0075 (per-user preferences and the email outbox), ADR-0085 (per-user
@@ -119,7 +118,8 @@ Added 2026-12-31. **The recipient choice is proposed, pending maintainer confirm
   and it would leave a Member with a toggle on their own page that does nothing.
 - **Default off** on every channel in the project row, so the change sends nothing until a
   member asks. The account row defaults to in-app on, because in a suppress-only model an
-  account "off" would silence a member who had just turned the project row on.
+  account "off" would silence a member who had just turned the project row on. For the same
+  reason the four cells read in-app on under the signal-only profile (ADR-1768) too.
 - **Old seeds.** A row created before #2904 was seeded on. The matrix moves from version 2 to
   3, and a risk or sprint row that still equals that seed exactly is read as off.
 - **Written in the caller's transaction**, under a savepoint, not in an `on_commit` callback.

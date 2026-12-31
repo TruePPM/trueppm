@@ -558,8 +558,8 @@ export function NotificationPreferencesPage() {
           <div>
             <h2 className="text-sm font-semibold text-neutral-text-primary">Signal-only</h2>
             <p className="text-sm text-neutral-text-secondary mt-0.5">
-              Signal-only keeps you to blocked work, deadline changes and @mentions. Everything else
-              stays quiet.
+              Signal-only keeps you to blocked work, deadline changes and @mentions, plus risk and
+              sprint notices for any project where you turn them on. Everything else stays quiet.
             </p>
             {/* Visible, not a title tooltip: silence has to read as intent (#1137). Stated
                 from the saved cells, because email for blockers is a per-user opt-in. */}

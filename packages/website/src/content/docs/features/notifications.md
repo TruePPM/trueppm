@@ -168,7 +168,8 @@ something you turned off here.
 
 A contributor with no admin access anywhere sees a simplified **Signal-only**
 card first, with two choices: **Use signal-only** (in-app on for
-"blocked" and "due date changed", and from 0.5 for @mentions, everything else off — one click instead of
+"blocked" and "due date changed", and from 0.5 for @mentions and for risk and sprint notices,
+which stay silent until you turn on a project's row; everything else off — one click instead of
 auditing the grid cell-by-cell) or **Show all notification types** to expand
 the full matrix. Workspace/project admins skip the card and land on the full
 matrix directly.
@@ -182,8 +183,9 @@ In the current release every account starts on the full defaults in the table ab
 An account created from 0.5 on by accepting an invitation, by first single sign-on
 login, or in the Django admin will start on signal-only: in-app alerts for blocked
 work, deadline changes and @mentions, plus the scope-change and commitment-risk
-notices that cannot be turned off. Every other event, and
-every email, will be off until you turn it on.
+notices that cannot be turned off. The in-app choices for risk and sprint notices will
+also be on, but they send nothing until you turn on the matching row for a project.
+Every other event, and every email, will be off until you turn it on.
 
 - Accounts that already exist will not change on upgrade, including ones that never
   opened this page.

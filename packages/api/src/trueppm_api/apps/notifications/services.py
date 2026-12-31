@@ -45,6 +45,7 @@ from .models import (
     DEFAULT_PREFERENCES,
     DND_BYPASS_EVENTS,
     PROJECT_NOTIFICATION_DEFAULT_MATRIX,
+    PROJECT_OPT_IN_EVENTS,
     SIGNAL_ONLY_EVENTS,
     UNMUTABLE_IN_APP_EVENTS,
     Mention,
@@ -212,7 +213,9 @@ def default_enabled(event_type: str, channel: str, *, quiet: bool) -> bool:
         # The unmutable in-app rows are written whatever the cell says, so the cell
         # must not read as muted.
         return channel == NotificationChannel.IN_APP and (
-            event_type in SIGNAL_ONLY_EVENTS or event_type in UNMUTABLE_IN_APP_EVENTS
+            event_type in SIGNAL_ONLY_EVENTS
+            or event_type in UNMUTABLE_IN_APP_EVENTS
+            or event_type in PROJECT_OPT_IN_EVENTS
         )
     return _FULL_DEFAULTS.get((event_type, channel), False)
 

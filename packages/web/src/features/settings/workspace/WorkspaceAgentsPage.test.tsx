@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { WorkspaceAgentsPage } from './WorkspaceAgentsPage';
 
 const mockState: {
-  ws: { mcpEnabled: boolean } | undefined;
+  ws: { mcpEnabled: boolean; agentRefusalsSinceOff?: number | null } | undefined;
   isLoading: boolean;
   isError: boolean;
   refetch: ReturnType<typeof vi.fn>;
@@ -71,6 +71,25 @@ describe('WorkspaceAgentsPage', () => {
     mockState.ws = { mcpEnabled: false }; // another admin changed it; refetch lands
     rerender(<WorkspaceAgentsPage />);
     expect(screen.getByRole('switch', { name: 'Agent read access' })).not.toBeChecked();
+  });
+
+  it.each([
+    [1, '1 token request refused since Agents was turned off.'],
+    [3, '3 token requests refused since Agents was turned off.'],
+    [0, '0 token requests refused since Agents was turned off.'],
+  ])('reports %i refusals while Agents is off', (count, text) => {
+    mockState.ws = { mcpEnabled: false, agentRefusalsSinceOff: count };
+    render(<WorkspaceAgentsPage />);
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['Agents is on', { mcpEnabled: true, agentRefusalsSinceOff: 2 }],
+    ['the server sends no count', { mcpEnabled: false, agentRefusalsSinceOff: null }],
+  ])('shows no refusal count when %s', (_label, ws) => {
+    mockState.ws = ws;
+    render(<WorkspaceAgentsPage />);
+    expect(screen.queryByText(/refused since Agents/)).toBeNull();
   });
 
   it('saves the toggled value as mcpEnabled', async () => {

@@ -34,7 +34,7 @@ replay a dead letter on a closed program's webhook and on an archived project's
 (the webhook may keep failing after close, and those failures stay recoverable).
 
 TruePPM emits **19 event types** across tasks, dependencies, schedule, projects,
-sprints, risks, baselines, and comments (0.5 will add fourteen more, for 33: `task.restored`, `schedule.finish_changed`, `schedule.change_undone`, `sprint.scope_change_requested`, `sprint.commitment_at_risk`, `changeset.opened`, `changeset.entry_added`, `changeset.entry_reasoned`, `baseline.kept`, `time_entry.logged`, `resource.assigned`, `resource.unassigned`, `decision.recorded` and `backlog_item.status_changed`). The full catalog — every event name, what
+sprints, risks, baselines, and comments (0.5 will add fifteen more, for 34: `task.restored`, `schedule.finish_changed`, `schedule.change_undone`, `sprint.scope_change_requested`, `sprint.commitment_at_risk`, `changeset.opened`, `changeset.entry_added`, `changeset.entry_reasoned`, `baseline.kept`, `time_entry.logged`, `resource.assigned`, `resource.unassigned`, `decision.recorded`, `backlog_item.status_changed` and `capabilities.changed`). The full catalog — every event name, what
 triggers it, the payload shape, HMAC signature verification, request headers,
 delivery ordering and gap detection, and the retry schedule — is documented in
 [Webhooks](/features/webhooks/). Start there before subscribing:
@@ -260,7 +260,8 @@ values a 0.2 or 0.3 release seeded will read as off.
 ```
 
 `signal_only` turns in-app on for a task being blocked, a due date moving and, from
-0.5, @mentions (plus the notices that cannot be muted), and turns every other pair off — the escape from a
+0.5, @mentions (plus the notices that cannot be muted, and `risk.*` and `sprint.activated` /
+`sprint.closed`, which send nothing until a project row asks for them), and turns every other pair off — the escape from a
 noisy default without auditing the grid cell by cell. `everything` restores the
 shipped defaults. Any other value returns `400`.
 

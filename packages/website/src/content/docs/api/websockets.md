@@ -649,5 +649,6 @@ risk/baseline/comment domain events were added in ADR-0206, raising it from 14 t
 `baseline.kept`, raising it to 27.
 ADR-1687 will add `time_entry.logged`, `resource.assigned`, `resource.unassigned`,
 `decision.recorded` and `backlog_item.status_changed` in 0.5, raising it to 32.
-Adding a 33rd event requires its own ADR — the cap is the gate against per-customer
+ADR-1719 will add `task.restored` and ADR-1460 `capabilities.changed` in 0.5, raising
+it to 34. Adding a 35th event requires its own ADR — the cap is the gate against per-customer
 event proliferation.

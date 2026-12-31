@@ -314,12 +314,47 @@ def test_an_untouched_pre_2904_seed_does_not_switch_delivery_on(
 
 def test_a_failing_notice_never_refuses_the_write(project: Project, client: APIClient) -> None:
     _member(project, "mo")
+
+    def _database_error(**_: Any) -> None:
+        # A real failed statement aborts the Postgres transaction; only the savepoint
+        # around the notice lets the write that follows still commit.
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1/0")
+
     with patch(
         "trueppm_api.apps.notifications.services.create_event_notifications",
-        side_effect=RuntimeError("boom"),
+        side_effect=_database_error,
     ):
         _post_risk(client, project)
     assert Risk.objects.filter(project=project).count() == 1
+
+
+def test_a_close_that_rolls_back_and_retries_leaves_one_notice(project: Project, dana: Any) -> None:
+    member = _member(project, "mo")
+    sprint = _sprint(project, SprintState.ACTIVE)
+    request = SprintCloseRequest.objects.create(sprint=sprint, requested_by=dana)
+
+    send = project_event_notices.notify_sprint_closed
+
+    def _notice_then_fail(*args: Any, **kwargs: Any) -> None:
+        send(*args, **kwargs)
+        assert len(_notices(member)) == 1
+        raise RuntimeError("after the notice")
+
+    with patch(
+        "trueppm_api.apps.projects.project_event_notices.notify_sprint_closed",
+        side_effect=_notice_then_fail,
+    ):
+        close_sprint.run(str(request.pk))
+    request.refresh_from_db()
+    assert request.status != SprintCloseRequestStatus.COMPLETED
+    assert _notices(member) == []
+
+    SprintCloseRequest.objects.filter(pk=request.pk).update(status=SprintCloseRequestStatus.PENDING)
+    close_sprint.run(str(request.pk))
+    request.refresh_from_db()
+    assert request.status == SprintCloseRequestStatus.COMPLETED
+    assert len(_notices(member)) == 1
 
 
 def test_a_time_limit_is_not_swallowed(project: Project, dana: Any) -> None:

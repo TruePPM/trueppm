@@ -194,7 +194,7 @@ class NotificationEventType(models.TextChoices):
         "project.config_changed",
         "The board or views I work on were reconfigured",
     )
-    # Project-wide events (#3016, ADR-1696 §4), named after the webhook events that fire
+    # Project-wide events (#3016), named after the webhook events that fire
     # on the same trigger. The recipients are the members who turned on the matching
     # project-matrix row, which is off by default, so the account cell being on in-app
     # means "do not hold this back", not "send it".
@@ -634,7 +634,9 @@ DEFAULT_PREFERENCES: list[tuple[str, str, bool]] = [
 # Priya (Team Member) gave a hard-NO on noisy notifications. "Signal-only" is the
 # one-click profile that keeps ON only the in-app cells that mean "something needs
 # my attention" (a task of mine got blocked, a deadline moved, or someone
-# @mentioned me) and turns everything else OFF. It is applied by POST /me/notification-preferences/
+# @mentioned me) and turns everything else OFF, apart from the in-app cells of
+# PROJECT_OPT_IN_EVENTS, which send nothing until a project row asks. It is
+# applied by POST /me/notification-preferences/
 # apply-preset/ (a wholesale write of the per-(event,channel) rows), NOT a new
 # stored model: the matrix stays the single source of truth so the existing
 # data-driven settings page (ADR-0085) keeps rendering whatever rows the server
@@ -647,6 +649,20 @@ SIGNAL_ONLY_EVENTS: frozenset[str] = frozenset(
         # anyway (ADR-1768); the account cell has to say so.
         NotificationEventType.MENTION_INDIVIDUAL,
         NotificationEventType.MENTION_GROUP,
+    }
+)
+
+#: Events a member receives only after turning the matching project row on, which is
+#: off by default (#3016). That row is the opt-in, so the account cell reads on in-app
+#: under the quiet default too: an account "off" would silence a member who had just
+#: asked for the notice (ADR-1768 ``default_enabled``). ``task.assigned`` is not one:
+#: its project row defaults on.
+PROJECT_OPT_IN_EVENTS: frozenset[str] = frozenset(
+    {
+        NotificationEventType.RISK_OPENED,
+        NotificationEventType.RISK_ESCALATED,
+        NotificationEventType.SPRINT_ACTIVATED,
+        NotificationEventType.SPRINT_CLOSED,
     }
 )
 
@@ -871,7 +887,7 @@ PROJECT_NOTIFICATION_DEFAULT_MATRIX: dict[str, dict[str, bool]] = {
         _C.SLACK: False,
         _C.MOBILE_PUSH: False,
     },
-    # Dispatched, and OFF on purpose (#3016, ADR-1696 §4): these go to any member who
+    # Dispatched, and OFF on purpose (#3016): these go to any member who
     # turns the row on, so the default decides whether the whole membership is told.
     # Turning them on for everyone is a volume decision, not a tidy-up.
     _T.RISK_CREATED: _all_off(),
@@ -1004,7 +1020,8 @@ class ProjectNotificationPreference(models.Model):
     )
 
     # Per-user-per-project kill-switch. When True, the events the project matrix
-    # routes (comment mentions and task assignments) are suppressed for this user
+    # routes (comment mentions, task assignments, risk and sprint notices) are
+    # suppressed for this user
     # on this project regardless of the matrix cells — an opt-out path for members
     # who haven't dialed in their routing yet. Events the matrix does not route
     # never consult it, so pause does not silence them. The matrix remains

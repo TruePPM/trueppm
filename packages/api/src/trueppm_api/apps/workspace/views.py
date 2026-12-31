@@ -382,11 +382,13 @@ def _capability_changes(
 ) -> _SwitchChanges:
     """Check a settings PATCH's area-switch writes and return what will change (ADR-1460).
 
-    Pops the write-only ``capability_reason`` and ``confirm_text`` so the model save
-    never sees them. Refuses any API token that touches a switch, including
+    Pops the write-only ``capability_reason``, ``confirm_text`` and ``counts_as_of``
+    so the model save never sees them. Refuses any API token that touches a switch, including
     ``mcp_enabled``: a token that could turn Agents back on would unlock itself. Turning
     Agile off while a sprint is active needs ``confirm_text`` set to the workspace's
-    exact name, so a stray click cannot hide a running sprint from its team.
+    exact name, so a stray click cannot hide a running sprint from its team. Turning off
+    a hide-only area that holds data needs ``counts_as_of`` echoed from the refusing
+    400, so the admin has been shown what will be hidden.
     """
 
     reason = (data.pop("capability_reason", "") or "").strip()

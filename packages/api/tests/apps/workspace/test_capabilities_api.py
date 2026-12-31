@@ -37,6 +37,7 @@ from trueppm_api.apps.projects.models import (
     Project,
     Sprint,
     SprintState,
+    Task,
 )
 from trueppm_api.apps.webhooks.models import Webhook, WebhookDelivery
 from trueppm_api.apps.workspace.models import (
@@ -487,3 +488,91 @@ def test_the_mcp_refusal_gauge_is_operator_only(admin: Any, member: Any) -> None
     assert response.status_code == 200
     gauge = 'trueppm_mcp_refusals_recent{constraint="capability_scope"} 0'
     assert gauge in response.content.decode()
+
+
+def test_notices_skip_a_revoked_owner_and_the_actor(admin: Any) -> None:
+    from trueppm_api.apps.teams.models import TeamMembership
+
+    po, sm = _user("cap_po", WorkspaceRole.MEMBER), _user("cap_sm", WorkspaceRole.MEMBER)
+    project = _active_sprint_with_owners(po, sm)
+    ProjectMembership.objects.filter(project=project, user=po).update(is_deleted=True)
+    ProjectMembership.objects.create(project=project, user=admin, role=Role.ADMIN)
+    TeamMembership.objects.create(
+        team=TeamMembership.objects.get(user=sm).team, user=admin, is_scrum_master=True
+    )
+    client = _session(admin)
+
+    response = client.patch(
+        URL,
+        {
+            "agile_enabled": False,
+            "confirm_text": Workspace.load().name,
+            "counts_as_of": _counts_stamp(client),
+        },
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert [p["user_id"] for p in response.data["notified"]] == [str(sm.pk)]
+    told = Notification.objects.filter(event_type=NotificationEventType.PROJECT_CONFIG_CHANGED)
+    assert list(told.values_list("recipient_id", flat=True)) == [sm.pk]
+
+
+def test_workspace_webhooks_reach_programs_and_drop_lapsed_owners(admin: Any) -> None:
+    from trueppm_api.apps.access.models import ProgramMembership
+    from trueppm_api.apps.projects.models import Program
+    from trueppm_api.apps.webhooks.dispatch import dispatch_workspace_webhooks
+
+    calendar = Calendar.objects.create(name="cal-hooks")
+    program = Program.objects.create(name="Prog")
+    project = Project.objects.create(
+        name="Apollo", start_date=date.today(), calendar=calendar, program=program
+    )
+
+    def _hook(name: str, project_role: int | None, program_role: int | None) -> Any:
+        owner = _user(name, WorkspaceRole.MEMBER)
+        if project_role is not None:
+            ProjectMembership.objects.create(project=project, user=owner, role=project_role)
+        if program_role is not None:
+            ProgramMembership.objects.create(program=program, user=owner, role=program_role)
+        scope = {"program": program} if program_role is not None else {"project": project}
+        return Webhook.objects.create(
+            url="https://example.com/hook",
+            events=["capabilities.changed"],
+            secret="test-secret-123",
+            created_by=owner,
+            **scope,
+        )
+
+    # A program webhook has no firing project here, so only the program role gates it.
+    program_live = _hook("hook_prog", None, Role.ADMIN)
+    _hook("hook_prog_demoted", None, Role.VIEWER)
+    project_live = _hook("hook_proj", Role.ADMIN, None)
+    _hook("hook_proj_demoted", Role.MEMBER, None)
+    _hook("hook_proj_removed", None, None)
+
+    with patch("trueppm_api.apps.webhooks.tasks.deliver_webhook.delay"):
+        dispatch_workspace_webhooks("capabilities.changed", {"changes": []})
+
+    assert set(WebhookDelivery.objects.values_list("webhook_id", flat=True)) == {
+        program_live.pk,
+        project_live.pk,
+    }
+
+
+def test_time_cost_off_counts_only_live_time_entries(admin: Any) -> None:
+    from trueppm_api.apps.timetracking.models import TimeEntry
+
+    calendar = Calendar.objects.create(name="cal-time")
+    project = Project.objects.create(name="Apollo", start_date=date.today(), calendar=calendar)
+    task = Task.objects.create(project=project, name="T", duration=1)
+    for deleted in (False, True):
+        TimeEntry.objects.create(
+            task=task, user=admin, entry_date=date.today(), minutes=30, is_deleted=deleted
+        )
+
+    refused = _session(admin).patch(URL, {"time_cost_enabled": False}, format="json")
+
+    assert refused.status_code == 400
+    assert refused.data["code"] == "counts_required"
+    assert refused.data["counts"] == {"time_cost": {"time_entries": 1}}

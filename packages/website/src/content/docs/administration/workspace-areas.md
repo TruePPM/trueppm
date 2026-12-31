@@ -133,10 +133,12 @@ setting cannot override it.
 A workspace Admin who is signed in also gets `agent_refusals_since_off` on
 `GET /api/v1/workspace/` while Agents is off. It is `null` otherwise.
 
-Each change will also emit the `capabilities.changed` webhook, with
-`{"changes": [{"key": "agile", "enabled": false}]}`. There is no workspace-scoped
+Each change will also emit the `capabilities.changed` webhook. Its payload is
+`{"name": "Workspace areas", "summary": "agile off", "changes": [{"key": "agile", "enabled": false}]}`:
+`summary` names every area that changed, comma-separated. There is no workspace-scoped
 webhook, so every project and program webhook subscribed to it receives one delivery.
-Open project boards receive the same list as a `capability_changed` WebSocket event.
+Open project boards receive a `capability_changed` WebSocket event with the `changes`
+list only.
 
 For operators, `GET /api/v1/health/mcp/` serves the Prometheus gauge
 `trueppm_mcp_refusals_recent{constraint}`: agent-token requests refused in the last

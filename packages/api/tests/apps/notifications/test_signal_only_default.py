@@ -15,9 +15,12 @@ from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.notifications import services
 from trueppm_api.apps.notifications.models import (
     DEFAULT_PREFERENCES,
+    PROJECT_OPT_IN_EVENTS,
     Notification,
     NotificationPreference,
+    ProjectNotificationPreference,
     UserNotificationSettings,
+    _default_matrix,
 )
 from trueppm_api.apps.projects.models import Calendar, Project, Task, TaskStatus
 from trueppm_api.apps.workspace import services as workspace_services
@@ -109,6 +112,10 @@ def test_seeded_rows_match_what_delivery_would_have_done(project: Project) -> No
         ("task.due_date_changed", "in_app"),
         ("mention_individual", "in_app"),
         ("mention_group", "in_app"),
+        ("risk.opened", "in_app"),
+        ("risk.escalated", "in_app"),
+        ("sprint.activated", "in_app"),
+        ("sprint.closed", "in_app"),
         ("sprint.scope_change_requested", "in_app"),
         ("sprint.commitment_at_risk", "in_app"),
     }
@@ -215,3 +222,44 @@ def test_django_admin_add_marks_the_account_and_edit_does_not() -> None:
             "user_id", flat=True
         )
     ) == {added.pk}
+
+
+_ROWS = ("risk_created", "sprint_start", "sprint_end")
+
+
+def _follow(user: object, project: Project) -> None:
+    on = {"in_app": True, "email": True, "slack": False, "mobile_push": False}
+    ProjectNotificationPreference.objects.create(
+        project=project,
+        user=user,
+        schema_version=3,
+        matrix=_default_matrix() | dict.fromkeys(_ROWS, on),
+    )
+
+
+def test_the_opt_in_set_is_every_mapped_event_but_assignment() -> None:
+    assert set(services.PROJECT_MATRIX_ROW_FOR_EVENT) - {ASSIGNED} == PROJECT_OPT_IN_EVENTS
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("event", sorted(PROJECT_OPT_IN_EVENTS))
+def test_a_quiet_account_that_turns_the_project_row_on_is_told(
+    project: Project, event: str
+) -> None:
+    user = _new_account()
+    assert _send(user, project, event) == 0  # the project row is off by default
+    _follow(user, project)
+    assert _send(user, project, event) == 1
+    assert not Notification.objects.get(recipient=user).email_pending
+
+
+@pytest.mark.django_db
+def test_the_signal_only_preset_keeps_a_project_opt_in(project: Project) -> None:
+    user = _existing_account()
+    _follow(user, project)
+    client = APIClient()
+    client.force_authenticate(user)
+    res = client.post(f"{PREFS_URL}apply-preset/", {"preset": "signal_only"}, format="json")
+    assert res.status_code == 200
+    for event in PROJECT_OPT_IN_EVENTS:
+        assert _send(user, project, event) == 1

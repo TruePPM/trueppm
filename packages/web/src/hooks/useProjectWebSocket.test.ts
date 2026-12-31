@@ -162,6 +162,16 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
     });
   }
 
+  it('refreshes the area switches and project views on capability_changed', () => {
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+    dispatchEvent('capability_changed');
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['workspace-settings'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['project-views'] });
+  });
+
   it('invalidates dependencies and tasks on dependency_created', () => {
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
     renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });

@@ -4,7 +4,7 @@ These are the first rows of the project notification matrix with no single perso
 their subject. A task notice goes to the task's assignee; "Sprint started" is about the
 project, so the row itself decides who hears it: **every live project member is a
 candidate, and only one who turned the row on for this project gets a notice**
-(ADR-1696 §4). The rows default off on every channel, so shipping them sends nothing
+(#3016). The rows default off on every channel, so shipping them sends nothing
 to anyone who did not ask.
 
 Every candidate can already read what the notice says: listing risks and sprints is

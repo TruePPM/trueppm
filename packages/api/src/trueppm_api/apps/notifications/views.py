@@ -499,7 +499,8 @@ class NotificationPreferenceViewSet(
 
         - ``signal_only`` — the contributor profile: in-app ON for blocked tasks,
           changed deadlines and @mentions (plus the in-app notices that cannot be
-          muted), every other (event, channel) row OFF. This is Priya's escape from a noisy
+          muted, and the risk and sprint notices that stay silent until a project row
+          asks for them), every other (event, channel) row OFF. This is Priya's escape from a noisy
           default without auditing the full grid cell-by-cell.
         - ``everything`` — restore the enabled state from DEFAULT_PREFERENCES.
 
