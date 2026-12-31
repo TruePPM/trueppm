@@ -774,8 +774,7 @@ export function TaskListPanel({
         {/* Sticky inside the scroller, so it is always on screen and still leaves the
             last row clear of it at the end of the plan. */}
         {tasks.length > 0 && (
-          <div className="sticky bottom-0 z-20">
-            {/* z-20: above the rows' fold toggle (z-11) and insert `+` (z-10). */}
+          <div className="sticky bottom-0 z-10">
             <ModeFootLine defaultMode={defaultMode} columnHidden={modeColumnHidden} />
           </div>
         )}

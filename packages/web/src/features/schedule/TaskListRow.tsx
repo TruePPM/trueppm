@@ -2158,13 +2158,12 @@ function RowStructureNudges({
  * aligned. Split out of TaskListRowInner (#2081). Sizes follow the pointer class
  * (#5656, `resolveRowToggleSize`).
  *
- * `aboveInsert` lifts the toggle over the neighboring rows' insert `+` (z-10),
- * whose coarse tap box would otherwise take the toggle's taps. It is off when the
- * WBS column is hidden: the `+` then sits inside this cell, and lifting the
- * toggle would bury it.
+ * The rows' insert `+` (z-10) paints over the toggle, so where the two overlap
+ * the `+` takes the tap and the hittable area is smaller than the box.
+ * TODO(#5660): separate them horizontally.
  *
- * The hover wash is translucent so the phase edge and depth guides under a
- * lifted toggle stay visible.
+ * The hover wash is translucent so the phase edge and depth guides under the
+ * toggle stay visible.
  */
 function RowExpandChevron({
   hasChildren,
@@ -2174,7 +2173,6 @@ function RowExpandChevron({
   tabIndex,
   childCount,
   coarse,
-  aboveInsert,
 }: {
   hasChildren: boolean;
   isExpanded: boolean;
@@ -2183,7 +2181,6 @@ function RowExpandChevron({
   tabIndex: number;
   childCount: number;
   coarse: boolean;
-  aboveInsert: boolean;
 }) {
   if (!hasChildren) {
     return (
@@ -2226,8 +2223,7 @@ function RowExpandChevron({
       title={undefined}
       className={`shrink-0 flex items-center justify-center
         text-neutral-text-secondary hover:text-neutral-text-primary hover:bg-neutral-text-primary/[0.08]
-        focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-primary rounded-control
-        ${aboveInsert ? 'relative z-[11]' : ''}`}
+        focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-primary rounded-control`}
       style={{ width: size, height: size, marginLeft: -resolveRowTogglePull(coarse) }}
     >
       <svg
@@ -3228,7 +3224,6 @@ function TaskListRowInner({
           onToggleId={onToggleId}
           tabIndex={rovingChildTabIndex}
           coarse={coarse}
-          aboveInsert={visible.wbs}
         />
 
         {/* Seeded-and-untouched tick (#2731, ADR-0799 §4) — a machine wrote this

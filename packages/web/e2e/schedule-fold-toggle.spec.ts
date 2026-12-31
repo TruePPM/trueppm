@@ -1,11 +1,14 @@
 /**
- * The Schedule outline's fold toggle (#5656): hit area, drawn triangle and name
- * alignment. A browser is needed for all three: jsdom lays nothing out, and the
- * neighboring rows' insert `+` can paint over the toggle.
+ * The Schedule outline's fold toggle (#5656): box size, what covers it, drawn
+ * triangle and name alignment. A browser is needed for all of them: jsdom lays
+ * nothing out.
+ *
+ * The rows' insert `+` paints over the toggle where the two overlap, so the
+ * toggle's hittable area is smaller than its box there (#5660).
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
-import { measure } from './fixtures/tap-pad';
+import { setupScheduleColumns } from './fixtures/shell2';
 
 const PROJECT_ID = 'e2e-foldtoggle-0000-0000-0000-000000005656';
 
@@ -41,8 +44,8 @@ function taskRow(over: Record<string, unknown>) {
 }
 
 /**
- * `Closeout` is a level-1 phase directly under a level-3 row, the case where the
- * row above's insert `+` reaches furthest into its toggle.
+ * `Closeout` is a level-1 phase directly under a level-3 row, where the row
+ * above's insert `+` and the phase's toggle contend for the same pixels.
  */
 const TASKS = [
   taskRow({ id: 'mob', wbs_path: '1', name: 'Mobilization', is_summary: true }),
@@ -69,6 +72,32 @@ function row(page: Page, id: string) {
   return page.locator(`[role="row"][data-row-id="${id}"]`);
 }
 
+const PHASES = ['Mobilization', 'Sitework', 'Closeout'];
+
+function foldToggle(page: Page, name: string) {
+  return page.getByRole('button', { name: new RegExp(`^(Collapse|Expand) ${name},`) });
+}
+
+/**
+ * Every insert `+` that does not receive a hit at its own centre, or 5px below
+ * it (the half that straddles the next row), with what takes it instead.
+ */
+async function coveredInserts(page: Page) {
+  return page.getByRole('button', { name: /^Insert an item below/ }).evaluateAll((buttons) =>
+    buttons.flatMap((el) => {
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      return [r.top + r.height / 2, r.top + r.height / 2 + 5]
+        .map((y) => document.elementFromPoint(x, y))
+        .filter((h) => !h || !el.contains(h))
+        .map((h) => {
+          const by = h?.closest('button')?.getAttribute('aria-label') ?? h?.tagName;
+          return `${el.getAttribute('aria-label')} <- ${by}`;
+        });
+    }),
+  );
+}
+
 async function nameX(page: Page, id: string, name: string) {
   const box = await row(page, id).getByText(name, { exact: true }).boundingBox();
   if (!box) throw new Error(`no box for ${name}`);
@@ -87,17 +116,10 @@ for (const { coarse, size, triangle } of [
     );
     test.beforeEach(async ({ page }) => open(page));
 
-    test(`is hittable across ${size}x${size}px, beside every neighbor`, async ({ page }) => {
-      for (const name of ['Mobilization', 'Sitework', 'Closeout']) {
-        const toggle = page.getByRole('button', {
-          name: new RegExp(`^(Collapse|Expand) ${name},`),
-        });
-        const hit = await measure(toggle);
-        // The button's own box is what is hittable: `measure` also walks outward,
-        // so assert the box and then that nothing covers its corners.
-        expect(hit.box.w).toBeGreaterThanOrEqual(size);
-        expect(hit.box.h).toBeGreaterThanOrEqual(size);
-        const covered = await toggle.evaluate((el) => {
+    test(`has a ${size}x${size}px box that only an insert + covers`, async ({ page }) => {
+      for (const name of PHASES) {
+        const toggle = foldToggle(page, name);
+        const { box, covering } = await toggle.evaluate((el) => {
           const r = el.getBoundingClientRect();
           const points = [
             [r.left + 2, r.top + 3],
@@ -106,13 +128,30 @@ for (const { coarse, size, triangle } of [
             [r.right - 3, r.bottom - 3],
             [r.left + 2, r.top + r.height / 2],
           ];
-          return points
-            .map(([x, y]) => document.elementFromPoint(x, y))
-            .filter((h) => !h || !el.contains(h))
-            .map((h) => h?.outerHTML.slice(0, 120));
+          return {
+            box: { w: r.width, h: r.height },
+            covering: points
+              .map(([x, y]) => document.elementFromPoint(x, y))
+              .filter((h) => !h || !el.contains(h))
+              .map((h) => h?.closest('button')?.getAttribute('aria-label') ?? h?.outerHTML),
+          };
         });
-        expect(covered, `${name} toggle`).toEqual([]);
+        expect(box, `${name} toggle`).toEqual({ w: size, h: size });
+        // A mouse on these rows (levels 1 and 2) gets the whole box. A finger
+        // does not: the 44px tap box of an insert `+` takes part of it (#5660).
+        if (!coarse) expect(covering, `${name} toggle`).toEqual([]);
+        for (const by of covering) expect(by, `${name} toggle`).toMatch(/^Insert an item below/);
       }
+    });
+
+    test('leaves every row insert + on top', async ({ page }) => {
+      await expect(
+        page.getByRole('columnheader', { name: 'Work breakdown structure' }),
+      ).toHaveCount(1);
+      await expect(page.getByRole('button', { name: /^Insert an item below Grading/ })).toHaveCount(
+        1,
+      );
+      expect(await coveredInserts(page)).toEqual([]);
     });
 
     test('draws a visible triangle', async ({ page }) => {
@@ -134,6 +173,39 @@ for (const { coarse, size, triangle } of [
       await expect(row(page, 'survey')).toHaveCount(0);
       await page.getByRole('button', { name: /^Expand Mobilization/ }).click();
       await expect(row(page, 'survey')).toHaveCount(1);
+    });
+  });
+
+  test.describe(`fold toggle with WBS hidden, ${coarse ? 'coarse' : 'fine'} pointer (#5656)`, () => {
+    test.use(
+      coarse
+        ? { viewport: { width: 1100, height: 900 }, hasTouch: true, isMobile: true }
+        : { viewport: { width: 1440, height: 900 } },
+    );
+    test.beforeEach(async ({ page }) => {
+      await setupScheduleColumns(page, { wbs: false });
+      await open(page);
+    });
+
+    // The `+` covers part of each toggle here, on a finger sometimes its centre
+    // (#5660). What holds today: the left edge is clear and folds the phase.
+    test('folds from its left edge and leaves the insert + on top', async ({ page }) => {
+      await expect(
+        page.getByRole('columnheader', { name: 'Work breakdown structure' }),
+      ).toHaveCount(0);
+      expect(await coveredInserts(page)).toEqual([]);
+      // Bottom-up, so folding one phase does not remove the next one's row.
+      for (const name of [...PHASES].reverse()) {
+        const toggle = foldToggle(page, name);
+        const before = await toggle.getAttribute('aria-expanded');
+        const box = await toggle.boundingBox();
+        if (!box) throw new Error(`no box for ${name}`);
+        const x = box.x + 2;
+        const y = box.y + box.height / 2;
+        if (coarse) await page.touchscreen.tap(x, y);
+        else await page.mouse.click(x, y);
+        await expect(toggle).toHaveAttribute('aria-expanded', before === 'true' ? 'false' : 'true');
+      }
     });
   });
 }
