@@ -17,6 +17,11 @@ import {
   NUDGE_COUNT,
   resolveNudgeSize,
   resolveNudgeLaneWidth,
+  ROW_TOGGLE_SIZE_FINE,
+  resolveRowToggleSize,
+  resolveRowTogglePull,
+  resolveRowToggleAdvance,
+  resolveRowToggleGlyphSize,
   resolveOutlineNudgeReserve,
   resolveOutlineGripReserve,
   resolveOutlineLeftReserve,
@@ -535,5 +540,30 @@ describe('marker lane (#4068)', () => {
     c.syncCadenceRail(false);
     c.syncMarkerLane(false);
     expect(c.CHART_HEADER_HEIGHT).toBe(c.HEADER_HEIGHT);
+  });
+});
+
+describe('the outline fold toggle (#5656)', () => {
+  it('meets the 24px floor on a mouse and the 44px floor on a finger', () => {
+    expect(resolveRowToggleSize(false)).toBe(ROW_TOGGLE_SIZE_FINE);
+    expect(ROW_TOGGLE_SIZE_FINE).toBeGreaterThanOrEqual(24);
+    expect(resolveRowToggleSize(true)).toBe(ROW_HEIGHT_COARSE);
+  });
+
+  it('keeps the mouse triangle centered on the indent origin + 8', () => {
+    // Cell padding starts at origin + 8; the button starts `pull` before it.
+    expect(8 - resolveRowTogglePull(false) + resolveRowToggleSize(false) / 2).toBe(16);
+  });
+
+  it('advances the name by the button less the part inside the cell padding', () => {
+    expect(resolveRowToggleAdvance(false)).toBe(20);
+    expect(resolveRowToggleAdvance(true)).toBe(36);
+    // The pull never leaves the task cell.
+    expect(resolveRowTogglePull(true)).toBeLessThanOrEqual(8);
+  });
+
+  it('draws a larger triangle on a finger', () => {
+    expect(resolveRowToggleGlyphSize(false)).toBe(12);
+    expect(resolveRowToggleGlyphSize(true)).toBe(14);
   });
 });
