@@ -325,7 +325,7 @@ export default defineConfig({
         {
           label: "Getting Started",
           items: [
-            // Try TruePPM leads: most readers try a hosted demo before they
+            // Try TruePPM leads: many readers try a hosted demo before they
             // install anything, and that page lists every way in (#5653).
             { slug: "getting-started/try-it", badge: { text: "0.5", variant: "caution" } },
             // Container host setup comes next: a reader with no container

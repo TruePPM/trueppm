@@ -11,8 +11,8 @@ Platform Launch**: three related projects, one waterfall, one agile and one hybr
 
 | Way in | What you get | Setup |
 |---|---|---|
-| **[try.trueppm.com](https://try.trueppm.com)** | A read-only demo of the current release | None. Click **Explore the demo** |
-| **[next.trueppm.com](https://next.trueppm.com)** | A read-only preview of the next release | None. Click **Explore the demo** |
+| **[try.trueppm.com](https://try.trueppm.com)** | A read-only demo of the current release, 0.4 | None. Click **Explore the demo** |
+| **[next.trueppm.com](https://next.trueppm.com)** | A read-only preview of the next release, on a 0.5 pre-release | None. Click **Explore the demo** |
 | **[Demo on your own machine](#one-command-run-the-demo-locally)** | A read-only copy of the sample schedule, opened from a share link | One command, with Docker |
 | **[Sample install](#a-sample-install-you-can-change)** | Your own instance with sample people to sign in as, where you can change anything | Docker and a few minutes |
 
@@ -45,8 +45,8 @@ directions and `try` does not; each guide says what differs in the current relea
 
 ## The hosted read-only demo
 
-Nothing to install — open the hosted demo and click around a real, populated
-schedule:
+This section describes `try`, the demo of the current release. Nothing to install: open
+it and click around a real, populated schedule:
 
 **→ [try.trueppm.com](https://try.trueppm.com)**
 
@@ -75,7 +75,7 @@ message saying the change was not saved carries the same link.
 
 :::note[Ships in 0.5]
 The admin-screens preview described in this section is not in the latest release.
-Until 0.5, the hosted demo has no admin preview: you see the Member experience only.
+Until 0.5, try.trueppm.com has no admin preview: you see the Member experience only.
 :::
 
 The interactive demo signs you in as a **Member**, so the invite, role and
@@ -178,7 +178,12 @@ working. To do this on a schedule, run the command from your host's cron.
 ## A sample install you can change
 
 The demos above are read-only. To move cards, edit the schedule or sign in as different
-people, install TruePPM on your own machine and load the sample:
+people, install TruePPM on your own machine and load the sample.
+
+`git clone` checks out the development branch, which is ahead of the latest release. To
+run the release that `try` runs, use `git checkout v0.4.0` in the `trueppm` folder before
+you start the stack. Newer stable tags are on the
+[Releases page](https://gitlab.com/trueppm/trueppm/-/releases).
 
 1. Follow [Installation](/getting-started/installation/) to start the stack. The first
    start builds the images, so allow several minutes.
@@ -191,10 +196,6 @@ people, install TruePPM on your own machine and load the sample:
 3. Open `http://localhost:5173` and sign in as one of the usernames the command prints.
    The [Quickstart](/getting-started/quickstart/) lists who each person is and what to
    open first.
-
-`git clone` checks out the development branch, which is ahead of the latest release. To
-run a release instead, check out its tag from the
-[Releases page](https://gitlab.com/trueppm/trueppm/-/releases) before you start the stack.
 
 ## Inspect before you import
 
