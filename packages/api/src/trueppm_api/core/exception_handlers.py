@@ -87,6 +87,7 @@ WIRE_REFUSAL_CODES = frozenset(
         "attachment_too_large",
         "attachment_unsupported_mime",
         "attachment_unsupported_scheme",
+        "calendar_conflict",
         "capacity_not_restated",
         "child_of_milestone",
         "comment_body_too_long",

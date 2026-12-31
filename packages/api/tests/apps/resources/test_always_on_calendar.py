@@ -83,6 +83,7 @@ def test_a_calendar_and_a_preset_together_are_refused(admin: APIClient) -> None:
     refused = admin.post(RESOURCES, {**BOT, **PRESET, "calendar": str(calendar.pk)}, format="json")
     assert refused.status_code == 400
     assert refused.data["calendar_preset"][0].code == "calendar_conflict"
+    assert refused.json()["code"] == "calendar_conflict"
     assert not Calendar.objects.filter(working_days=127).exists()
 
 
