@@ -96,6 +96,9 @@ and `reason` names it: `no_throughput`, `no_review_minutes` or `no_review_hours`
   `agent_name` are returned to a workspace Admin in a signed-in session, not to an API token.
   Otherwise the keys are omitted.
 - **Writing** needs workspace Admin.
+- **Calendar.** Send `calendar` with an id, or `calendar_preset: "always_on"` for a shared
+  calendar with seven working days a week and no exceptions. It is created on first use. The
+  response carries its id in `calendar`. Sending both is refused with `calendar_conflict`.
 - A non-human resource takes no user account and no hourly rate.
 - A roster `units_override` for one is a whole number of tasks at once on that project, `0`
   or more.

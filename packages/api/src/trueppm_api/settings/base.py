@@ -2844,6 +2844,7 @@ SPECTACULAR_SETTINGS = {
         # ADR-1751: read as `resource_kind` on five endpoints; `status` and `reason` are too
         # generic to leave to a derived name.
         "ResourceKindEnum": "trueppm_api.apps.resources.models.ResourceKind.choices",
+        "CalendarPresetEnum": ["always_on"],
         "UsageCeilingUnitEnum": "trueppm_api.apps.resources.models.UsageCeilingUnit.choices",
         "ReviewLimitStatusEnum": ("trueppm_api.apps.resources.profile.ReviewLimitStatus.choices"),
         "ReviewLimitReasonEnum": ("trueppm_api.apps.resources.profile.ReviewLimitReason.choices"),

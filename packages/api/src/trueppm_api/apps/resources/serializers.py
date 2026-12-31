@@ -44,7 +44,11 @@ from trueppm_api.apps.resources.profile_rules import (
     override_error,
     profile_errors,
 )
-from trueppm_api.apps.resources.services import MAX_ASSIGNMENT_UNITS, MIN_ASSIGNMENT_UNITS
+from trueppm_api.apps.resources.services import (
+    MAX_ASSIGNMENT_UNITS,
+    MIN_ASSIGNMENT_UNITS,
+    always_on_calendar,
+)
 from trueppm_api.apps.workspace.permissions import is_workspace_admin
 from trueppm_api.core.schema_fields import DECIMAL_STRING_SCHEMA
 
@@ -369,6 +373,16 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
         default=None,
         help_text="Present to the same readers as `agent`.",
     )
+    calendar_preset = serializers.ChoiceField(
+        choices=["always_on"],
+        required=False,
+        write_only=True,
+        help_text=(
+            "Sets `calendar` without its id. `always_on`: a shared calendar with seven "
+            "working days a week and no exceptions, created the first time it is asked "
+            "for. Not with a `calendar`."
+        ),
+    )
     review = serializers.SerializerMethodField(
         help_text="The review verdict and effective rate. Null for a person."
     )
@@ -383,6 +397,7 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
             "job_role",
             "employee_id",
             "calendar",
+            "calendar_preset",
             "max_units",
             "resource_kind",
             "throughput",
@@ -697,7 +712,22 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
             code="resource_has_current_work",
         )
 
+    @staticmethod
+    def _resolve_calendar_preset(validated_data: dict[str, Any]) -> None:
+        """Swap the preset for its calendar.
+
+        On save and not in ``validate``: the preview validates the same body and must
+        write nothing.
+        """
+        if validated_data.pop("calendar_preset", None) is not None:
+            validated_data["calendar"] = always_on_calendar()
+
+    def create(self, validated_data: dict[str, Any]) -> Resource:
+        self._resolve_calendar_preset(validated_data)
+        return super().create(validated_data)
+
     def update(self, instance: Resource, validated_data: dict[str, Any]) -> Resource:
+        self._resolve_calendar_preset(validated_data)
         was_non_human = instance.resource_kind in NON_HUMAN_KINDS
         updated = super().update(instance, validated_data)
         if was_non_human != (updated.resource_kind in NON_HUMAN_KINDS):
@@ -748,6 +778,14 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
         if "employee_id" in attrs and not self._caller_is_workspace_admin():
             raise serializers.ValidationError(
                 {"employee_id": "Only a workspace admin may set a resource's employee ID."}
+            )
+        if "calendar_preset" in attrs and attrs.get("calendar") is not None:
+            raise serializers.ValidationError(
+                {
+                    "calendar_preset": ErrorDetail(
+                        "Send calendar or calendar_preset, not both.", code="calendar_conflict"
+                    )
+                }
             )
         self._validate_profile(attrs)
         return attrs

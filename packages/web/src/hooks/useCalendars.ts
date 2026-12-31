@@ -17,6 +17,21 @@ export interface WorkingCalendar {
    *  the wire shape `describeWorkingDays` expects, not a per-day array. */
   working_days: number;
   hours_per_day: number;
+  /** Holidays and shutdowns; empty when there are none. */
+  exceptions?: unknown[];
+}
+
+/** Every day of the week in the `working_days` bitmask. */
+const EVERY_WEEKDAY = 127;
+
+/** Whether this is the calendar the server's `always_on` preset would hand back. */
+export function isAlwaysOnCalendar(c: WorkingCalendar): boolean {
+  return (
+    c.name === 'Always on' &&
+    c.working_days === EVERY_WEEKDAY &&
+    c.hours_per_day === 8 &&
+    c.exceptions?.length === 0
+  );
 }
 
 /** GET /api/v1/calendars/ — org-level working calendars available for override. */

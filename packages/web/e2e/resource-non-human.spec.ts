@@ -176,12 +176,15 @@ for (const viewport of [
       ).toBeVisible();
 
       await page.getByRole('spinbutton', { name: /Concurrency/ }).fill('3');
+      await page.getByRole('combobox', { name: 'Calendar' }).selectOption('Always on');
       await page.getByRole('button', { name: 'Create resource' }).click();
 
       await expect(page.getByText(/Review-bound: review limits the effective rate/)).toBeVisible();
       await expect(page.getByTestId('not-costed')).toBeVisible();
       expect(posted[1]).toMatchObject({ resource_kind: 'ai_agent', concurrency: 3 });
       expect(posted[1]).not.toHaveProperty('max_units');
+      expect(posted[1]).toMatchObject({ calendar_preset: 'always_on' });
+      expect(posted[1]).not.toHaveProperty('calendar');
     });
   });
 }

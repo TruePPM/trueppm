@@ -88319,6 +88319,14 @@
                     "exc_start"
                 ]
             },
+            "CalendarPresetEnum": {
+                "enum": [
+                    "always_on"
+                ],
+                "type": "string",
+                "description": "* `always_on` - always_on",
+                "x-trueppm-enum": "open"
+            },
             "CalendarPreview": {
                 "type": "object",
                 "description": "GET payload for ``/projects/{pk}/calendars/preview/`` — days with provenance.",
@@ -102683,6 +102691,15 @@
                         "type": "string",
                         "format": "uuid",
                         "nullable": true
+                    },
+                    "calendar_preset": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CalendarPresetEnum"
+                            }
+                        ],
+                        "writeOnly": true,
+                        "description": "Sets `calendar` without its id. `always_on`: a shared calendar with seven working days a week and no exceptions, created the first time it is asked for. Not with a `calendar`.\n\n* `always_on` - always_on"
                     },
                     "max_units": {
                         "type": "string",
@@ -118364,6 +118381,15 @@
                         "format": "uuid",
                         "nullable": true
                     },
+                    "calendar_preset": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CalendarPresetEnum"
+                            }
+                        ],
+                        "writeOnly": true,
+                        "description": "Sets `calendar` without its id. `always_on`: a shared calendar with seven working days a week and no exceptions, created the first time it is asked for. Not with a `calendar`.\n\n* `always_on` - always_on"
+                    },
                     "max_units": {
                         "type": "string",
                         "format": "decimal",
@@ -118627,6 +118653,15 @@
                         "type": "string",
                         "format": "uuid",
                         "nullable": true
+                    },
+                    "calendar_preset": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CalendarPresetEnum"
+                            }
+                        ],
+                        "writeOnly": true,
+                        "description": "Sets `calendar` without its id. `always_on`: a shared calendar with seven working days a week and no exceptions, created the first time it is asked for. Not with a `calendar`.\n\n* `always_on` - always_on"
                     },
                     "max_units": {
                         "type": "string",

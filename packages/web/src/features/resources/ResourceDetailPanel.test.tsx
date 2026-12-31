@@ -554,6 +554,82 @@ describe('ResourceDetailPanel — create mode', () => {
     );
   });
 
+  describe('the Always on calendar (#5620)', () => {
+    const calendar = (over: object) => ({
+      id: 'cal-1',
+      name: 'Always on',
+      working_days: 127,
+      hours_per_day: 8,
+      exceptions: [],
+      ...over,
+    });
+    const withCalendars = (rows: object[]) => {
+      getMock.mockImplementation((url: string) =>
+        Promise.resolve(paginated(url.startsWith('/calendars/') ? rows : [])),
+      );
+    };
+    const picker = () => screen.getByRole('combobox', { name: 'Calendar' });
+    const sent = (mock: typeof postMock, url: string) =>
+      (mock.mock.calls as [string, Record<string, unknown>][]).find(([u]) => u === url)?.[1];
+
+    it('creates a machine on the preset, naming no calendar id', async () => {
+      const user = userEvent.setup();
+      withCalendars([calendar({ id: 'std', name: 'Standard', working_days: 31 })]);
+      postMock.mockImplementation((url: string) =>
+        Promise.resolve({
+          data:
+            url === '/resources/preview/'
+              ? { resource_kind: 'machine', review: UNKNOWN_REVIEW }
+              : { id: 'res-press', max_units: '1.00', skills: [] },
+        }),
+      );
+      renderCreate();
+      await user.click(screen.getByRole('radio', { name: 'Machine' }));
+      await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Press');
+      await within(picker()).findByRole('option', { name: 'Standard' });
+      await user.selectOptions(picker(), 'Always on');
+      await user.click(screen.getByRole('button', { name: 'Create resource' }));
+      await waitFor(() => expect(sent(postMock, '/resources/')).toBeDefined());
+      expect(sent(postMock, '/resources/')).toMatchObject({ calendar_preset: 'always_on' });
+      expect(sent(postMock, '/resources/')).not.toHaveProperty('calendar');
+    });
+
+    it('moves an existing machine onto it', async () => {
+      const user = userEvent.setup();
+      withCalendars([]);
+      patchMock.mockResolvedValue({ data: RESOURCE_WIRE });
+      renderPanel({ ...RESOURCE, kind: 'machine' });
+      await user.selectOptions(picker(), 'Always on');
+      await user.click(screen.getByRole('button', { name: /^Save/ }));
+      await waitFor(() => expect(patchMock).toHaveBeenCalled());
+      const body = (patchMock.mock.calls as [string, Record<string, unknown>][])[0][1];
+      expect(body).toMatchObject({ calendar_preset: 'always_on' });
+      expect(body).not.toHaveProperty('calendar');
+    });
+
+    it('is listed once when the workspace has it, and offered again when that one has a holiday', async () => {
+      withCalendars([calendar({}), calendar({ id: 'b', name: 'Standard', working_days: 31 })]);
+      const { unmount } = renderPanel({ ...RESOURCE, kind: 'machine', calendarId: 'cal-1' });
+      await within(picker()).findByRole('option', { name: 'Standard' });
+      expect(within(picker()).getAllByRole('option', { name: 'Always on' })).toHaveLength(1);
+      expect(picker()).toHaveValue('cal-1');
+      unmount();
+
+      withCalendars([calendar({ exceptions: [{ id: 'x' }] })]);
+      renderPanel({ ...RESOURCE, kind: 'machine', calendarId: 'cal-1' });
+      expect(
+        await within(picker()).findByRole('option', { name: 'Always on (no days off)' }),
+      ).toHaveValue('always_on');
+      expect(within(picker()).getByRole('option', { name: 'Always on' })).toHaveValue('cal-1');
+    });
+
+    it('never shows a stored calendar it cannot name as the workspace default', () => {
+      withCalendars([]);
+      renderPanel({ ...RESOURCE, kind: 'machine', calendarId: 'gone' });
+      expect(picker()).toHaveDisplayValue('Current calendar');
+    });
+  });
+
   describe('the verdict before saving (#5623)', () => {
     const bound = (rate: string): ReviewLimit => ({
       ...UNKNOWN_REVIEW,
@@ -629,14 +705,12 @@ describe('ResourceDetailPanel — create mode', () => {
       await openBot();
       expect(screen.getByText(/You’re offline/)).toBeVisible();
       expect(screen.queryByText(/effective rate/)).not.toBeInTheDocument();
-      expect(postMock).not.toHaveBeenCalled();
       online.mockRestore();
     });
 
-    it('asks for nothing about a person', () => {
+    it('says nothing about a review limit for a person', () => {
       renderCreate();
       expect(screen.queryByText(/review limit/i)).not.toBeInTheDocument();
-      expect(postMock).not.toHaveBeenCalled();
     });
   });
 

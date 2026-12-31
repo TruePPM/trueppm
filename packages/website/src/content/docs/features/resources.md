@@ -122,8 +122,12 @@ The form will show only the fields that kind has, and a **How it appears** card 
 numbers entered so far. The card will also give the server's verdict on them, before you save:
 the effective rate, whether review limits it, or which number is missing. While you type, the
 earlier verdict will stay up, marked as from the earlier numbers. If the server cannot be
-reached, the card will say so and show no rate. There is no "Always on"
-calendar preset: pick an existing calendar, or keep the workspace default.
+reached, the card will say so and show no rate.
+
+For the **Calendar**, pick an existing one, keep the workspace default, or pick **Always on**:
+a calendar with seven working days a week and no days off, for a resource that works every
+day. The first use will add it to the workspace's calendars, and later uses will share it. If
+someone gives it a holiday, the next use will add a fresh one.
 
 In the Directory, on the Team tab, in the load grids and on the allocation views, these
 resources will be drawn as a square tile with a tool icon instead of initials. So will the

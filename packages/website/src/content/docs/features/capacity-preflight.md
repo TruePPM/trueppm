@@ -99,8 +99,13 @@ For everyone assigned to a task in the sprint, TruePPM works out:
 — which days of the week count as working, and how many hours make up a working
 day (8 hours by default).
 
+From 0.5, a person or other resource with a calendar of its own will be counted on that
+calendar instead, for committed and available hours alike, as on the load grids. An agent
+or machine on an [Always on](/features/resources/) calendar will be credited with weekends.
+
 Time off isn't factored in yet — it counts as zero hours until a dedicated
-time-off feature ships.
+time-off feature ships. Days off entered on a person's own calendar are the exception: from
+0.5 they will be left out of both figures.
 
 ## Related ADRs
 
