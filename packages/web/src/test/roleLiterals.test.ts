@@ -88,7 +88,9 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 
 describe('role ordinals come from lib/roles.ts or lib/workspaceRoles.ts', () => {
-  it('no source file outside the allowlist spells a role ordinal', () => {
+  // Whole-tree scan: about 0.4 s locally and several times that on a slow CI
+  // runner, so it gets the same headroom as the other tree walk (#5643).
+  it('no source file outside the allowlist spells a role ordinal', { timeout: 30_000 }, () => {
     const hits: string[] = [];
     for (const file of walk(SRC)) {
       const rel = relative(process.cwd(), file);

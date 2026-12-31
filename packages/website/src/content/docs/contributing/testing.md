@@ -245,8 +245,13 @@ fixed name, Django builds and migrates a new `test_test_…` database for each p
 session mutmut starts. The first mutants that use the database then time out during
 that migration and are counted as killed.
 
+The script builds the test database before it starts mutmut, with its own
+10-minute limit, so that a slow host is not charged the 180-second per-test limit
+for the migrations. If that step fails, the message says the database build failed
+and no mutant was tested.
+
 The test database is kept between runs and migrated forward. If the run fails in
-its first pass after you edit a migration or switch branches, drop that database
+that step or in its first pass after you edit a migration or switch branches, drop that database
 (the script prints its name) and run again.
 
 `--max-children=1` is not optional the way it is for the scheduler. The

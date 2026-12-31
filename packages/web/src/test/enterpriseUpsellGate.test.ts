@@ -207,12 +207,18 @@ describe('no disabled Enterprise upsell controls outside seams (rules 231/480, #
     ).toHaveLength(0);
   });
 
-  it('has none in src/**/*.tsx outside the seam allowlist', () => {
+  // A whole-tree scan outgrows vitest's 5 s default on a slow CI runner (3.8 s
+  // passing, then timed out, #5643). The limit bounds the tree walk, not an assertion.
+  it('has none in src/**/*.tsx outside the seam allowlist', { timeout: 30_000 }, () => {
     const offenders: string[] = [];
     for (const file of walk(SRC)) {
       const rel = relative(process.cwd(), file);
       if (rel in SEAM_ALLOWLIST) continue;
-      offenders.push(...findDisabledUpsells(readFileSync(file, 'utf8'), rel));
+      const source = readFileSync(file, 'utf8');
+      // A hit needs both a `disabled` attribute and visible "Enterprise" text, so
+      // a file lacking either word cannot match and is not worth parsing.
+      if (!source.includes('disabled') || !ENTERPRISE.test(source)) continue;
+      offenders.push(...findDisabledUpsells(source, rel));
     }
     expect(offenders).toEqual([]);
   });

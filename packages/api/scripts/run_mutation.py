@@ -9,7 +9,13 @@ Usage::
 Exit 0: ``mutmut run`` finished, so ``check_mutation_score.py`` can judge it.
 Exit 2: it did not (budget reached, or mutmut failed). There is no score to read.
 
-It adds three things to a bare ``mutmut run --max-children=1``:
+It adds four things to a bare ``mutmut run --max-children=1``:
+
+**The test database, built first.** The 180 s per-test limit (``pyproject.toml``)
+also covers session fixtures, so on a slow runner the first test timed out while
+migrating and the run reported only that mutmut failed (#5643). One database test
+builds it beforehand under its own, longer limit, and a failure there says so. The
+time it takes comes out of ``--budget``.
 
 **One test database.** ``--reuse-db`` makes pytest-django skip its teardown, which
 is also what restores Django's database NAME. mutmut runs pytest several times in
@@ -56,6 +62,18 @@ from pathlib import Path
 MUTMUT = ("mutmut", "run", "--max-children=1")
 TEST_DB_VAR = "TRUEPPM_TEST_DB"
 DEFAULT_TEST_DB = "test_trueppm_mutation"
+# A cold build takes 20 to 70 s locally and about 90 s on a normal CI runner.
+DB_SETUP_LIMIT = 600.0
+# --timeout=0 turns off the per-test limit; DB_SETUP_LIMIT bounds the whole process.
+DB_SETUP = (
+    sys.executable,
+    "-m",
+    "pytest",
+    "tests/mutation_db_setup.py",
+    "--reuse-db",
+    "--timeout=0",
+    "--no-cov",
+)
 # The exit codes mutmut 3.8.0 reports as "timeout" (mutmut.stats.status_by_exit_code).
 TIMEOUT_CODES = frozenset({-24, 24, 36, 152, 255})
 
@@ -92,6 +110,28 @@ def describe(mutants_dir: Path) -> str:
     lines.append(f"  {len(timed_out)} timed out")
     lines += [f"    {name} ({durations.get(name, 0.0):.1f}s)" for name in timed_out]
     return "\n".join(lines + notes)
+
+
+def build_database(command: Sequence[str], limit: float) -> int:
+    """Run the database-building test under its own limit; 0 on success, else 2."""
+    env = child_env()
+    try:
+        status = subprocess.run(command, env=env, timeout=limit, check=False).returncode
+    except subprocess.TimeoutExpired:
+        cause = f"did not finish within its {limit:.0f}s limit"
+    else:
+        if status == 0:
+            return 0
+        cause = f"failed with exit status {status}; see its output above"
+    print(
+        f"NOT MEASURED: building the test database {env[TEST_DB_VAR]} {cause}.\n"
+        "  `mutmut run` was not started, so no mutant was tested. A slow or unreachable\n"
+        "  database host does this; so does a kept database that is ahead of the tree\n"
+        "  (drop it and run again).",
+        file=sys.stderr,
+        flush=True,
+    )
+    return 2
 
 
 def run(command: Sequence[str], budget: float | None, grace: float, mutants_dir: Path) -> int:
@@ -181,11 +221,24 @@ def _self_test() -> int:
             )
             print(said.getvalue())
             failures += 1
+    setup_cases: dict[str, tuple[str, int, str]] = {
+        "a database that builds": ("", 0, ""),
+        "a database build that fails": ("raise SystemExit(1)", 2, "exit status 1"),
+        "a database build that hangs": (hang, 2, "did not finish within its 2s limit"),
+    }
+    for name, (code, want, text) in setup_cases.items():
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            got = build_database([sys.executable, "-c", code], 2)
+        if got != want or text not in said.getvalue():
+            print(f"SELF-TEST FAILED: {name}: exit {got}, expected {want} and {text!r}")
+            print(said.getvalue())
+            failures += 1
     os.environ.pop(TEST_DB_VAR, None)
     if before is not None:
         os.environ[TEST_DB_VAR] = before
     if not failures:
-        print(f"SELF-TEST OK: all {len(cases)} cases passed.")
+        print(f"SELF-TEST OK: all {len(cases) + len(setup_cases)} cases passed.")
     return 1 if failures else 0
 
 
@@ -201,7 +254,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.self_test:
         return _self_test()
-    return run(MUTMUT, args.budget, 60, Path("mutants"))
+    started = time.monotonic()
+    if build_database(DB_SETUP, DB_SETUP_LIMIT):
+        return 2
+    took = time.monotonic() - started
+    print(f"test database ready after {took:.0f}s", flush=True)
+    budget = None if args.budget is None else max(args.budget - took, 0.0)
+    return run(MUTMUT, budget, 60, Path("mutants"))
 
 
 if __name__ == "__main__":
