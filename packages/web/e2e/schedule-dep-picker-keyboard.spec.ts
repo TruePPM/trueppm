@@ -282,6 +282,25 @@ test.describe('Dependency picker — direction is a field (#3113)', () => {
     expect(posted[0]).toMatchObject({ successor: 'bm1' });
   });
 
+  // The wider 14px text must not be cut off: the row wraps instead (web-rules 366, 516).
+  for (const width of [390, 1280]) {
+    test(`every relationship fits its closed control at ${width}px`, async ({ page }) => {
+      const dialog = await openPredecessorPicker(page);
+      // Resize after opening: the row menu that opens the picker is a desktop gesture.
+      await page.setViewportSize({ width, height: 900 });
+      const select = dialog.getByLabel('Relationship', { exact: true });
+      const spare = await select.evaluate((el: HTMLSelectElement) => {
+        const cs = getComputedStyle(el);
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const need = Math.max(...[...el.options].map((o) => ctx.measureText(o.text).width));
+        return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - need;
+      });
+      // What is left over has to hold the native chevron, about 20px in Chromium.
+      expect(spare).toBeGreaterThanOrEqual(20);
+    });
+  }
+
   test('the ? explains all four types, and Esc closes it without losing the search', async ({
     page,
   }) => {

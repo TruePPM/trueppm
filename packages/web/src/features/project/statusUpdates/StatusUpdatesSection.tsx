@@ -411,7 +411,7 @@ function ShareLinkPanel({
           <select
             value={days}
             onChange={(e) => setDays(Number(e.target.value))}
-            className={`min-h-[44px] rounded-lg border border-p1-hairline bg-p1-surface-1 px-2 ${FOCUS_RING}`}
+            className={`min-h-[44px] rounded-lg border border-p1-hairline bg-p1-surface-1 px-2 text-sm ${FOCUS_RING}`}
           >
             {EXPIRY_DAYS.map((d) => (
               <option key={d} value={d}>

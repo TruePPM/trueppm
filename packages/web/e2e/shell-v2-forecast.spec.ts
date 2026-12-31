@@ -136,13 +136,19 @@ test.describe('shell v2 forecast view', () => {
       route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ ...MC_RESULT, sensitivity: [{ task_id: 'fc-t2', index: 0.88 }] }),
+        body: JSON.stringify({
+          ...MC_RESULT,
+          sensitivity: [{ task_id: 'fc-t2', index: 0.88 }],
+          // The Rank by picker renders only when the run reports criticality.
+          criticality: [{ task_id: 'fc-t2', criticality_index: 0.7 }],
+        }),
       }),
     );
     await page.goto(`/projects/${PROJECT_ID}/forecast`);
     const main = page.getByRole('main');
     await expect(main.getByRole('heading', { name: "What's holding the date" })).toBeVisible();
     await expect(main.getByRole('img', { name: /Backend API: 88% sensitivity/ })).toBeVisible();
+    await expect(main.getByRole('combobox', { name: 'Rank by' })).toHaveCSS('font-size', '14px');
     await main.getByRole('button', { name: /Forecast history/ }).click();
     await expect(
       main.getByRole('region', { name: 'Forecast history' }).getByText('run by P M'),

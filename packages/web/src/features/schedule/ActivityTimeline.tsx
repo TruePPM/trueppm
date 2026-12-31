@@ -730,7 +730,7 @@ export function ActivityTimeline({ projectId, taskId }: DrawerSectionProps) {
               id="activity-person-filter"
               value={effectivePerson ?? ''}
               onChange={(e) => setPerson(e.target.value === '' ? null : e.target.value)}
-              className="h-7 rounded-control border border-neutral-border bg-neutral-surface px-2 text-xs text-neutral-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+              className="h-7 rounded-control border border-neutral-border bg-neutral-surface px-2 text-sm text-neutral-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
             >
               <option value="">Anyone</option>
               {persons.map((p) => (

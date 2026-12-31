@@ -322,7 +322,7 @@ function DepRow({ link, relatedTask, onUpdate, onDelete, canWrite }: DepRowProps
                 );
               }}
               aria-label={linkTypeFieldLabel(label)}
-              className="text-xs border border-neutral-border rounded-control px-1.5 py-1
+              className="text-sm border border-neutral-border rounded-control px-1.5 py-1
               bg-neutral-surface text-neutral-text-primary
               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
             >
@@ -420,12 +420,13 @@ function AddDepRow({
 }: AddDepRowProps) {
   const target = `new ${relation}`;
   return (
-    <div className="flex items-center gap-2 mt-2">
+    // Wraps so the task picker keeps room for its text (rule 366, #5657).
+    <div className="flex flex-wrap items-center gap-2 mt-2">
       <select
         value={selectedTaskId}
         onChange={(e) => onTaskChange(e.target.value)}
         aria-label={addLabel}
-        className="flex-1 min-w-0 text-xs border border-neutral-border rounded-control px-2 py-1
+        className="flex-1 min-w-[12rem] text-sm border border-neutral-border rounded-control px-2 py-1
           bg-neutral-surface text-neutral-text-primary
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
       >
@@ -440,7 +441,7 @@ function AddDepRow({
         value={selectedType}
         onChange={(e) => onTypeChange(e.target.value as LinkType)}
         aria-label={linkTypeFieldLabel(target)}
-        className="text-xs border border-neutral-border rounded-control px-1.5 py-1
+        className="text-sm border border-neutral-border rounded-control px-1.5 py-1
           bg-neutral-surface text-neutral-text-primary
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
       >

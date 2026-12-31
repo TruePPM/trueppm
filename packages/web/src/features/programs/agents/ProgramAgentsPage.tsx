@@ -235,7 +235,7 @@ function RangeFilter({ range, onChange }: { range: Range; onChange: (r: Range) =
       <select
         value={range}
         onChange={(e) => onChange(e.target.value as Range)}
-        className="rounded-control border border-neutral-border bg-neutral-surface px-2 py-1 text-xs text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+        className="rounded-control border border-neutral-border bg-neutral-surface px-2 py-1 text-sm text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
       >
         {RANGES.map((r) => (
           <option key={r.key} value={r.key}>

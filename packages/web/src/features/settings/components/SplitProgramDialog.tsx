@@ -322,7 +322,7 @@ export function SplitProgramDialog({
                             }
                             aria-label={`Assign project ${p.name} to`}
                             className={[
-                              'h-7 max-w-[12rem] shrink-0 rounded border border-neutral-border bg-neutral-surface-raised px-1.5 text-[11px] text-neutral-text-primary',
+                              'h-7 max-w-[12rem] shrink-0 rounded border border-neutral-border bg-neutral-surface-raised px-1.5 text-[13px] text-neutral-text-primary',
                               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1',
                             ].join(' ')}
                           >

@@ -55,7 +55,7 @@ export function TeamMemberRow({
             aria-label={`Team role for ${member.user_detail.username}`}
             value={member.role}
             onChange={(e) => onChangeRole(member.id, e.target.value as TeamRole)}
-            className="h-7 rounded border border-neutral-border bg-neutral-surface text-[12px] px-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+            className="h-7 rounded border border-neutral-border bg-neutral-surface text-[13px] px-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
           >
             <option value="member">Member</option>
             <option value="admin">Admin</option>

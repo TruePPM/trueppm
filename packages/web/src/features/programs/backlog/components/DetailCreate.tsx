@@ -29,7 +29,7 @@ import {
 } from '../methodologyVocabulary';
 import type { CreateBacklogItemInput } from '../hooks/useBacklogMutations';
 import { TagInput } from './TagInput';
-import { FOCUS_RING, INPUT_BASE } from './styles';
+import { FOCUS_RING, INPUT_BASE, SELECT_BASE } from './styles';
 import { StoryPointField } from '@/features/backlog/StoryPointField';
 import type { EstimationScale } from '@/api/types';
 import type { Methodology } from '@/types';
@@ -194,7 +194,7 @@ export function DetailCreate({
                 storyPoints: itemTypeShowsPoints(next) ? d.storyPoints : '',
               }));
             }}
-            className={`mt-1 h-8 ${INPUT_BASE}`}
+            className={`mt-1 h-8 ${SELECT_BASE}`}
           >
             {typeOptions.map((t) => (
               <option key={t} value={t}>

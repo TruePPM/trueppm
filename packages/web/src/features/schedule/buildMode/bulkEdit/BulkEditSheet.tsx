@@ -909,7 +909,7 @@ function OwnerField({
                   },
                 }));
               }}
-              className="flex-1 min-w-0 h-7 px-2 rounded border border-neutral-border bg-neutral-surface
+              className="text-sm flex-1 min-w-0 h-7 px-2 rounded border border-neutral-border bg-neutral-surface
                          focus:outline-none focus:ring-2 focus:ring-brand-primary"
             >
               <option value="">Choose someone…</option>
@@ -1126,7 +1126,7 @@ function NumericField({
             data-testid={`${idPrefix}-op`}
             value={choice.op}
             onChange={(e) => onChange({ ...choice, op: e.target.value as RelativeOp })}
-            className="h-7 px-2 rounded border border-neutral-border bg-neutral-surface
+            className="text-sm h-7 px-2 rounded border border-neutral-border bg-neutral-surface
                        focus:outline-none focus:ring-2 focus:ring-brand-primary"
           >
             {OP_OPTIONS.map((o) => (
@@ -1224,7 +1224,7 @@ function SprintField({
               const match = options.find((s) => s.id === sprintId) ?? null;
               onChange({ mode: 'set', sprintId, sprintName: match?.name ?? null });
             }}
-            className="flex-1 min-w-0 h-7 px-2 rounded border border-neutral-border bg-neutral-surface
+            className="text-sm flex-1 min-w-0 h-7 px-2 rounded border border-neutral-border bg-neutral-surface
                        focus:outline-none focus:ring-2 focus:ring-brand-primary"
           >
             <option value="">Choose a {itl.lower}…</option>

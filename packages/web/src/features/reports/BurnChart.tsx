@@ -86,7 +86,7 @@ export function BurnChart({
             <select
               value={metric}
               onChange={(e) => setMetric(e.target.value as BurnMetric)}
-              className="h-9 rounded-control border border-neutral-border bg-neutral-surface text-xs text-neutral-text-primary px-2 focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 focus-visible:outline-none"
+              className="h-9 rounded-control border border-neutral-border bg-neutral-surface text-sm text-neutral-text-primary px-2 focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 focus-visible:outline-none"
               aria-label="Metric"
             >
               <option value="tasks">Tasks</option>

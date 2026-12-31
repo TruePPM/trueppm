@@ -36,7 +36,7 @@ export function GroupBySelector({ groupBy, onChange, showSprint }: GroupBySelect
         onChange={(e) => onChange(e.target.value as GridGroupBy)}
         aria-label="Group by dimension"
         className="
-          h-7 px-2 pr-6 text-xs font-medium rounded border border-neutral-border
+          h-7 px-2 pr-6 text-sm font-medium rounded border border-neutral-border
           bg-neutral-surface text-neutral-text-primary
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary
           focus-visible:ring-offset-1

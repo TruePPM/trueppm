@@ -257,7 +257,7 @@ function GroupProjectAccessSection({ group }: { group: WorkspaceGroup }) {
           id={`grant-role-${group.id}`}
           value={pendingRole}
           onChange={(e) => setPendingRole(Number(e.target.value))}
-          className="h-7 rounded-control border border-neutral-border bg-neutral-surface px-2 text-[12px] text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+          className="h-7 rounded-control border border-neutral-border bg-neutral-surface px-2 text-[13px] text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
         >
           {GRANTABLE_ROLES.map((r) => (
             <option key={r} value={r}>

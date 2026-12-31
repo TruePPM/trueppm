@@ -128,6 +128,17 @@ test.describe('Task drawer dependency writes are role-gated (#3143)', () => {
     const region = await openDependencies(page, 'Build Phase');
 
     await expect(region.getByRole('button', { name: 'Add predecessor' })).toBeVisible();
+    // The 14px placeholder is not cut off: the add row wraps instead (web-rules 366, 516).
+    const spare = await region
+      .getByRole('combobox', { name: 'Add predecessor' })
+      .evaluate((el: HTMLSelectElement) => {
+        const cs = getComputedStyle(el);
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const need = ctx.measureText(el.options[0].text).width;
+        return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - need;
+      });
+    expect(spare).toBeGreaterThanOrEqual(20);
     await expect(region.getByRole('button', { name: 'Add successor' })).toBeVisible();
     await expect(region.getByRole('button', { name: /Remove dependency on/ })).toBeVisible();
   });

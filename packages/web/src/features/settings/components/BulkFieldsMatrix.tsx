@@ -454,7 +454,7 @@ export function BulkFieldsMatrix<Row>({
                   value={fieldKey}
                   onChange={(e) => setFieldKey(e.target.value)}
                   aria-label="Field to set"
-                  className="h-7 rounded border border-neutral-border bg-neutral-surface pl-2.5 pr-7 text-[12px] text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+                  className="h-7 rounded border border-neutral-border bg-neutral-surface pl-2.5 pr-7 text-[13px] text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
                 >
                   {editableFields.map((f) => (
                     <option key={f.key} value={f.key}>

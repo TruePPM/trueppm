@@ -142,7 +142,7 @@ export function SensitivityList({
               onChange={(e) => setPicked(e.target.value as Measure)}
               aria-describedby={meaningId}
               className="min-h-11 min-w-0 flex-1 rounded-control border border-neutral-border bg-neutral-surface px-2
-                text-xs text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2
+                text-sm text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2
                 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
             >
               {MEASURE_ORDER.map((m) => (
