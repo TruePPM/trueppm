@@ -888,7 +888,8 @@ export function ScheduleDependencyPicker({
         </div>
 
         {/* Wraps so the relationship keeps room for its longest sentence; the lag
-            moves below it, and on a phone the select takes its own line (rule 366, #5657). */}
+            moves below it. The select and its ? wrap as one, so on a phone they take
+            their own line and the help still opens on screen (rule 366, #5657). */}
         <div className="flex flex-wrap items-center gap-2 px-4 pb-1.5">
           <label
             htmlFor={typeFieldId}
@@ -896,21 +897,23 @@ export function ScheduleDependencyPicker({
           >
             Relationship
           </label>
-          <select
-            id={typeFieldId}
-            value={depType}
-            onChange={(e) => setDepType(e.target.value as CanonicalLinkType)}
-            className="flex-1 min-w-full md:min-w-[15rem] text-sm border border-neutral-border rounded-control px-1.5 py-1
-              bg-neutral-surface text-neutral-text-primary
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-          >
-            {linkTypeOptionsFor(direction).map((dt) => (
-              <option key={dt.value} value={dt.value}>
-                {dt.label}
-              </option>
-            ))}
-          </select>
-          <LinkTypeHelp />
+          <span className="flex grow basis-[17rem] min-w-0 items-center gap-2">
+            <select
+              id={typeFieldId}
+              value={depType}
+              onChange={(e) => setDepType(e.target.value as CanonicalLinkType)}
+              className="flex-1 min-w-0 text-sm border border-neutral-border rounded-control px-1.5 py-1
+                bg-neutral-surface text-neutral-text-primary
+                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+            >
+              {linkTypeOptionsFor(direction).map((dt) => (
+                <option key={dt.value} value={dt.value}>
+                  {dt.label}
+                </option>
+              ))}
+            </select>
+            <LinkTypeHelp />
+          </span>
           <span className="ml-[100px] flex items-center gap-2">
             <input
               id={lagFieldId}

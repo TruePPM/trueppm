@@ -298,6 +298,13 @@ test.describe('Dependency picker — direction is a field (#3113)', () => {
       });
       // What is left over has to hold the native chevron, about 20px in Chromium.
       expect(spare).toBeGreaterThanOrEqual(20);
+
+      // The ? stays with its select: its popover is right-aligned to it, so a ?
+      // wrapped to the left edge on its own opens off the screen.
+      await dialog.getByRole('button', { name: 'What do the relationship types mean?' }).click();
+      const help = await page.getByRole('dialog', { name: 'Relationship types' }).boundingBox();
+      expect(help!.x).toBeGreaterThanOrEqual(0);
+      expect(help!.x + help!.width).toBeLessThanOrEqual(width);
     });
   }
 
