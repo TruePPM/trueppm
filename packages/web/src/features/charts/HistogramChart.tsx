@@ -79,14 +79,9 @@ export function HistogramChart({ title, definition, buckets, markers = [] }: His
     ].join(', ');
   };
 
-  // Keyed by label, so a rerun that drops the bucket drops the selection with it. The
-  // occurrence number is there because a forecast saved by 0.4 can repeat a label.
-  const keys = buckets.map(
-    (b, i) =>
-      `${b.weekStart}#${buckets.slice(0, i).filter((o) => o.weekStart === b.weekStart).length}`,
-  );
+  // Keyed by label, so a rerun that drops the bucket drops the selection with it.
   const [selected, setSelected] = useState<string | null>(null);
-  const selectedIndex = selected === null ? -1 : keys.indexOf(selected);
+  const selectedIndex = buckets.findIndex((b) => b.weekStart === selected);
   // Roving tab stop: one for the whole plot, moved by the arrow keys (rule 167).
   const [focusIndex, setFocusIndex] = useState(0);
   const tabStop = Math.min(focusIndex, buckets.length - 1);
@@ -142,7 +137,7 @@ export function HistogramChart({ title, definition, buckets, markers = [] }: His
           </thead>
           <tbody>
             {buckets.map((b, i) => (
-              <tr key={keys[i]}>
+              <tr key={b.weekStart}>
                 <td>{fmtUtcShort(b.weekStart)}</td>
                 <td>{b.count}</td>
                 <td>
@@ -180,7 +175,7 @@ export function HistogramChart({ title, definition, buckets, markers = [] }: His
               const held = holding(i);
               const x = i * slot + 1;
               return (
-                <g key={keys[i]}>
+                <g key={b.weekStart}>
                   <rect
                     x={x}
                     y={H - h}
@@ -234,9 +229,9 @@ export function HistogramChart({ title, definition, buckets, markers = [] }: His
               className="absolute inset-x-0 top-0 flex"
               style={{ height: `${(H / (H + PAD_B)) * 100}%` }}
             >
-              {buckets.map((_, i) => (
+              {buckets.map((b, i) => (
                 <button
-                  key={keys[i]}
+                  key={b.weekStart}
                   ref={(el) => {
                     columns.current[i] = el;
                   }}
@@ -247,7 +242,7 @@ export function HistogramChart({ title, definition, buckets, markers = [] }: His
                   className="h-full min-w-0 flex-1 cursor-pointer rounded-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-p1-focus"
                   onClick={() => {
                     setFocusIndex(i);
-                    setSelected(i === selectedIndex ? null : keys[i]);
+                    setSelected(i === selectedIndex ? null : b.weekStart);
                   }}
                   onKeyDown={(e) => onKeyDown(e, i)}
                 />
