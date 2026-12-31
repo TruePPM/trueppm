@@ -90,6 +90,7 @@ These rules are enforced at review time. Violations block merge.
 481. **Side-by-side touch pads never overlap: in a row of adjacent icon triggers, bound each pad's width to its share of the gap (keep the 44px height), because the later-painted pad takes every tap in an overlap.** → [rule](../../docs/design/invariants/481-side-by-side-touch-pads-never-overlap.md)
 486. **An async action whose only output is its own trigger's label needs a live region, and a busy trigger uses `aria-disabled`, never `disabled`.** → [rule](../../docs/design/invariants/486-a-result-that-lives-only-in-a-button-label-needs-a-live-region.md)
 516. **A native `<select>` states its own font size, 13px or more: `text-sm`, or `text-[13px]` under `features/settings/`.** → [rule](../../docs/design/invariants/516-a-native-select-states-its-own-font-size-13px-or-more.md)
+515. **Clickable chart marks are real buttons over the plot, one full-height column each — never focusable nodes inside an `svg role="img"`.** → [rule](../../docs/design/invariants/515-clickable-chart-marks-are-real-buttons-over-the-plot-one-full-height-column-each.md)
 
 ## Color and tokens
 

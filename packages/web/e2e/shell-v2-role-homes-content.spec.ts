@@ -527,6 +527,15 @@ test.describe('shell v2 role homes: content and states', () => {
     await page.getByRole('link', { name: 'Forecast', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/.*/forecast$`));
     await expect(page.getByRole('img', { name: /Finish dates/ })).toBeVisible();
+
+    // #5654: clicking a column shows the finish date it stands for. The click is by
+    // position near the top, so it lands on the column rather than the drawn bar.
+    const bar = page.getByRole('group', { name: 'Finish dates: bars' }).getByRole('button').nth(1);
+    await bar.click({ position: { x: 2, y: 2 } });
+    await expect(bar).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('figure', { name: 'Finish dates' })).toContainText(
+      (await bar.getAttribute('aria-label')) ?? 'missing label',
+    );
   });
 
   test('Preferences: the Resource Manager home toggle PATCHes home_override', async ({ page }) => {

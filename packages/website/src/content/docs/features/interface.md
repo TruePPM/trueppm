@@ -676,7 +676,10 @@ Other changes you will notice:
   again. In the previous layout the address sends you to the project's Overview.
   Below the curve, a histogram shows how many runs finished in each day, or
   each few days when the spread is over 30 days, and marks the bars that hold
-  P50, P80 and P95. Each bar is dated by its last day. Under the charts,
+  P50, P80 and P95. Select a bar, by click, tap, or the arrow keys and Enter, to
+  read its finish date (a date range when it covers several days), its run count
+  and any percentile it holds. When the first bar covers more than one day, it
+  reads "Through" its last day. Under the charts,
   **What's holding the date** ranks the tasks that move the finish, with a
   **Rank by** choice of what the bars measure, and **Forecast history**, collapsed
   until you open it, lists earlier runs and how far the dates moved between them.
