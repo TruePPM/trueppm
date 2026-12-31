@@ -111,11 +111,29 @@ describe('HistogramChart', () => {
       ],
       ['Through Dec 29, 2026, 2 runs', 'Dec 30, 2026 – Jan 2, 2027, 5 runs'],
     ],
-    ['a lone bar has no known first day', [BUCKETS[0]], ['Through Jun 3, 2026, 4 runs']],
+    ['a lone bar is a one-day spread', [BUCKETS[0]], ['Jun 3, 2026, 4 runs']],
   ])('%s', (_, buckets, names) => {
     render(<HistogramChart title="Finish dates" buckets={buckets} />);
     const bars = within(screen.getByRole('group')).getAllByRole('button');
     expect(bars.map((b) => b.getAttribute('aria-label'))).toEqual(names);
+  });
+
+  it('selects the bar that was clicked when two bars share a label', async () => {
+    const user = userEvent.setup();
+    render(
+      <HistogramChart
+        title="Finish dates"
+        buckets={[
+          { weekStart: '2026-06-01', count: 1 },
+          { weekStart: '2026-06-01', count: 2 },
+          { weekStart: '2026-06-02', count: 3 },
+        ]}
+      />,
+    );
+    const bars = within(screen.getByRole('group')).getAllByRole('button');
+    await user.click(bars[1]);
+    expect(bars.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
+    expect(screen.getByText('Jun 1, 2026, 2 runs')).toBeInTheDocument();
   });
 
   it('renders an empty distribution without throwing', () => {

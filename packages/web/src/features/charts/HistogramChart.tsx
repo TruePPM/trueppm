@@ -34,8 +34,9 @@ const DAY_MS = 86_400_000;
 
 /**
  * The finish dates a bar stands for. A bar's first day is the day after the previous
- * label. The first bar has no previous label: it is one day wide when the next label is
- * the next day (the server's buckets are equal whole-day widths, and a spread that needs
+ * label. The first bar has no previous label: it is one day wide when it is the only bar
+ * (the server sends one bucket only for a one-day spread) or when the next label is the
+ * next day (the server's buckets are equal whole-day widths, and a spread that needs
  * wider ones has far more than two), otherwise its start is not in the payload and it
  * reads "Through <date>" rather than a guessed range.
  */
@@ -43,7 +44,7 @@ function bucketDates(buckets: ReadonlyArray<HistogramBucket>, i: number): string
   const end = buckets[i].weekStart;
   const dayAfter = (iso: string) => new Date(Date.parse(iso) + DAY_MS).toISOString().slice(0, 10);
   if (i === 0) {
-    const oneDay = buckets.length > 1 && dayAfter(end) === buckets[1].weekStart;
+    const oneDay = buckets.length === 1 || dayAfter(end) === buckets[1].weekStart;
     return oneDay ? fmtUtcMedium(end) : `Through ${fmtUtcMedium(end)}`;
   }
   const start = dayAfter(buckets[i - 1].weekStart);
@@ -52,7 +53,8 @@ function bucketDates(buckets: ReadonlyArray<HistogramBucket>, i: number): string
 
 /**
  * Histogram of a finish-date distribution, drawn from the server's buckets as given:
- * each covers a day or more and is labeled with its last day. A bar holding a percentile marker is filled in the risk tone AND
+ * each covers a day or more and is labeled with its last day (a forecast saved by 0.4 labeled
+ * it with a day inside it, so its dates are approximate). A bar holding a percentile marker is filled in the risk tone AND
  * outlined, and the legend and hidden table name which marker it holds, so meaning
  * never rides on color alone.
  *
@@ -77,9 +79,14 @@ export function HistogramChart({ title, definition, buckets, markers = [] }: His
     ].join(', ');
   };
 
-  // Keyed by label, so a rerun that drops the bucket drops the selection with it.
+  // Keyed by label, so a rerun that drops the bucket drops the selection with it. The
+  // occurrence number is there because a forecast saved by 0.4 can repeat a label.
+  const keys = buckets.map(
+    (b, i) =>
+      `${b.weekStart}#${buckets.slice(0, i).filter((o) => o.weekStart === b.weekStart).length}`,
+  );
   const [selected, setSelected] = useState<string | null>(null);
-  const selectedIndex = buckets.findIndex((b) => b.weekStart === selected);
+  const selectedIndex = selected === null ? -1 : keys.indexOf(selected);
   // Roving tab stop: one for the whole plot, moved by the arrow keys (rule 167).
   const [focusIndex, setFocusIndex] = useState(0);
   const tabStop = Math.min(focusIndex, buckets.length - 1);
@@ -135,7 +142,7 @@ export function HistogramChart({ title, definition, buckets, markers = [] }: His
           </thead>
           <tbody>
             {buckets.map((b, i) => (
-              <tr key={b.weekStart}>
+              <tr key={keys[i]}>
                 <td>{fmtUtcShort(b.weekStart)}</td>
                 <td>{b.count}</td>
                 <td>
@@ -173,7 +180,7 @@ export function HistogramChart({ title, definition, buckets, markers = [] }: His
               const held = holding(i);
               const x = i * slot + 1;
               return (
-                <g key={b.weekStart}>
+                <g key={keys[i]}>
                   <rect
                     x={x}
                     y={H - h}
@@ -227,9 +234,9 @@ export function HistogramChart({ title, definition, buckets, markers = [] }: His
               className="absolute inset-x-0 top-0 flex"
               style={{ height: `${(H / (H + PAD_B)) * 100}%` }}
             >
-              {buckets.map((b, i) => (
+              {buckets.map((_, i) => (
                 <button
-                  key={b.weekStart}
+                  key={keys[i]}
                   ref={(el) => {
                     columns.current[i] = el;
                   }}
@@ -240,7 +247,7 @@ export function HistogramChart({ title, definition, buckets, markers = [] }: His
                   className="h-full min-w-0 flex-1 cursor-pointer rounded-sm focus:outline-none focus:ring-2 focus:ring-inset focus:ring-p1-focus"
                   onClick={() => {
                     setFocusIndex(i);
-                    setSelected(i === selectedIndex ? null : b.weekStart);
+                    setSelected(i === selectedIndex ? null : keys[i]);
                   }}
                   onKeyDown={(e) => onKeyDown(e, i)}
                 />

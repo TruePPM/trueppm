@@ -91,6 +91,7 @@ These rules are enforced at review time. Violations block merge.
 486. **An async action whose only output is its own trigger's label needs a live region, and a busy trigger uses `aria-disabled`, never `disabled`.** → [rule](../../docs/design/invariants/486-a-result-that-lives-only-in-a-button-label-needs-a-live-region.md)
 516. **A native `<select>` states its own font size, 13px or more: `text-sm`, or `text-[13px]` under `features/settings/`.** → [rule](../../docs/design/invariants/516-a-native-select-states-its-own-font-size-13px-or-more.md)
 515. **Clickable chart marks are real buttons over the plot, one full-height column each — never focusable nodes inside an `svg role="img"`.** → [rule](../../docs/design/invariants/515-clickable-chart-marks-are-real-buttons-over-the-plot-one-full-height-column-each.md)
+517. **Clickable chart marks are real buttons over the plot, one full-height column each — never focusable nodes inside an `svg role="img"`.** → [rule](../../docs/design/invariants/517-clickable-chart-marks-are-real-buttons-over-the-plot-one-full-height-column-each.md)
 
 ## Color and tokens
 

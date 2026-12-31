@@ -1,4 +1,4 @@
-# Rule 515 — Clickable chart marks are real buttons laid over the plot, one full-height column each
+# Rule 517 — Clickable chart marks are real buttons laid over the plot, one full-height column each
 
 > **Invariant.** Indexed from [`packages/web/CLAUDE.md`](../../../packages/web/CLAUDE.md), section *Accessibility floors*. The index carries the rule's headline; this file carries its full text. Binding everywhere, not only on the surface that produced it.
 
