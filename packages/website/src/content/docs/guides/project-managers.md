@@ -126,7 +126,7 @@ When a scheduler or admin changes the plan, all connected browsers update immedi
 ## Evaluate it yourself (~10 minutes)
 
 :::note[Ships in 0.5]
-The directions below follow the 0.5 project header. In the current release the views are in the left rail; the forecast is a **Forecast** bar along the bottom of the Schedule, with **Details ›** for the distribution and the tornado of top drivers; and the baseline commands are in the Schedule's **Actions** menu.
+The directions below follow the 0.5 project header. In the current release the views are in the left rail; the forecast is a **Forecast** bar along the bottom of the Schedule, with **Details ›** for the distribution and the tornado of top drivers; and the baseline commands are in the Schedule's **Actions** menu. To follow these directions on a hosted demo with the same layout, open [next.trueppm.com](https://next.trueppm.com), a pre-release that can change or break.
 :::
 
 **Start on the hosted demo, with nothing to install:** open [try.trueppm.com](https://try.trueppm.com) and click **Explore the demo**. You get the Atlas sample as a shared, read-only **Team Member**, with no account to create. Open the **Migration Tooling** project for steps 3, 5 and 6. Steps marked *(local install)* need your own stack, because they sign in as a named persona or change data.

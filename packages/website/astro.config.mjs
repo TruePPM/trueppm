@@ -325,13 +325,16 @@ export default defineConfig({
         {
           label: "Getting Started",
           items: [
-            // Container host setup leads: a reader with no container
+            // Try TruePPM leads: most readers try a hosted demo before they
+            // install anything, and that page lists every way in (#5653).
+            { slug: "getting-started/try-it", badge: { text: "0.5", variant: "caution" } },
+            // Container host setup comes next: a reader with no container
             // experience needs a working `docker compose` before anything
             // below it will run. It documents only shipped, version-agnostic
             // behavior (installing a container engine), so it carries no
             // `documentedFor` and no badge — see docs-declaration-baseline.txt.
             { slug: "getting-started/container-host" },
-            // Installation + quickstart lead: they are the verified path today.
+            // Installation + quickstart follow: they are the verified path today.
             // The 0.4 badges came off these pages when 0.4 tagged (#2908) — the
             // `check-version-status.sh` badge/documentedFor pairing reds if a
             // badge lingers past its version's promotion to Shipped.
@@ -345,7 +348,6 @@ export default defineConfig({
             { slug: "getting-started/agile-day-one", badge: { text: "0.5", variant: "caution" } },
             { slug: "getting-started/hybrid-setup" },
             { slug: "getting-started/migrating-from-project-online", badge: { text: "0.5", variant: "caution" } },
-            { slug: "getting-started/try-it", badge: { text: "0.5", variant: "caution" } },
             { slug: "getting-started/install-on-your-phone", badge: { text: "0.5", variant: "caution" } },
             { slug: "getting-started/sample-projects", badge: { text: "0.5", variant: "caution" } },
             { slug: "getting-started/sample-project-tour" },

@@ -41,7 +41,7 @@ The fastest way to kill adoption is to add "fill this in for the PMO" steps. The
 ## Evaluate it yourself (~10 minutes): the autonomy test
 
 :::note[Ships in 0.5]
-The directions below follow the 0.5 project header, where a project's views will be tabs (**Overview**, **Plan**, **Deliver**, **Risks**, **People**) with **More** for the rest. In the current release they are in the left rail, under the **Plan**, **Deliver** and **Track** groups.
+The directions below follow the 0.5 project header, where a project's views will be tabs (**Overview**, **Plan**, **Deliver**, **Risks**, **People**) with **More** for the rest. In the current release they are in the left rail, under the **Plan**, **Deliver** and **Track** groups. To follow these directions on a hosted demo with the same layout, open [next.trueppm.com](https://next.trueppm.com), a pre-release that can change or break.
 :::
 
 **Start on the hosted demo, with nothing to install:** open [try.trueppm.com](https://try.trueppm.com) and click **Explore the demo**. You get the Atlas sample as a shared, read-only **Team Member**, with no account to create. There you can read the retrospective and the board (steps 2 and 3, on **Platform Core**). The role contrast needs two persona sign-ins. Steps marked *(local install)* need your own stack, because they sign in as a named persona or change data.
