@@ -71,8 +71,14 @@ test.describe('Role-context lens (ADR-0162)', () => {
     await expect(group.getByRole('radio', { name: /Unified Today/ })).toHaveAttribute('aria-checked', 'true');
 
     // Switch to PM — optimistic + persisted (the PATCH updates the stateful mock).
+    const saved = page.waitForResponse(
+      (res) => res.url().includes('/auth/me/profile/') && res.request().method() === 'PATCH',
+    );
     await group.getByRole('radio', { name: /^PM/ }).click();
     await expect(group.getByRole('radio', { name: /^PM/ })).toHaveAttribute('aria-checked', 'true');
+
+    // The radio is optimistic: reloading before the PATCH answers would cancel the save.
+    await saved;
 
     // Reload — the lens is re-read from /auth/me/ and stays PM.
     await page.reload();

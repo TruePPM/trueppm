@@ -286,6 +286,9 @@ test.describe('Load demo data', () => {
     await page.getByRole('menuitem', { name: /Atlas Platform Launch/i }).click();
     await expect(page).toHaveURL(new RegExp(`/programs/${PROGRAM_ID}/overview`));
 
+    // The route boundary rewrites the UUID to the program's key; that replace would cancel a
+    // rail click made before it.
+    await expect(page).toHaveURL(/\/programs\/atlas-platform-launch\/overview/);
     // No page.reload() here is the whole point of the test: Work is reached in the app.
     await openWork(page);
     await refetch;

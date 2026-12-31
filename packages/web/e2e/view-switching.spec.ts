@@ -281,6 +281,9 @@ test.describe('View switching', () => {
     await page.evaluate((key) => localStorage.removeItem(key), lastViewKey);
     await page.goto(BASE_URL);
     await expect(page).toHaveURL(/\/today$/, { timeout: 5_000 });
+    // Let the page finish loading before opening a header menu. The embedded board is a
+    // second load after the route, which can pass 5 seconds on a loaded runner.
+    await expect(boardColumn(page, 'To Do')).toBeVisible({ timeout: 15_000 });
     const more = await openMoreViews(page);
     await expect(more.getByRole('menuitem', { name: 'Today' })).toHaveAttribute(
       'aria-current',
