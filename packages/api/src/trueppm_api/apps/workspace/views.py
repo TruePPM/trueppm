@@ -353,14 +353,20 @@ class _ConfirmRequired(Exception):
         self.areas = areas
 
     def response(self) -> Response:
+        detail = "This hides data. Send counts_as_of back to confirm."
+        if self.active:
+            # Name both fields: the name may already be right and the echo missing
+            # or expired, which is the only reason this request was refused.
+            detail = (
+                f"{self.active} sprint(s) are active. To turn Agile off, set "
+                "confirm_text to the workspace's exact name"
+            )
+            if self.counts:
+                detail += " and send back the counts_as_of from this response"
+            detail += "."
         body: dict[str, Any] = {
             "code": "confirm_required" if self.active else "counts_required",
-            "detail": (
-                f"{self.active} sprint(s) are active. To turn Agile off, set "
-                "confirm_text to the workspace's exact name."
-                if self.active
-                else "This hides data. Send counts_as_of back to confirm."
-            ),
+            "detail": detail,
         }
         if self.active:
             body["active_sprint_count"] = self.active

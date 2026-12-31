@@ -28,7 +28,8 @@ To change a switch, open **Workspace settings → Areas**. In the web app, an of
 will:
 
 - leave the navigation (both interfaces) and the ⌘K palette;
-- leave your notification preference rows (saved choices are kept);
+- leave your notification preference rows, the two sprint rows in a project's
+  notification settings included (saved choices are kept);
 - show **⊘ Agile is off · Why** under the project's **More** menu, in the
   [new interface](/features/interface/);
 - show **⊘ Off in {workspace}** and "Ask an admin" in **Customize views**;
@@ -41,8 +42,16 @@ Turning off Agile, Resources or Time & cost while the area holds data will first
 what it hides and ask you to confirm. Turning **Agile** off while a sprint is active will
 also ask you to type the workspace name, and will send an Inbox notice to the Product
 Owner and Scrum Master of each project with an active sprint. The page then lists who
-was told. Someone who turned off "project settings changed" notices is not sent one and
-is not listed.
+was told. Two groups are not sent the notice and are not listed:
+
+- someone who turned off "project settings changed" notices;
+- an account on the
+  [signal-only profile](/features/notifications/#new-accounts-start-on-signal-only) that
+  has not turned those notices on. Signal-only is how new accounts will start, so a
+  newly added Product Owner or Scrum Master may hear nothing. It does not apply to
+  anyone who administers a project or the workspace.
+
+Check the list and tell anyone missing from it yourself.
 
 While Agents is off, **Workspace settings → Agents** will show how many token requests
 have been refused since it was turned off.

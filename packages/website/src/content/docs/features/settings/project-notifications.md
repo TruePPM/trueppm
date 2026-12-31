@@ -44,8 +44,8 @@ nothing in the current release either.
 From 0.5, any project member, Viewers included, will be able to follow a project's risks
 or sprints by turning the row on. These rows are about the project rather than about your
 own work, so nobody will get one without asking: they default to off on every channel. You
-will not be told about something you did yourself. The sprint notices name the sprint and
-its dates. They leave out points and completion figures, which follow your team's
+will not be told about something you did yourself. The sprint start notice names the sprint
+and its dates, and the close notice names the sprint. Both leave out points and completion figures, which follow your team's
 [signal visibility](/features/settings/signal-privacy/) settings.
 
 Turn **In-app** on to follow an event. **Email** alone sends nothing, because the email is

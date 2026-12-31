@@ -389,6 +389,9 @@ def test_turning_off_an_area_with_data_needs_the_counts_echo(admin: Any) -> None
     for forged in ("2026-01-01T00:00:00Z", "agile@now:bad:signature"):
         again = client.patch(URL, {**body, "counts_as_of": forged}, format="json")
         assert again.status_code == 400
+        # The typed name is right, so the text has to ask for the echo too.
+        assert "counts_as_of" in again.data["detail"]
+    assert "counts_as_of" in refused.data["detail"]
     assert Workspace.load().agile_enabled
 
     ok = client.patch(URL, {**body, "counts_as_of": refused.data["counts_as_of"]}, format="json")
@@ -436,6 +439,56 @@ def test_agile_off_notifies_the_owners_of_active_sprints(admin: Any) -> None:
     }
     told = Notification.objects.filter(event_type=NotificationEventType.PROJECT_CONFIG_CHANGED)
     assert set(told.values_list("recipient_id", flat=True)) == {po.pk, sm.pk}
+
+
+def test_agile_off_does_not_notify_a_signal_only_account(admin: Any) -> None:
+    """The quiet profile does not keep "project settings changed" on (ADR-1768)."""
+    from trueppm_api.apps.notifications.services import set_signal_only_default
+
+    po, sm = _user("cap_po", WorkspaceRole.MEMBER), _user("cap_sm", WorkspaceRole.MEMBER)
+    _active_sprint_with_owners(po, sm)
+    set_signal_only_default(po, True)
+    client = _session(admin)
+
+    response = client.patch(
+        URL,
+        {
+            "agile_enabled": False,
+            "confirm_text": Workspace.load().name,
+            "counts_as_of": _counts_stamp(client),
+        },
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert [p["user_id"] for p in response.data["notified"]] == [str(sm.pk)]
+    told = Notification.objects.filter(event_type=NotificationEventType.PROJECT_CONFIG_CHANGED)
+    assert list(told.values_list("recipient_id", flat=True)) == [sm.pk]
+
+
+def test_workspace_webhooks_skip_trashed_projects(admin: Any) -> None:
+    from trueppm_api.apps.webhooks.dispatch import dispatch_workspace_webhooks
+
+    calendar = Calendar.objects.create(name="cal-trash")
+    hooks = []
+    for name in ("Live", "Trashed"):
+        project = Project.objects.create(name=name, start_date=date.today(), calendar=calendar)
+        ProjectMembership.objects.create(project=project, user=admin, role=Role.ADMIN)
+        hooks.append(
+            Webhook.objects.create(
+                project=project,
+                url="https://example.com/hook",
+                events=["capabilities.changed"],
+                secret="test-secret-123",
+                created_by=admin,
+            )
+        )
+    Project.objects.filter(pk=hooks[1].project_id).update(is_deleted=True)
+
+    with patch("trueppm_api.apps.webhooks.tasks.deliver_webhook.delay"):
+        dispatch_workspace_webhooks("capabilities.changed", {"changes": []})
+
+    assert list(WebhookDelivery.objects.values_list("webhook_id", flat=True)) == [hooks[0].pk]
 
 
 def test_a_switch_change_reaches_webhooks_and_open_boards(
@@ -486,8 +539,20 @@ def test_the_mcp_refusal_gauge_is_operator_only(admin: Any, member: Any) -> None
     admin.save(update_fields=["is_superuser"])
     response = _session(admin).get("/api/v1/health/mcp/")
     assert response.status_code == 200
-    gauge = 'trueppm_mcp_refusals_recent{constraint="capability_scope"} 0'
-    assert gauge in response.content.decode()
+    gauge = 'trueppm_mcp_refusals_recent{constraint="capability_scope"}'
+    assert f"{gauge} 0" in response.content.decode()
+
+    assert _session(admin).patch(URL, {"mcp_enabled": False}, format="json").status_code == 200
+    token_client = _bearer(member, SCOPE_MCP_READ)
+    # One refusal from before the gauge's one-hour window, one inside it.
+    two_hours_ago = timezone.now() - timedelta(hours=2)
+    with patch("django.utils.timezone.now", return_value=two_hours_ago):
+        assert token_client.get(CAP_URL).status_code == 403
+    assert token_client.get(CAP_URL).status_code == 403
+    assert AgentAction.objects.filter(verdict=AgentActionVerdict.REFUSED).count() == 2
+
+    after = _session(admin).get("/api/v1/health/mcp/").content.decode()
+    assert f"{gauge} 1" in after
 
 
 def test_notices_skip_a_revoked_owner_and_the_actor(admin: Any) -> None:

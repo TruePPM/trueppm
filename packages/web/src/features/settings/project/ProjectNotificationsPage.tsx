@@ -1,5 +1,7 @@
 import { useId } from 'react';
 
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
+import { areaForEvent } from '@/lib/capabilities';
 import { useProjectId } from '@/hooks/useProjectId';
 import {
   PROJECT_NOTIFICATION_CHANNELS,
@@ -26,6 +28,17 @@ export function ProjectNotificationsPage() {
   const projectId = useProjectId();
   const noteId = useId();
   const { preferences, isLoading, error, update } = useProjectNotificationPreferences(projectId);
+  const { off } = useCapabilities();
+  // A workspace-off area's rows are hidden, not deleted: the saved choice comes
+  // back when the area does (ADR-1460).
+  const events = PROJECT_NOTIFICATION_EVENTS.filter((evt) => {
+    const area = areaForEvent(evt.type);
+    return !area || !off.has(area);
+  });
+  // Copy beside the matrix names only the kinds that still have a row.
+  const followedKinds = off.has('agile')
+    ? 'task assignments and risks'
+    : 'task assignments, risks and sprints';
 
   function setCell(event: ProjectNotificationEventType, channel: ProjectNotificationChannel, next: boolean) {
     update.mutate({ matrix: { [event]: { [channel]: next } } });
@@ -73,7 +86,7 @@ export function ProjectNotificationsPage() {
   const deadChannels = PROJECT_NOTIFICATION_CHANNELS.filter((c) =>
     isChannelUndeliverable(preferences?.channelDelivery ?? {}, c.channel),
   );
-  const hasDeadEvents = PROJECT_NOTIFICATION_EVENTS.some(
+  const hasDeadEvents = events.some(
     (evt) => preferences?.eventDelivery[evt.type] === false,
   );
   const deadChannelNames = formatList(deadChannels.map((c) => c.label.toLowerCase()));
@@ -151,7 +164,7 @@ export function ProjectNotificationsPage() {
               Event
               <FieldHelp
                 label="Notification routing"
-                body="Each row is an event that can happen on this project; each column is a delivery channel. Turning a cell on says you want that event on that channel; turning it off silences it. That is a routing choice, not a promise that it reaches you — rows and columns marked not delivered yet send nothing today, and your choice is saved until they do. These are your own rules for this project: each member sets theirs. For task assignments, risks and sprints, your personal preference must also allow the channel, so a cell here can turn a channel off but never on. Turning In-app off also stops the email."
+                body={`Each row is an event that can happen on this project; each column is a delivery channel. Turning a cell on says you want that event on that channel; turning it off silences it. That is a routing choice, not a promise that it reaches you — rows and columns marked not delivered yet send nothing today, and your choice is saved until they do. These are your own rules for this project: each member sets theirs. For ${followedKinds}, your personal preference must also allow the channel, so a cell here can turn a channel off but never on. Turning In-app off also stops the email.`}
                 docHref="features/settings/project-notifications/#the-default-matrix"
               />
             </span>
@@ -190,17 +203,17 @@ export function ProjectNotificationsPage() {
           )}
 
           <p className="px-4 py-2 text-[12px] text-neutral-text-secondary border-b border-neutral-border/55">
-            For task assignments, risks and sprints, Email sends nothing until you also turn on
+            For {followedKinds}, Email sends nothing until you also turn on
             email for that event in Me → Settings → Notifications. Email also needs In-app on in
             the same row here.
           </p>
 
-          {PROJECT_NOTIFICATION_EVENTS.map((evt, ri) => (
+          {events.map((evt, ri) => (
             <div
               key={evt.type}
               className={[
                 'grid items-center px-4 py-2.5 text-[13px]',
-                ri < PROJECT_NOTIFICATION_EVENTS.length - 1 ? 'border-b border-neutral-border/55' : '',
+                ri < events.length - 1 ? 'border-b border-neutral-border/55' : '',
               ].join(' ')}
               style={{ gridTemplateColumns: `2fr repeat(${PROJECT_NOTIFICATION_CHANNELS.length}, 110px)` }}
             >

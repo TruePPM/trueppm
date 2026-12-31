@@ -52,7 +52,8 @@ export function areaForProjectView(view: string): WorkspaceCapabilityKey | null 
 
 /** Notification preference rows each area owns, by event-type prefix or name. */
 export function areaForEvent(eventType: string): WorkspaceCapabilityKey | null {
-  if (eventType.startsWith('sprint.') || eventType === 'task.moved_sprint') return 'agile';
+  // `sprint.` names account preference rows; `sprint_` names project matrix rows.
+  if (/^sprint[._]/.test(eventType) || eventType === 'task.moved_sprint') return 'agile';
   if (eventType.startsWith('resource.') || eventType.startsWith('allocation.')) return 'resources';
   if (eventType.startsWith('timesheet.')) return 'time_cost';
   if (eventType.startsWith('agent.')) return 'agents';

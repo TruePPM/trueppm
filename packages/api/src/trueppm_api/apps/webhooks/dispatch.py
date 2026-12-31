@@ -298,13 +298,19 @@ def dispatch_workspace_webhooks(event_type: str, payload: dict[str, Any]) -> Non
 
     There is no workspace-scoped webhook, so each project and program subscription
     gets one delivery, after the same live-owner gates :func:`dispatch_webhooks`
-    applies. Call inside the writing transaction: rows commit with the write and
-    the tasks are enqueued on commit.
+    applies. A webhook on a trashed project or program gets nothing. Call inside
+    the writing transaction: rows commit with the write and the tasks are enqueued
+    on commit.
     """
     from trueppm_api.apps.webhooks.models import Webhook
 
     scoped: dict[tuple[str | None, UUID | None], list[Any]] = {}
-    for webhook in Webhook.objects.filter(is_active=True, events__contains=[event_type]):
+    # A trashed project is hidden from everyone, so nothing about the workspace
+    # goes to its webhooks. exclude() keeps program webhooks (no project row).
+    subscribed = Webhook.objects.filter(is_active=True, events__contains=[event_type]).exclude(
+        project__is_deleted=True
+    )
+    for webhook in subscribed:
         project = str(webhook.project_id) if webhook.project_id else None
         scoped.setdefault((project, webhook.program_id), []).append(webhook)
     live: list[Any] = []

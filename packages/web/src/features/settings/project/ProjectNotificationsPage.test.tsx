@@ -13,6 +13,11 @@ auditDialogsAfterEach();
 
 const useProjectId = vi.fn();
 const useProjectNotificationPreferences = vi.fn();
+let offAreas = new Set<string>();
+
+vi.mock('@/features/capabilities/useCapabilities', () => ({
+  useCapabilities: () => ({ off: offAreas }),
+}));
 
 vi.mock('@/hooks/useProjectId', () => ({
   useProjectId: () => useProjectId() as string | undefined,
@@ -86,6 +91,7 @@ const SEED: ProjectNotificationPreferences = {
 let mutate: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  offAreas = new Set();
   useProjectId.mockReturnValue('p-1');
   mutate = vi.fn();
   useProjectNotificationPreferences.mockReturnValue({
@@ -102,6 +108,23 @@ describe('ProjectNotificationsPage', () => {
     expect(screen.getByText('Task assigned to me')).toBeInTheDocument();
     expect(screen.getByText('Sprint closed')).toBeInTheDocument();
     expect(screen.getAllByRole('switch').length).toBeGreaterThanOrEqual(9 * 4); // 36 toggles + quiet hours
+  });
+
+  it('hides the sprint rows, and copy about them, while Agile is off (ADR-1460)', () => {
+    offAreas = new Set(['agile']);
+    renderPage();
+    expect(screen.queryByText('Sprint started')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sprint closed')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /^sprint /i })).not.toBeInTheDocument();
+    expect(screen.getByText('Task assigned to me')).toBeInTheDocument();
+    expect(
+      screen.getByText(/for task assignments and risks, email sends nothing/i),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: /About the Notification routing options/i }),
+    );
+    expect(screen.getByRole('dialog')).toHaveTextContent(/for task assignments and risks,/i);
+    expect(screen.getByRole('dialog')).not.toHaveTextContent(/risks and sprints/i);
   });
 
   it('renders contextual help for the routing matrix and quiet hours (#2266)', () => {
