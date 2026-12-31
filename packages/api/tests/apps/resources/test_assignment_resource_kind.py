@@ -131,6 +131,23 @@ def test_sprint_capacity_members_carry_the_kind(
     assert _kinds(resp.json()["members"], "member_name") == KINDS
 
 
+def test_people_load_names_the_kind_on_the_grid_and_behind_a_cell(
+    project: Project, task: Task
+) -> None:
+    scheduler = User.objects.create_user(username="rm_5621", password="pw")
+    ProjectMembership.objects.create(project=project, user=scheduler, role=Role.SCHEDULER)
+    client = APIClient()
+    client.force_authenticate(user=scheduler)
+    url = "/api/v1/me/people-load/"
+    grid = client.get(url, {"week_start": str(MONDAY), "weeks": 1})
+    assert grid.status_code == 200, grid.data
+    assert {p["name"]: p["resource_kind"] for p in grid.data["people"]} == KINDS
+    for person in grid.data["people"]:
+        week = client.get(f"{url}{person['resource_id']}/", {"week_start": str(MONDAY)})
+        assert week.status_code == 200, week.data
+        assert week.data["resource_kind"] == KINDS[person["name"]]
+
+
 def test_the_kind_costs_no_query_per_assignment(
     client: APIClient, project: Project, task: Task
 ) -> None:
