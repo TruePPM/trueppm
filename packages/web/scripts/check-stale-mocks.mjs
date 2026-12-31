@@ -17,6 +17,7 @@
  * Usage: node packages/web/scripts/check-stale-mocks.mjs [--base <ref>]
  * Exit: 0 no findings, 1 findings, 2 error.
  */
+/* global process, console */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
