@@ -5751,8 +5751,22 @@ web:e2e:soak:
         exit 0
       fi
       echo "Soaking: $specs"
+      # A large MR soaks ~200 specs x5, and the mock fixture warns on every
+      # unmocked request (~60k lines), which overflowed GitLab's 16 MB job-log cap
+      # before the line reporter printed any failure: the job went red with the
+      # failing spec unreadable. Keep the full output in a file (an artifact on
+      # failure) and print it without those warnings, which carry no verdict.
+      status=0
       # shellcheck disable=SC2086 -- word-splitting the newline-separated list is intended
-      npx playwright test $specs --repeat-each=5 --workers=8 --retries=0 --reporter=line
+      npx playwright test $specs --repeat-each=5 --workers=8 --retries=0 --reporter=line > soak-output.log 2>&1 || status=$?
+      grep -av '\[e2e mock\] unmocked' soak-output.log || true
+      exit $status
+  artifacts:
+    when: on_failure
+    paths:
+      - packages/web/soak-output.log
+      - packages/web/test-results/
+    expire_in: 1 week
 
 web:e2e:flake-hunt:
   # The proactive half of the flake ledger (#3547): web:e2e:soak covers only the
