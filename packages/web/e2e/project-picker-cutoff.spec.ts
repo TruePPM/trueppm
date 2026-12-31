@@ -53,6 +53,6 @@ test('the breadcrumb project picker says it is cut off and searches the server',
   await page.goto('/me/work');
   await page.getByRole('button', { name: 'Jump to a project' }).click();
   await expect(page.getByText('Showing 1 of 201 projects — type to search the rest')).toBeVisible();
-  await page.getByRole('combobox').fill('zephyr');
+  await page.getByRole('combobox', { name: 'Find a project' }).fill('zephyr');
   await expect(page.getByRole('option', { name: 'Zephyr Far' })).toBeVisible();
 });
