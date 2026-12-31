@@ -10,7 +10,7 @@
  * same-parent only" tests distinguish "same parent" from "adjacent in the
  * visible list", which are deliberately different predicates in the ADR.
  */
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { screen, render, fireEvent, act } from '@testing-library/react';
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { MemoryRouter, Routes, Route } from 'react-router';
@@ -61,10 +61,14 @@ const outdent = vi.fn();
 
 interface Capture {
   focus: UseScheduleFocusReturn;
+  /** Take rows off the list, as a folded phase or a filter does. */
+  hide: (ids: string[]) => void;
 }
 
 function MultiSelectHarness({ capture }: { capture: { current: Capture | null } }) {
   const focus = useScheduleFocus();
+  const [hidden, hide] = useState<string[]>([]);
+  const shown = VISIBLE_IDS.filter((id) => !hidden.includes(id));
   const api = useMemo<BuildModeApi>(
     () => ({
       focus,
@@ -84,37 +88,43 @@ function MultiSelectHarness({ capture }: { capture: { current: Capture | null } 
     }),
     [focus],
   );
-  capture.current = { focus };
+  capture.current = { focus, hide };
   return (
     <BuildModeProvider api={api}>
-      <TaskListRow
-        task={TASK_1}
-        level={2}
-        widths={widths}
-        visible={visible}
-        siblingIds={SIBLING_IDS}
-        visibleTaskIds={VISIBLE_IDS}
-        nextTaskId="t-m2"
-      />
-      <TaskListRow
-        task={TASK_2}
-        level={2}
-        widths={widths}
-        visible={visible}
-        siblingIds={SIBLING_IDS}
-        visibleTaskIds={VISIBLE_IDS}
-        prevTaskId="t-m1"
-        nextTaskId="t-m3"
-      />
-      <TaskListRow
-        task={TASK_3}
-        level={1}
-        widths={widths}
-        visible={visible}
-        siblingIds={['t-m3']}
-        visibleTaskIds={VISIBLE_IDS}
-        prevTaskId="t-m2"
-      />
+      {shown.includes('t-m1') && (
+        <TaskListRow
+          task={TASK_1}
+          level={2}
+          widths={widths}
+          visible={visible}
+          siblingIds={SIBLING_IDS}
+          visibleTaskIds={shown}
+          nextTaskId="t-m2"
+        />
+      )}
+      {shown.includes('t-m2') && (
+        <TaskListRow
+          task={TASK_2}
+          level={2}
+          widths={widths}
+          visible={visible}
+          siblingIds={SIBLING_IDS}
+          visibleTaskIds={shown}
+          prevTaskId="t-m1"
+          nextTaskId="t-m3"
+        />
+      )}
+      {shown.includes('t-m3') && (
+        <TaskListRow
+          task={TASK_3}
+          level={1}
+          widths={widths}
+          visible={visible}
+          siblingIds={['t-m3']}
+          visibleTaskIds={shown}
+          prevTaskId="t-m2"
+        />
+      )}
     </BuildModeProvider>
   );
 }
@@ -355,7 +365,7 @@ describe('TaskListRow — Alt+↑/↓ move is scoped to a contiguous same-parent
         }),
         [focus],
       );
-      capture.current = { focus };
+      capture.current = { focus, hide: vi.fn() };
       const mk = (id: string, wbs: string): Task => ({
         ...baseFields, id, wbs, name: id, parentId: 't-x0',
       });
@@ -409,6 +419,54 @@ describe('TaskListRow — Alt+↑/↓ move is scoped to a contiguous same-parent
     expect(reorderMutate).toHaveBeenCalledWith({
       parent_path: '1',
       ordered_ids: ['t-x3', 't-x1', 't-x2'],
+    });
+  });
+});
+
+describe('TaskListRow — keys skip selected rows that are off the list', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const selectAllThree = (c: { current: Capture }) => {
+    act(() => c.current.focus.focusRow('t-m1'));
+    act(() => c.current.focus.selectIds(VISIBLE_IDS));
+  };
+
+  it('Delete leaves a hidden selected row out of the batch', () => {
+    const c = renderHarness();
+    selectAllThree(c);
+    act(() => c.current.hide(['t-m2']));
+    fireEvent.keyDown(screen.getAllByRole('row')[0], { key: 'Delete' });
+    expect(deleteTask).toHaveBeenCalledTimes(1);
+    expect(deleteTask).toHaveBeenCalledWith(['t-m1', 't-m3']);
+  });
+
+  it('Delete with one selected row left in view deletes that row only', () => {
+    const c = renderHarness();
+    selectAllThree(c);
+    act(() => c.current.hide(['t-m2', 't-m3']));
+    fireEvent.keyDown(screen.getByRole('row'), { key: 'Delete' });
+    expect(deleteTask).toHaveBeenCalledTimes(1);
+    expect(deleteTask).toHaveBeenCalledWith('t-m1');
+  });
+
+  it('a row shown again is back in the selection', () => {
+    const c = renderHarness();
+    selectAllThree(c);
+    act(() => c.current.hide(['t-m2']));
+    act(() => c.current.hide([]));
+    fireEvent.keyDown(screen.getAllByRole('row')[0], { key: 'Delete' });
+    expect(deleteTask).toHaveBeenCalledWith(VISIBLE_IDS);
+  });
+
+  it('Alt+ArrowDown still moves the row in view when a hidden row is also selected', () => {
+    const c = renderHarness();
+    act(() => c.current.focus.focusRow('t-m1'));
+    act(() => c.current.focus.selectIds(['t-m1', 't-m3']));
+    act(() => c.current.hide(['t-m3']));
+    fireEvent.keyDown(screen.getAllByRole('row')[0], { key: 'ArrowDown', altKey: true });
+    expect(reorderMutate).toHaveBeenCalledWith({
+      parent_path: '1',
+      ordered_ids: ['t-m2', 't-m1'],
     });
   });
 });

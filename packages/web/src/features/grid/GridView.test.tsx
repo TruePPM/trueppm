@@ -989,6 +989,23 @@ describe('GridView — bulk delete (ADR-1719)', () => {
   });
 });
 
+describe('GridView — selected rows hidden by the filter', () => {
+  beforeEach(() => {
+    projectMethodology = 'AGILE'; // flat
+    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
+  });
+
+  it('neither counts nor deletes a selected row the filter hides', async () => {
+    deleteTasks.mockClear();
+    useTaskSelectionStore.setState({ selectedIds: new Set(['t2', 't3']) });
+    await renderGrid(['/projects/proj-1/grid?owner=Alice%20Smith']);
+    expect(await screen.findByText('1 selected')).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'Delete' });
+    const [targets] = deleteTasks.mock.calls[0] as [{ id: string }[]];
+    expect(targets.map((x) => x.id)).toEqual(['t2']);
+  });
+});
+
 describe('GridView — select-all toggle', () => {
   beforeEach(() => {
     projectMethodology = 'AGILE'; // flat

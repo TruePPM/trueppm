@@ -561,6 +561,11 @@ scattered or cross-level selection has no single well-defined destination, so th
 a no-op there rather than guessing. Any plain arrow-key move or a click collapses the
 selection back to a single row.
 
+From 0.5, these keys and the selected-row count will cover only the rows on the list. A
+selected row inside a folded phase, or hidden by a filter, stays selected but is not
+moved, copied or deleted until you show it again. A selected phase that is itself folded
+still takes everything in it.
+
 ## Edit many rows at once
 
 `⌘ ⇧ K` (`Ctrl + Shift + K`) opens a sheet that applies one change to every selected item

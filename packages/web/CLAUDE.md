@@ -298,6 +298,7 @@ These rules are enforced at review time. Violations block merge.
 488. **The four Schedule hint strips share one slot, and no overlay opens unasked over the work surface.** → [rule](../../docs/design/invariants/488-one-dismissible-hint-per-band.md)
 489. **An inline form in a popover collapses on Escape (focus back to the trigger) before the popover closes; success is announced via the toast host, not a region the close unmounts.** → [rule](../../docs/design/invariants/489-an-inline-form-in-a-popover-collapses-on-escape-before-the-popover-closes.md)
 490. **Menus move real DOM focus into their items (roving tabindex) and stop their keystrokes at the menu root; Tab dismisses.** → [rule](../../docs/design/invariants/490-menus-move-real-focus-and-contain-their-keystrokes.md)
+518. **An action on a selection, and the count beside it, reach only the rows in view; a fold or a filter keeps the selection.** → [rule](../../docs/design/invariants/518-an-action-on-a-selection-reaches-only-the-rows-in-view.md)
 
 ## Canvas
 

@@ -264,6 +264,7 @@ import { ScheduleExportDialog } from './export/ScheduleExportDialog';
 import { ShareViewDialog } from '@/features/share/ShareViewDialog';
 import {
   useScheduleFocus,
+  selectionInView,
   BuildModeProvider,
   BuildModeHintStrip,
   BuildModeCheatsheet,
@@ -3875,7 +3876,16 @@ export function ScheduleView() {
         if (!projectId) return;
         const tree = buildWbsTree(allTasks);
         const taskById = new Map(allTasks.map((t) => [t.id, t]));
-        const selected = focus.state.selectedIds;
+        // Only rows on the list: a selected row folded away is not copied. A
+        // selected folded phase still takes everything in it.
+        const selected = focus.state.selectedIds
+          ? new Set(
+              selectionInView(
+                focus.state.selectedIds,
+                visibleTasks.map((t) => t.id),
+              ),
+            )
+          : null;
         const hasAncestorSelected = (id: string): boolean => {
           let cur = taskById.get(id)?.parentId ?? null;
           while (cur) {
@@ -5977,7 +5987,7 @@ export function ScheduleView() {
           // desktop reader and the focus handler has no rights gate) and must
           // not be taught the three mutations that state buys an author.
           hasEditRights={hasEditRights}
-          selectionCount={focus.state.selectedIds?.size ?? 0}
+          selectionCount={focus.state.selectedIds ? bulkEdit.selectedTasks.length : 0}
           // `S23` — the entry-point CONTROL, beside the selection readout. A
           // control is exempt from #3134's teaching-surface arbitration, so the
           // sheet's front door does not wait on that issue's outcome.

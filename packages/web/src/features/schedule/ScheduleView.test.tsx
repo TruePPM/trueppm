@@ -4190,6 +4190,40 @@ describe('ScheduleView — buildModeApi.duplicateSubtree (#2727, ADR-0776 §2)',
     expect(createTaskMutateAsync).not.toHaveBeenCalled();
   });
 
+  it('multi-select: does not duplicate a selected row hidden in a folded phase', async () => {
+    renderSchedule();
+    act(() => capturedBuildMode!.focus.focusRow('t7'));
+    act(() => capturedBuildMode!.focus.selectIds(['t2', 't7']));
+    act(() => useWbsStore.setState({ expandedIds: new Set<string>() }));
+    act(() => {
+      capturedBuildMode!.duplicateSubtree('t7');
+    });
+    await waitFor(() => expect(createTaskMutateAsync).toHaveBeenCalled());
+    await act(async () => {});
+    expect(createTaskMutateAsync.mock.calls.map(([v]) => v.name)).toEqual(['Documentation (copy)']);
+  });
+
+  it('multi-select: a folded selected phase is still duplicated with everything in it', async () => {
+    renderSchedule();
+    act(() => capturedBuildMode!.focus.focusRow('t7'));
+    act(() => capturedBuildMode!.focus.selectIds(['t1', 't7']));
+    act(() => useWbsStore.setState({ expandedIds: new Set<string>() }));
+    act(() => {
+      capturedBuildMode!.duplicateSubtree('t7');
+    });
+    await waitFor(() => expect(createTaskMutateAsync).toHaveBeenCalledTimes(7));
+  });
+
+  it('counts only the selected rows that are on the list', () => {
+    renderSchedule();
+    act(() => capturedBuildMode!.focus.focusRow('t7'));
+    act(() => capturedBuildMode!.focus.selectIds(['t2', 't3', 't7']));
+    const strip = () => document.querySelector('[data-selection-count]');
+    expect(strip()).toHaveAttribute('data-selection-count', '3');
+    act(() => useWbsStore.setState({ expandedIds: new Set<string>() }));
+    expect(strip()).toHaveAttribute('data-selection-count', '1');
+  });
+
   it('multi-select: duplicates only top-level selected nodes as subtree roots', async () => {
     renderSchedule();
     // t2 is a child of t1; selecting both means t2 is already covered by
