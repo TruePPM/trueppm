@@ -339,6 +339,10 @@ main:merge-provenance:
         # from outside the package are not listed here (#5493).
         - packages/web/src/lib/storyPoints.ts
         - packages/web/src/features/settings/components/integrations/events.ts
+        # Root Compose files read by the `test_*compose*.py` contract tests (#5646).
+        - docker-compose.yml
+        - docker-compose.prod.yml
+        - docker-compose.demo.yml
         - .gitlab-ci.yml
 
 .rules-web: &rules-web
