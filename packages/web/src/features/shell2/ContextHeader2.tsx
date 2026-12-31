@@ -30,6 +30,7 @@ import { resolveContextTabs, type ContextTabsModel } from './contextTabs';
 import type { WorkspaceCapabilityKey } from '@/api/types';
 import { ViewsRow3, lensLabel } from './ViewsRow3';
 import { LivePresence } from './LivePresence';
+import { HealthHelpChip } from './HealthHelpChip';
 import { CustomizeViewsDialog } from './CustomizeViewsDialog';
 import { ViewBadge } from '@/features/shell/ViewBadge';
 import { useViewBadges, type ViewBadges } from '@/hooks/useViewBadges';
@@ -50,7 +51,7 @@ const PROGRAM_VIEW_LABEL: Record<string, string> = {
 const PROGRAM_VIEWS = Object.keys(PROGRAM_VIEW_LABEL);
 
 /** The server band, an error you can retry, or nothing while it loads — never an empty chip that hides a failed read (rule 246). */
-function HealthSlot() {
+function HealthSlot({ projectId, basePath }: { projectId: string; basePath: string }) {
   const { data: stats, error, refetch } = useShellStats();
   if (error) {
     return (
@@ -63,6 +64,20 @@ function HealthSlot() {
     );
   }
   if (!stats?.healthBand) return null;
+  // Only a server-sent reason makes the chip explain itself; the client derives neither.
+  // `bandBasis` and `engineBand` are what HealthEvidence needs to have anything to say.
+  const { healthBand, healthReason, bandBasis, engineBand } = stats;
+  if (healthBand === 'not_computable' && healthReason && bandBasis && engineBand) {
+    return (
+      <HealthHelpChip
+        key={projectId}
+        projectId={projectId}
+        basePath={basePath}
+        stats={stats}
+        reason={healthReason}
+      />
+    );
+  }
   // The band word is the SERVER's band (rules 397, 442) with a non-color glyph (rule 120).
   return <HealthBandChip band={stats.healthBand} data-testid="shell2-health" />;
 }
@@ -512,7 +527,7 @@ function ProjectContextHeader({ projectId }: { projectId: string }) {
     <div className="shrink-0 border-b border-p1-hairline px-3 pt-3 md:px-6 md:pt-4">
       <div className="flex min-h-[32px] items-center gap-3">
         <ContextTitle name={project.name} />
-        <HealthSlot />
+        <HealthSlot projectId={projectId} basePath={basePath} />
         {/* Every role sees that the plan is not committed yet (#3129); Commit is on Overview. */}
         {project.lifecycle === 'draft' && <StatusChip tone="neutral" label="Draft" />}
         <span className="flex-1" />

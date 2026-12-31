@@ -2,13 +2,15 @@
  * The Schedule's read-only plan-state readout (#3260).
  */
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { HEALTH_REASON_HELP } from '@/features/project/HealthEvidence';
 import { expectNoAxeViolations } from '@/test/a11y';
 import { authorModeWord } from './authorModeWord';
 import { PlanStateReadout, type PlanStateReadoutProps } from './PlanStateReadout';
 
-let stats: { healthBand?: string; healthBandSource?: string } | undefined;
+let stats: { healthBand?: string; healthBandSource?: string; healthReason?: string } | undefined;
 vi.mock('@/hooks/useShellStats', () => ({ useShellStats: () => ({ data: stats }) }));
 
 function renderReadout(props: Partial<PlanStateReadoutProps>) {
@@ -58,6 +60,20 @@ describe('PlanStateReadout', () => {
   ])('is absent for %s', (_, props) => {
     const { container } = renderReadout(props);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('says on hover what is missing when there is no band (#5655)', async () => {
+    stats = { healthBand: 'not_computable', healthReason: 'no_commitment' };
+    renderReadout({ lifecycle: 'active' });
+    await userEvent.setup().hover(screen.getByRole('link'));
+    expect(screen.getByRole('tooltip')).toHaveTextContent(HEALTH_REASON_HELP.no_commitment);
+  });
+
+  it('keeps the missing-input words off a reported band (#5655)', async () => {
+    stats = { healthBand: 'critical', healthBandSource: 'reported', healthReason: 'no_commitment' };
+    renderReadout({ lifecycle: 'active' });
+    await userEvent.setup().hover(screen.getByRole('link'));
+    expect(screen.getByRole('tooltip')).not.toHaveTextContent(HEALTH_REASON_HELP.no_commitment);
   });
 
   it('claims no health before the server has answered', () => {
