@@ -226,3 +226,10 @@ describe('project settings — member view', () => {
     });
   });
 });
+
+// These mocks have no QueryClient; the cut-off search itself is covered in
+// useSearchableProjects.test.tsx.
+vi.mock('@/hooks/useSearchableProjects', async () => {
+  const { useProjects } = await import('@/hooks/useProjects');
+  return { useSearchableProjects: () => ({ ...useProjects(), cutoff: null }) };
+});

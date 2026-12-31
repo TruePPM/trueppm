@@ -1,3 +1,4 @@
+import { whenOnline } from '@/lib/offlineUndo';
 import { CellWriteStatus, fieldWriteClass } from '@/components/FieldWrite';
 import { commitTaskName, sendFieldWrite } from '@/lib/fieldWrites';
 import { fieldWriteKey, useFieldWrite, useFieldWriteStore } from '@/stores/fieldWriteStore';
@@ -1677,10 +1678,17 @@ function useRowActions(ctx: {
             sourceSprint && sourceSprint.state === 'ACTIVE'
               ? {
                   label: 'Undo',
-                  onClick: () => {
-                    updateTask.mutate({ id: created.id, projectId, sprint: null });
-                    setScheduleActionToast({ message: 'Moved to backlog', durationMs: 2000 });
-                  },
+                  onClick: whenOnline(
+                    () => {
+                      updateTask.mutate({ id: created.id, projectId, sprint: null });
+                      setScheduleActionToast({ message: 'Moved to backlog', durationMs: 2000 });
+                    },
+                    (onClick) =>
+                      setScheduleActionToast({
+                        message: `Added to ${sourceSprint.name}`,
+                        action: { label: 'Undo', onClick },
+                      }),
+                  ),
                 }
               : undefined;
           // The clone is a single childless row, so it is never a summary and

@@ -106,6 +106,7 @@ export function LocationSwitcher() {
           <LocationSegment
             noun="project"
             options={model.project.options}
+            search={model.project.search}
             currentId={model.project.currentId}
             currentName={model.project.currentName}
             currentSubtitle={model.project.currentMethodologyLabel}

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useProjects } from '@/hooks/useProjects';
+import { useSearchableProjects } from '@/hooks/useSearchableProjects';
+import { ProjectCutoffNotice } from '@/components/ProjectCutoffNotice';
 import { isMemberProject } from '@/lib/projectMembership';
 import { useAssignProjectToProgram } from '@/hooks/useProgramMutations';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
@@ -84,10 +85,10 @@ function ProjectRadioList({
  * API returns a 400 with an actionable message which is surfaced inline.
  */
 export function AddProjectToProgramModal({ programId, programName, onClose }: Props) {
-  const { data: allProjects, isLoading } = useProjects();
+  const [search, setSearch] = useState('');
+  const { data: allProjects, isLoading, cutoff } = useSearchableProjects(search);
   const assignProject = useAssignProjectToProgram();
 
-  const [search, setSearch] = useState('');
   const [methodologyFilter, setMethodologyFilter] = useState<MethodologyFilterValue>('ALL');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -172,6 +173,7 @@ export function AddProjectToProgramModal({ programId, programName, onClose }: Pr
             className="w-full rounded-control border border-neutral-border bg-neutral-surface px-3 py-2 text-sm
               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
           />
+          <ProjectCutoffNotice cutoff={cutoff} searchable className="mt-2" />
 
           {!isLoading && candidates.length > 0 && (
             <MethodologyFilter value={methodologyFilter} onChange={setMethodologyFilter} />

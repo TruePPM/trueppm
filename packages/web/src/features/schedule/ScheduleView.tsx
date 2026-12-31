@@ -1,3 +1,4 @@
+import { refusedOffline, whenOnline } from '@/lib/offlineUndo';
 import {
   applyHideNonMatching,
   classifyScheduleRows,
@@ -1232,10 +1233,17 @@ async function duplicateSubtreeRoots(
       if (rootSprint && rootSprint.state === 'ACTIVE') {
         sprintUndo = {
           label: 'Undo',
-          onClick: () => {
-            updateTaskMut.mutate({ id: rootCreated.id, projectId, sprint: null });
-            setScheduleActionToast({ message: 'Moved to backlog', durationMs: 2000 });
-          },
+          onClick: whenOnline(
+            () => {
+              updateTaskMut.mutate({ id: rootCreated.id, projectId, sprint: null });
+              setScheduleActionToast({ message: 'Moved to backlog', durationMs: 2000 });
+            },
+            (onClick) =>
+              setScheduleActionToast({
+                message: `Added to ${rootSprint.name}`,
+                action: { label: 'Undo', onClick },
+              }),
+          ),
         };
         setScheduleActionToast({ message: `Added to ${rootSprint.name}`, action: sprintUndo });
       }
@@ -3319,6 +3327,13 @@ export function ScheduleView() {
    */
   const undoStructuralAct = useCallback(
     (entryId: number, operationId: string) => {
+      // Offline the write would be paused and sent later (#5618).
+      if (
+        !isDeleteTrailHandle(operationId) &&
+        !isUnscheduledActHandle(operationId) &&
+        refusedOffline()
+      )
+        return;
       if (isDeleteTrailHandle(operationId)) {
         const deletion = deleteForTrailHandle(operationId);
         if (deletion) undoTaskDelete(deletion);

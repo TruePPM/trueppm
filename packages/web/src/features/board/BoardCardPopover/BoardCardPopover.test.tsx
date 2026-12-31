@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { pressOffline } from '@/test/pressOffline';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Task } from '@/types';
@@ -85,7 +86,9 @@ describe('BoardCardPopover (issue #304)', () => {
 
   it('renders task name, WBS, status pill, and a duration suffix on the dates row', () => {
     renderPopover(baseTask());
-    expect(screen.getByRole('heading', { name: /Design review with stakeholders/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: /Design review with stakeholders/ }),
+    ).toBeInTheDocument();
     expect(screen.getByText('WBS 1.1')).toBeInTheDocument();
     expect(screen.getByLabelText('Status: In progress')).toBeInTheDocument();
     // Date strings are TZ-sensitive (formatShortDate parses ISO as UTC and
@@ -307,8 +310,17 @@ describe('BoardCardPopover — Log time (#609)', () => {
     vi.clearAllMocks();
     offlineState.offline = false;
     postMock.mockResolvedValue({
-      data: { id: 'e1', task: 't1', user: 1, minutes: 90, entry_date: '2026-05-04', note: '',
-        source: 'manual', server_version: 1, created_at: '2026-05-04T00:00:00Z' },
+      data: {
+        id: 'e1',
+        task: 't1',
+        user: 1,
+        minutes: 90,
+        entry_date: '2026-05-04',
+        note: '',
+        source: 'manual',
+        server_version: 1,
+        created_at: '2026-05-04T00:00:00Z',
+      },
     });
   });
 
@@ -402,7 +414,11 @@ describe('BoardCardPopover — Log time (#609)', () => {
 
   it('still announces when the popover unmounts before the POST resolves', async () => {
     let resolvePost: (v: unknown) => void = () => {};
-    postMock.mockReturnValue(new Promise((r) => { resolvePost = r; }));
+    postMock.mockReturnValue(
+      new Promise((r) => {
+        resolvePost = r;
+      }),
+    );
     const { unmount } = renderPopover(baseTask({ canLogTime: true }));
     fireEvent.click(screen.getByRole('button', { name: 'Log time' }));
     fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '1.5' } });
@@ -410,8 +426,17 @@ describe('BoardCardPopover — Log time (#609)', () => {
     await waitFor(() => expect(postMock).toHaveBeenCalledTimes(1));
     unmount();
     resolvePost({
-      data: { id: 'e1', task: 't1', user: 1, minutes: 90, entry_date: '2026-05-04', note: '',
-        source: 'manual', server_version: 1, created_at: '2026-05-04T00:00:00Z' },
+      data: {
+        id: 'e1',
+        task: 't1',
+        user: 1,
+        minutes: 90,
+        entry_date: '2026-05-04',
+        note: '',
+        source: 'manual',
+        server_version: 1,
+        created_at: '2026-05-04T00:00:00Z',
+      },
     });
     await waitFor(() =>
       expect(toastAction).toHaveBeenCalledWith(
@@ -454,8 +479,17 @@ describe('BoardCardPopover — Log time (#609)', () => {
 
   it('Undo on the toast deletes the logged entry, even after the popover closed', async () => {
     postMock.mockResolvedValue({
-      data: { id: 'e1', task: 't1', user: 1, minutes: 60, entry_date: '2026-05-04', note: '',
-        source: 'manual', server_version: 1, created_at: '2026-05-04T00:00:00Z' },
+      data: {
+        id: 'e1',
+        task: 't1',
+        user: 1,
+        minutes: 60,
+        entry_date: '2026-05-04',
+        note: '',
+        source: 'manual',
+        server_version: 1,
+        created_at: '2026-05-04T00:00:00Z',
+      },
     });
     deleteMock.mockResolvedValue({});
     const { props } = renderPopover(baseTask({ canLogTime: true }));
@@ -464,6 +498,8 @@ describe('BoardCardPopover — Log time (#609)', () => {
     fireEvent.submit(screen.getByRole('form', { name: /Log time on/ }));
     await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
     const undo = toastAction.mock.calls[0][1] as { onClick: () => void };
+    await pressOffline(undo.onClick);
+    expect(deleteMock).not.toHaveBeenCalled();
     undo.onClick();
     await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('/me/time-entries/e1/'));
   });

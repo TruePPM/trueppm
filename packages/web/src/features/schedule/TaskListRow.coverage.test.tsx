@@ -14,6 +14,7 @@ import { useMemo, type ReactElement } from 'react';
 import { screen, render, fireEvent, act, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, afterEach, beforeEach, beforeAll, vi } from 'vitest';
+import { pressOffline } from '@/test/pressOffline';
 import { MemoryRouter, Routes, Route } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderWithRouter } from '@/test/utils';
@@ -215,7 +216,7 @@ describe('TaskListRow — handleToggleComplete (Space)', () => {
 // Duplicate (#477 / ADR-0066 Q1/Q2) — success + active-sprint Undo + error.
 // ───────────────────────────────────────────────────────────────────────────
 describe('TaskListRow — handleDuplicate (Ctrl+D)', () => {
-  it('offers an Undo toast when the source is in an ACTIVE sprint, and Undo reverts to backlog', () => {
+  it('offers an Undo toast when the source is in an ACTIVE sprint, and Undo reverts to backlog', async () => {
     renderRouted(
       <TaskListRow
         task={{ ...base, sprintId: 's1' }}
@@ -239,6 +240,9 @@ describe('TaskListRow — handleDuplicate (Ctrl+D)', () => {
     const toast = useScheduleStore.getState().scheduleActionToast;
     expect(toast?.message).toBe('Added to Sprint 4. Assignees and dependencies were not copied.');
     expect(toast?.action?.label).toBe('Undo');
+
+    await pressOffline(toast!.action!.onClick);
+    expect(mocks.updateMutate).not.toHaveBeenCalled();
 
     // Activating Undo re-PATCHes the duplicate back to the backlog.
     act(() => toast!.action!.onClick());

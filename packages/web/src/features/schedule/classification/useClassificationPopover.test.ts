@@ -1,6 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { pressOffline } from '@/test/pressOffline';
 import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from 'axios';
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
@@ -338,6 +339,9 @@ describe('useClassificationPopover — the Undo the server says you may use', ()
     );
     const detail =
       'There is nothing left to undo: every task has changed since. Nothing was changed.';
+    const posts = postMock.mock.calls.length;
+    await pressOffline(() => announcement.action?.onClick());
+    expect(postMock).toHaveBeenCalledTimes(posts);
     postMock.mockRejectedValueOnce(refusal(400, { detail }));
     announcement.action?.onClick();
     await waitFor(() =>
@@ -375,9 +379,7 @@ describe('useClassificationPopover — the Undo the server says you may use', ()
     // `can_undo` is pure authority and says nothing about whether a ledger row
     // exists; `operation_id` is null when the cascade wrote nothing. Both are
     // required, so an Admin's no-op gets no Undo either.
-    const { announcement } = await applyAndAnnounce(
-      report({ operation_id: null, can_undo: true }),
-    );
+    const { announcement } = await applyAndAnnounce(report({ operation_id: null, can_undo: true }));
     expect(announcement.action).toBeUndefined();
   });
 

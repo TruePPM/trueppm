@@ -1,3 +1,4 @@
+import { whenOnline } from '@/lib/offlineUndo';
 import { useId, useState } from 'react';
 import { ExportEncryptionFields } from '../ExportEncryptionFields';
 import {
@@ -370,11 +371,13 @@ export function ProjectArchivePage() {
       { force: false },
       {
         onSuccess: () => {
-          toast.action(`"${name}" moved to Trash`, {
-            label: 'Undo',
-            ariaLabel: `Undo — restore ${name}`,
-            onClick: () => restoreProject(id, name, navigate),
-          });
+          const offer = (onClick: () => void) =>
+            toast.action(`"${name}" moved to Trash`, {
+              label: 'Undo',
+              ariaLabel: `Undo — restore ${name}`,
+              onClick,
+            });
+          offer(whenOnline(() => restoreProject(id, name, navigate), offer));
           void navigate('/', { replace: true });
         },
       },

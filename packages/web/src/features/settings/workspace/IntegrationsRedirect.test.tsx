@@ -119,3 +119,19 @@ describe('IntegrationsRedirect', () => {
     ).toBeNull();
   });
 });
+
+describe('IntegrationsRedirect cut-off project list (#5619)', () => {
+  it('says the picker is cut off', () => {
+    useProjects.mockReturnValue({
+      data: [
+        { id: 'p-1', name: 'One', colorDot: '#3E8C6D' },
+        { id: 'p-2', name: 'Two', colorDot: '#3E8C6D' },
+      ],
+      count: 201,
+      isLoading: false,
+      error: null,
+    });
+    renderShim();
+    expect(screen.getByText('Showing 2 of 201 projects')).toBeInTheDocument();
+  });
+});

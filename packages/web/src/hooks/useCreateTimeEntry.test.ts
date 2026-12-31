@@ -1,6 +1,7 @@
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { pressOffline } from '@/test/pressOffline';
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
 import { AxiosError } from 'axios';
@@ -83,7 +84,12 @@ describe('useCreateTimeEntry', () => {
     const spy = vi.spyOn(qc, 'invalidateQueries');
     postMock.mockResolvedValue({ data: { id: 'e1', minutes: 30 } });
     const { result } = renderHook(() => useCreateTimeEntry(), { wrapper: wrapper(qc) });
-    result.current.mutate({ taskId: 't1', taskLabel: 'Task', minutes: 30, entryDate: '2026-07-01' });
+    result.current.mutate({
+      taskId: 't1',
+      taskLabel: 'Task',
+      minutes: 30,
+      entryDate: '2026-07-01',
+    });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(spy).toHaveBeenCalledWith({ queryKey: ['project-cost'] });
   });
@@ -122,6 +128,8 @@ describe('useCreateTimeEntry', () => {
     expect(opts).toEqual({ variant: 'success' });
 
     // Trigger the Undo action → deletes the just-created entry.
+    await pressOffline(action.onClick);
+    expect(deleteMock).not.toHaveBeenCalled();
     act(() => {
       action.onClick();
     });
@@ -271,7 +279,9 @@ describe('useCreateTimeEntry offline (ADR-1523 §6 outbox)', () => {
     const undo = toastAction.mock.calls[0][1] as { onClick: () => void };
     act(() => undo.onClick());
     await waitFor(() => expect(toastError).toHaveBeenCalled());
-    expect(toastError.mock.calls[0][0]).toMatch(/^Couldn't undo: this entry may already have been sent/);
+    expect(toastError.mock.calls[0][0]).toMatch(
+      /^Couldn't undo: this entry may already have been sent/,
+    );
     expect(toastInfo).not.toHaveBeenCalledWith('Time entry removed.');
     expect(deleteMock).not.toHaveBeenCalled();
     expect(store.rows.size).toBe(1);

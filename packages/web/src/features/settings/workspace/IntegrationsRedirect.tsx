@@ -17,12 +17,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useProjects } from '@/hooks/useProjects';
+import { ProjectCutoffNotice } from '@/components/ProjectCutoffNotice';
 import { SettingsCard } from '../SettingsShell';
 import { NewProjectModal } from '@/features/shell/NewProjectModal';
 import { Button } from '@/components/Button';
 
 export function IntegrationsRedirect() {
-  const { data: projects, isLoading } = useProjects();
+  const { data: projects, count, isLoading } = useProjects();
   const navigate = useNavigate();
   const [showNewProject, setShowNewProject] = useState(false);
 
@@ -55,15 +56,15 @@ export function IntegrationsRedirect() {
               Integrations are configured per project
             </h1>
             <p className="text-[13px] text-neutral-text-secondary mb-5">
-              You don&apos;t have any projects yet. Create a project to add
-              webhooks, API tokens, and connected accounts.
+              You don&apos;t have any projects yet. Create a project to add webhooks, API tokens,
+              and connected accounts.
             </p>
             <Button size="sm" onClick={() => setShowNewProject(true)}>
               Create your first project
             </Button>
             <p className="mt-5 text-[12px] text-neutral-text-secondary">
-              Looking for workspace-wide integration management? That&apos;s
-              part of the Enterprise edition.
+              Looking for workspace-wide integration management? That&apos;s part of the Enterprise
+              edition.
             </p>
           </div>
         </SettingsCard>
@@ -95,6 +96,14 @@ export function IntegrationsRedirect() {
       <p className="text-[13px] text-neutral-text-secondary mb-5">
         Integrations are configured per project in the OSS edition.
       </p>
+      <ProjectCutoffNotice
+        cutoff={
+          count !== undefined && count > projects.length
+            ? { shown: projects.length, total: count }
+            : null
+        }
+        className="mb-2"
+      />
       <SettingsCard>
         <ul className="divide-y divide-neutral-border/55">
           {projects.map((project) => (
@@ -114,7 +123,9 @@ export function IntegrationsRedirect() {
                   style={{ backgroundColor: project.colorDot }}
                 />
                 <span className="flex-1 min-w-0 truncate">{project.name}</span>
-                <span aria-hidden="true" className="text-neutral-text-secondary">→</span>
+                <span aria-hidden="true" className="text-neutral-text-secondary">
+                  →
+                </span>
               </Link>
             </li>
           ))}

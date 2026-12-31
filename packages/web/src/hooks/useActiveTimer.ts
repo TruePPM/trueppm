@@ -19,6 +19,7 @@
  * runs atomically stops+logs A and returns the finalized entry, which we surface
  * as an Undo toast. Stop is optimistic with rollback.
  */
+import { whenOnline } from '@/lib/offlineUndo';
 import { useCallback, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
@@ -186,15 +187,17 @@ export function useActiveTimer() {
   const logToast = useCallback(
     (entry: LoggedEntry, taskLabel: string) => {
       const logged = formatLoggedMinutes(entry.minutes);
-      toast.action(
-        `Logged ${logged} on ${taskLabel}`,
-        {
-          label: 'Undo',
-          ariaLabel: `Undo — remove the ${logged} entry logged on ${taskLabel}`,
-          onClick: () => undo.mutate(entry.id),
-        },
-        { variant: 'success' },
-      );
+      const offer = (onClick: () => void) =>
+        toast.action(
+          `Logged ${logged} on ${taskLabel}`,
+          {
+            label: 'Undo',
+            ariaLabel: `Undo — remove the ${logged} entry logged on ${taskLabel}`,
+            onClick,
+          },
+          { variant: 'success' },
+        );
+      offer(whenOnline(() => undo.mutate(entry.id), offer));
     },
     [undo],
   );

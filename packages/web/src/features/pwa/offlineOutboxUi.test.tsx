@@ -168,6 +168,11 @@ describe('OfflineLogTimeCta', () => {
       payload: { taskId: 't1', minutes: 60 },
     });
     expect(toastAction.mock.calls[0][0]).toMatch(/on this device for Pour slab/);
+
+    // Its Undo needs no connection: the entry is discarded on the device (#5618).
+    const undo = toastAction.mock.calls[0][1] as { onClick: () => void };
+    act(() => undo.onClick());
+    await waitFor(() => expect(store.rows.size).toBe(0));
   });
 });
 

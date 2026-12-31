@@ -225,6 +225,9 @@ export function useDeleteTimeEntry() {
   const queryClient = useQueryClient();
 
   return useMutation<void, unknown, DeleteTimeEntryVars, DeleteCtx>({
+    // Offline, the default would pause this and send it later, unseen; a queued entry
+    // is discarded on the device and needs no connection (#5618).
+    networkMode: 'always',
     mutationFn: async ({ entryId }) => {
       try {
         // Undo of a time entry queued offline: discarded if it has not been sent,

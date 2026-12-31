@@ -6,6 +6,7 @@ import { formatChord } from '@/lib/platform';
 import { render, screen, cleanup, waitFor, act, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
+import { pressOffline } from '@/test/pressOffline';
 import { MemoryRouter, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { FIXTURE_TASKS, FIXTURE_LINKS } from '@/fixtures/tasks';
@@ -146,6 +147,7 @@ const createTaskMutateAsync = vi.fn((vars: Record<string, unknown>) => {
 });
 const deleteTaskMutate = vi.fn();
 const updateTaskMutate = vi.fn();
+let mockSprints: { id: string; name: string; state: string }[] = [];
 const updateTaskMutateAsync = vi.fn((_vars: Record<string, unknown>) => Promise.resolve({}));
 const reorderTaskMutate = vi.fn();
 // Group / Ungroup (#2955). Each drives its `onSuccess` synchronously with a fixture
@@ -314,7 +316,7 @@ vi.mock('@/hooks/useMonteCarloResult', () => ({
   useMonteCarloResult: () => ({ data: undefined }),
 }));
 vi.mock('@/hooks/useSprints', () => ({
-  useSprints: () => ({ sprints: [], isLoading: false }),
+  useSprints: () => ({ sprints: mockSprints, isLoading: false }),
   useLiveSprints: () => [],
 }));
 vi.mock('@/hooks/useShellStats', () => ({
@@ -642,15 +644,15 @@ vi.mock('./TaskListPanel', () => ({
   }) => {
     panelProps = props as typeof panelProps;
     const {
-    tasks,
-    onCommitDraftRow,
-    onAppendTaskAtEnd,
-    onAddPhaseFirstChild,
-    appendAtEndReadOnly,
-    phaseInWaitingIds,
-    readOnly,
-    scrollRef,
-  } = props;
+      tasks,
+      onCommitDraftRow,
+      onAppendTaskAtEnd,
+      onAddPhaseFirstChild,
+      appendAtEndReadOnly,
+      phaseInWaitingIds,
+      readOnly,
+      scrollRef,
+    } = props;
     panelRenders.push(tasks.map((t) => t.id));
     return (
       <div
@@ -4076,6 +4078,22 @@ describe('ScheduleView — buildModeApi.duplicateSubtree (#2727, ADR-0776 §2)',
     }
   });
 
+  it('refuses the "Added to sprint" Undo while offline (#5618)', async () => {
+    mockTasks = FIXTURE_TASKS.map((t) => (t.id === 't2' ? { ...t, sprintId: 's1' } : t));
+    mockSprints = [{ id: 's1', name: 'Sprint 4', state: 'ACTIVE' }];
+    renderSchedule();
+    act(() => {
+      capturedBuildMode!.duplicateSubtree('t2');
+    });
+    await waitFor(() =>
+      expect(useScheduleStore.getState().scheduleActionToast?.action?.label).toBe('Undo'),
+    );
+    updateTaskMutate.mockClear();
+    await pressOffline(useScheduleStore.getState().scheduleActionToast!.action!.onClick);
+    expect(updateTaskMutate).not.toHaveBeenCalled();
+    mockSprints = [];
+  });
+
   it('names what was not cloned in the closing toast (#2919)', async () => {
     mockTasks = FIXTURE_TASKS.map((t) => ({ ...t, assignees: [] }));
     renderSchedule();
@@ -4638,6 +4656,14 @@ describe('ScheduleView — ⌘Z reverses one act, not also the template apply', 
     expect(undoTemplateApplyMock).not.toHaveBeenCalled();
   });
 
+  it('refuses to undo an outline act while offline (#5618)', async () => {
+    trail('project-1', { operationId: 'op-2' });
+    renderSchedule(['/?templateApplication=app-1']);
+    await act(async () => {});
+    await pressOffline(pressUndoEverywhere);
+    expect(undoStructuralMock).not.toHaveBeenCalled();
+  });
+
   it('ignores an act recorded on another project', async () => {
     trail('other', { operationId: 'op-2' });
     renderSchedule(['/?templateApplication=app-1']);
@@ -4768,12 +4794,15 @@ describe('ScheduleView — gates while links or full rows are not loaded (#3382)
     );
   });
 
-  it.each([undefined, 'loading'] as const)('shows the Next strip only with links (%s)', (status) => {
-    mockRole = ROLE_VIEWER; // no coach bar competes for the bottom band
-    mockLinksStatus = status;
-    renderSchedule();
-    expect(screen.queryByTestId('next-strip') !== null).toBe(status === undefined);
-  });
+  it.each([undefined, 'loading'] as const)(
+    'shows the Next strip only with links (%s)',
+    (status) => {
+      mockRole = ROLE_VIEWER; // no coach bar competes for the bottom band
+      mockLinksStatus = status;
+      renderSchedule();
+      expect(screen.queryByTestId('next-strip') !== null).toBe(status === undefined);
+    },
+  );
 
   it.each([undefined, 'loading'] as const)('focus mode dims only a known chain (%s)', (status) => {
     mockLinksStatus = status;

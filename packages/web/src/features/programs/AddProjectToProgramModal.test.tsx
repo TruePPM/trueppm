@@ -109,3 +109,33 @@ describe('AddProjectToProgramModal candidate membership (ADR-1434)', () => {
     expect(screen.queryByText('Other Team')).not.toBeInTheDocument();
   });
 });
+
+// These mocks have no QueryClient; the cut-off search itself is covered in
+// useSearchableProjects.test.tsx.
+const searchable = vi.hoisted(() => ({
+  cutoff: null as { shown: number; total: number } | null,
+  queries: [] as string[],
+}));
+vi.mock('@/hooks/useSearchableProjects', async () => {
+  const { useProjects } = await import('@/hooks/useProjects');
+  return {
+    useSearchableProjects: (q: string) => {
+      searchable.queries.push(q);
+      return { ...useProjects(), cutoff: searchable.cutoff };
+    },
+  };
+});
+
+describe('AddProjectToProgramModal cut-off project list (#5619)', () => {
+  it('says the list is cut off and hands the typed query to the server search', () => {
+    searchable.cutoff = { shown: 1, total: 201 };
+    useProjects.mockReturnValue({ data: [project('Near', 'AGILE', null)], isLoading: false });
+    renderModal();
+    expect(screen.getByText('Showing 1 of 201 projects — type to search the rest')).toBeVisible();
+    fireEvent.change(screen.getByPlaceholderText('Search projects'), {
+      target: { value: 'zephyr' },
+    });
+    expect(searchable.queries).toContain('zephyr');
+    searchable.cutoff = null;
+  });
+});

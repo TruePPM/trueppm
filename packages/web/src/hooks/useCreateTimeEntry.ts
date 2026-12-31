@@ -13,6 +13,7 @@
  * invalidate the same read surfaces (weekly grid + My Work) so a log from any
  * surface reconciles the others.
  */
+import { whenOnline } from '@/lib/offlineUndo';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
 import { apiClient } from '@/api/client';
@@ -85,6 +86,7 @@ export function useCreateTimeEntry({ toastErrors = true }: { toastErrors?: boole
   };
 
   const undo = useMutation({
+    networkMode: 'always',
     mutationFn: async (entryId: string) => {
       // A queued offline entry: discarded if it has not been sent, deleted on the
       // server if it already synced, and an error (never "removed") otherwise.
@@ -151,17 +153,19 @@ export function useCreateTimeEntry({ toastErrors = true }: { toastErrors?: boole
       invalidateReads();
       const logged = formatLoggedMinutes(entry.minutes);
       const queued = isOutboxPlaceholderId(entry.id);
-      toast.action(
-        queued
-          ? `Saved ${logged} on this device for ${vars.taskLabel}. It syncs when you’re back online.`
-          : `Logged ${logged} on ${vars.taskLabel}`,
-        {
-          label: 'Undo',
-          ariaLabel: `Undo — remove the ${logged} entry logged on ${vars.taskLabel}`,
-          onClick: () => undo.mutate(entry.id),
-        },
-        { variant: 'success' },
-      );
+      const offer = (onClick: () => void) =>
+        toast.action(
+          queued
+            ? `Saved ${logged} on this device for ${vars.taskLabel}. It syncs when you’re back online.`
+            : `Logged ${logged} on ${vars.taskLabel}`,
+          {
+            label: 'Undo',
+            ariaLabel: `Undo — remove the ${logged} entry logged on ${vars.taskLabel}`,
+            onClick,
+          },
+          { variant: 'success' },
+        );
+      offer(whenOnline(() => undo.mutate(entry.id), offer, isOutboxPlaceholderId(entry.id)));
     },
     onError: (error) => {
       // A caller that renders the refusal inline (the ⌘K palette form, #1211) opts

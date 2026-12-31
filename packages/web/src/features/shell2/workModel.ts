@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { usePinned } from '@/hooks/usePins';
 import { usePrograms } from '@/hooks/usePrograms';
-import { useProjects } from '@/hooks/useProjects';
+import { useSearchableProjects } from '@/hooks/useSearchableProjects';
 import { programPath, projectPath } from '@/lib/refPath';
 
 /** Where the full-page Work list lives. The rail, the phone bar and the flyout's "All work" all point here. */
@@ -149,7 +149,7 @@ export function useWorkModel(q: string) {
   const queryClient = useQueryClient();
   const { data: pins } = usePinned();
   const programsQuery = usePrograms();
-  const projectsQuery = useProjects();
+  const projectsQuery = useSearchableProjects(q);
   const rows = useMemo(
     () =>
       workRows({
@@ -171,6 +171,8 @@ export function useWorkModel(q: string) {
     loading: programsQuery.isLoading || projectsQuery.isLoading,
     failed: Boolean(programsQuery.error ?? projectsQuery.error),
     refetch,
+    /** Set when the project list is cut off; typing searches the rest. */
+    cutoff: projectsQuery.cutoff,
     /** True when the person has no programs and no projects at all (not merely a filter with no hits). */
     isEmpty: (programsQuery.data?.length ?? 0) === 0 && (projectsQuery.data?.length ?? 0) === 0,
   };

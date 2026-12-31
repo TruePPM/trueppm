@@ -25,6 +25,7 @@ import {
   type WorkGrouping,
 } from './workGrouping';
 import { ARRANGE_PARAM, useWorkModel, type WorkRow } from './workModel';
+import { ProjectCutoffNotice } from '@/components/ProjectCutoffNotice';
 
 // 44px targets everywhere (rule 5). `focus:` not `focus-visible:` on a roving item,
 // because focus arrives from arrow keys, which never match :focus-visible in every engine.
@@ -77,7 +78,7 @@ function WorkPageBody() {
   const phone = useBreakpoint() === 'sm';
   const { isPathOff } = useCapabilities();
   const itemRefs = useRef(new Map<string, HTMLElement>());
-  const { rows, projects, loading, failed, refetch, isEmpty } = useWorkModel(q);
+  const { rows, projects, loading, failed, refetch, isEmpty, cutoff } = useWorkModel(q);
   const [grouping, setGrouping] = useState<WorkGrouping>(readWorkGrouping);
   // In the address, so the rail's Arrange link works when the person is already here.
   const [params, setParams] = useSearchParams();
@@ -226,6 +227,7 @@ function WorkPageBody() {
           className="h-full min-w-0 flex-1 bg-transparent text-sm text-p1-text-1 placeholder:text-p1-text-3 focus:outline-none"
         />
       </label>
+      <ProjectCutoffNotice cutoff={cutoff} searchable className="mt-1 px-3" />
 
       {failed ? (
         <QueryErrorState
