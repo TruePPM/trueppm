@@ -1,3 +1,5 @@
+import { KindTile } from '@/features/resources/KindTile';
+import type { ResourceKind } from '@/api/types';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { TaskStatus } from '@/types';
 import type { SprintBacklogTask } from '@/hooks/useSprintBacklog';
@@ -99,13 +101,15 @@ export function SprintFilterPopover({ open, anchorRef, value, onChange, tasks, o
   }, [open, onClose, anchorRef]);
 
   const assigneeOptions = useMemo(() => {
-    const seen = new Map<string, string>();
+    const seen = new Map<string, { name: string; kind?: ResourceKind }>();
     for (const t of tasks) {
       for (const a of t.assignments) {
-        if (!seen.has(a.resource_id)) seen.set(a.resource_id, a.resource_name);
+        if (!seen.has(a.resource_id)) {
+          seen.set(a.resource_id, { name: a.resource_name, kind: a.resource_kind });
+        }
       }
     }
-    return Array.from(seen, ([id, name]) => ({ id, name })).sort((a, b) =>
+    return Array.from(seen, ([id, r]) => ({ id, ...r })).sort((a, b) =>
       a.name.localeCompare(b.name),
     );
   }, [tasks]);
@@ -173,6 +177,7 @@ export function SprintFilterPopover({ open, anchorRef, value, onChange, tasks, o
                 onChange={() => setAssignee(opt.id)}
                 className="accent-brand-primary"
               />
+              <KindTile kind={opt.kind} size={22} />
               <span className="truncate">{opt.name}</span>
             </label>
           ))}

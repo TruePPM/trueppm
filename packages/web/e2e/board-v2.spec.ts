@@ -362,6 +362,37 @@ test.describe('shell v2 board', () => {
       await expect(page).not.toHaveURL(/[?&]owner=/);
     });
 
+    test('an AI agent on a card is a tile that says its kind, a person keeps initials (#5621)', async ({
+      page,
+    }) => {
+      await open(page, [
+        PHASE,
+        card(1, 'Write brief', 'NOT_STARTED', {
+          assignments: [
+            {
+              resource_id: '22222222-2222-4222-8222-222222222222',
+              resource_name: 'Planner bot',
+              resource_kind: 'ai_agent',
+              units: '1.00',
+            },
+          ],
+        }),
+        card(2, 'Interview users', 'NOT_STARTED', {
+          assignments: [
+            {
+              resource_id: '11111111-1111-4111-8111-111111111111',
+              resource_name: 'Ana Ruiz',
+              resource_kind: 'person',
+              units: '1.00',
+            },
+          ],
+        }),
+      ]);
+      await expect(page.getByRole('img', { name: 'AI agent', exact: true })).toBeVisible();
+      await expect(page.getByText('PB', { exact: true })).toHaveCount(0);
+      await expect(page.getByText('AR', { exact: true })).toBeVisible();
+    });
+
     test('a long blocked reason stays inside its card (#5364)', async ({ page }) => {
       await page.setViewportSize({ width: 1024, height: 768 });
       await open(page, [PHASE, card(1, 'Webinar prep', 'NOT_STARTED', { is_blocked: true })]);

@@ -261,7 +261,9 @@ def _summary_from_rows(sprint: Any, rows: Any) -> dict[str, Any]:
         if cal
         else SchedCalendar()
     )
-    return _capacity_summary_from_rows(sprint, rows, sched_calendar=sched)
+    return _capacity_summary_from_rows(
+        sprint, [(*row, "person") for row in rows], sched_calendar=sched
+    )
 
 
 class TestCapacitySummaryFromRows:

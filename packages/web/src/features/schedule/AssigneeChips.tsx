@@ -1,4 +1,6 @@
 import type { TaskAssignee } from '@/types';
+import { KindTile } from '@/features/resources/KindTile';
+import { kindLabel, tileKind } from '@/features/resources/resourceKind';
 
 export type AssigneeChipsSize = 'sm' | 'md';
 
@@ -28,8 +30,14 @@ function unitsPercent(units: number): number {
   return Math.round(units * 100);
 }
 
-/** `Alice Chen (50%)` — the one phrasing of "who, and how much of them". */
+/**
+ * `Alice Chen (50%)` — the one phrasing of "who, and how much of them". A non-human says
+ * what it is, because its tile is `aria-hidden` here like every other chip.
+ */
 export function chipTitle(a: TaskAssignee): string {
+  if (a.kind && tileKind(a.kind)) {
+    return `${a.name} (${kindLabel(a.kind)}, ${unitsPercent(a.units)}%)`;
+  }
   return `${a.name} (${unitsPercent(a.units)}%)`;
 }
 
@@ -89,7 +97,16 @@ export function AssigneeChips({
       }
       title={size === 'md' ? assignees.map(chipTitle).join(', ') : undefined}
     >
-      {visible.map((a) => (
+      {visible.map((a) => tileKind(a.kind) ? (
+        <span
+          key={a.resourceId}
+          className={`flex shrink-0 ${overlapClass}`}
+          title={size === 'sm' ? chipTitle(a) : undefined}
+          aria-hidden="true"
+        >
+          <KindTile kind={a.kind} size={size === 'sm' ? 16 : 22} />
+        </span>
+      ) : (
         <span
           key={a.resourceId}
           className={[

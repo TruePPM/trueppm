@@ -123,7 +123,9 @@ numbers entered so far. The review limit is worked out when you save. There is n
 calendar preset: pick an existing calendar, or keep the workspace default.
 
 In the Directory, on the Team tab, in the load grids and on the allocation views, these
-resources will be drawn as a square tile with a tool icon instead of initials. On the Team tab
+resources will be drawn as a square tile with a tool icon instead of initials. So will the
+owner of a task on the board, the backlog, the sprint pages, the Schedule and their printed
+sheets, and the results of an assignee or command palette search. On the Team tab
 a review-bound resource will read **◆ review-bound** in place of its peak percent. Headcount
 figures will count people only, and the Rates list will not include these resources.
 

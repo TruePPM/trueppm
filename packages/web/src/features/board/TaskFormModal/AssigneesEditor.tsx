@@ -1,6 +1,9 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
+import type { ResourceKind } from '@/api/types';
 import type { ProjectResource } from '@/types';
 import { AvatarInitials } from '@/components/AvatarInitials';
+import { KindTile } from '@/features/resources/KindTile';
+import { tileKind } from '@/features/resources/resourceKind';
 
 /**
  * Working-copy row tracked by the form before any task-resources/ writes.
@@ -14,6 +17,8 @@ export interface AssigneeWorkingRow {
   assignmentId?: string;
   resourceId: string;
   resourceName: string;
+  /** Absent means a person. */
+  resourceKind?: ResourceKind;
   /** Decimal allocation, e.g. 0.6 = 60%. */
   units: number;
   /** Why this allocation may go over the person's ceiling. Dropped when units change. */
@@ -28,7 +33,7 @@ export interface AssigneesEditorProps {
   /** Caller is authoritative on disabled state (read-only mode). */
   disabled?: boolean;
   /** Add a new row at the end with default 1.0 units. */
-  onAdd: (resource: { id: string; name: string }) => void;
+  onAdd: (resource: { id: string; name: string; kind?: ResourceKind }) => void;
   /** Update units on an existing row. */
   onUpdateUnits: (rowIndex: number, units: number) => void;
   /** Remove a row. */
@@ -89,7 +94,11 @@ export function AssigneesEditor({
       {rows.map((row, index) => (
         <div key={row.resourceId}>
           <div className="flex items-center gap-2 px-1.5 py-1 rounded-control bg-neutral-surface hover:bg-neutral-surface-sunken/60">
-            <AvatarInitials initials={initials(row.resourceName)} size="sm" />
+            {tileKind(row.resourceKind) ? (
+              <KindTile kind={row.resourceKind} size={22} />
+            ) : (
+              <AvatarInitials initials={initials(row.resourceName)} size="sm" />
+            )}
             <span className="text-[13px] font-medium text-neutral-text-primary flex-1 min-w-0 truncate">
               {row.resourceName}
             </span>
@@ -157,15 +166,16 @@ export function AssigneesEditor({
                 <button
                   type="button"
                   onClick={() => {
-                    onAdd({ id: pr.resource.id, name: pr.resource.name });
+                    onAdd({ id: pr.resource.id, name: pr.resource.name, kind: pr.resource.kind });
                     setSearch('');
                     inputRef.current?.focus();
                   }}
-                  className="w-full text-left px-2 py-1.5 text-[13px] text-neutral-text-primary hover:bg-neutral-surface-sunken focus:bg-neutral-surface-sunken focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-inset"
+                  className="flex w-full items-center gap-2 text-left px-2 py-1.5 text-[13px] text-neutral-text-primary hover:bg-neutral-surface-sunken focus:bg-neutral-surface-sunken focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-inset"
                 >
+                  <KindTile kind={pr.resource.kind} size={22} />
                   {pr.resource.name}
                   {pr.roleTitle && (
-                    <span className="ml-2 text-xs text-neutral-text-disabled">{pr.roleTitle}</span>
+                    <span className="text-xs text-neutral-text-disabled">{pr.roleTitle}</span>
                   )}
                 </button>
               </li>

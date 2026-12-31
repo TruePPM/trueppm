@@ -104144,6 +104144,9 @@
                     "initials": {
                         "type": "string"
                     },
+                    "resource_kind": {
+                        "$ref": "#/components/schemas/ResourceKindEnum"
+                    },
                     "cell": {
                         "allOf": [
                             {
@@ -104195,6 +104198,7 @@
                     "name",
                     "projects",
                     "resource_id",
+                    "resource_kind",
                     "scope",
                     "task_count",
                     "window"
@@ -124577,6 +124581,14 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "resource_kind": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ResourceKindEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
                     "max_units": {
                         "type": "string",
                         "format": "decimal",
@@ -124621,7 +124633,8 @@
                     "max_units_source",
                     "member_id",
                     "member_name",
-                    "ratio"
+                    "ratio",
+                    "resource_kind"
                 ]
             },
             "SprintCapacityTotals": {
@@ -129169,6 +129182,14 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "resource_kind": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ResourceKindEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
                     "units": {
                         "type": "string",
                         "format": "decimal",
@@ -129178,6 +129199,7 @@
                 },
                 "required": [
                     "resource_id",
+                    "resource_kind",
                     "resource_name",
                     "units"
                 ]
@@ -132234,6 +132256,14 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "resource_kind": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ResourceKindEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
                     "units": {
                         "type": "string",
                         "format": "decimal",
@@ -132243,6 +132273,7 @@
                 "required": [
                     "id",
                     "resource",
+                    "resource_kind",
                     "resource_name",
                     "task"
                 ]
@@ -132268,6 +132299,14 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "resource_kind": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ResourceKindEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
                     "units": {
                         "type": "string",
                         "format": "decimal",
@@ -132289,6 +132328,7 @@
                 "required": [
                     "id",
                     "resource",
+                    "resource_kind",
                     "resource_name",
                     "task",
                     "warnings"
@@ -132349,6 +132389,14 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "resource_kind": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ResourceKindEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
                     "units": {
                         "type": "string",
                         "format": "decimal",
@@ -132361,6 +132409,7 @@
                 "required": [
                     "id",
                     "resource",
+                    "resource_kind",
                     "resource_name",
                     "task"
                 ]

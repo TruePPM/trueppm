@@ -1,3 +1,5 @@
+import { KindTile } from '@/features/resources/KindTile';
+import { tileKind } from '@/features/resources/resourceKind';
 import type { ReactNode } from 'react';
 import { OverallocBadge } from '@/components/Overalloc';
 import type { Task } from '@/types';
@@ -137,13 +139,17 @@ export function TaskSummaryStrip({ task }: { task: Task }) {
         <Cell label="Owner" first>
           {owner ? (
             <span className="inline-flex items-center gap-1.5 min-w-0">
-              <span
-                className="w-6 h-6 rounded-full bg-sage-500 text-navy-900 dark:bg-sage-400 text-xs font-semibold
+              {tileKind(owner.kind) ? (
+                <KindTile kind={owner.kind} size={22} />
+              ) : (
+                <span
+                  className="w-6 h-6 rounded-full bg-sage-500 text-navy-900 dark:bg-sage-400 text-xs font-semibold
                   leading-none inline-flex items-center justify-center shrink-0 select-none"
-                aria-hidden="true"
-              >
-                {initials(owner.name)}
-              </span>
+                  aria-hidden="true"
+                >
+                  {initials(owner.name)}
+                </span>
+              )}
               <span className="text-sm font-medium text-neutral-text-primary truncate">
                 {owner.name}
               </span>

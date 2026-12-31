@@ -2,6 +2,8 @@ import { useId, useState, type KeyboardEvent } from 'react';
 import { Avatar, UnassignedAvatar } from '@/components/page2/Avatar';
 import { STATUS_GLYPH, StatusChip } from '@/components/page2/StatusChip';
 import { FOCUS_RING } from '@/components/page2/classes';
+import { KindTile } from '@/features/resources/KindTile';
+import { tileKind } from '@/features/resources/resourceKind';
 import { TaskActionsMenu } from '@/features/taskDelete/TaskActionsMenu';
 import type { Task } from '@/types';
 import { BacklogCardMenu, type FileUnderTarget } from '../BacklogBand';
@@ -218,7 +220,9 @@ function CompactBody({ task, chips }: { task: Task; chips: CardChip[] }) {
         );
       })}
       {id && <span className="shrink-0 text-xs text-p1-text-2">{id}</span>}
-      {owner ? <Avatar name={owner.name} size={22} /> : <UnassignedAvatar size={22} />}
+      {!owner && <UnassignedAvatar size={22} />}
+      {owner && tileKind(owner.kind) && <KindTile kind={owner.kind} name={owner.name} size={22} />}
+      {owner && !tileKind(owner.kind) && <Avatar name={owner.name} size={22} />}
     </>
   );
 }

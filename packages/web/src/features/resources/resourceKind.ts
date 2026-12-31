@@ -29,6 +29,11 @@ export function tileKind(kind: ResourceKind | undefined): NonHumanKind | null {
   return kind && kind !== 'person' ? TILE[kind] : null;
 }
 
+/** "Planner bot (AI agent)"; a person's name is returned unchanged. */
+export function nameWithKind(name: string, kind: ResourceKind | undefined): string {
+  return kind && tileKind(kind) ? `${name} (${kindLabel(kind)})` : name;
+}
+
 /**
  * A non-human's `max_units` in words: it counts tasks held at once, so a percent or an
  * hours figure built from it would describe it as a person.

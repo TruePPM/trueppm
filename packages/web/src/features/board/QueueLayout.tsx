@@ -19,6 +19,8 @@ import { ASSIGNEE_AVATAR_SWATCHES } from '@/lib/identityColors';
 import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { BuildModeRowMenu, type RowMenuItem } from '@/features/schedule/buildMode';
 import type { Task, TaskReadiness, TaskStatus } from '@/types';
+import { KindTile } from '@/features/resources/KindTile';
+import { tileKind } from '@/features/resources/resourceKind';
 import { ReadinessChip } from './ReadinessChip';
 import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
@@ -564,7 +566,11 @@ export function QueueRow({
                 </span>
               )
             )}
-            <Avatar initials={initials} />
+            {tileKind(task.assignees[0]?.kind) ? (
+              <KindTile kind={task.assignees[0].kind} name={task.assignees[0].name} size={22} />
+            ) : (
+              <Avatar initials={initials} />
+            )}
           </span>
         </span>
 

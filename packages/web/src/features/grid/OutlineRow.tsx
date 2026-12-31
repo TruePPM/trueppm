@@ -384,7 +384,9 @@ export function OutlineRow({
         />
 
         <span role="gridcell" className="flex-shrink-0 flex items-center justify-center md:w-16">
-          {firstAssignee ? <OwnerAvatar name={firstAssignee.name} /> : null}
+          {firstAssignee ? (
+            <OwnerAvatar name={firstAssignee.name} kind={firstAssignee.kind} />
+          ) : null}
         </span>
       </div>
 

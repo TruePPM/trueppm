@@ -66,7 +66,7 @@ vi.mock('@/hooks/usePrograms', () => ({
 // People tier (ADR-0401): server resource search. Default to no results; a test
 // sets `peopleResults` + a query to assert the person items. `resourceSearch` is a
 // spy so the enabled/gating argument can be asserted.
-let peopleResults: { id: string; name: string }[] = [];
+let peopleResults: { id: string; name: string; kind?: 'person' | 'ai_agent' }[] = [];
 const resourceSearch = vi.fn((_query: string, _enabled?: boolean) => ({ data: peopleResults }));
 vi.mock('@/hooks/useResourceSearch', () => ({
   useResourceSearch: (query: string, enabled?: boolean) => resourceSearch(query, enabled),
@@ -486,6 +486,15 @@ describe('useCommandItems — tier assembly', () => {
     expect(navigate).toHaveBeenCalledWith('/resources?q=Ann%20Rivera');
     // the search hook was gated ON (open + non-empty query)
     expect(resourceSearch).toHaveBeenCalledWith('an', true);
+  });
+
+  it('tags a non-human by its kind, never as a person', () => {
+    peopleResults = [{ id: 'r9', name: 'Planner bot', kind: 'ai_agent' }];
+    const { result } = renderHook(() => useCommandItems(true, 'pl'));
+    const bot = byId(result.current).get('person:r9');
+    expect(bot?.tag).toBe('AI agent');
+    expect(bot?.resourceKind).toBe('ai_agent');
+    expect(bot?.keywords).not.toContain('person');
   });
 
   it('gates the people search OFF when the query is empty (no cold catalog fetch)', () => {

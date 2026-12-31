@@ -13,6 +13,8 @@
  * gate stays green. Assignees render as initials, never remote avatar images —
  * cross-origin `<img>` can silently drop from the rasterizer.
  */
+import { KindTile } from '@/features/resources/KindTile';
+import { tileKind } from '@/features/resources/resourceKind';
 import { forwardRef } from 'react';
 import type { TaskStatus } from '@/types';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
@@ -43,7 +45,10 @@ function PrintCard({ card }: { card: BoardPrintCard }) {
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-neutral-text-secondary">
         {card.shortId && <span className="tppm-mono">{card.shortId}</span>}
-        {card.assigneeInitials && (
+        {tileKind(card.assigneeKind) && (
+          <KindTile kind={card.assigneeKind} name={card.assignee ?? undefined} size={16} />
+        )}
+        {!tileKind(card.assigneeKind) && card.assigneeInitials && (
           <span className="inline-flex items-center gap-1">
             {/* Primary ink, not secondary: #6B6965 on the sunken chip is 4.35:1
                 (< AA); navy primary clears it comfortably (issue #1683). */}

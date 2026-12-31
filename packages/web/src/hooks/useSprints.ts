@@ -1,3 +1,4 @@
+import type { ResourceKind } from '@/api/types';
 import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
@@ -680,6 +681,7 @@ export interface SprintCapacityMember {
   member_id: string;
   member_name: string;
   initials: string;
+  resource_kind?: ResourceKind;
   max_units?: string;
   max_units_source?: CapacitySource;
   committed_hours: number;

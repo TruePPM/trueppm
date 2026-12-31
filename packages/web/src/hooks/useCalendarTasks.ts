@@ -6,6 +6,7 @@
  * used by useScheduleTasks so CalendarView and ResourceView share one type.
  */
 
+import type { ResourceKind } from '@/api/types';
 import { useQuery } from '@tanstack/react-query';
 import { useProjectId } from '@/hooks/useProjectId';
 import { fetchAllPages } from '@/api/pagination';
@@ -36,6 +37,7 @@ interface ApiTask {
   assignments?: Array<{
     resource_id: string;
     resource_name: string;
+    resource_kind?: ResourceKind;
     /** A decimal string on the wire; {@link mapTask} reads it as a number. */
     units: string;
   }>;
@@ -53,6 +55,7 @@ function mapTask(t: ApiTask): Task {
   const assignees: TaskAssignee[] = (t.assignments ?? []).map((a) => ({
     resourceId: a.resource_id,
     name: a.resource_name,
+    kind: a.resource_kind,
     units: Number(a.units),
   }));
   return {

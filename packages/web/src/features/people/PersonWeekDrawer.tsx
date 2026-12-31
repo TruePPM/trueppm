@@ -1,6 +1,13 @@
+import { KindTile } from '@/features/resources/KindTile';
+import { tileKind } from '@/features/resources/resourceKind';
 import { useId } from 'react';
 import { Link } from 'react-router';
-import type { PeopleLoadWeek, PeopleLoadWeekProject, PeopleLoadWeekTask } from '@/api/types';
+import type {
+  PeopleLoadWeek,
+  PeopleLoadWeekProject,
+  PeopleLoadWeekTask,
+  ResourceKind,
+} from '@/api/types';
 import { CloseIcon } from '@/components/Icons';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { OverallocBadge } from '@/components/Overalloc';
@@ -19,6 +26,7 @@ export interface PersonWeekDrawerProps {
   resourceId: string;
   name: string;
   initials: string;
+  resourceKind?: ResourceKind;
   /** The Monday of the opened week, YYYY-MM-DD. */
   weekStart: string;
   /** The program the grid was narrowed to, so the list explains the same number. */
@@ -41,6 +49,7 @@ export function PersonWeekDrawer({
   resourceId,
   name,
   initials,
+  resourceKind,
   weekStart,
   programId,
   withheld,
@@ -72,12 +81,16 @@ export function PersonWeekDrawer({
         className="relative flex h-full w-full max-w-[480px] flex-col border-l border-p1-hairline-strong bg-p1-surface-1 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-p1-focus max-md:h-auto max-md:max-h-[85vh] max-md:max-w-none max-md:rounded-t-card max-md:border-l-0 max-md:border-t"
       >
         <header className="flex shrink-0 items-center gap-3 border-b border-p1-hairline px-4 py-3">
-          <span
-            aria-hidden="true"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-p1-surface-2 text-xs font-semibold text-p1-text-2"
-          >
-            {initials}
-          </span>
+          {tileKind(resourceKind) ? (
+            <KindTile kind={resourceKind} size={36} />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-p1-surface-2 text-xs font-semibold text-p1-text-2"
+            >
+              {initials}
+            </span>
+          )}
           <h2 id={titleId} className="min-w-0 flex-1">
             <span className={`block truncate ${TYPE.section} text-p1-text-1`}>{name}</span>
             <span className={`block ${TYPE.meta} text-p1-text-2`}>

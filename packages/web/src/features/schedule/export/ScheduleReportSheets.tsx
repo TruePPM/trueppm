@@ -5,6 +5,8 @@
  * Layout A — this file only arranges them onto page-sized sheets, each with a
  * running header and a "Page X of N" footer.
  */
+import { KindTile } from '@/features/resources/KindTile';
+import { tileKind } from '@/features/resources/resourceKind';
 import { forwardRef, type ReactNode } from 'react';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { roleBgClass } from './schedulePrintTheme';
@@ -268,7 +270,19 @@ export const ScheduleReportSheets = forwardRef<HTMLDivElement, ScheduleReportShe
                       </span>
                       <span className="tppm-mono">{date(row.finish)}</span>
                       <span className="tppm-mono">{floatLabel(row.totalFloat)}</span>
-                      {includeOwnerColumn && <span>{row.ownerInitials ?? DASH}</span>}
+                      {includeOwnerColumn && (
+                        <span>
+                          {tileKind(row.ownerKind) ? (
+                            <KindTile
+                              kind={row.ownerKind}
+                              name={row.owner ?? undefined}
+                              size={16}
+                            />
+                          ) : (
+                            (row.ownerInitials ?? DASH)
+                          )}
+                        </span>
+                      )}
                     </div>
                   ))}
                 </div>

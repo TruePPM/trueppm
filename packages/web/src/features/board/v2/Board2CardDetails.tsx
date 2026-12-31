@@ -2,6 +2,8 @@ import { LabelPillRow } from '@/components/LabelPill';
 import { OverallocBadge } from '@/components/Overalloc';
 import { Avatar, AvatarStack, UnassignedAvatar } from '@/components/page2/Avatar';
 import { STATUS_GLYPH } from '@/components/page2/StatusChip';
+import { KindTile } from '@/features/resources/KindTile';
+import { nameWithKind, tileKind } from '@/features/resources/resourceKind';
 import type { Task } from '@/types';
 import { CustomFieldMarks, populatedCardFields } from '../CustomFieldMarks';
 import { cardFacts, useBoardCardContext } from './boardCardFacts';
@@ -69,29 +71,42 @@ export function Board2CardDetails({ task, id }: { task: Task; id: string }) {
   );
 }
 
-/** Who has the card: one name, or up to three faces and a count, with any over-allocation. */
+/** A stack entry: a person's face, or the named tile of an agent, machine or crew (rule 471). */
+function stackEntry({ name, kind }: Task['assignees'][number]) {
+  const tile = tileKind(kind);
+  return { name, tile: tile ? { kind: tile, label: nameWithKind(name, kind) } : undefined };
+}
+
+/** Who has the card: one name, or up to three marks and a count, with any over-allocation. */
 export function Board2CardOwners({ task }: { task: Task }) {
   const over = useBoardCardContext().overalloc.get(task.id);
-  const people = task.assignees;
-  const peak = Math.max(0, ...people.map((p) => over?.get(p.resourceId) ?? 0));
+  const owners = task.assignees;
+  const allPeople = !owners.some((o) => tileKind(o.kind));
+  const peak = Math.max(0, ...owners.map((p) => over?.get(p.resourceId) ?? 0));
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-p1-text-2">
-      {people.length === 0 ? (
+      {owners.length === 0 ? (
         <>
           <UnassignedAvatar size={22} />
           <span aria-hidden="true">Unassigned</span>
         </>
-      ) : people.length === 1 ? (
+      ) : owners.length === 1 ? (
         <span className="flex min-w-0 items-center gap-1.5">
-          <Avatar name={people[0].name} size={22} decorative />
-          <span className="truncate" title={people[0].name}>
-            {people[0].name}
+          {tileKind(owners[0].kind) ? (
+            <KindTile kind={owners[0].kind} size={22} />
+          ) : (
+            <Avatar name={owners[0].name} size={22} decorative />
+          )}
+          <span className="truncate" title={owners[0].name}>
+            {owners[0].name}
           </span>
         </span>
       ) : (
         <>
-          <AvatarStack people={people} size={22} />
-          <span aria-hidden="true">{people.length} people</span>
+          <AvatarStack people={owners.map(stackEntry)} size={22} />
+          <span aria-hidden="true">
+            {owners.length} {allPeople ? 'people' : 'assignees'}
+          </span>
         </>
       )}
       {peak > 0 && (

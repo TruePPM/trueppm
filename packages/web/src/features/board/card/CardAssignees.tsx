@@ -1,5 +1,7 @@
 import type { Task } from '@/types';
 import { OverallocBadge } from '@/components/Overalloc';
+import { NonHumanTile } from '@/components/page2/NonHumanTile';
+import { nameWithKind, tileKind } from '@/features/resources/resourceKind';
 import { initials } from './cardFormat';
 
 const AVATAR_CLASS =
@@ -19,17 +21,21 @@ function AssigneeChip({ assignee, overFactor, isDetailed }: AssigneeChipProps) {
   const factorText = noCapacity ? 'No capacity' : `${overFactor?.toFixed(1)}×`;
   const allocationText = noCapacity ? 'booked with no capacity' : `${factorText} allocated`;
   const tooltip = overFactor
-    ? `${assignee.name} — ${allocationText} ` + `during this task (calendar exceptions not applied)`
-    : `${assignee.name} (${Math.round(assignee.units * 100)}%)`;
+    ? `${nameWithKind(assignee.name, assignee.kind)} — ${allocationText} ` +
+      `during this task (calendar exceptions not applied)`
+    : `${nameWithKind(assignee.name, assignee.kind)} (${Math.round(assignee.units * 100)}%)`;
+  const tile = tileKind(assignee.kind);
+  const who = nameWithKind(assignee.name, assignee.kind);
+  const label = overFactor ? `${who}, overallocated` : who;
   return (
     <span className="relative inline-block" title={tooltip}>
-      <span
-        className={AVATAR_CLASS}
-        role="img"
-        aria-label={overFactor ? `${assignee.name}, overallocated` : assignee.name}
-      >
-        {initials(assignee.name)}
-      </span>
+      {tile ? (
+        <NonHumanTile kind={tile} label={label} size={22} />
+      ) : (
+        <span className={AVATAR_CLASS} role="img" aria-label={label}>
+          {initials(assignee.name)}
+        </span>
+      )}
       {overFactor && (
         <>
           <OverallocBadge variant="marker" />
@@ -91,7 +97,7 @@ export function CardAssignees({
             {hiddenCount} more:{' '}
             {task.assignees
               .slice(visible.length)
-              .map((a) => a.name)
+              .map((a) => nameWithKind(a.name, a.kind))
               .join(', ')}
           </span>
         </>

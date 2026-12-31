@@ -2568,6 +2568,16 @@ describe('drawTaskBar — assignee initials (#2459)', () => {
     expect(drawnText(makeBarTask({ assignees: assignee('jane smith') }))).toContain('JS');
   });
 
+  it('draws a square mark and no initials for a non-human (rule 471)', () => {
+    for (const kind of ['ai_agent', 'machine', 'crew'] as const) {
+      const { ctx, calls } = makeCtxSpy();
+      const assignees = [{ ...assignee('Planner Bot')[0], kind }];
+      drawTaskBar(ctx, makeBarTask({ assignees }), 0, WEEK_SCALES, 0, false, VIEWPORT_W, true);
+      expect(argsOf(calls, 'fillText').map((a) => a[0])).not.toContain('PB');
+      expect(argsOf(calls, 'rect').some((a) => a[2] === 11 && a[3] === 11)).toBe(true);
+    }
+  });
+
   it('renders a single initial for a one-word name', () => {
     expect(drawnText(makeBarTask({ assignees: assignee('grace') }))).toContain('G');
   });

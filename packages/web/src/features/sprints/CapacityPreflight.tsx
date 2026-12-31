@@ -1,4 +1,6 @@
 import type { SprintCapacity } from '@/hooks/useSprints';
+import { KindTile } from '@/features/resources/KindTile';
+import { tileKind } from '@/features/resources/resourceKind';
 import { capacityPointsChip } from './sprintMath';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { HEALTH_BAND_LABEL } from '@/lib/healthBand';
@@ -225,16 +227,20 @@ export function CapacityPreflight({ capacity, points }: Props) {
               key={m.member_id}
               className="flex items-center gap-2 text-xs text-neutral-text-secondary"
             >
-              <span
-                aria-hidden="true"
-                className={`flex items-center justify-center w-6 h-6 rounded-full text-xs font-medium tppm-mono shrink-0 ${
-                  m.is_over
-                    ? 'bg-semantic-critical-bg text-semantic-critical'
-                    : 'bg-neutral-surface-sunken text-neutral-text-secondary'
-                }`}
-              >
-                {m.initials}
-              </span>
+              {tileKind(m.resource_kind) ? (
+                <KindTile kind={m.resource_kind} size={22} />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className={`flex items-center justify-center w-6 h-6 rounded-full text-xs font-medium tppm-mono shrink-0 ${
+                    m.is_over
+                      ? 'bg-semantic-critical-bg text-semantic-critical'
+                      : 'bg-neutral-surface-sunken text-neutral-text-secondary'
+                  }`}
+                >
+                  {m.initials}
+                </span>
+              )}
               <span className="truncate flex-1 min-w-0">{m.member_name}</span>
               <span
                 className={`tppm-mono text-xs ${m.is_over ? 'text-semantic-critical' : 'text-neutral-text-primary'}`}

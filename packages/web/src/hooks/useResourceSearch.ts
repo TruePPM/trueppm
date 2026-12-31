@@ -1,15 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import type { PaginatedResponse } from '@/api/types';
+import type { PaginatedResponse, ResourceKind } from '@/api/types';
 
 export interface ResourceSearchResult {
   id: string;
   name: string;
+  kind?: ResourceKind;
 }
 
 interface ApiResource {
   id: string;
   name: string;
+  resource_kind?: ResourceKind;
 }
 
 /**
@@ -27,7 +29,13 @@ export function useResourceSearch(query: string, enabled = true) {
       const res = await apiClient.get<PaginatedResponse<ApiResource>>('/resources/', {
         params: { search: query },
       });
-      return res.data.results.map((r): ResourceSearchResult => ({ id: r.id, name: r.name }));
+      return res.data.results.map(
+        (r): ResourceSearchResult => ({
+          id: r.id,
+          name: r.name,
+          kind: r.resource_kind,
+        }),
+      );
     },
     staleTime: 30_000,
     enabled,

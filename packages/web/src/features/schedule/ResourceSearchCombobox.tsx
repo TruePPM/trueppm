@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useResourceSearch } from '@/hooks/useResourceSearch';
 import { useSkillFitSearch } from '@/hooks/useSkillFitSearch';
 import { SkillChip } from '@/features/roster/SkillChip';
+import { KindTile } from '@/features/resources/KindTile';
 import type { ResourceWithSkillFit } from '@/types';
 
 export interface ResourceSearchComboboxProps {
@@ -168,13 +169,14 @@ export function ResourceSearchCombobox({
                   onSelect(r.id, r.name);
                 }}
                 className={[
-                  'px-2 py-1.5 text-xs cursor-pointer',
+                  'flex items-center gap-2 px-2 py-1.5 text-xs cursor-pointer',
                   'text-neutral-text-primary',
                   i === activeIndex
                     ? 'bg-brand-primary/10 text-brand-primary'
                     : 'hover:bg-neutral-surface',
                 ].join(' ')}
               >
+                <KindTile kind={r.kind} size={22} />
                 {r.name}
               </li>
             ))
@@ -245,7 +247,10 @@ function SkillGroupedOptions({
                     isActive ? 'bg-brand-primary/10' : 'hover:bg-neutral-surface',
                   ].join(' ')}
                 >
-                  <span className="font-medium">{r.name}</span>
+                  <span className="flex items-center gap-2 font-medium">
+                    <KindTile kind={r.kind} size={22} />
+                    {r.name}
+                  </span>
                   <div className="flex flex-wrap gap-1">
                     {r.skills.slice(0, 4).map((s) => (
                       <SkillChip key={s.id} name={s.skill.name} proficiency={s.proficiency} />

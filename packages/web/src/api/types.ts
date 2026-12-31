@@ -118,7 +118,12 @@ export interface TaskScheduleRow {
   agent_state: string;
   server_version: number;
   /** `units` is a decimal string on the wire, e.g. `"0.50"`. */
-  assignments: Array<{ resource_id: string; resource_name: string; units: string }>;
+  assignments: Array<{
+    resource_id: string;
+    resource_name: string;
+    resource_kind?: ResourceKind;
+    units: string;
+  }>;
   labels: Array<{ id: string; name: string; color: string; position?: number }>;
 }
 

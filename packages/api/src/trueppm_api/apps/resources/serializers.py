@@ -944,6 +944,9 @@ class TaskResourceSerializer(serializers.ModelSerializer[TaskResource]):
 
     resource = _active_resource_field()
     resource_name = serializers.CharField(source="resource.name", read_only=True)
+    resource_kind = serializers.ChoiceField(
+        source="resource.resource_kind", choices=ResourceKind.choices, read_only=True
+    )
     # No default: a request that leaves it out is told apart from one that sends false.
     accept_overage = serializers.BooleanField(
         write_only=True,
@@ -970,11 +973,12 @@ class TaskResourceSerializer(serializers.ModelSerializer[TaskResource]):
             "task",
             "resource",
             "resource_name",
+            "resource_kind",
             "units",
             "accept_overage",
             "reason",
         ]
-        read_only_fields = ["id", "resource_name"]
+        read_only_fields = ["id", "resource_name", "resource_kind"]
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if attrs.get("accept_overage") and not attrs.get("reason", "").strip():

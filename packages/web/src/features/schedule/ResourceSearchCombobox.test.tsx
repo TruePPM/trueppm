@@ -43,6 +43,7 @@ interface ApiResource {
   email?: string;
   job_role: string;
   max_units: string;
+  resource_kind?: 'person' | 'ai_agent' | 'machine' | 'crew';
   calendar: string | null;
   skills: ApiSkill[];
   skill_fit?: 'exact' | 'partial' | 'missing';
@@ -77,7 +78,7 @@ function missingSkill(name: string): ApiMissingSkill {
 function resource(
   id: string,
   name: string,
-  extra: Partial<Pick<ApiResource, 'skill_fit' | 'skills' | 'missing_skills'>> = {},
+  extra: Partial<Pick<ApiResource, 'skill_fit' | 'skills' | 'missing_skills' | 'resource_kind'>> = {},
 ): ApiResource {
   return {
     id,
@@ -121,6 +122,19 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 // Flat (no taskId) mode
 // ---------------------------------------------------------------------------
+
+describe.each([undefined, 't1'])('ResourceSearchCombobox — kinds (task %s)', (taskId) => {
+  it('leads a non-human option with its tile, and a person with nothing', async () => {
+    mockResources([
+      resource('r1', 'Ann Rivera', { resource_kind: 'person', skill_fit: 'exact' }),
+      resource('r2', 'Planner bot', { resource_kind: 'ai_agent', skill_fit: 'exact' }),
+    ]);
+    renderCombobox({ taskId });
+    const bot = await screen.findByRole('option', { name: 'AI agent Planner bot' });
+    expect(within(bot).getByRole('img', { name: 'AI agent' })).toBeInTheDocument();
+    expect(within(screen.getByRole('option', { name: 'Ann Rivera' })).queryByRole('img')).toBeNull();
+  });
+});
 
 describe('ResourceSearchCombobox — flat search', () => {
   it('preloads on mount and lists the returned resources as options', async () => {

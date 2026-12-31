@@ -1787,6 +1787,7 @@ def compute_person_week(
         "resource_id": rid,
         "name": person.resource.name,
         "initials": _initials(person.resource.name),
+        "resource_kind": person.resource.resource_kind,
         "cell": people_load_cell(
             week_start, person.booked[0], person.capacity[0], person.estimated[0]
         ),

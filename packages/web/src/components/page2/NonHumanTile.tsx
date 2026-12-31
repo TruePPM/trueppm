@@ -4,8 +4,8 @@ export type NonHumanKind = 'bot' | 'cpu' | 'cog' | 'hard-hat';
 
 const ICON = { bot: BotIcon, cpu: CpuIcon, cog: CogIcon, 'hard-hat': HardHatIcon } as const;
 
-/** The Pass 2 avatar sizes, so a tile lines up in a column of avatars. */
-const SIZE = { 22: 'h-[22px] w-[22px]', 28: 'h-7 w-7', 36: 'h-9 w-9' } as const;
+/** The Pass 2 avatar sizes, so a tile lines up in a column of avatars, plus 16 for inline chips. */
+const SIZE = { 16: 'h-4 w-4', 22: 'h-[22px] w-[22px]', 28: 'h-7 w-7', 36: 'h-9 w-9' } as const;
 
 export interface NonHumanTileProps {
   kind: NonHumanKind;
@@ -28,7 +28,7 @@ export function NonHumanTile({ kind, label, size = 28 }: NonHumanTileProps) {
       data-kind={kind}
       className={`inline-flex shrink-0 items-center justify-center rounded border border-p1-hairline bg-p1-surface-3 text-p1-text-1 ${SIZE[size]}`}
     >
-      <Icon aria-hidden="true" />
+      <Icon aria-hidden="true" className={size === 16 ? 'h-3 w-3' : undefined} />
     </span>
   );
 }

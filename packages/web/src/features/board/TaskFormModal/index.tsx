@@ -1137,7 +1137,10 @@ export function TaskFormModal({
             onAdd={(r) =>
               setForm((s) => ({
                 ...s,
-                assignees: [...s.assignees, { resourceId: r.id, resourceName: r.name, units: 1.0 }],
+                assignees: [
+                  ...s.assignees,
+                  { resourceId: r.id, resourceName: r.name, resourceKind: r.kind, units: 1.0 },
+                ],
               }))
             }
             onUpdateUnits={(index, units) =>

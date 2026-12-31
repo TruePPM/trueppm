@@ -1183,6 +1183,37 @@ describe('Board2Page', () => {
       expect(c.textContent).toContain('Booked 1.4× capacity');
     });
 
+    it('draws non-humans in the owner stack as named tiles and does not count them as people', () => {
+      const bot = { resourceId: 'r3', name: 'Planner Bot', units: 1, kind: 'ai_agent' as const };
+      const rig = { resourceId: 'r4', name: 'Test Rig', units: 1, kind: 'machine' as const };
+      const [ana, bo] = rich().assignees;
+      const draw = (assignees: Task['assignees']) => {
+        seed([t({ id: 'Card', assignees })]);
+        return renderWithRouter(<Board2Page />);
+      };
+
+      const mixed = draw([ana, bot]);
+      const c = cardButton() as HTMLElement;
+      expect(within(c).getByRole('img', { name: 'Planner Bot (AI agent)' })).toBeTruthy();
+      expect(within(c).getByText('AR')).toBeTruthy();
+      expect(within(c).queryByText('PB')).toBeNull();
+      expect(c.textContent).toContain('2 assignees');
+      expect(c.textContent).not.toContain('people');
+      mixed.unmount();
+
+      // Past the cap of three, the count covers the hidden machine too.
+      const capped = draw([ana, bo, bot, rig]);
+      expect(cardButton().textContent).toContain('1 more assignee');
+      capped.unmount();
+
+      // One owner: the tile beside the printed name, and no initials.
+      draw([bot]);
+      const solo = cardButton() as HTMLElement;
+      expect(within(solo).getByRole('img', { name: 'AI agent' })).toBeTruthy();
+      expect(within(solo).getByText('Planner Bot')).toBeTruthy();
+      expect(within(solo).queryByText('PB')).toBeNull();
+    });
+
     it('SPI appears only once turned on', () => {
       renderWithRouter(<Board2Page />);
       expect(cardButton().textContent).not.toContain('SPI');

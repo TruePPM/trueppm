@@ -405,6 +405,7 @@ def capacity_summary(sprint: Any, access: BaselineAccess) -> dict[str, Any]:
             "units",
             "task__early_start",
             "task__early_finish",
+            "resource__resource_kind",
         )
     )
     return _capacity_summary_from_rows(
@@ -457,6 +458,7 @@ def capacity_summaries_for_sprints(
                 "units",
                 "task__early_start",
                 "task__early_finish",
+                "resource__resource_kind",
                 "task__sprint_id",
             )
         ):
@@ -488,8 +490,8 @@ def _capacity_summary_from_rows(
     """Shared capacity math for :func:`capacity_summary` and its batched twin.
 
     ``assignment_rows`` is an iterable of ``(resource_id, resource_name,
-    user_id, max_units, units, task_early_start, task_early_finish)`` tuples for the
-    sprint. Extracting it keeps the single-sprint and batched paths computing
+    user_id, max_units, units, task_early_start, task_early_finish, resource_kind)``
+    tuples for the sprint. Extracting it keeps the single-sprint and batched paths computing
     identical totals from one source of truth (#1012).
 
     ``capacities`` resolves each resource's capacity on the sprint's project (#3574,
@@ -542,6 +544,7 @@ def _capacity_summary_from_rows(
         units,
         task_start,
         task_end,
+        resource_kind,
     ) in assignment_rows:
         # Compute working-day overlap between the task window and the sprint.
         # Fall back to the full sprint when CPM dates are not yet available.
@@ -558,6 +561,7 @@ def _capacity_summary_from_rows(
             resource_id,
             {
                 "name": resource_name,
+                "kind": resource_kind,
                 "capacity": lookup.profile(sprint.project_id, resource_id, user_id, max_units),
                 "committed": Decimal("0"),
             },
@@ -579,6 +583,7 @@ def _capacity_summary_from_rows(
                 "member_id": str(resource_id),
                 "member_name": data["name"],
                 "initials": _initials(data["name"]),
+                "resource_kind": data["kind"],
                 # available_hours = max_units × working_days × hours_per_day, the last
                 # two on the response's top level, unless a dated baseline starts or ends
                 # inside the sprint: then max_units is the lowest day and the hours are

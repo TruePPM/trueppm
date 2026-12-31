@@ -9,6 +9,7 @@ import { useCarriedFilters } from '@/features/shell/useCarriedFilters';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useProgramId } from '@/hooks/useProgramId';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
+import { kindLabel, tileKind } from '@/features/resources/resourceKind';
 import { useResourceSearch } from '@/hooks/useResourceSearch';
 import { useOmniSearch } from '@/hooks/useOmniSearch';
 import { useRecentProjects } from '@/hooks/useRecentProjects';
@@ -218,8 +219,11 @@ function buildPeopleItems(peopleEnabled: boolean, people: PeopleData, go: Go): C
     id: `person:${person.id}`,
     label: person.name,
     group: 'person',
-    tag: 'Person',
-    keywords: `person resource member teammate ${person.name}`,
+    tag: kindLabel(person.kind ?? 'person'),
+    resourceKind: person.kind,
+    keywords: tileKind(person.kind)
+      ? `resource ${kindLabel(person.kind!)} ${person.name}`
+      : `person resource member teammate ${person.name}`,
     run: go(`/resources?q=${encodeURIComponent(person.name)}`),
   }));
 }

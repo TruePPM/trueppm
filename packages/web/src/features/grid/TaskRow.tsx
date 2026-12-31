@@ -303,7 +303,9 @@ export function TaskRow({
         />
 
         <span role="gridcell" className="flex-shrink-0 flex items-center justify-center md:w-10">
-          {firstAssignee ? <OwnerAvatar name={firstAssignee.name} /> : null}
+          {firstAssignee ? (
+            <OwnerAvatar name={firstAssignee.name} kind={firstAssignee.kind} />
+          ) : null}
         </span>
       </div>
 

@@ -12,6 +12,7 @@
  * transform performs NO new compute and reads NO new endpoint (ADR-0188:
  * "no API/migration/permission surface").
  */
+import type { ResourceKind } from '@/api/types';
 import type { ApiSprint, Task, TaskLabel, TaskLink, LinkType, MonteCarloResult } from '@/types';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { initialsOf } from '@/lib/initials';
@@ -38,6 +39,8 @@ export interface SchedulePrintRow {
   name: string;
   owner: string | null;
   ownerInitials: string | null;
+  /** The owner's resource kind; a non-human prints its tile, never initials. */
+  ownerKind?: ResourceKind;
   /** ISO start date, or null. The layout formats it. */
   start: string | null;
   /** ISO finish date (inclusive), or null. */
@@ -177,6 +180,8 @@ export interface SchedulePrintUnscheduledTask {
   wbsCode: string;
   name: string;
   ownerInitials: string | null;
+  /** The owner's resource kind; a non-human prints its tile, never initials. */
+  ownerKind?: ResourceKind;
 }
 
 /**
@@ -363,6 +368,7 @@ function toPrintRow(task: Task): SchedulePrintRow {
     labels: task.labels?.length ? task.labels : undefined,
     owner,
     ownerInitials: owner ? initialsOf(owner) : null,
+    ownerKind: task.assignees[0]?.kind,
     start: task.start || null,
     finish: task.finish || null,
     pctComplete: task.progress,
@@ -426,6 +432,7 @@ function buildUnscheduled(
       wbsCode: t.wbs,
       name: t.name,
       ownerInitials: owner ? initialsOf(owner) : null,
+      ownerKind: t.assignees[0]?.kind,
     };
     if (t.sprintId) {
       const arr = bySprint.get(t.sprintId) ?? [];
