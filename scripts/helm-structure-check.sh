@@ -3361,6 +3361,15 @@ fi
 dep_wired="$(helm template trueppm "$CHART" --set image.tag=latest --set observability.otlp.enabled=true --set observability.otlp.endpoint=http://c:4317 --set observability.otlp.headersSecret.name=old-otlp --show-only templates/api/deployment.yaml 2>&1)"
 grep -q 'name: old-otlp' <<<"$(grep -A4 'name: OTEL_EXPORTER_OTLP_HEADERS' <<<"$dep_wired")" \
   || fail "the deprecated observability.otlp.headersSecret no longer wires OTEL_EXPORTER_OTLP_HEADERS by secretKeyRef (#3405)"
+# The bundled Valkey reads its password from that Secret too, so an explicit
+# password change must roll it as well; a generated one must not add an annotation.
+vk() { helm template trueppm "$CHART" --set image.tag=latest "$@" | yq 'select(.kind == "StatefulSet" and (.metadata.name | test("-valkey-primary$"))) | .spec.template.metadata.annotations["checksum/password"]' | grep -vx -e '---' -e '' -e 'null'; }
+vk_a="$(vk --set valkey.auth.password=one || true)"
+vk_b="$(vk --set valkey.auth.password=two || true)"
+[ -n "$vk_a" ] && [ "$vk_a" != "$vk_b" ] \
+  || fail "changing valkey.auth.password does not change checksum/password on the valkey StatefulSet, so the server keeps the old password while the app tiers roll to the new one (#3405)"
+[ -z "$(vk || true)" ] \
+  || fail "the valkey StatefulSet carries checksum/password with no explicit password (#3405)"
 # checksum/secret reaches every tier that reads the chart-owned Secret.
 for f in api/deployment celery-worker/deployment celery-beat/deployment; do
   grep -q 'checksum/secret:' <<<"$(helm template trueppm "$CHART" --set image.tag=latest --show-only "templates/$f.yaml" 2>&1)" \

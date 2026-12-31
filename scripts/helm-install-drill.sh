@@ -1388,6 +1388,58 @@ web_rollout_window_evaluate() {
   fi
 }
 
+# ---- install leg: a Helm-driven secret/config change rolls the tiers (#3405) --
+# `helm template` can show that a checksum annotation moves. Only a live
+# `helm upgrade` shows that `lookup` keeps it stable when nothing changed, and
+# that every tier comes back Ready after a datastore password changes under it.
+rollout_checksum_snapshot() {
+  local obj
+  for obj in $(kubectl get deployment,statefulset -l "app.kubernetes.io/instance=${RELEASE}" -o name | sort); do
+    printf '%s %s\n' "$obj" "$(kubectl get "$obj" -o jsonpath='{.spec.template.metadata.annotations}')"
+  done
+}
+
+# $1 = workload name suffix, $2 = annotation key, $3 = snapshot
+# Prints nothing and returns 0 when the annotation is absent (the drill installs
+# with no valkey.auth.password, so Valkey starts without one). A grep miss would
+# otherwise end the script under `set -e` before the caller could say anything.
+rollout_checksum_of() {
+  local line
+  line="$(grep -E -m 1 -- "[-]$1 " <<<"$3" || true)"
+  grep -oE "\"checksum/$2\":\"[0-9a-f]+\"" <<<"$line" | cut -d'"' -f4 || true
+}
+
+check_secret_change_rolls() {
+  local before noop after spec suffix key old new obj
+  before="$(rollout_checksum_snapshot)"
+  log "helm upgrade with identical values — must roll nothing (#3405)"
+  helm upgrade "$RELEASE" "$CHART" --reuse-values --wait --timeout "$INSTALL_TIMEOUT"
+  noop="$(rollout_checksum_snapshot)"
+  [ "$before" = "$noop" ] \
+    || fail "a helm upgrade with identical values changed a pod-template annotation, so every sync would restart pods (#3405): before=[$before] after=[$noop]"
+
+  log "helm upgrade changing the Valkey password and the web nginx config — every affected tier must roll (#3405)"
+  helm upgrade "$RELEASE" "$CHART" --reuse-values \
+    --set "valkey.auth.password=drill$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')" \
+    --set 'web.realIpFrom[0]=10.0.0.0/8' \
+    --wait --timeout "$INSTALL_TIMEOUT"
+  after="$(rollout_checksum_snapshot)"
+  for spec in api:secret celery-worker:secret celery-beat:secret web:nginx-conf valkey-primary:password; do
+    suffix="${spec%%:*}"
+    key="${spec#*:}"
+    old="$(rollout_checksum_of "$suffix" "$key" "$noop")"
+    new="$(rollout_checksum_of "$suffix" "$key" "$after")"
+    [ -n "$new" ] || fail "the ${suffix} pod template carries no checksum/${key} annotation after the upgrade (#3405)"
+    [ "$new" != "$old" ] || fail "checksum/${key} on ${suffix} did not change, so it kept the old value (#3405)"
+  done
+  for obj in $(kubectl get deployment,statefulset -l "app.kubernetes.io/instance=${RELEASE}" -o name); do
+    kubectl rollout status "$obj" --timeout "$INSTALL_TIMEOUT" \
+      || fail "rollout of ${obj} did not complete after the secret change (#3405)"
+  done
+  helm test "$RELEASE" --timeout 3m \
+    || fail "helm test failed after the secret change rolled the tiers (#3405)"
+}
+
 # ---- restart + contention evidence ------------------------------------------
 # A rollout that times out with `context deadline exceeded` can leave every pod
 # Running/Ready by the time dump_diagnostics runs, so the not-Ready loop below
@@ -2806,5 +2858,7 @@ elif [ "$DRILL_LEG" = "demo" ]; then
 elif [ "$DRILL_LEG" = "$LEG_DEMO_UPGRADE" ]; then
   log "HELM DEMO-UPGRADE DRILL GREEN (#4340, #4353, #4378) — previous chart ${PREV_CHART_VERSION} installed with values-demo.yaml, web tier forced to ${DEMO_WEB_ROLLOUT_REPLICAS} replicas (overriding its own replicas.web/web.replicaCount pin of 1, #4348/#4378) so the rollout below has a real old+new overlap to exercise, install-time demo-seed hook completed and served assets verified pre-upgrade; upgraded to HEAD chart (web tier pinned to the same ${DEMO_WEB_ROLLOUT_REPLICAS}) WITHOUT --wait, overlapping the post-upgrade demo-seed hook re-fire with an in-cluster mid-rollout served-asset probe (${rollout_probe_failures:-0} failing round(s), $( [ "$ROLLOUT_ASSET_PROBE_STRICT" = "1" ] && echo "STRICT" || echo "reported-only, ROLLOUT_ASSET_PROBE_STRICT=0 override" )) AND a mid-rollout web-pod window probe that asserted >1 old AND >1 new web pod were Ready at the same time at least once (${window_old} old / ${window_new} new observed, #4378); then kubectl rollout status confirmed every Deployment and the allowlist/throttle matrix + final served-asset check both held against the fully-upgraded release (closing the #3941 gap that let #4339 ship); HEAD still served every asset of the pre-upgrade release (ADR-1249); admin retrievable pre-upgrade (per the previous chart's own delivery, #5336), admin denied at edge, worker pinned+Ready+serving, guards fail closed"
 else
-  log "HELM INSTALL DRILL GREEN — chart boots, admin retrievable, admin denied at edge, worker pinned+Ready+serving, guards fail closed"
+  # Last, so its restarts cannot disturb the restart counts asserted above.
+  check_secret_change_rolls
+  log "HELM INSTALL DRILL GREEN — chart boots, admin retrievable, admin denied at edge, worker pinned+Ready+serving, guards fail closed, a no-op upgrade rolls nothing and a secret change rolls every affected tier (#3405)"
 fi

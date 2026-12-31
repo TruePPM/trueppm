@@ -5,16 +5,17 @@ documentedFor: "0.5"
 ---
 
 :::note[Ships in 0.5]
-This page ships in 0.5. The per-release report it describes (mutation score,
-benchmark timings, engine version and git sha) is intended to be attached to each
-`scheduler-v*` tag pipeline as an artifact by the `scheduler:conformance-report`
-job. The only tag run, on `scheduler-v0.5.0a1`, failed while fetching its
-inputs. The fetch has since been rewritten to resolve each input's job explicitly,
-and a merge request run has since built a report (!3979, job 19332232036). No
-report has been produced for a release, and none is published to this site. Anything
-a release cannot measure yet (the Rust parity run result) is meant to be stated in
-the report as `not available in this release`, never left blank. The static sections
-below describe the test suites in the repository, not a published measurement.
+This page ships in 0.5. From 0.5, each `scheduler-v*` release is meant to carry a
+per-release report as an asset on its
+[GitLab Release](https://gitlab.com/trueppm/trueppm/-/releases): the engine version
+and git sha, both mutation scores, benchmark timings, the Python/Rust parity result,
+the MS Project day-level match count and the result-stability diff count. The
+`scheduler:conformance-report` job builds it and refuses to build a partial one;
+`scheduler:conformance-publish` attaches it. A release whose inputs are missing gets
+no report. No report has been published for a release yet: the only tag run, on
+`scheduler-v0.5.0a1`, failed while fetching its inputs, and the publishing step runs
+only on a tag, so no run has exercised it. The static sections below describe the
+test suites in the repository, not a published measurement.
 :::
 
 `trueppm-scheduler` is a standalone library, and its correctness does not rest on
@@ -99,16 +100,18 @@ Score floors: `MUTATION_MIN` 0.95 over the non-engine modules, enforced by `sche
 A release's report repeats the sections above and adds the numbers that exist only
 after a run: the engine version, git sha and date; the mutation score over the
 modules listed above; the `pytest-benchmark` timings for CPM and Monte Carlo; the
-Python/Rust parity corpus size; how many saved MS Project task dates the engine
+Python/Rust parity corpus size and the Rust test result on it; how many saved MS Project task dates the engine
 matched at day level; how many cases of each frozen result-stability corpus it now
 answers differently; and the job, pipeline and commit each downloaded artifact came
 from. The generator refuses to write a report
 when any of those inputs is missing rather than publishing a partial page.
 
-The mutation score and the benchmark timings are read from the newest successful run
-of each job on `main`, so they can predate the tagged commit. A newer weekly mutation
-run that failed its score floor is passed over for the last one that succeeded. The
-job log names the runs the report used.
+The mutation scores, the benchmark timings and the Rust parity result are each
+read from the newest successful run of their job on `main`, so any of them can
+predate the tagged commit. The mutation scores and the Rust result come from
+scheduled pipelines only. A newer weekly mutation run that failed its score floor
+is passed over for the last one that succeeded. The report's input table and the
+job log name the runs it used.
 
 ## What this page does not claim
 

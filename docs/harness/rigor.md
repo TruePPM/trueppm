@@ -26,7 +26,8 @@ The script list is kept honest by the self-test: every `scripts/*.sh|py|json` a 
 block references must match a `strict` glob, so a script newly wired into a tag job fails the
 self-test until it is added. Three are exempt in `TAG_SCRIPT_EXEMPT` (in the checker), each with
 a reason: `check-mermaid-rendered.sh`, `ci/fetch-conformance-inputs.py` and
-`gen-scheduler-conformance-report.py` run on a tag but publish nothing. Package metadata a tag
+`gen-scheduler-conformance-report.py` run on a tag but upload nothing (the report's upload is
+`ci/upload_generic_package.py`, which is `strict`). Package metadata a tag
 job reads (`pyproject.toml`, `server.json`, `package-lock.json`) is not covered; version bumps
 there are the normal release flow.
 

@@ -270,7 +270,7 @@ The public API is the `__all__` of the top-level `trueppm_scheduler` package; th
 trueppm-scheduler==0.5.0a3
 ```
 
-A bare `pip install` takes the newest final release (0.4.0); pre-releases need `--pre` or an exact pin. A fixed `seed` reproduces a forecast only on the same numpy and `trueppm-scheduler` versions. [API stability](https://docs.trueppm.com/embedding/scheduler-reference/#api-stability-and-versioning), [upgrading from 0.4](https://docs.trueppm.com/embedding/upgrade-from-0-4/), [changelog](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/CHANGELOG.md), [roadmap](https://docs.trueppm.com/overview/roadmap/).
+A bare `pip install` takes the newest final release (0.4.0); pre-releases need `--pre` or an exact pin. A fixed `seed` reproduces a forecast only on the same numpy and `trueppm-scheduler` versions. [API stability](https://docs.trueppm.com/embedding/scheduler-reference/#api-stability-and-versioning), [upgrading from 0.4](https://docs.trueppm.com/embedding/upgrade-from-0-4/), [changelog](https://gitlab.com/trueppm/trueppm/-/blob/main/packages/scheduler/CHANGELOG.md), [conformance and verification](https://docs.trueppm.com/architecture/scheduler-conformance/), [roadmap](https://docs.trueppm.com/overview/roadmap/).
 
 ## Performance
 

@@ -1676,19 +1676,27 @@ upgrading **from a pre-hardening release**:
 
 - **Rotate the old default password.** Earlier chart versions shipped a default
   database/cache password of `trueppm`. If you ran with that default, rotate it.
-  The simplest path is to set explicit, strong passwords on the upgrade so the
-  chart writes them into the connection Secret and the bundled datastores pick
-  them up:
+  **Change PostgreSQL in the database first.** The bundled PostgreSQL ignores a
+  new `postgresql.auth.password` on an existing volume, so passing it to Helm
+  without running `ALTER ROLE` (or psql's `\password`, below) locks the API out.
+  [Rotation and rollouts](/administration/secrets/#rotation-and-rollouts) has the
+  details.
   ```bash
+  kubectl exec -it -n trueppm statefulset/trueppm-postgresql -- \
+    psql -U trueppm -d trueppm -c '\password trueppm'
   helm upgrade trueppm oci://ghcr.io/trueppm/charts/trueppm \
-    --namespace trueppm \
+    --version <version> --namespace trueppm \
     -f my-values.yaml \
-    --set postgresql.auth.password="<new-strong-password>" \
+    --set postgresql.auth.password="<the same password>" \
     --set valkey.auth.password="<new-strong-password>"
   ```
-  Prefer supplying these through an external Secret over `--set`. After the
-  rollout settles you can clear the explicit values and let the chart manage the
-  password from the connection Secret going forward.
+  From the 0.5 chart, the bundled single-node Valkey restarts with the new
+  password by itself. On an earlier chart, restart it after the upgrade with
+  `kubectl rollout restart -n trueppm statefulset/trueppm-valkey-primary`.
+  Changing the password of the replicated Valkey topology is untested. Prefer
+  supplying passwords through an external Secret over `--set`. After the rollout
+  settles you can clear the explicit values and let the chart manage the password
+  from the connection Secret going forward.
 - **Leave the passwords blank to keep the generated ones.** On an upgrade where a
   connection Secret already exists, leaving `postgresql.auth.password` /
   `valkey.auth.password` empty makes the chart **read the existing password back**

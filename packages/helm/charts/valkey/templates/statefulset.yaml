@@ -15,6 +15,14 @@ spec:
     metadata:
       labels:
         {{- include "valkey.selectorLabels" . | nindent 8 }}
+      {{- if and .Values.auth.enabled .Values.auth.password }}
+      # The password is read from a Secret at container start, and the app tiers
+      # roll on its checksum. Without this the server keeps the old requirepass
+      # while every client has moved to the new one (#3405). A generated password
+      # is read back unchanged on upgrade, so only an explicit one is hashed.
+      annotations:
+        checksum/password: {{ .Values.auth.password | toString | sha256sum }}
+      {{- end }}
     spec:
       # The cache pod makes no in-cluster Kubernetes API calls, so the default
       # ServiceAccount token is never needed and is left unmounted to shrink the

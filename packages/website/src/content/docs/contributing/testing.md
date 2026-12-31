@@ -142,9 +142,11 @@ the fraction of mutants the suite killed, excluding mutants on lines no test cov
 assertion-strength gap).
 
 In CI the run happens only on a pipeline schedule that sets `MUTATION_TEST=true`; it is
-not part of the nightly. The intended cadence is weekly (Saturday 03:00 America/New_York,
-`0 3 * * 6`), but that schedule is created by a maintainer after merge, and until it
-exists the run does not happen. `scheduler:mutation:shard` splits it into five parallel jobs (one for
+not part of the nightly. The cadence is weekly (Saturday 02:00 America/New_York,
+`0 2 * * 6`). The first sharded weekly run (2026-12-26, pipeline 3249080457) failed: the
+non-engine score was 94.6% against the 95.0% floor, and the engine score passed at 92.5%
+against 90.0% ([#5377](https://gitlab.com/trueppm/trueppm/-/issues/5377)).
+`scheduler:mutation:shard` splits it into five parallel jobs (one for
 `models.py`, `derive.py` and `cli.py`, four for the mutated `engine/` modules, dealt
 round-robin), and **`scheduler:mutation`** merges them and applies the floors.
 `scripts/mutation_shards.py` owns the shard count. A score below a floor goes red and

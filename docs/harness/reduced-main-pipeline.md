@@ -201,6 +201,8 @@ scheduler suite now runs first in the nightly.
    more than about 25 merges between nightlies, the fetch can come back empty
    and fail loudly. It still reads the release commit's own pipeline, which runs
    `post-test` because the release bumps `packages/scheduler/pyproject.toml`.
+   The mutation stats and the Rust parity file come from the last 30 *scheduled*
+   pipelines, so merge volume does not affect them.
 
 ## What a green merge-push `main` no longer proves
 

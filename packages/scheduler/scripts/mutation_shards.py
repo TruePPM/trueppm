@@ -285,6 +285,10 @@ def report(shard_dir: Path, score_args: Sequence[str]) -> int:
     # (scripts/gen-scheduler-conformance-report.py).
     stats = shard_dir / "mutmut-cicd-stats.json"
     stats.write_text(json.dumps(_stats(merged["beachhead"])), "utf-8")
+    # The engine counts, for the same report (#5114).
+    (shard_dir / "mutmut-engine-stats.json").write_text(
+        json.dumps(_stats(merged["engine"])), "utf-8"
+    )
     spec = importlib.util.spec_from_file_location(
         "check_mutation_score", Path(__file__).with_name("check_mutation_score.py")
     )

@@ -31,6 +31,7 @@ Usage:
   python3 scripts/gen-scheduler-conformance-report.py --check | --write | --self-test
   python3 scripts/gen-scheduler-conformance-report.py --release OUT --strict \\
       --benchmark packages/scheduler/benchmark.json --mutation mutants/mutmut-cicd-stats.json \\
+      --mutation-engine mutants/mutmut-engine-stats.json --parity-result parity.md \\
       --measurements measurements.json --provenance provenance.json \\
       --numpy-version <x.y.z> --sha <git sha>
 
@@ -459,6 +460,32 @@ def splice(page: str, block: str) -> str:
 NA = "not available in this release"
 
 
+def _score_line(label: str, path: Path | None, modules: list[str], strict: bool) -> str:
+    """One scope's mutation score. A timeout counts as a kill, as the CI gate counts it."""
+    if not (path and path.is_file()):
+        return f"{label}: {NA}: no mutation stats artifact was supplied."
+    s = json.loads(path.read_text(encoding="utf-8"))
+    killed, survived = int(s.get("killed", 0)), int(s.get("survived", 0))
+    timeout = int(s.get("timeout", 0))
+    total = killed + survived + timeout
+    if not total:
+        if strict:
+            raise SystemExit(f"{label}: the mutation stats measured nothing")
+        return f"{label}: no scoreable mutants."
+    return (
+        f"{label} ({', '.join(modules)}): {killed} killed, {timeout} timed out, "
+        f"{survived} survived ({(killed + timeout) / total:.1%} of scoreable mutants)."
+    )
+
+
+def bench_guard() -> str:
+    """The 500-task ceiling ``scheduler:bench`` enforces, read from the test."""
+    m = re.search(r"^\s+\(500, ([\d.]+), ", read(f"{TESTS}/test_bench.py"), re.M)
+    if not m:
+        raise SystemExit(f"{TESTS}/test_bench.py: the 500-task ceiling moved")
+    return m.group(1)
+
+
 def provenance_block(path: Path | None) -> list[str]:
     """Which pipeline, job and commit each downloaded artifact came from."""
     lines = ["### Input artifacts", ""]
@@ -507,20 +534,23 @@ def release_report(
     numpy_version: str | None = None,
     measurements: Path | None = None,
     provenance: Path | None = None,
+    mutation_engine: Path | None = None,
 ) -> str:
     """Render the per-release page; with ``strict`` any missing required input is fatal.
 
-    Required: benchmark JSON, mutation stats, git sha, numpy version, the measurements
-    from ``packages/scheduler/scripts/measure_conformance.py`` and the artifact
-    provenance from ``scripts/ci/fetch-conformance-inputs.py``. The Rust parity
-    result is optional because no CI job records one today; its section then says so
-    instead of inventing a result.
+    Required: benchmark JSON, both mutation stats files, the Rust parity result, git
+    sha, numpy version, the measurements from
+    ``packages/scheduler/scripts/measure_conformance.py`` and the artifact provenance
+    from ``scripts/ci/fetch-conformance-inputs.py``. Without ``strict`` an absent
+    input is printed as not available, never invented.
     """
     missing = [
         n
         for n, v in (
             ("--benchmark", benchmark),
             ("--mutation", mutation),
+            ("--mutation-engine", mutation_engine),
+            ("--parity-result", parity),
             ("--sha", sha),
             ("--numpy-version", numpy_version),
             ("--measurements", measurements),
@@ -545,26 +575,19 @@ def release_report(
         "### Mutation score",
         "",
     ]
-    if mutation and mutation.is_file():
-        s = json.loads(mutation.read_text())
-        killed, survived = int(s.get("killed", 0)), int(s.get("survived", 0))
-        total = killed + survived + int(s.get("timeout", 0))
-        out.append(
-            f"{killed} killed, {survived} survived ({killed / total:.1%} of scoreable mutants) "
-            f"over {', '.join(beachhead)}. The `engine/` modules are scored by "
-            "`scheduler:mutation`; that score is not in this report."
-            if total
-            else "no scoreable mutants."
-        )
-    else:
-        out.append(f"{NA}: no mutation stats artifact was supplied.")
-    out.append("")
+    for label, stats, modules in (
+        ("Non-engine modules", mutation, beachhead),
+        ("`engine/` modules", mutation_engine, engine_scope()[0]),
+    ):
+        out += [_score_line(label, stats, modules, strict), ""]
     out.append(engine_scope_line())
     out.append("")
     out.append(mutation_floor_line())
     out += ["", "### Benchmarks", ""]
     if benchmark and benchmark.is_file():
         data = json.loads(benchmark.read_text())
+        if strict and not data.get("benchmarks"):
+            raise SystemExit("--benchmark: the file holds no benchmark timings")
         mi = data.get("machine_info", {})
         out += [
             f"Host: {mi.get('cpu', {}).get('brand_raw', 'unknown')} "
@@ -583,8 +606,9 @@ def release_report(
         out.append(f"{NA}: no pytest-benchmark JSON was supplied.")
     out += [
         "",
-        f"500-task regression guard value: {NA}: `scheduler:bench` asserts a 2 s "
-        "ceiling and records no timing; the 500-task rows above are the measurement.",
+        f"500-task regression guard: `scheduler:bench` fails a 500-task `schedule()` "
+        f"over {bench_guard()} s. It records no timing; the 500-task rows above are "
+        "the measurement.",
         "",
         "### Python/Rust parity",
         "",
@@ -594,10 +618,8 @@ def release_report(
     out.append(
         parity.read_text().strip()
         if parity and parity.is_file()
-        else f"Rust result: {NA}: `wasm:test` records no result artifact (it runs on "
-        "wasm-scheduler path changes and the nightly)."
+        else f"Rust result: {NA}: no `wasm:check` parity artifact was supplied."
     )
-    out += []
     measured = (
         json.loads(measurements.read_text(encoding="utf-8"))
         if measurements and measurements.is_file()
@@ -652,8 +674,8 @@ def self_test() -> int:
         sp.write_text('{"killed": 9, "survived": 1}')
         rep = release_report(None, sp, None, "abc", strict=False)
         score = rep.split("### Mutation score", 1)[1].split("###", 1)[0]
-        sentence = score.split(" The `engine/`", 1)[0]
-        check("9 killed, 1 survived" in score, "mutation score sentence missing")
+        sentence = next(x for x in score.splitlines() if x.startswith("Non-engine"))
+        check("9 killed, 0 timed out, 1 survived" in sentence, "mutation score missing")
         check(
             "engine/" not in sentence,
             f"score sentence credits engine modules with the beachhead score: {sentence}",
@@ -747,6 +769,51 @@ def self_test() -> int:
             "--benchmark" in str(e) and "--mutation" in str(e),
             "strict error does not name the missing artifacts",
         )
+    # Strict: every input supplied builds; any one dropped or empty fails (#5114).
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        stats = '{"killed": 8, "survived": 1, "timeout": 1}'
+        files = {
+            "benchmark": '{"benchmarks": [{"name": "b", "stats": '
+            '{"mean": 1, "median": 1, "rounds": 1}}], "machine_info": {}}',
+            "mutation": stats,
+            "mutation_engine": stats,
+            "parity": "Rust result: passed.",
+            "measurements": '{"msproject": {"matched": 1, "compared": 1, "fixtures": 1},'
+            ' "stability": []}',
+            "provenance": "[]",
+        }
+        for key, body in files.items():
+            (d / key).write_text(body)
+        full: dict = {k: d / k for k in files}
+        full.update(sha="abc", numpy_version="2.0", strict=True)
+        rep = release_report(**full)
+        check(
+            "`engine/` modules (" in rep and "(90.0% of scoreable" in rep,
+            "engine mutation score missing from a complete report",
+        )
+        check(
+            "Rust result: passed." in rep and NA not in rep, "complete report has gaps"
+        )
+        for key in [*files, "sha", "numpy_version"]:
+            try:
+                release_report(**{**full, key: None})
+                check(False, f"strict release built without {key}")
+            except SystemExit as e:
+                check("missing input" in str(e), f"{key}: wrong error {e}")
+        (d / "benchmark").write_text('{"benchmarks": []}')
+        try:
+            release_report(**full)
+            check(False, "strict release published an empty benchmark table")
+        except SystemExit as e:
+            check("no benchmark timings" in str(e), f"wrong error: {e}")
+        (d / "benchmark").write_text(files["benchmark"])
+        (d / "mutation_engine").write_text("{}")
+        try:
+            release_report(**full)
+            check(False, "strict release published an unmeasured engine score")
+        except SystemExit as e:
+            check("measured nothing" in str(e), f"wrong error: {e}")
     global CITED
     keep = CITED
     CITED = [*keep, "test_that_does_not_exist"]
@@ -770,6 +837,7 @@ def main() -> int:
     ap.add_argument("--benchmark", type=Path)
     ap.add_argument("--mutation", type=Path)
     ap.add_argument("--parity-result", type=Path)
+    ap.add_argument("--mutation-engine", type=Path)
     ap.add_argument("--sha")
     ap.add_argument("--numpy-version")
     ap.add_argument("--measurements", type=Path)
@@ -788,6 +856,7 @@ def main() -> int:
                 a.numpy_version,
                 a.measurements,
                 a.provenance,
+                a.mutation_engine,
             )
         )
         return 0

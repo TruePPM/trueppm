@@ -65,7 +65,10 @@ which pod), so at `replicaCount >= 2`, the default in `values-prod.yaml` and
    the Secret and not the manifest, which no render-time checksum can see. There is
    no app ConfigMap for these tiers (their non-secret env is inline in the pod spec
    and already rolls on change), so `checksum/config` is n/a there. web and PgBouncer
-   already roll on their ConfigMap checksums.
+   already roll on their ConfigMap checksums. The bundled single-node Valkey reads
+   its password from the connection Secret, so it carries `checksum/password` when
+   `valkey.auth.password` is explicit; the replicated topology carries none, and no
+   way of changing its password, a manual rolling restart included, has been tested.
 
 4. **Admin bootstrap password via a render-time Secret (#4043).** The chart
    generates `<release>-trueppm-admin-bootstrap` with `lookup` + `randAlphaNum 32`,
