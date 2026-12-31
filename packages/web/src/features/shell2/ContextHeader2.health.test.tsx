@@ -22,12 +22,15 @@ function Where() {
 
 interface Options {
   band?: string;
+  /** What the engine says; differs from `band` under a project manager's report. */
+  engine?: string;
   reason?: string | null;
   role?: number;
 }
 
 function renderHeader({
   band = 'not_computable',
+  engine = band,
   reason = 'no_commitment',
   role = ROLE_ADMIN,
 }: Options = {}) {
@@ -39,9 +42,9 @@ function renderHeader({
       return Promise.resolve({
         data: {
           health_band: band,
-          health_band_source: 'derived',
+          health_band_source: engine === band ? 'derived' : 'reported',
           band_basis: 'p80_vs_commitment',
-          engine_band: band,
+          engine_band: engine,
           health_reason: reason,
         },
       });
@@ -172,5 +175,14 @@ describe('header "Not computable" help (#5655)', () => {
     expect(plain).toHaveTextContent(word);
     expect(plain.tagName).toBe('SPAN');
     await waitFor(() => expect(screen.queryByRole('button', { name: word })).toBeNull());
+  });
+
+  // A PM's report decides the band while the server still says why the engine has none.
+  it('leaves a reported band as a plain chip even when a reason is sent', async () => {
+    renderHeader({ band: 'critical', engine: 'not_computable', reason: 'no_commitment' });
+    const plain = await chip();
+    expect(plain).toHaveTextContent('Critical');
+    expect(plain.tagName).toBe('SPAN');
+    expect(screen.queryByRole('button', { name: /Not computable/ })).not.toBeInTheDocument();
   });
 });

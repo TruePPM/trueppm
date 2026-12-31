@@ -69,6 +69,13 @@ describe('PlanStateReadout', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent(HEALTH_REASON_HELP.no_commitment);
   });
 
+  it('keeps the missing-input words off a reported band (#5655)', async () => {
+    stats = { healthBand: 'critical', healthBandSource: 'reported', healthReason: 'no_commitment' };
+    renderReadout({ lifecycle: 'active' });
+    await userEvent.setup().hover(screen.getByRole('link'));
+    expect(screen.getByRole('tooltip')).not.toHaveTextContent(HEALTH_REASON_HELP.no_commitment);
+  });
+
   it('claims no health before the server has answered', () => {
     stats = undefined;
     const { container } = renderReadout({ lifecycle: 'active' });
