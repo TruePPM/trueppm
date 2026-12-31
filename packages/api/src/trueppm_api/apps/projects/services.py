@@ -546,21 +546,9 @@ def _capacity_summary_from_rows(
         capacity_fields,
     )
 
-    if working_days <= 0:
-        return {
-            "members": [],
-            "totals": {
-                "committed_hours": 0.0,
-                "available_hours": 0.0,
-                "ratio": 0.0,
-                "buffer_hours": 0.0,
-                "label": "on_track",
-                "pto_days": 0,
-            },
-            "working_days": 0,
-            "hours_per_day": hours_per_day,
-        }
-
+    # No early return when the project calendar has no working day in the window (a weekend
+    # sprint, a shutdown): a resource with its own calendar may still work in it. Everyone
+    # else comes out at zero hours below.
     own_calendars = resource_calendars or {}
     lookup = capacities if capacities is not None else CapacityLookup([], BaselineAccess())
     by_resource: dict[Any, dict[str, Any]] = {}

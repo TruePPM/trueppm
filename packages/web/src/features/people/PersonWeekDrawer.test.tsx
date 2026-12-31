@@ -137,6 +137,28 @@ describe('PersonWeekDrawer', () => {
     expect(dialog).not.toHaveTextContent('Showing the');
   });
 
+  it('heads the drawer with a tile for an AI agent, and initials for a person (#5621)', () => {
+    const { rerender } = render();
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('AL')).toBeInTheDocument();
+    expect(dialog.querySelector('[data-kind]')).toBeNull();
+
+    rerender(
+      <PersonWeekDrawer
+        resourceId="r1"
+        name="Alice Lee"
+        initials="AL"
+        resourceKind="ai_agent"
+        weekStart="2026-03-02"
+        programId="prog-1"
+        withheld={null}
+        onClose={onClose}
+      />,
+    );
+    expect(within(dialog).getByRole('img', { name: 'AI agent' })).toBeInTheDocument();
+    expect(within(dialog).queryByText('AL')).toBeNull();
+  });
+
   it('shows no over-allocation mark under capacity', () => {
     const cell = { ...week().cell, load_pct: 45, overallocated: false };
     read.current = ok(week({ cell }));

@@ -27,6 +27,14 @@ Step 3 ([Capacity preflight](/the-story/#3-capacity-preflight--the-resource-mana
   they stand out in the list
 
 :::note[Ships in 0.5]
+An AI agent, machine or crew will show a square tile for its kind instead of initials. The
+tile will not change color: when one is over-allocated, its hours will turn red. Anyone with a
+calendar of their own will be counted on it, so an always-on agent will keep its hours in a
+sprint that falls on a weekend or a project shutdown, and everyone on the project calendar
+will read 0 hours there.
+:::
+
+:::note[Ships in 0.5]
 When hours are committed but nobody on them has any capacity in the sprint, for example
 because everyone is at 0% availability, the panel will say *"No capacity, 24 h committed"*
 with the over-capacity label instead of a percentage. My Work will say **No capacity** for

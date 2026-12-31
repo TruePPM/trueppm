@@ -165,7 +165,9 @@ They are kept as entered and read in the new unit afterwards. A change between t
 kinds is not refused for current work.
 
 `resource_kind` is also on each row of the roster load, resource allocation, utilization, heat
-map, people load and program contention reads. Roster load carries `review` as well.
+map, people load and program contention reads, on `GET /me/people-load/{resource_id}/`, on
+each of a task's `assignments`, on every `/task-resources/` row, and on each of the
+`members` of `GET /sprints/{id}/capacity/`. Roster load carries `review` as well.
 `headcount` in the resources summary counts people only; `over_allocated_count` and
 `under_utilized_count` count every kind. The capacity what-if models people only.
 
@@ -667,9 +669,9 @@ behind one cell of that view. Parameters: `week_start` (any date in the week; de
 week) and `program`, as above. Send the same `program` you read the grid with, or the two
 figures count different projects.
 
-The response carries `as_of`, `window`, `resource_id`, `name`, `initials`, `cell` (the same
-object as in `people[].cells[]`), `booked_days`, `capacity_days`, `task_count`, `projects`,
-`scope` and `definitions`. Each project has `id`, `name`, `code`, `booked_days`, `task_count`
+The response carries `as_of`, `window`, `resource_id`, `name`, `initials`, `resource_kind`,
+`cell` (the same object as in `people[].cells[]`), `booked_days`, `capacity_days`,
+`task_count`, `projects`, `scope` and `definitions`. Each project has `id`, `name`, `code`, `booked_days`, `task_count`
 and `tasks[]`. Each task has `id`, `name`, `status`, `start`, `finish`, `units`,
 `working_days`, `booked_days` and `is_estimate`.
 

@@ -10,6 +10,7 @@ import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { ResourceKind } from '@/api/types';
 import { BacklogBand } from '@/features/board/BacklogBand';
+import { CardPopoverBodyA } from '@/features/board/BoardCardPopover/CardPopoverBodyA';
 import { QueueLayout } from '@/features/board/QueueLayout';
 import { AssigneesEditor } from '@/features/board/TaskFormModal/AssigneesEditor';
 import { CardAssignees } from '@/features/board/card/CardAssignees';
@@ -123,6 +124,7 @@ const SURFACES: [string, (kind: ResourceKind) => ReactElement][] = [
     ),
   ],
   ['CardAssignees', (kind) => <CardAssignees task={task(kind)} isIdea={false} isDetailed />],
+  ['CardPopoverBodyA', (kind) => <CardPopoverBodyA task={task(kind)} sprintName={null} />],
   ['backlog AssigneeAvatar', (kind) => <AssigneeAvatar assignees={task(kind).assignees} />],
   ['grid OwnerAvatar', (kind) => <OwnerAvatar name={NAME} kind={kind} />],
   [

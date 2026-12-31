@@ -278,6 +278,19 @@ class TestCapacitySummaryFromRows:
         assert summary["totals"]["label"] == "on_track"
         assert summary["hours_per_day"] == 8.0
 
+    def test_zero_working_day_window_lists_a_person_on_the_project_calendar_at_zero(self) -> None:
+        """Booked on a day the project does not work: no hours, and not over capacity."""
+        saturday = date(2026, 1, 10)
+        sunday = saturday + timedelta(days=1)
+        half, full = Decimal("0.5"), Decimal("1.0")
+        rows = [(uuid.uuid4(), "Priya Raman", None, full, half, saturday, sunday)]
+        summary = _summary_from_rows(_sprint_ns(saturday, sunday), rows)
+        [member] = summary["members"]
+        assert (member["committed_hours"], member["available_hours"]) == (0.0, 0.0)
+        assert member["is_over"] is False
+        assert summary["totals"]["ratio"] == 0.0
+        assert summary["totals"]["label"] == "on_track"
+
     def test_full_allocation_reports_on_track_and_no_over_flag(self) -> None:
         """5 working days × 1.0 units × 8 h = exactly the member's availability."""
         sprint = _sprint_ns(MONDAY, MONDAY + timedelta(days=4))

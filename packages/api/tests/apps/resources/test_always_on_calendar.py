@@ -14,7 +14,11 @@ from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.projects.models import Calendar, CalendarException, Project, Sprint, Task
-from trueppm_api.apps.projects.services import capacity_summaries_for_sprints, capacity_summary
+from trueppm_api.apps.projects.services import (
+    _utilization_signal,
+    capacity_summaries_for_sprints,
+    capacity_summary,
+)
 from trueppm_api.apps.projects.utilization import compute_people_load, compute_person_week
 from trueppm_api.apps.resources.allocation import build_verdict
 from trueppm_api.apps.resources.capacity import EVERY_BASELINE
@@ -143,6 +147,46 @@ def test_sprint_capacity_credits_the_weekend(plan: dict[str, Any]) -> None:
     assert basis == {"Bot": (7, 8.0), "Ada": (5, 8.0)}
     batched = capacity_summaries_for_sprints([plan["sprint"]], EVERY_BASELINE)
     assert batched[plan["sprint"].pk] == single
+
+
+@pytest.mark.parametrize("closed", ["weekend sprint", "project shutdown"])
+def test_sprint_capacity_counts_own_calendars_when_the_project_does_not_work(
+    plan: dict[str, Any], closed: str
+) -> None:
+    """No working day on the project calendar is no reason to lose who does work then."""
+    project, sprint = plan["project"], plan["sprint"]
+    if closed == "weekend sprint":
+        sprint = Sprint.objects.create(
+            project=project, name="S2", start_date=SATURDAY, finish_date=SUNDAY
+        )
+        Task.objects.filter(project=project).update(sprint=sprint, early_start=SATURDAY)
+        bot_hours = (2, 8.0, 16.0)
+    else:
+        CalendarException.objects.create(
+            calendar=project.calendar, exc_start=MONDAY, exc_end=SUNDAY
+        )
+        bot_hours = (7, 28.0, 56.0)
+    # My Work reads the same summary for its own reader, here a person who works every day.
+    user = User.objects.create_user(username="cy_5620", password="pw")
+    cy = Resource.objects.create(name="Cy", user=user, calendar=always_on_calendar())
+    task = Task.objects.get(project=project)
+    TaskResource.objects.create(task=task, resource=cy, units=Decimal("0.5"))
+
+    single = capacity_summary(sprint, EVERY_BASELINE)
+    rows = {
+        m["member_name"]: (m["working_days"], m["committed_hours"], m["available_hours"])
+        for m in single["members"]
+    }
+    assert rows == {"Ada": (0, 0.0, 0.0), "Bot": bot_hours, "Cy": bot_hours}
+    assert single["working_days"] == 0  # the project calendar's own count
+    assert single["totals"]["committed_hours"] == 2 * bot_hours[1]
+    assert single["totals"]["ratio"] == 0.5
+    batched = capacity_summaries_for_sprints([sprint], EVERY_BASELINE)
+    assert batched[sprint.pk] == single
+
+    mine = _utilization_signal(user, sprint)
+    assert mine is not None
+    assert (mine["committed_hours"], mine["available_hours"]) == bot_hours[1:]
 
 
 def test_sprint_capacity_reads_every_calendar_at_once(plan: dict[str, Any]) -> None:
