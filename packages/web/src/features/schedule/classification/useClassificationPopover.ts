@@ -1,3 +1,4 @@
+import { whenOnline } from '@/lib/offlineUndo';
 import { UNDO_WINDOW_MS } from '@/components/Toast/toastStore';
 import { useCallback, useMemo, useState } from 'react';
 import axios from 'axios';
@@ -247,13 +248,13 @@ export function useClassificationPopover({
             // `SeedBanner` omits its Admin-only controls rather than disabling
             // them. The server still enforces; this only stops the false offer.
             const operationId = report.can_undo ? report.operation_id : null;
-            announce({
-              message: `Classified: ${parts.join(', ')} — ${detail}.`,
-              durationMs: operationId ? UNDO_WINDOW_MS : 8000,
-              action: operationId
-                ? { label: 'Undo', onClick: () => undoClassify(operationId) }
-                : undefined,
-            });
+            const offer = (onClick?: () => void) =>
+              announce({
+                message: `Classified: ${parts.join(', ')} — ${detail}.`,
+                durationMs: operationId ? UNDO_WINDOW_MS : 8000,
+                action: operationId ? { label: 'Undo', onClick: onClick! } : undefined,
+              });
+            offer(operationId ? whenOnline(() => undoClassify(operationId), offer) : undefined);
           },
         },
       );

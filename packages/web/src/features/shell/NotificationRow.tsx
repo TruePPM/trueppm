@@ -9,6 +9,7 @@
  * panel for the settings page to turn a noisy type down.
  */
 
+import { whenOnline } from '@/lib/offlineUndo';
 import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { reachablePath } from '@/lib/capabilities';
 import { useState } from 'react';
@@ -163,13 +164,12 @@ export function NotificationRow({ notification, onNavigate }: Props) {
     mute.mutate(
       { eventType, mute: true },
       {
-        onSuccess: () =>
+        onSuccess: () => {
           // In-app only (ADR-0216 §2) — email is untouched, hence "in your inbox".
-          toast.action('Muted in your inbox', {
-            label: 'Undo',
-            ariaLabel: 'Undo mute',
-            onClick: () => mute.mutate({ eventType, mute: false }),
-          }),
+          const offer = (onClick: () => void) =>
+            toast.action('Muted in your inbox', { label: 'Undo', ariaLabel: 'Undo mute', onClick });
+          offer(whenOnline(() => mute.mutate({ eventType, mute: false }), offer));
+        },
       },
     );
   }

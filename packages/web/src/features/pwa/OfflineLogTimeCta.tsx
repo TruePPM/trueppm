@@ -13,6 +13,7 @@
  * task: the list is the cached one (no search offline), and the platform picker is
  * the most usable control on a phone.
  */
+import { whenOnline } from '@/lib/offlineUndo';
 import { useId, useState, type FormEvent } from 'react';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { toast } from '@/components/Toast';
@@ -84,16 +85,24 @@ function OfflineLogTimeSheet({ tasks, onClose }: { tasks: MyWorkTask[]; onClose:
       {
         onSuccess: (created) => {
           const queued = isOutboxPlaceholderId(created.id);
-          toast.action(
-            queued
-              ? `Saved ${hm} on this device for ${task.name}. It syncs when you’re back online.`
-              : `Logged ${hm} to ${task.name}`,
-            {
-              label: 'Undo',
-              ariaLabel: `Undo logging ${hm} to ${task.name}`,
-              onClick: () => del.mutate({ entryId: created.id, entryDate }),
-            },
-            { variant: 'success' },
+          const offer = (onClick: () => void) =>
+            toast.action(
+              queued
+                ? `Saved ${hm} on this device for ${task.name}. It syncs when you’re back online.`
+                : `Logged ${hm} to ${task.name}`,
+              {
+                label: 'Undo',
+                ariaLabel: `Undo logging ${hm} to ${task.name}`,
+                onClick,
+              },
+              { variant: 'success' },
+            );
+          offer(
+            whenOnline(
+              () => del.mutate({ entryId: created.id, entryDate }),
+              offer,
+              isOutboxPlaceholderId(created.id),
+            ),
           );
           onClose();
         },

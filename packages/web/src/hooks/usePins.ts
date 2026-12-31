@@ -5,6 +5,7 @@
  * user across devices. Nothing here reads or writes another user's pins — the
  * collection endpoint is self-scoped and takes no user parameter.
  */
+import { whenOnline } from '@/lib/offlineUndo';
 import { useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
@@ -164,13 +165,17 @@ export function useTogglePin() {
         return;
       }
 
-      pushPinToast(vars.next ? `Pinned ${vars.name}` : `Unpinned ${vars.name}`, {
-        label: 'Undo',
-        ariaLabel: vars.next ? `Undo pinning ${vars.name}` : `Undo unpinning ${vars.name}`,
-        onClick: () => {
+      const offer = (onClick: () => void) =>
+        pushPinToast(vars.next ? `Pinned ${vars.name}` : `Unpinned ${vars.name}`, {
+          label: 'Undo',
+          ariaLabel: vars.next ? `Undo pinning ${vars.name}` : `Undo unpinning ${vars.name}`,
+          onClick,
+        });
+      offer(
+        whenOnline(() => {
           undo({ ...vars, next: !vars.next, silent: true, onResort: undefined });
-        },
-      });
+        }, offer),
+      );
     },
 
     onError: (err: unknown, vars, snapshot) => {

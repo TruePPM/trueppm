@@ -1,8 +1,9 @@
+import { refusedOffline } from '@/lib/offlineUndo';
 import { useCallback } from 'react';
 import { toast } from '@/components/Toast/toast';
 import type { TaskBulkResponse } from '@/hooks/useTaskMutations';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
-import { describeWriteRefusal, OFFLINE_WRITE_REFUSAL } from '@/lib/writeRefusal';
+import { describeWriteRefusal } from '@/lib/writeRefusal';
 import type { ApiSprint } from '@/types';
 import { useTrailStore } from '../trail/trailStore';
 import { useUnscheduledActs } from './unscheduledActs';
@@ -24,13 +25,6 @@ interface Outcome {
 const updates = (ids: string[], data: Record<string, unknown>) => ({
   operations: ids.map((id) => ({ op: 'update', id, data })),
 });
-
-/** Says so and returns true when offline; an act checks this before it sends anything. */
-function refusedOffline(): boolean {
-  if (navigator.onLine) return false;
-  toast.error(OFFLINE_WRITE_REFUSAL.message, REFUSAL_MS);
-  return true;
-}
 
 const appliedIds = (res: TaskBulkResponse) =>
   res.applied.flatMap((entry) => (entry.id ? [entry.id] : []));

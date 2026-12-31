@@ -11,6 +11,7 @@
  * Presentational + local input state only; the create/delete lifecycle and optimistic
  * cache writes live in `useCreateTimeEntry` / `useDeleteTimeEntry`.
  */
+import { whenOnline } from '@/lib/offlineUndo';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { toast } from '@/components/Toast';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
@@ -119,16 +120,24 @@ export function LogTimePopover({ task, onClose }: Props) {
       },
       {
         onSuccess: (created) => {
-          toast.action(
-            isOutboxPlaceholderId(created.id)
-              ? `Saved ${label} on this device for ${displayId(task)}. It syncs when you’re back online.`
-              : `Logged ${label} to ${displayId(task)}`,
-            {
-              label: 'Undo',
-              ariaLabel: `Undo logging ${label} to ${task.name}`,
-              onClick: () => del.mutate({ entryId: created.id, entryDate }),
-            },
-            { variant: 'success' },
+          const offer = (onClick: () => void) =>
+            toast.action(
+              isOutboxPlaceholderId(created.id)
+                ? `Saved ${label} on this device for ${displayId(task)}. It syncs when you’re back online.`
+                : `Logged ${label} to ${displayId(task)}`,
+              {
+                label: 'Undo',
+                ariaLabel: `Undo logging ${label} to ${task.name}`,
+                onClick,
+              },
+              { variant: 'success' },
+            );
+          offer(
+            whenOnline(
+              () => del.mutate({ entryId: created.id, entryDate }),
+              offer,
+              isOutboxPlaceholderId(created.id),
+            ),
           );
           onClose();
         },

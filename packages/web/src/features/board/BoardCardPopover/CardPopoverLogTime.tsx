@@ -1,3 +1,4 @@
+import { whenOnline } from '@/lib/offlineUndo';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { toast } from '@/components/Toast';
 import { useReportComposerDirty } from '@/features/schedule/ComposerDirtyContext';
@@ -103,16 +104,24 @@ export function CardPopoverLogTime({
         (created) => {
           // Undo mirrors My Work's popover (same hook). `del` outlives this component: the
           // mutation runs at cache level, so it still fires after the popover has closed.
-          toast.action(
-            isOutboxPlaceholderId(created.id)
-              ? `${hoursLabel}h queued on ${taskName} — will sync when you're back online`
-              : `${hoursLabel}h logged on ${taskName}`,
-            {
-              label: 'Undo',
-              ariaLabel: `Undo logging ${hoursLabel}h on ${taskName}`,
-              onClick: () => del.mutate({ entryId: created.id, entryDate }),
-            },
-            { variant: 'success' },
+          const offer = (onClick: () => void) =>
+            toast.action(
+              isOutboxPlaceholderId(created.id)
+                ? `${hoursLabel}h queued on ${taskName} — will sync when you're back online`
+                : `${hoursLabel}h logged on ${taskName}`,
+              {
+                label: 'Undo',
+                ariaLabel: `Undo logging ${hoursLabel}h on ${taskName}`,
+                onClick,
+              },
+              { variant: 'success' },
+            );
+          offer(
+            whenOnline(
+              () => del.mutate({ entryId: created.id, entryDate }),
+              offer,
+              isOutboxPlaceholderId(created.id),
+            ),
           );
           if (mountedRef.current) onLogged();
         },

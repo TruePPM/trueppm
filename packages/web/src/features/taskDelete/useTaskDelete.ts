@@ -1,3 +1,4 @@
+import { refusedOffline, whenOnline } from '@/lib/offlineUndo';
 import { useCallback, useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
@@ -160,6 +161,8 @@ export function useTaskDelete(projectId: string | null) {
 
   const undo = useCallback(
     (entry: UndoableDelete) => {
+      // Refused before the entry is forgotten, so it can be undone once back online.
+      if (refusedOffline()) return;
       // Forgotten first, so a second ⌘Z takes back the delete before this one.
       useDeleteSession.getState().forget(entry.receipt.undo_token);
       // Its button would send the same token again and be refused.
@@ -199,17 +202,19 @@ export function useTaskDelete(projectId: string | null) {
         title: retentionSentence(receipt.retention_days),
         onClick: () => useDeleteSession.getState().openTrash(entry.projectId),
       };
-      const id = toast.action(
-        words.message,
-        { label: 'Undo', onClick: () => undo(entry) },
-        {
-          detail: words.detail ?? 'Forecast updating…',
-          detailOptional: words.detail === null,
-          link: deleteRoots(receipt).length > 1 ? trash : undefined,
-          durationMs: UNDO_WINDOW_MS,
-          trailBacked: true,
-        },
-      );
+      const offer = (onClick: () => void) =>
+        (entry.toastId = toast.action(
+          words.message,
+          { label: 'Undo', onClick },
+          {
+            detail: words.detail ?? 'Forecast updating…',
+            detailOptional: words.detail === null,
+            link: deleteRoots(receipt).length > 1 ? trash : undefined,
+            durationMs: UNDO_WINDOW_MS,
+            trailBacked: true,
+          },
+        ));
+      const id = offer(whenOnline(() => undo(entry), offer));
       entry.toastId = id;
       const { update } = useToastStore.getState();
       if (words.detail === null) {

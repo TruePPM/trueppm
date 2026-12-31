@@ -21,6 +21,7 @@
  * Callers add the success/undo half of the feedback contract (ADR-0102, rules
  * 149/150): accept confirms with a toast, single reject offers a re-add undo.
  */
+import { whenOnline } from '@/lib/offlineUndo';
 import { useCallback } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
@@ -246,16 +247,16 @@ export function useScopeDecisionFeedback(
         toast.success(removed);
         return;
       }
-      toast.action(
-        removed,
-        {
-          label: 'Undo',
-          ariaLabel: `Re-add ${taskName} to the ${itl.lower}`,
-          onClick: () => {
-            updateTask.mutate({ id: taskId, projectId, sprint: sprintId });
-          },
-        },
-        { variant: 'info' },
+      const offer = (onClick: () => void) =>
+        toast.action(
+          removed,
+          { label: 'Undo', ariaLabel: `Re-add ${taskName} to the ${itl.lower}`, onClick },
+          { variant: 'info' },
+        );
+      offer(
+        whenOnline(() => {
+          updateTask.mutate({ id: taskId, projectId, sprint: sprintId });
+        }, offer),
       );
     },
     [itl.lower, projectId, sprintId, updateTask],
