@@ -51,7 +51,7 @@ export function AddNonProjectRow({ rows, onAdd }: AddNonProjectRowProps) {
         id={selectId}
         value={value}
         onChange={(e) => setPicked(e.target.value as NonProjectCategory)}
-        className={`min-h-[44px] rounded-lg border border-neutral-border bg-neutral-surface px-2 text-neutral-text-primary ${FOCUS_RING}`}
+        className={`min-h-[44px] rounded-lg border border-neutral-border bg-neutral-surface px-2 text-sm text-neutral-text-primary ${FOCUS_RING}`}
       >
         {available.map((c) => (
           <option key={c} value={c}>

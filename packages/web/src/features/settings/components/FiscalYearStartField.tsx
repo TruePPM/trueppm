@@ -54,7 +54,7 @@ const CHIP_OFF =
   'bg-neutral-surface-sunken text-neutral-text-secondary border-neutral-border hover:border-neutral-text-disabled';
 
 const SELECT_CLASS =
-  'h-7 pl-2 pr-6 rounded border border-neutral-border bg-neutral-surface-raised text-[12px] text-neutral-text-primary appearance-none bg-no-repeat bg-[right_0.35rem_center] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:border-brand-primary';
+  'h-7 pl-2 pr-6 rounded border border-neutral-border bg-neutral-surface-raised text-[13px] text-neutral-text-primary appearance-none bg-no-repeat bg-[right_0.35rem_center] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:border-brand-primary';
 const SELECT_STYLE = {
   backgroundImage:
     "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 16 16'><path d='M4 6l4 4 4-4' stroke='%23667085' stroke-width='2' stroke-linecap='round' fill='none' /></svg>\")",
@@ -117,7 +117,8 @@ export function FiscalYearStartField({ month, day, onChange }: FiscalYearStartFi
       </div>
 
       {showPicker && (
-        <div className="flex items-center gap-2">
+        // Wraps: the two selects do not both fit a tablet-width column (rule 366, #5657).
+        <div className="flex flex-wrap items-center gap-2">
           <label htmlFor={monthId} className="sr-only">
             Fiscal year start month
           </label>

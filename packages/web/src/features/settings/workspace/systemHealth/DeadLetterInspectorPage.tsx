@@ -478,7 +478,7 @@ function DetailPane({ id }: { id: string }) {
 // ---------------------------------------------------------------------------
 
 const SELECT_CLASS =
-  'h-7 pl-2.5 pr-7 rounded-control border border-neutral-border text-[12px] text-neutral-text-secondary hover:text-neutral-text-primary hover:bg-neutral-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 bg-neutral-surface-raised appearance-none bg-no-repeat bg-[right_0.45rem_center]';
+  'h-7 pl-2.5 pr-7 rounded-control border border-neutral-border text-[13px] text-neutral-text-secondary hover:text-neutral-text-primary hover:bg-neutral-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1 bg-neutral-surface-raised appearance-none bg-no-repeat bg-[right_0.45rem_center]';
 
 const SELECT_STYLE = {
   backgroundImage:

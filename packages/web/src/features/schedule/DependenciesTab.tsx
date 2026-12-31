@@ -292,8 +292,13 @@ function DepRow({ link, relatedTask, onUpdate, onDelete, canWrite }: DepRowProps
 
   return (
     <div className="border-b border-neutral-border/40 last:border-b-0">
-      <div className="flex items-center gap-2 py-1.5">
-        <span className="flex-1 min-w-0 text-sm text-neutral-text-primary truncate" title={label}>
+      {/* Wraps so the related task's name is readable on a phone: the controls
+          move to their own line, as one group (rule 366, #5657). */}
+      <div className="flex flex-wrap items-center gap-2 py-1.5">
+        <span
+          className="grow basis-[9rem] min-w-0 text-sm text-neutral-text-primary truncate"
+          title={label}
+        >
           {label}
         </span>
         {!canWrite ? (
@@ -305,7 +310,7 @@ function DepRow({ link, relatedTask, onUpdate, onDelete, canWrite }: DepRowProps
             {link.lag !== 0 && ` · ${link.lag}${LAG_UNIT_SUFFIX}`}
           </span>
         ) : (
-          <>
+          <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
             <select
               value={link.type}
               onChange={(e) => {
@@ -322,7 +327,7 @@ function DepRow({ link, relatedTask, onUpdate, onDelete, canWrite }: DepRowProps
                 );
               }}
               aria-label={linkTypeFieldLabel(label)}
-              className="text-xs border border-neutral-border rounded-control px-1.5 py-1
+              className="text-sm border border-neutral-border rounded-control px-1.5 py-1
               bg-neutral-surface text-neutral-text-primary
               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
             >
@@ -362,7 +367,7 @@ function DepRow({ link, relatedTask, onUpdate, onDelete, canWrite }: DepRowProps
             >
               ×
             </button>
-          </>
+          </span>
         )}
       </div>
       {rowError && (
@@ -420,12 +425,13 @@ function AddDepRow({
 }: AddDepRowProps) {
   const target = `new ${relation}`;
   return (
-    <div className="flex items-center gap-2 mt-2">
+    // Wraps so the task picker keeps room for its text (rule 366, #5657).
+    <div className="flex flex-wrap items-center gap-2 mt-2">
       <select
         value={selectedTaskId}
         onChange={(e) => onTaskChange(e.target.value)}
         aria-label={addLabel}
-        className="flex-1 min-w-0 text-xs border border-neutral-border rounded-control px-2 py-1
+        className="flex-1 min-w-[12rem] text-sm border border-neutral-border rounded-control px-2 py-1
           bg-neutral-surface text-neutral-text-primary
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
       >
@@ -440,7 +446,7 @@ function AddDepRow({
         value={selectedType}
         onChange={(e) => onTypeChange(e.target.value as LinkType)}
         aria-label={linkTypeFieldLabel(target)}
-        className="text-xs border border-neutral-border rounded-control px-1.5 py-1
+        className="text-sm border border-neutral-border rounded-control px-1.5 py-1
           bg-neutral-surface text-neutral-text-primary
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
       >

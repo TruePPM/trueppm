@@ -221,7 +221,7 @@ export function ProjectActivityPage() {
             id="agent-activity-range"
             value={agentRange}
             onChange={(e) => setAgentRange(e.target.value as AgentRange)}
-            className={`h-7 rounded-control border border-neutral-border bg-neutral-surface px-2 text-xs text-neutral-text-secondary ${FOCUS_RING}`}
+            className={`h-7 rounded-control border border-neutral-border bg-neutral-surface px-2 text-sm text-neutral-text-secondary ${FOCUS_RING}`}
           >
             {AGENT_RANGES.map((r) => (
               <option key={r.key} value={r.key}>
@@ -265,7 +265,7 @@ export function ProjectActivityPage() {
             id="activity-range"
             value={filters.range}
             onChange={(e) => setRange(e.target.value as TimeRange)}
-            className={`h-7 rounded-control border border-neutral-border bg-neutral-surface px-2 text-xs text-neutral-text-secondary ${FOCUS_RING}`}
+            className={`h-7 rounded-control border border-neutral-border bg-neutral-surface px-2 text-sm text-neutral-text-secondary ${FOCUS_RING}`}
           >
             {RANGE_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>
@@ -280,7 +280,7 @@ export function ProjectActivityPage() {
             id="activity-user"
             value={filters.userId ?? ''}
             onChange={(e) => setUser(e.target.value || null)}
-            className={`h-7 max-w-[10rem] rounded-control border border-neutral-border bg-neutral-surface px-2 text-xs text-neutral-text-secondary ${FOCUS_RING}`}
+            className={`h-7 max-w-[10rem] rounded-control border border-neutral-border bg-neutral-surface px-2 text-sm text-neutral-text-secondary ${FOCUS_RING}`}
           >
             <option value="">Anyone</option>
             {members.map((m) => (

@@ -38,7 +38,7 @@ import {
 import { ItemTypeBadge } from './ItemTypeBadge';
 import { StatusChip } from './StatusChip';
 import { TagInput } from './TagInput';
-import { BTN_DANGER, BTN_GHOST, BTN_PRIMARY, FOCUS_RING, INPUT_BASE } from './styles';
+import { BTN_DANGER, BTN_GHOST, BTN_PRIMARY, FOCUS_RING, INPUT_BASE, SELECT_BASE } from './styles';
 import { StoryPointField } from '@/features/backlog/StoryPointField';
 import { formatStoryPoints } from '@/lib/storyPoints';
 import type { EstimationScale } from '@/api/types';
@@ -253,7 +253,7 @@ export function DetailView({
                 setField('itemType', next);
                 if (!itemTypeShowsPoints(next)) setField('storyPoints', null);
               }}
-              className={`h-8 ${INPUT_BASE}`}
+              className={`h-8 ${SELECT_BASE}`}
             >
               {BACKLOG_ITEM_TYPES.map((t) => (
                 <option key={t} value={t}>
@@ -275,7 +275,7 @@ export function DetailView({
               id={`${item.id}-status`}
               value={draft.status}
               onChange={(e) => setField('status', e.target.value as BacklogItem['status'])}
-              className={`h-8 ${INPUT_BASE}`}
+              className={`h-8 ${SELECT_BASE}`}
             >
               {SETTABLE_STATUSES.map((s) => (
                 <option key={s} value={s}>

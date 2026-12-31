@@ -405,7 +405,7 @@ function MemberTableRow({
             }
             onChange={(e) => onRoleChange(m.id, Number(e.target.value))}
             // not a placeholder (rule 122 scope): disabled for lack of permission
-            className="h-7 pl-1.5 pr-5 rounded-control border border-neutral-border text-[11px] bg-neutral-surface-raised appearance-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:cursor-not-allowed"
+            className="h-7 pl-1.5 pr-5 rounded-control border border-neutral-border text-[13px] bg-neutral-surface-raised appearance-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary disabled:bg-neutral-surface-sunken disabled:text-neutral-text-secondary disabled:cursor-not-allowed"
           >
             {renderRoleOptions(m.roleValue, m.role, roleEditable ? grantable : [])}
           </select>
@@ -928,7 +928,7 @@ export function WorkspaceMembersPage() {
           id={roleSelectId}
           value={roleFilter ?? ''}
           onChange={(e) => setRoleFilter(e.target.value === '' ? null : e.target.value)}
-          className="h-7 pl-2.5 pr-7 rounded-control border border-neutral-border text-[12px] text-neutral-text-secondary hover:text-neutral-text-primary hover:bg-neutral-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary bg-neutral-surface-raised appearance-none bg-no-repeat bg-[right_0.45rem_center]"
+          className="h-7 pl-2.5 pr-7 rounded-control border border-neutral-border text-[13px] text-neutral-text-secondary hover:text-neutral-text-primary hover:bg-neutral-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary bg-neutral-surface-raised appearance-none bg-no-repeat bg-[right_0.45rem_center]"
           style={{
             backgroundImage:
               "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9' viewBox='0 0 16 16'><path d='M4 6l4 4 4-4' stroke='%23667085' stroke-width='2' stroke-linecap='round' fill='none' /></svg>\")",

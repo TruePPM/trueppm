@@ -49,7 +49,7 @@ export function MyWorkProjectFacet({
       value={selected ?? ''}
       onChange={(e) => onChange(e.target.value || null)}
       className="h-11 md:h-8 max-w-[14rem] rounded-control border border-neutral-border
-        bg-neutral-surface px-2 text-xs text-neutral-text-primary
+        bg-neutral-surface px-2 text-sm text-neutral-text-primary
         focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
     >
       <option value="">All projects</option>

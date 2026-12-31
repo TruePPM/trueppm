@@ -19,10 +19,7 @@ import {
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Task } from '@/types';
-import {
-  describeDependencyWriteError,
-  useAddDependency,
-} from '@/hooks/useTaskMutations';
+import { describeDependencyWriteError, useAddDependency } from '@/hooks/useTaskMutations';
 import { toast } from '@/components/Toast';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useProgramTaskSearch } from '@/features/programs/hooks/useProgramTaskSearch';
@@ -855,7 +852,9 @@ export function ScheduleDependencyPicker({
             a commit does has to be visible before the commit, not discovered
             afterwards in the drawer. Both persist across a Space multi-add, so
             a run of SS links is set once rather than per row. */}
-        <div className="flex items-center gap-2 px-4 pb-1.5">
+        {/* Both selects get the width of their longest option: on a phone the row
+            wraps and the select takes its own line (rule 366, #5657). */}
+        <div className="flex flex-wrap items-center gap-2 px-4 pb-1.5">
           <label
             htmlFor={directionFieldId}
             className="text-xs text-neutral-text-secondary shrink-0 w-[92px]"
@@ -875,7 +874,7 @@ export function ScheduleDependencyPicker({
               // wanted. FS is the honest restart (#3113).
               setDepType(DEFAULT_LINK_TYPE);
             }}
-            className="flex-1 min-w-0 text-xs border border-neutral-border rounded-control px-1.5 py-1
+            className="grow basis-[17rem] min-w-0 text-sm border border-neutral-border rounded-control px-1.5 py-1
               bg-neutral-surface text-neutral-text-primary
               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
           >
@@ -887,42 +886,49 @@ export function ScheduleDependencyPicker({
           </select>
         </div>
 
-        <div className="flex items-center gap-2 px-4 pb-1.5">
+        {/* Wraps so the relationship keeps room for its longest sentence; the lag
+            moves below it. The select and its ? wrap as one, so on a phone they take
+            their own line and the help still opens on screen (rule 366, #5657). */}
+        <div className="flex flex-wrap items-center gap-2 px-4 pb-1.5">
           <label
             htmlFor={typeFieldId}
             className="text-xs text-neutral-text-secondary shrink-0 w-[92px]"
           >
             Relationship
           </label>
-          <select
-            id={typeFieldId}
-            value={depType}
-            onChange={(e) => setDepType(e.target.value as CanonicalLinkType)}
-            className="flex-1 min-w-0 text-xs border border-neutral-border rounded-control px-1.5 py-1
-              bg-neutral-surface text-neutral-text-primary
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-          >
-            {linkTypeOptionsFor(direction).map((dt) => (
-              <option key={dt.value} value={dt.value}>
-                {dt.label}
-              </option>
-            ))}
-          </select>
-          <LinkTypeHelp />
-          <input
-            id={lagFieldId}
-            type="number"
-            value={lagText}
-            min={LAG_MIN_DAYS}
-            max={LAG_MAX_DAYS}
-            aria-label={LAG_FIELD_LABEL}
-            title={LAG_FIELD_HINT}
-            onChange={(e) => setLagText(e.target.value)}
-            className="w-16 text-xs border border-neutral-border rounded-control px-1.5 py-1 text-center
-              bg-neutral-surface text-neutral-text-primary
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-          />
-          <span className="text-xs text-neutral-text-secondary shrink-0">{LAG_UNIT_SUFFIX}</span>
+          <span className="flex grow basis-[17rem] min-w-0 items-center gap-2">
+            <select
+              id={typeFieldId}
+              value={depType}
+              onChange={(e) => setDepType(e.target.value as CanonicalLinkType)}
+              className="flex-1 min-w-0 text-sm border border-neutral-border rounded-control px-1.5 py-1
+                bg-neutral-surface text-neutral-text-primary
+                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+            >
+              {linkTypeOptionsFor(direction).map((dt) => (
+                <option key={dt.value} value={dt.value}>
+                  {dt.label}
+                </option>
+              ))}
+            </select>
+            <LinkTypeHelp />
+          </span>
+          <span className="ml-[100px] flex items-center gap-2">
+            <input
+              id={lagFieldId}
+              type="number"
+              value={lagText}
+              min={LAG_MIN_DAYS}
+              max={LAG_MAX_DAYS}
+              aria-label={LAG_FIELD_LABEL}
+              title={LAG_FIELD_HINT}
+              onChange={(e) => setLagText(e.target.value)}
+              className="w-16 text-xs border border-neutral-border rounded-control px-1.5 py-1 text-center
+                bg-neutral-surface text-neutral-text-primary
+                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+            />
+            <span className="text-xs text-neutral-text-secondary shrink-0">{LAG_UNIT_SUFFIX}</span>
+          </span>
         </div>
 
         {/* The choice restated as one sentence, with the real task names in it.
@@ -1057,7 +1063,8 @@ function ProgramResults({
   }
   if (isLoading) {
     return (
-      <div role="status"
+      <div
+        role="status"
         className="flex-1 overflow-y-auto px-4 pb-2 pt-1"
         aria-busy="true"
         aria-label="Loading tasks"

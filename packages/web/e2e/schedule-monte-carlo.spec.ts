@@ -692,6 +692,8 @@ test.describe('Monte Carlo Schedule Integration (#333)', () => {
     // The same rows by how often each task drove the finish (#4134). The first has no
     // spread of its own, so duration sensitivity cannot show it.
     const rankBy = bar.getByRole('combobox', { name: 'Rank by' });
+    // Chrome on macOS draws the option list at this size (web-rule 516).
+    await expect(rankBy).toHaveCSS('font-size', '14px');
     await rankBy.selectOption({ label: 'Criticality index' });
     await expect(bar.getByRole('img', { name: /critical in 100% of runs/i })).toBeVisible();
     await expect(

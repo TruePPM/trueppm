@@ -74,7 +74,7 @@ export function PasteColumnMappingDialog({
               <select
                 value={column.field ?? ''}
                 onChange={(e) => setField(column.index, e.target.value as PasteField | '')}
-                className="h-7 rounded border border-neutral-border bg-neutral-surface px-1.5 text-xs
+                className="h-7 rounded border border-neutral-border bg-neutral-surface px-1.5 text-sm
                   text-neutral-text-primary
                   focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
               >

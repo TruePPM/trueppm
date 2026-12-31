@@ -2042,3 +2042,23 @@ test.describe('Workspace settings — System group is part of the scroll surface
     await expect(rateLimitCard.getByText('TRUEPPM_RATE_LIMIT_ENABLED')).toBeVisible();
   });
 });
+
+test.describe('Fiscal year custom picker on a tablet (#5657)', () => {
+  // The 13px month and day selects do not both fit the column: the day wraps
+  // rather than spill out of it (web-rules 366, 516).
+  test('month and day stay inside their column at 768px', async ({ page }) => {
+    await setup(page);
+    await page.route('**/api/v1/workspace/', (r) =>
+      r.fulfill({ status: 200, contentType: 'application/json', body: pj(WORKSPACE) }),
+    );
+    await page.goto('/settings/general');
+    await page.getByRole('button', { name: 'Custom…' }).click();
+    // Resize after opening, as a tablet rotating would.
+    await page.setViewportSize({ width: 768, height: 900 });
+    const spill = await page.getByLabel('Fiscal year start month').evaluate((el) => {
+      const row = el.parentElement!;
+      return row.scrollWidth - row.clientWidth;
+    });
+    expect(spill).toBeLessThanOrEqual(0);
+  });
+});

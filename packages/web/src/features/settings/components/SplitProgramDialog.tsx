@@ -305,11 +305,13 @@ export function SplitProgramDialog({
                   <>
                     <ul className="divide-y divide-neutral-border rounded border border-neutral-border">
                       {projectList.map((p) => (
+                        // Wraps: a select as wide as "Stays on {program} (closed)"
+                        // takes its own line rather than cut the name (rule 366, #5657).
                         <li
                           key={p.id}
-                          className="flex items-center justify-between gap-3 px-2.5 py-1.5"
+                          className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2.5 py-1.5"
                         >
-                          <span className="min-w-0 flex-1 truncate text-[12px] text-neutral-text-primary">
+                          <span className="min-w-0 grow basis-[8rem] truncate text-[12px] text-neutral-text-primary">
                             {p.name}
                           </span>
                           <select
@@ -322,7 +324,7 @@ export function SplitProgramDialog({
                             }
                             aria-label={`Assign project ${p.name} to`}
                             className={[
-                              'h-7 max-w-[12rem] shrink-0 rounded border border-neutral-border bg-neutral-surface-raised px-1.5 text-[11px] text-neutral-text-primary',
+                              'ml-auto h-7 min-w-0 max-w-full rounded border border-neutral-border bg-neutral-surface-raised px-1.5 text-[13px] text-neutral-text-primary',
                               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1',
                             ].join(' ')}
                           >

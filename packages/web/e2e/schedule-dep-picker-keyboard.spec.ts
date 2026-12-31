@@ -282,6 +282,36 @@ test.describe('Dependency picker — direction is a field (#3113)', () => {
     expect(posted[0]).toMatchObject({ successor: 'bm1' });
   });
 
+  // The wider 14px text must not be cut off: each row wraps instead (web-rules 366, 516).
+  for (const width of [390, 1280]) {
+    test(`both selects fit their longest option at ${width}px`, async ({ page }) => {
+      const dialog = await openPredecessorPicker(page);
+      // Resize after opening: the row menu that opens the picker is a desktop gesture.
+      await page.setViewportSize({ width, height: 900 });
+      for (const label of ['Dependency type', 'Relationship']) {
+        const spare = await dialog
+          .getByLabel(label, { exact: true })
+          .evaluate((el: HTMLSelectElement) => {
+            const cs = getComputedStyle(el);
+            const ctx = document.createElement('canvas').getContext('2d')!;
+            ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+            const need = Math.max(...[...el.options].map((o) => ctx.measureText(o.text).width));
+            const padding = Number.parseFloat(cs.paddingLeft) + Number.parseFloat(cs.paddingRight);
+            return el.clientWidth - padding - need;
+          });
+        // What is left over has to hold the native chevron, about 20px in Chromium.
+        expect(spare, label).toBeGreaterThanOrEqual(20);
+      }
+
+      // The ? stays with its select: its popover is right-aligned to it, so a ?
+      // wrapped to the left edge on its own opens off the screen.
+      await dialog.getByRole('button', { name: 'What do the relationship types mean?' }).click();
+      const help = await page.getByRole('dialog', { name: 'Relationship types' }).boundingBox();
+      expect(help!.x).toBeGreaterThanOrEqual(0);
+      expect(help!.x + help!.width).toBeLessThanOrEqual(width);
+    });
+  }
+
   test('the ? explains all four types, and Esc closes it without losing the search', async ({
     page,
   }) => {

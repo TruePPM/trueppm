@@ -32,11 +32,16 @@ export const LIST_GRID = 'grid-cols-[20px_60px_1fr_140px_84px]';
 /** `LIST_GRID` with a leading checkbox column for viewers who can pull (#1993). */
 export const LIST_GRID_SELECTABLE = 'grid-cols-[24px_20px_60px_1fr_140px_84px]';
 
-/** Text input / select / textarea base style. */
-export const INPUT_BASE =
-  'w-full rounded-control border border-neutral-border bg-neutral-surface px-2 text-xs text-neutral-text-primary ' +
+/** What a text input, textarea and select share; the size is added per control. */
+const FIELD_BASE =
+  'w-full rounded-control border border-neutral-border bg-neutral-surface px-2 text-neutral-text-primary ' +
   'placeholder:text-neutral-text-secondary ' +
   FOCUS_RING_INPUT;
+
+export const INPUT_BASE = `${FIELD_BASE} text-xs`;
+
+/** A select is a size up from a text field: macOS draws its option list at this size. */
+export const SELECT_BASE = `${FIELD_BASE} text-sm`;
 
 /** Primary (brand-fill) button. */
 export const BTN_PRIMARY =
