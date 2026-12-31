@@ -149,7 +149,10 @@ describe('TaskListPanel — empty task list', () => {
     expect(screen.getByTestId('task-list-header')).toBeInTheDocument();
     expect(container.querySelectorAll('[data-row-id]')).toHaveLength(0);
     // Header row only — no data rows to count.
-    expect(screen.getByRole('treegrid', { name: 'Item list' })).toHaveAttribute('aria-rowcount', '1');
+    expect(screen.getByRole('treegrid', { name: 'Item list' })).toHaveAttribute(
+      'aria-rowcount',
+      '1',
+    );
   });
 });
 
@@ -218,5 +221,43 @@ describe('TaskListPanel — Home/End edge jump', () => {
     fireEvent.click(screen.getByRole('button', { name: 'focus-a' }));
 
     expect(document.activeElement).toBe(screen.getByTestId('row-e'));
+  });
+});
+
+describe('TaskListPanel \u2014 the tab stop when its row is folded away (#5658)', () => {
+  const tree = [task('p', '1'), task('q', '1.1'), task('leaf', '1.1.1'), task('r', '2')];
+  const panel = (tasks: Task[]) => (
+    <Harness
+      tasks={tasks}
+      widths={{} as never}
+      visible={{} as never}
+      setWidth={vi.fn()}
+      totalWidth={400}
+      summaryIds={new Set<string>()}
+      expandedIds={new Set<string>()}
+      onToggle={vi.fn()}
+    />
+  );
+  const stops = (container: HTMLElement) =>
+    [...container.querySelectorAll('[data-active-row="true"]')].map((el) =>
+      el.getAttribute('data-row-id'),
+    );
+
+  it('moves to the nearest listed ancestor, and back when the row returns', () => {
+    const { container, rerender } = render(panel(tree));
+    fireEvent.click(screen.getByRole('button', { name: 'focus-leaf' }));
+    rerender(panel([tree[0], tree[1], tree[3]]));
+    expect(stops(container)).toEqual(['q']);
+    rerender(panel([tree[0], tree[3]]));
+    expect(stops(container)).toEqual(['p']);
+    rerender(panel(tree));
+    expect(stops(container)).toEqual(['leaf']);
+  });
+
+  it('falls back to the first row when no ancestor is listed', () => {
+    const { container, rerender } = render(panel(tree));
+    fireEvent.click(screen.getByRole('button', { name: 'focus-leaf' }));
+    rerender(panel([tree[3]]));
+    expect(stops(container)).toEqual(['r']);
   });
 });

@@ -261,3 +261,50 @@ describe('TaskListHeader — Float/Free headers host the FloatHelp popover (#371
     await expectNoAxeViolations();
   });
 });
+
+describe('TaskListHeader \u2014 the fold-all toggle (#5658)', () => {
+  function renderFold(foldAll?: Parameters<typeof TaskListHeader>[0]['foldAll']) {
+    render(
+      <TaskListHeader
+        widths={WIDTHS}
+        visible={VISIBLE}
+        setWidth={vi.fn()}
+        gripReserve={0}
+        nudgeReserve={0}
+        foldAll={foldAll}
+      />,
+      { container: treegridHost() },
+    );
+  }
+
+  it('draws no button when there is nothing to fold', () => {
+    renderFold();
+    expect(screen.queryByRole('button', { name: /^(Expand|Collapse) all$/ })).toBeNull();
+  });
+
+  it.each([
+    [false, 'Expand all'],
+    [true, 'Collapse all'],
+  ])('names the action it takes when allOpen is %s', async (allOpen, name) => {
+    const onToggle = vi.fn();
+    renderFold({ allOpen, disabled: false, onToggle });
+    const button = screen.getByRole('button', { name });
+    expect(button).not.toHaveAttribute('aria-expanded');
+    expect(button).not.toHaveAttribute('aria-pressed');
+    // The column keeps its own name with a button inside it.
+    expect(screen.getByRole('columnheader', { name: 'Item' })).toContainElement(button);
+    fireEvent.click(button);
+    expect(onToggle).toHaveBeenCalledOnce();
+    await expectNoAxeViolations(document.body);
+  });
+
+  it('stays focusable but inert while folding is off', () => {
+    const onToggle = vi.fn();
+    renderFold({ allOpen: false, disabled: true, onToggle });
+    const button = screen.getByRole('button', { name: 'Expand all' });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).not.toBeDisabled();
+    fireEvent.click(button);
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+});

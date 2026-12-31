@@ -140,7 +140,7 @@ In 0.5 the redesigned Schedule page will put a smaller set of controls in its to
 - What you may change will be stated beside **+ Item**. If you can edit, a mode chip reads **Author** (**Amend** once the plan is committed) or **Read only** with the baseline it protects, and its menu switches mode and opens **Keyboard shortcuts…**. If you cannot, a **View only** badge says to ask the project owner for edit rights; **Links only** means you can link tasks but not change them. Where only the badge fits, hover over it or focus it for the sentence.
 - After your first structural change, a count will appear (**3 changes this session**). It opens the list of what you moved, grouped, added or reordered, newest first. **Undo** there reverses the newest change that can be undone; use it again for the one before.
 - **Today** and **Baseline** will sit in the bar when the window has room, and move into the **More** menu as it narrows. **Baseline** will only appear when the project has a baseline to draw.
-- **Group**, **Columns**, **Expand all**, **Dependency links** (show or hide the arrows) and **Export** will live in the **More** menu. Its button will say how many actions it holds, and a control that moved there for lack of room will be listed under **Moved here: no room at this width**.
+- **Group**, **Columns**, **Expand all**, **Collapse all**, **Dependency links** (show or hide the arrows) and **Export** will live in the **More** menu. Its button will say how many actions it holds, and a control that moved there for lack of room will be listed under **Moved here: no room at this width**.
 - The rest of the current toolbar's actions will be in the **More** menu too, each under the same role as today:
   - **Add**: **Add milestone** and **Add phase**.
   - **Structure**: **Ungroup**, **Undo last change** (the newest structural change you can still undo, the same one `⌘Z` / `Ctrl+Z` undoes) and **Edit selection…** for bulk edit, beside **Group**. Each is disabled, with its name still shown, when there is nothing for it to act on.
@@ -154,9 +154,19 @@ The toolbar will measure itself rather than switch at fixed screen sizes: it giv
 
 The toolbar will be a single stop for the `Tab` key. Use the left and right arrow keys, `Home` and `End` to move between its controls, and `Escape` to close the **More** menu. Inside a menu, the up and down arrow keys move between rows, and every row is 44 pixels tall.
 
+### Expand or collapse everything
+
+The **Item** column header will have one button, above the row carets, that opens or folds the whole outline. The same two actions, **Expand all** and **Collapse all**, will be in the **More** menu.
+
+- **Expand all** will show every item: every phase at every level, the rows behind each **N more** button and every occurrence of a recurring series. The header button offers it whenever anything is still folded.
+- **Collapse all** will fold every phase at every level. A phase you then reopen shows ten rows and **N more** again, and recurring series are folded.
+- Your selection and an open item panel will be kept, and the row at the top of the list will stay in place (or the phase that now holds it).
+
+Anyone who can see the schedule can use these, because folding changes only what you see. They are off while the list shows only items with no committed start, which ignores folds. A plan with no phases has no header button.
+
 ### On a phone
 
-Below 768 pixels wide the same toolbar will sit above the phone's schedule list, which draws each task as a row with its own bar track. Active filters take a row of their own above the other controls. The legend will sit between the toolbar and the list. The toolbar's controls act on the list: **Filter** opens as a sheet and dims the rows that do not match, and **Today** scrolls to the first task still running on or after today and puts focus on it. **Zoom** and **Baseline** are not offered on a phone, because the list always spans the whole project and draws no baseline bars. For the same reason the phone's **More** menu leaves out **Group**, **Ungroup**, **Expand all**, **Dependency links**, **Columns** and the **View** settings, which act on the desktop item list and chart.
+Below 768 pixels wide the same toolbar will sit above the phone's schedule list, which draws each task as a row with its own bar track. Active filters take a row of their own above the other controls. The legend will sit between the toolbar and the list. The toolbar's controls act on the list: **Filter** opens as a sheet and dims the rows that do not match, and **Today** scrolls to the first task still running on or after today and puts focus on it. **Zoom** and **Baseline** are not offered on a phone, because the list always spans the whole project and draws no baseline bars. For the same reason the phone's **More** menu leaves out **Group**, **Ungroup**, **Expand all**, **Collapse all**, **Dependency links**, **Columns** and the **View** settings, which act on the desktop item list and chart. The phone list will have no fold-all button either.
 
 ### Legend and the critical path
 

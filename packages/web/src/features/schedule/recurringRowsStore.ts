@@ -12,6 +12,8 @@ interface RecurringRowsState {
   toggle: (templateId: string) => void;
   /** Open these series. No-op, and no re-render, when all are open already. */
   open: (templateIds: readonly string[]) => void;
+  /** Fold every series. Unlike `reset`, keeps the toggles the rows are drawing. */
+  closeAll: () => void;
   setGroups: (next: ReadonlyMap<string, RecurringGroup>) => void;
   reset: () => void;
 }
@@ -37,6 +39,7 @@ export const useRecurringRowsStore = create<RecurringRowsState>((set) => ({
         ? s
         : { openIds: new Set([...s.openIds, ...templateIds]) },
     ),
+  closeAll: () => set({ openIds: new Set<string>() }),
   setGroups: (next) =>
     set((s) =>
       s.groupByRowId.size === next.size &&

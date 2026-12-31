@@ -84,6 +84,7 @@ function props(over: Partial<ScheduleToolbarV2Props> = {}): ScheduleToolbarV2Pro
     columns: [{ key: 'owner', label: 'Owner', visible: true }],
     onToggleColumn: vi.fn(),
     onExpandAll: vi.fn(),
+    onCollapseAll: vi.fn(),
     dependencyLinesShown: true,
     onToggleDependencyLines: vi.fn(),
     exportItems: [{ label: 'Export PDF…', onSelect: vi.fn() }],
@@ -105,7 +106,7 @@ describe('ScheduleToolbarV2 (#4796)', () => {
     );
     // Critical is a filter key now, not a second control beside the filter.
     expect(screen.queryByRole('button', { name: 'Critical only' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'More schedule actions, 5 items' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'More schedule actions, 6 items' })).toHaveAttribute(
       'aria-haspopup',
       'menu',
     );
@@ -129,7 +130,7 @@ describe('ScheduleToolbarV2 (#4796)', () => {
     expect(document.activeElement).toHaveTextContent('Zoom');
     expect(stops()).toHaveLength(1);
     fireEvent.keyDown(document.activeElement!, { key: 'End' });
-    expect(document.activeElement).toHaveAccessibleName('More schedule actions, 5 items');
+    expect(document.activeElement).toHaveAccessibleName('More schedule actions, 6 items');
     fireEvent.keyDown(document.activeElement!, { key: 'Home' });
     expect(document.activeElement).toBe(filter);
   });
@@ -137,9 +138,9 @@ describe('ScheduleToolbarV2 (#4796)', () => {
   it('opens the overflow menu, moves focus into it, and Escape returns focus', () => {
     const p = props();
     render(<ScheduleToolbarV2 {...p} />);
-    const trigger = screen.getByRole('button', { name: 'More schedule actions, 5 items' });
+    const trigger = screen.getByRole('button', { name: 'More schedule actions, 6 items' });
     fireEvent.click(trigger);
-    const menu = screen.getByRole('menu', { name: 'More schedule actions, 5 items' });
+    const menu = screen.getByRole('menu', { name: 'More schedule actions, 6 items' });
     expect(menu).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Group' })).toHaveAttribute(
       'aria-disabled',
@@ -157,10 +158,23 @@ describe('ScheduleToolbarV2 (#4796)', () => {
   it('runs a menu item and closes', () => {
     const p = props();
     render(<ScheduleToolbarV2 {...p} />);
-    fireEvent.click(screen.getByRole('button', { name: 'More schedule actions, 5 items' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More schedule actions, 6 items' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Expand all' }));
     expect(p.onExpandAll).toHaveBeenCalledOnce();
     expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('offers Collapse all, and disables both fold rows when there is nothing to fold', () => {
+    const p = props();
+    const { rerender } = render(<ScheduleToolbarV2 {...p} />);
+    fireEvent.click(screen.getByRole('button', { name: /^More schedule actions/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Collapse all' }));
+    expect(p.onCollapseAll).toHaveBeenCalledOnce();
+    rerender(<ScheduleToolbarV2 {...p} foldDisabled />);
+    fireEvent.click(screen.getByRole('button', { name: /^More schedule actions/ }));
+    for (const name of ['Expand all', 'Collapse all']) {
+      expect(screen.getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true');
+    }
   });
 
   it('reports the legend placement at rest (unmeasurable bar = roomy, rule 343)', () => {
@@ -172,12 +186,12 @@ describe('ScheduleToolbarV2 (#4796)', () => {
 
   it('counts only the commands it renders: no Group for a reader without edit rights', () => {
     render(<ScheduleToolbarV2 {...props({ onGroup: undefined, canAddTask: false })} />);
-    const trigger = screen.getByRole('button', { name: 'More schedule actions, 4 items' });
+    const trigger = screen.getByRole('button', { name: 'More schedule actions, 5 items' });
     fireEvent.click(trigger);
-    const menu = screen.getByRole('menu', { name: 'More schedule actions, 4 items' });
+    const menu = screen.getByRole('menu', { name: 'More schedule actions, 5 items' });
     expect(menu).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Group' })).toBeNull();
-    // The four it names: Columns, Expand all, Dependency links, Export.
+    // The five it names: Columns, Expand all, Collapse all, Dependency links, Export.
     expect(screen.getByRole('menuitemcheckbox', { name: 'Owner' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Expand all' })).toBeInTheDocument();
     expect(screen.getByRole('menuitemcheckbox', { name: 'Dependency links' })).toBeInTheDocument();
@@ -301,9 +315,9 @@ describe('ScheduleToolbarV2 v1 action parity and phone (#5106)', () => {
         })}
       />,
     );
-    // 5 base commands + 2 structure extras + 2 section items.
+    // 6 base commands + 2 structure extras + 2 section items.
     expect(
-      screen.getByRole('button', { name: 'More schedule actions, 9 items' }),
+      screen.getByRole('button', { name: 'More schedule actions, 10 items' }),
     ).toBeInTheDocument();
     open();
     const names = screen.getAllByRole('menuitem').map((el) => el.textContent);
@@ -321,12 +335,12 @@ describe('ScheduleToolbarV2 v1 action parity and phone (#5106)', () => {
 
   it('on a phone offers no control the list cannot act on', () => {
     render(<ScheduleToolbarV2 {...props({ phone: true })} />);
-    // Export only: no Group, Expand all, Dependency links or Columns.
+    // Export only: no Group, Expand all, Collapse all, Dependency links or Columns.
     expect(
       screen.getByRole('button', { name: 'More schedule actions, 1 item' }),
     ).toBeInTheDocument();
     open();
-    for (const gone of ['Group', 'Expand all']) {
+    for (const gone of ['Group', 'Expand all', 'Collapse all']) {
       expect(screen.queryByRole('menuitem', { name: gone })).not.toBeInTheDocument();
     }
     expect(screen.queryByRole('menuitemcheckbox', { name: 'Owner' })).not.toBeInTheDocument();

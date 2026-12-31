@@ -73,7 +73,7 @@ describe('shell v2 Schedule toolbar ladder (#4796, rule 343)', () => {
   });
 
   it('names the overflow with its count', () => {
-    expect(ALWAYS_OVERFLOW).toHaveLength(5);
+    expect(ALWAYS_OVERFLOW).toHaveLength(6);
     expect(overflowLabel(5)).toBe('More schedule actions, 5 items');
     expect(overflowLabel(1)).toBe('More schedule actions, 1 item');
   });
@@ -129,8 +129,9 @@ describe('shell v2 Schedule toolbar ladder (#4796, rule 343)', () => {
 describe('overflowCommandCount with the carried-over v1 acts (#5106)', () => {
   it('adds one per action row and none when there are none', () => {
     const base = { group: true, columns: true, exportItems: true, demoted: 0 };
-    expect(overflowCommandCount(base)).toBe(5);
-    expect(overflowCommandCount({ ...base, actions: 0 })).toBe(5);
-    expect(overflowCommandCount({ ...base, actions: 7 })).toBe(12);
+    expect(overflowCommandCount(base)).toBe(6);
+    expect(overflowCommandCount({ ...base, actions: 0 })).toBe(6);
+    expect(overflowCommandCount({ ...base, actions: 7 })).toBe(13);
+    expect(overflowCommandCount({ ...base, outlineControls: false })).toBe(3);
   });
 });

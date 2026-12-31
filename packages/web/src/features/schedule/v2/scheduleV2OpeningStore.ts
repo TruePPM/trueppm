@@ -12,6 +12,10 @@ interface OpeningState {
   hiddenByParent: Map<string, number>;
   /** Show the whole subtree of a capped phase. */
   revealAll: (parentId: string) => void;
+  /** Lift the cap on every one of these at once (Expand all, #5658). */
+  revealMany: (parentIds: Iterable<string>) => void;
+  /** Put the cap back everywhere (Collapse all, #5658). */
+  clearRevealed: () => void;
   setHidden: (next: Map<string, number>) => void;
   reset: () => void;
 }
@@ -25,6 +29,8 @@ export const useScheduleV2OpeningStore = create<OpeningState>((set) => ({
       next.add(parentId);
       return { showAll: next };
     }),
+  revealMany: (parentIds) => set((s) => ({ showAll: new Set([...s.showAll, ...parentIds]) })),
+  clearRevealed: () => set({ showAll: new Set<string>() }),
   setHidden: (next) =>
     set((s) => {
       if (

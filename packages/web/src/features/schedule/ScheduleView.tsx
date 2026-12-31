@@ -101,6 +101,8 @@ import {
   collectSubtree,
 } from '@/features/grid/buildWbsTree';
 import { formatToggleAnnouncement } from './wbsAnnouncement';
+import type { FoldAllControl } from './TaskListHeader';
+import { useFoldAll } from './useFoldAll';
 import { TaskListPanel, type TaskDepChips } from './TaskListPanel';
 import { CanvasScheduleTimeline } from './CanvasScheduleTimeline';
 import { timelineRowIndexAt } from './timelineRowHitTest';
@@ -2321,6 +2323,20 @@ export function ScheduleView() {
 
   // Scrollable container that the canvases sit inside
   const canvasScrollRef = useRef<HTMLDivElement>(null);
+  const { foldAll, foldDisabled, setAllFolds } = useFoldAll({
+    allTasks,
+    visibleTasks,
+    summaryIds,
+    hiddenByCap,
+    recurringGroups,
+    rowsReady,
+    shellV2,
+    noStartOnly,
+    rowHeight,
+    listRef: taskListScrollRef,
+    canvasRef: canvasScrollRef,
+    liveRef: ariaLiveRef,
+  });
 
   // Ref set true while keyboard reschedule mode is active — read by useDragCpm
   // to prevent its Escape handler from double-cancelling (issue #34)
@@ -5277,6 +5293,7 @@ export function ScheduleView() {
             summaryIds={summaryIds}
             expandedIds={expandedIds}
             onToggle={toggleExpand}
+            foldAll={foldAll}
             readOnly={readOnly}
           />
           <ScheduleFallbackTable tasks={visibleTasks} />
@@ -5499,7 +5516,9 @@ export function ScheduleView() {
             visible: visible[key],
           }))}
           onToggleColumn={(key) => toggleColumn(key as keyof typeof visible)}
-          onExpandAll={() => expandAll(collectAllIds(buildWbsTree(allTasks)))}
+          onExpandAll={() => setAllFolds(true)}
+          onCollapseAll={() => setAllFolds(false)}
+          foldDisabled={foldDisabled}
           dependencyLinesShown={chartPrefs.dependencyLinesVisible}
           onToggleDependencyLines={() =>
             setDependencyLinesVisible(!chartPrefs.dependencyLinesVisible)
@@ -5798,6 +5817,7 @@ export function ScheduleView() {
         summaryIds={summaryIds}
         childCountById={childCountById}
         expandedIds={expandedIds}
+        foldAll={foldAll}
         toggleExpand={toggleExpand}
         focusChainIds={focusChainIds}
         depChipsById={depChipsById}
@@ -7812,6 +7832,7 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
 // ---------------------------------------------------------------------------
 
 interface ScheduleMainAreaProps {
+  foldAll?: FoldAllControl;
   /** Shell v2 (#5106): the grid footer summary, or null on v1. */
   gridFooter: ReactNode;
   /**
@@ -8185,6 +8206,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
     : undefined;
 
   const {
+    foldAll,
     isMobile,
     allTasks,
     projectId,
@@ -8386,6 +8408,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
               childCountById={childCountById}
               expandedIds={expandedIds}
               onToggle={toggleExpand}
+              foldAll={foldAll}
               readOnly={readOnly}
               focusChainIds={focusChainIds}
               rowFilter={props.rowFilter}
