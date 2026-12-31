@@ -27,7 +27,8 @@ Accepted (2026-12-03)
 > by the refusing `400` and valid for 10 minutes (hide-only areas only, so the Agents
 > kill switch stays one request); PO and SM Inbox notices use the existing
 > "project settings changed" preference; `capabilities.changed` goes to every
-> subscribed project and program webhook (there is no workspace-scoped one) and, as
+> subscribed project and program webhook (there is no workspace-scoped one), except
+> on a trashed project or program, and, as
 > `capability_changed`, to every project channel; it raises the webhook event cap
 > to 34; the refusal count is `agent_refusals_since_off` on `GET /workspace/`, and the
 > metric is served at `GET /api/v1/health/mcp/`.

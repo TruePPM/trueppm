@@ -803,7 +803,11 @@ Admin can turn off: `{key, enabled, enforced, changed_by, changed_at}` for `agil
 token gets `null`. Only `agents` is `enforced`; the other three hide
 the area and leave its API working. Turning Agile off while a sprint is active needs
 `confirm_text` set to the workspace's exact name, or the answer is `400` with
-`code: "confirm_required"` and `active_sprint_count`. A token that sends any switch
+`code: "confirm_required"` and `active_sprint_count`. Turning off Agile, Resources or
+Time & cost while the area holds data also needs `counts_as_of`, a write-only value
+echoed from the refusing `400`, which carries `counts` and `counts_as_of` and is valid
+for 10 minutes. With no active sprint at stake that `400` has `code: "counts_required"`;
+otherwise it stays `confirm_required`. A token that sends any switch
 field is refused with `403` even if the value is unchanged, so leave them out when
 writing other settings with a token. An optional `capability_reason` is
 stored in the audit log. See [Workspace areas](/administration/workspace-areas/).

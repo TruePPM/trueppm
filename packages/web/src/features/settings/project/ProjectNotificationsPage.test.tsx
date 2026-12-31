@@ -125,7 +125,27 @@ describe('ProjectNotificationsPage', () => {
     );
     expect(screen.getByRole('dialog')).toHaveTextContent(/for task assignments and risks,/i);
     expect(screen.getByRole('dialog')).not.toHaveTextContent(/risks and sprints/i);
+    expect(document.body).not.toHaveTextContent(/sprint/i);
   });
+
+  it.each([false, true])(
+    'says nothing about sprints in pause or quiet-hours copy while Agile is off (paused: %s)',
+    (paused) => {
+      offAreas = new Set(['agile']);
+      useProjectNotificationPreferences.mockReturnValue({
+        preferences: { ...SEED, paused },
+        isLoading: false,
+        error: null,
+        update: { mutate },
+      });
+      renderPage();
+      fireEvent.click(screen.getByRole('button', { name: /About the Quiet hours options/i }));
+      expect(screen.getByRole('dialog')).toHaveTextContent(
+        /task assignment and risk email is not held back/i,
+      );
+      expect(document.body).not.toHaveTextContent(/sprint/i);
+    },
+  );
 
   it('renders contextual help for the routing matrix and quiet hours (#2266)', () => {
     renderPage();

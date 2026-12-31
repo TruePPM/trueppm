@@ -150,7 +150,7 @@ OSS fires **19 event types** (a deliberate hard cap), and 0.5 will add fifteen m
 | `resource.unassigned` | A resource is removed from a task (ships in 0.5) |
 | `decision.recorded` | A task note enters the Decisions log (ships in 0.5) |
 | `backlog_item.status_changed` | A program backlog item changes status. **Program webhooks only** (ships in 0.5) |
-| `capabilities.changed` | A workspace admin turns a [workspace area](/administration/workspace-areas/) on or off. Every subscribed project and program webhook receives it (ships in 0.5, see note) |
+| `capabilities.changed` | A workspace admin turns a [workspace area](/administration/workspace-areas/) on or off. Every subscribed project and program webhook receives it, except on a trashed project or program (ships in 0.5, see note) |
 
 `schedule.recalculated` carries `project`, `project_finish` (an ISO date, `null` for a project with no schedulable work), `critical_path` (the ids of every critical task in the project, in schedule order) and `status_date` (the data date the run was computed against, an ISO date; `null` for a project with no schedulable work). The full `critical_path` list is delivered here and not on the WebSocket channel, which carries only a count. In 0.4, a project whose program held an accepted cross-project link received only `project` and `project_finish`; from 0.5 every project will receive the same four fields, and in a program with such a link `critical_path` is the project's own part of the program-wide critical path.
 

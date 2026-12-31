@@ -49,7 +49,8 @@ was told. Two groups are not sent the notice and are not listed:
   [signal-only profile](/features/notifications/#new-accounts-start-on-signal-only) that
   has not turned those notices on. Signal-only is how new accounts will start, so a
   newly added Product Owner or Scrum Master may hear nothing. It does not apply to
-  anyone who administers a project or the workspace.
+  anyone who administers a project or the workspace, unless they saved their
+  notification choices before gaining that role.
 
 Check the list and tell anyone missing from it yourself.
 
@@ -145,7 +146,8 @@ A workspace Admin who is signed in also gets `agent_refusals_since_off` on
 Each change will also emit the `capabilities.changed` webhook. Its payload is
 `{"name": "Workspace areas", "summary": "agile off", "changes": [{"key": "agile", "enabled": false}]}`:
 `summary` names every area that changed, comma-separated. There is no workspace-scoped
-webhook, so every project and program webhook subscribed to it receives one delivery.
+webhook, so every project and program webhook subscribed to it receives one delivery,
+except on a trashed project or program.
 Open project boards receive a `capability_changed` WebSocket event with the `changes`
 list only.
 
