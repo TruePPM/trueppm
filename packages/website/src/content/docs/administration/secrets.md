@@ -169,8 +169,9 @@ sessions and tokens signed with the old one, unless you list the old key in the
 matching `*_FALLBACKS` key first. The order is in
 [Security](/administration/security/).
 
-The `checksum/secret` annotation is a SHA-256 over the rendered Secret manifest.
-It reveals nothing about a high-entropy value, such as the 32-character passwords
+The `checksum/secret` annotation is a SHA-256 over the rendered Secret manifest,
+and the Valkey `checksum/password` annotation is a SHA-256 of the password alone.
+Neither reveals anything about a high-entropy value, such as the 32-character passwords
 the chart generates. Someone who can read pod specs but not Secrets could test
 guesses at a short, human-chosen password against it, so use generated or
 secret-manager values.
