@@ -322,7 +322,6 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer[Workspace]):
             data.pop("guest_count", None)
         return data
 
-    @extend_schema_field(WorkspaceCapabilitySerializer(many=True))
     @extend_schema_field(serializers.IntegerField(allow_null=True))
     def get_agent_refusals_since_off(self, obj: Workspace) -> int | None:
         """Admin with a session only: the agent activity log is admin-only."""
@@ -335,6 +334,7 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer[Workspace]):
         """Empty on a read; the PATCH that turns Agile off fills it in."""
         return []
 
+    @extend_schema_field(WorkspaceCapabilitySerializer(many=True))
     def get_capabilities(self, obj: Workspace) -> list[dict[str, Any]]:
         """Each area switch; who changed it last only for a workspace Admin (ADR-1460)."""
         return capabilities_payload(

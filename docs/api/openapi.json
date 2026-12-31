@@ -138362,17 +138362,13 @@
                     "capabilities": {
                         "type": "array",
                         "items": {
-                            "type": "object",
-                            "additionalProperties": {}
+                            "$ref": "#/components/schemas/WorkspaceCapability"
                         },
-                        "description": "Each area switch; who changed it last only for a workspace Admin (ADR-1460).",
                         "readOnly": true
                     },
                     "agent_refusals_since_off": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/WorkspaceCapability"
-                        },
+                        "type": "integer",
+                        "nullable": true,
                         "readOnly": true
                     },
                     "notified": {
