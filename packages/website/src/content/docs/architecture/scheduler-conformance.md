@@ -5,16 +5,17 @@ documentedFor: "0.5"
 ---
 
 :::note[Ships in 0.5]
-This page ships in 0.5. The per-release report it describes (mutation score,
-benchmark timings, engine version and git sha) is intended to be attached to each
-`scheduler-v*` tag pipeline as an artifact by the `scheduler:conformance-report`
-job. The only tag run, on `scheduler-v0.5.0a1`, failed while fetching its
-inputs. The fetch has since been rewritten to resolve each input's job explicitly,
-and a merge request run has since built a report (!3979, job 19332232036). No
-report has been produced for a release, and none is published to this site. Anything
-a release cannot measure yet (the Rust parity run result) is meant to be stated in
-the report as `not available in this release`, never left blank. The static sections
-below describe the test suites in the repository, not a published measurement.
+This page ships in 0.5. From 0.5, each `scheduler-v*` release is meant to carry a
+per-release report as an asset on its
+[GitLab Release](https://gitlab.com/trueppm/trueppm/-/releases): the engine version
+and git sha, both mutation scores, benchmark timings, the Python/Rust parity result,
+the MS Project day-level match count and the result-stability diff count. The
+`scheduler:conformance-report` job builds it and refuses to build a partial one;
+`scheduler:conformance-publish` attaches it. A release whose inputs are missing gets
+no report. No report has been published for a release yet: the only tag run, on
+`scheduler-v0.5.0a1`, failed while fetching its inputs, and the publishing step runs
+only on a tag, so no run has exercised it. The static sections below describe the
+test suites in the repository, not a published measurement.
 :::
 
 `trueppm-scheduler` is a standalone library, and its correctness does not rest on

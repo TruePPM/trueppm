@@ -27,7 +27,7 @@ whether it may list pipelines and read their artifacts depends on the instance's
 allowlist, which is why a ``read_api`` variable is the supported path.
 
 Usage:
-    fetch-conformance-inputs.py OUT_DIR              # fetch benchmark.json, mutation.json + provenance.json
+    fetch-conformance-inputs.py OUT_DIR              # fetch every INPUTS file + provenance.json
     fetch-conformance-inputs.py --self-test
 """
 
@@ -58,6 +58,17 @@ INPUTS: tuple[tuple[str, str, str, str | None], ...] = (
         "mutation.json",
         "schedule",
     ),
+    (
+        "scheduler:mutation",
+        "packages/scheduler/mutants/mutmut-engine-stats.json",
+        "mutation-engine.json",
+        "schedule",
+    ),
+    # Written by wasm:check only after all its checks, cargo test included, passed.
+    # Scheduled pipelines only: a push pipeline runs it just on wasm path changes, so
+    # the newest 30 main pipelines can easily hold none. Remove with the crate
+    # (ADR-1573), here and in the report generator.
+    ("wasm:check", "packages/wasm-scheduler/parity.md", "parity.md", "schedule"),
 )
 MAX_PIPELINES = (
     30  # newest-first pipelines examined per job before giving up (also the page size)
@@ -282,7 +293,11 @@ def _self_test() -> int:
         30: [art(301, "scheduler:post-test")],
         20: [art(201, "scheduler:post-test")],
         25: [art(251, "scheduler:test")],
-        10: [art(101, "scheduler:mutation"), {"id": 102, "name": "scheduler:other"}],
+        10: [
+            art(101, "scheduler:mutation"),
+            {"id": 102, "name": "scheduler:other"},
+            art(103, "wasm:check"),
+        ],
     }
 
     def get(path: str) -> tuple[bytes, str]:
@@ -298,6 +313,8 @@ def _self_test() -> int:
             return b'{"benchmarks": []}', ""
         if "/jobs/101/artifacts/" in path:
             return b'{"killed": 1}', ""
+        if "/jobs/103/artifacts/" in path:
+            return b"Rust result: passed", ""
         raise FetchError("HTTP 404 for " + path)
 
     def expect_error(fn: Callable[[], object], needle: str, msg: str) -> None:
@@ -319,13 +336,22 @@ def _self_test() -> int:
             (out / "mutation.json").read_bytes() == b'{"killed": 1}', "mutation bytes"
         )
         check(
+            (out / "mutation-engine.json").is_file() and (out / "parity.md").is_file(),
+            "engine stats and Rust parity are fetched too",
+        )
+        check(
             any("job 101 in main pipeline 10" in line for line in log),
             "mutation must come from the scheduled pipeline that ran it, skipping 25",
         )
         sources = json.loads((out / "provenance.json").read_text())
         check(
             [(r["job_id"], r["pipeline_id"], r["sha"]) for r in sources]
-            == [(301, 30, ""), (101, 10, "cafe10")],
+            == [
+                (301, 30, ""),
+                (101, 10, "cafe10"),
+                (101, 10, "cafe10"),
+                (103, 10, "cafe10"),
+            ],
             f"provenance must name each artifact's job, pipeline and sha: {sources}",
         )
         check(

@@ -1,4 +1,4 @@
-"""Tests for scripts/ci/upload_generic_package.py URL allow-listing.
+"""Tests for scripts/ci/upload_generic_package.py: URL guard and release links.
 
 Stdlib unittest on purpose: the lint:repo-static image (alpine + python3) has no
 pytest. Run: python3 -m unittest scripts/tests/test_upload_generic_package.py
@@ -7,6 +7,7 @@ pytest. Run: python3 -m unittest scripts/tests/test_upload_generic_package.py
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import pathlib
 import tempfile
@@ -74,6 +75,64 @@ class UploadGenericPackageUrlGuard(unittest.TestCase):
             rc = mod.main(["https://gitlab.example/api/v4/projects/1/x", str(self.f)])
         self.assertEqual(rc, 0)
         self.assertEqual(seen, ["https://gitlab.example/api/v4/projects/1/x"])
+
+
+class ReleaseLink(unittest.TestCase):
+    URL = "https://gitlab.example/api/v4/projects/7/packages/generic/p/1/r.md"
+
+    def setUp(self):
+        patcher = mock.patch.dict(
+            os.environ,
+            CI_API_V4_URL="https://gitlab.example/api/v4",
+            CI_PROJECT_ID="7",
+            CI_JOB_TOKEN="t",
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _link(self, post_status=201, existing=(), tag="scheduler-v1.0.0"):
+        class R(io.BytesIO):
+            status = 201
+
+        def fake(req, timeout=0):
+            if req.get_method() == "GET":
+                return R(json.dumps(list(existing)).encode())
+            if post_status != 201:
+                raise mod.urllib.error.HTTPError(
+                    req.full_url, post_status, "no", {}, io.BytesIO(b"no")
+                )
+            return R(b"{}")
+
+        with (
+            mock.patch.object(mod.urllib.request, "urlopen", fake),
+            contextlib.redirect_stderr(io.StringIO()),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            return mod.main(["--release-link", tag, "n", self.URL])
+
+    def test_created(self):
+        self.assertEqual(self._link(), 0)
+
+    def test_refusal_fails(self):
+        self.assertEqual(self._link(post_status=403), 1)
+
+    def test_retry_accepts_only_the_identical_link(self):
+        self.assertEqual(self._link(400), 1)
+        self.assertEqual(self._link(400, [{"name": "n", "url": "https://x"}]), 1)
+        self.assertEqual(self._link(400, [{"name": "n", "url": self.URL}]), 0)
+
+    def test_missing_tag_or_token_fails(self):
+        self.assertEqual(self._link(tag=""), 2)
+        os.environ.pop("CI_JOB_TOKEN")
+        self.assertEqual(self._link(), 2)
+
+    def test_missing_or_empty_file_is_refused(self):
+        with (
+            tempfile.NamedTemporaryFile() as empty,
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            self.assertEqual(mod.main([self.URL, empty.name]), 2)
+            self.assertEqual(mod.main([self.URL, empty.name + ".absent"]), 2)
 
 
 if __name__ == "__main__":

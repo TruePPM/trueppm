@@ -3876,8 +3876,13 @@ scheduler:mutation:shard:
   # equal the sum (its self-test, in lint:repo-static, fails otherwise). Each job
   # repeats the serial stats pass. scheduler:mutation merges them and gates.
   #
-  # TIMEOUT ARITHMETIC (estimates from 6 unsharded runs on 6 workers; no sharded
-  # run has been measured). Engine, per shard: setup 9-12 min, a quarter of the
+  # MEASURED, first sharded run (2026-12-26, pipeline 3249080457): beachhead job
+  # 87 min, engine shards 22-74 min, so both limits below hold (#5377).
+  # engine/forward.py and backward.py stay out of scope: they add 1,467 mutants
+  # (765 engine mutants today, 2,232 with them, mutmut 3.8.0), which at that run's
+  # pace does not fit 4 shards, and no run has measured their score against the floor.
+  #
+  # TIMEOUT ARITHMETIC (estimates from 6 unsharded runs on 6 workers). Engine, per shard: setup 9-12 min, a quarter of the
   # 74-169 min mutant phase (19-43 min), and a worst stall of about 28 min (the
   # 82 min seen at timeout_multiplier 15, scaled to 5; see pyproject.toml):
   # about 83 min at worst. Beachhead: about 12 + 58 = 70 min, up to 80 with a
@@ -3949,7 +3954,7 @@ scheduler:mutation:
   # manual like the shards, so it neither blocks nor waits on them.
   #
   # scripts/ci/fetch-conformance-inputs.py reads this job's
-  # mutmut-cicd-stats.json (beachhead counts), and
+  # mutmut-cicd-stats.json (beachhead counts) and mutmut-engine-stats.json, and
   # scripts/gen-scheduler-conformance-report.py reads the floors below.
   #
   # FLOORS. Observed, not chosen; ratchet up from a multi-run record only, and
@@ -3994,6 +3999,7 @@ scheduler:mutation:
   artifacts:
     paths:
       - packages/scheduler/mutants/mutmut-cicd-stats.json
+      - packages/scheduler/mutants/mutmut-engine-stats.json
       - packages/scheduler/mutants/mutmut-results.txt
     expire_in: 30 days
     when: always
@@ -4638,6 +4644,13 @@ wasm:check:
     - sh ../../scripts/ci/step.sh wasm:test cargo test --all-targets
     - sh ../../scripts/ci/step.sh wasm:license-check cargo deny check
     - sh ../../scripts/ci/step.sh --finish
+    # The Rust parity result for scheduler:conformance-report (#5114). Reached only
+    # when every check above passed. Goes with the crate (ADR-1573).
+    - 'printf ''Rust result: `cargo test --all-targets` passed in job %s at commit %s, which asserts the committed corpus.\n'' "$CI_JOB_ID" "$CI_COMMIT_SHA" > parity.md'
+  artifacts:
+    paths:
+      - packages/wasm-scheduler/parity.md
+    expire_in: 30 days
 
 scheduler:conformance-report:
   # The per-release scheduler conformance and benchmark report (#4685, #5114). Assembles
@@ -4667,8 +4680,10 @@ scheduler:conformance-report:
   # On an MR it is manual (allow_failure), offered when the generator, the resolver or the page
   # moved: running it from the MR is how it is proven before a scheduler-v* tag. The same fetch
   # resolves against main, so the MR run exercises the exact tag-time path.
-  # The Rust parity result is not an input: wasm:test records no artifact, and the report
-  # says so in one explicit line (see the generator).
+  # The Rust parity result is parity.md from the newest scheduled wasm:check (#5114). Both
+  # mutation stats files come from scheduler:mutation; a run from before the engine file
+  # existed has none, so the first tag needs a green weekly run after that change.
+  # On a tag, scheduler:conformance-publish (below) publishes the report.
   extends: .scheduler
   stage: publish
   needs:
@@ -4691,11 +4706,35 @@ scheduler:conformance-report:
     - NUMPY_VERSION="$(python3 -c 'import numpy; print(numpy.__version__)')"
     # The MS Project match count and the result-stability diff count, measured here (#5114).
     - python3 packages/scheduler/scripts/measure_conformance.py conformance-inputs/measurements.json
-    - python3 scripts/gen-scheduler-conformance-report.py --release scheduler-conformance-report.md --strict --benchmark conformance-inputs/benchmark.json --mutation conformance-inputs/mutation.json --measurements conformance-inputs/measurements.json --provenance conformance-inputs/provenance.json --numpy-version "$NUMPY_VERSION" --sha "$CI_COMMIT_SHA"
+    - python3 scripts/gen-scheduler-conformance-report.py --release scheduler-conformance-report.md --strict --benchmark conformance-inputs/benchmark.json --mutation conformance-inputs/mutation.json --mutation-engine conformance-inputs/mutation-engine.json --parity-result conformance-inputs/parity.md --measurements conformance-inputs/measurements.json --provenance conformance-inputs/provenance.json --numpy-version "$NUMPY_VERSION" --sha "$CI_COMMIT_SHA"
   artifacts:
     paths:
       - scheduler-conformance-report.md
     expire_in: 1 year
+
+scheduler:conformance-publish:
+  # Publishes the report (#5114): a permanent, versioned URL in the Generic Package
+  # Registry, linked from the tag's GitLab Release. CI_JOB_TOKEN only, no commit back.
+  # A job of its own, after scheduler:release, so a report that cannot be built reds the
+  # tag pipeline without blocking the PyPI upload or the Release itself. Retrying a
+  # failed scheduler:conformance-report then runs this one.
+  # NOT exercised until the first scheduler-v* tag after it lands (tag-only, and it runs
+  # from the tag commit's CI file); the script's tests are ci:upload-generic-package.
+  stage: deploy
+  image: python:3.11-slim@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535
+  needs:
+    - job: tag:wait-for-main
+    - job: scheduler:release
+      artifacts: false
+    - job: scheduler:conformance-report
+      artifacts: true
+  rules:
+    # Must stay identical to scheduler:release's rule.
+    - if: '$CI_COMMIT_TAG =~ /^scheduler-v\d+\.\d+\.\d+/'
+  script:
+    - REPORT_URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/trueppm-scheduler-conformance-report/${CI_COMMIT_TAG#scheduler-v}/scheduler-conformance-report.md"
+    - python3 scripts/ci/upload_generic_package.py "$REPORT_URL" scheduler-conformance-report.md text/markdown
+    - python3 scripts/ci/upload_generic_package.py --release-link "$CI_COMMIT_TAG" "Scheduler conformance and benchmark report" "$REPORT_URL"
 
 api:testdb-dump:
   # Run real migrations ONCE per pipeline and dump the resulting schema+data so

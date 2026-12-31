@@ -68,6 +68,9 @@ def test_complete_run_is_scored_and_writes_beachhead_stats(tmp_path: Path) -> No
     stats = json.loads((tmp_path / "mutmut-cicd-stats.json").read_text("utf-8"))
     assert stats["killed"] == 11
     assert stats["total"] == 11
+    # The conformance report reads the engine counts from their own file (#5114).
+    engine = json.loads((tmp_path / "mutmut-engine-stats.json").read_text("utf-8"))
+    assert engine["killed"] == engine["total"] > 0
 
 
 def test_survivors_fail_the_floor(tmp_path: Path) -> None:
