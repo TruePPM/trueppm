@@ -1,6 +1,7 @@
 ---
 title: "Sprint windows on the schedule"
 description: "How sprint windows are drawn on the Schedule, and what they tell a PM and a Scrum Master."
+documentedFor: "0.5"
 ---
 
 ## Sprint windows
@@ -60,4 +61,8 @@ Bands survive zoom and pan — the window is re-derived from the live timescale 
 
 ### Turning them off
 
-**Display → Chart → Sprint windows** (in the redesigned toolbar that ships in 0.5, **More → View → Sprint windows**) hides both the bands and the cadence rail — they are two readings of one fact, so one control governs both. This is a presentation toggle, not a view switch: hiding the window changes nothing else — the same rows, the same bars, the same links. The choice persists per browser, and the Display badge counts it so you are never left wondering where the band went. On a project with no sprint window to draw the option is not offered at all, and it never lights the badge.
+:::note[Ships in 0.5]
+The redesigned Schedule toolbar will keep this switch under **More → View → Sprint windows**.
+:::
+
+**Display → Chart → Sprint windows** hides both the bands and the cadence rail — they are two readings of one fact, so one control governs both. This is a presentation toggle, not a view switch: hiding the window changes nothing else — the same rows, the same bars, the same links. The choice persists per browser, and the Display badge counts it so you are never left wondering where the band went. On a project with no sprint window to draw the option is not offered at all, and it never lights the badge.

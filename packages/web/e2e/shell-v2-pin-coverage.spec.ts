@@ -3,6 +3,12 @@ import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { pinShellV2 } from './fixtures/shell-pin';
 import { setupTaskStore, type TaskRow } from './fixtures/task-store';
 import { measure } from './fixtures/tap-pad';
+import { pinFixtureClock } from './fixtures/fixture-clock';
+
+// The fixtures carry absolute 2026 dates, so every test runs on the fixture clock (#5120).
+test.beforeEach(async ({ page }) => {
+  await pinFixtureClock(page);
+});
 
 /**
  * Shell v2 coverage for behavior whose only browser test was a spec now pinned to the
