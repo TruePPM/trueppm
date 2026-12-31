@@ -1514,9 +1514,9 @@ def notify_agile_hidden(actor: Any) -> list[dict[str, Any]]:
     ).select_related("user", "team", "team__project")
     # A team row can outlive the person's project access; never notify past it.
     members = set(
-        ProjectMembership.objects.filter(project_id__in=projects, is_deleted=False).values_list(
-            "project_id", "user_id"
-        )
+        ProjectMembership.objects.filter(
+            project_id__in=projects, project__is_deleted=False, is_deleted=False
+        ).values_list("project_id", "user_id")
     )
     people: dict[Any, dict[str, Any]] = {}
     rows: dict[tuple[Any, Any], str] = {}

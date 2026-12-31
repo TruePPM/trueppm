@@ -104,6 +104,16 @@ The deliverability path ships in 0.5. In 0.4 the same body is served at
 Workspace operator session only: an API token gets `403`, and so does a read-only demo.
 :::
 
+## Agent health
+
+:::note[Ships in 0.5]
+`GET /api/v1/health/mcp/` will ship in 0.5.
+:::
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/v1/health/mcp/` | Agent token requests refused in the last hour, by constraint, in Prometheus text format (`trueppm_mcp_refusals_recent`). Workspace operator only |
+
 `GET /api/v1/workspace/email-settings/health/` will be a
 [deprecated alias](/api/stability/#email-deliverability-moves-under-healthemail-4485)
 of the deliverability path.

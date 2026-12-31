@@ -1,6 +1,7 @@
 # ADR-1696: The project notification matrix suppresses, it never enables
 
-- **Status:** Proposed
+- **Status:** Accepted (status changed 2026-12-31 with #3016: shipped source cites this record, and
+  `task_assigned` and the §4 risk and sprint rows are implemented)
 - **Date:** 2026-12-25
 - **Issues:** #3016 (`task_assigned`; §4 adds the risk and sprint rows, 2026-12-31), #2904, #3378
 - **Relates to:** ADR-0075 (per-user preferences and the email outbox), ADR-0085 (per-user
