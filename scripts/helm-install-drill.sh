@@ -1402,7 +1402,7 @@ rollout_checksum_snapshot() {
 # $1 = workload name suffix, $2 = annotation key, $3 = snapshot
 rollout_checksum_of() {
   local line
-  line="$(grep -E -- "[-]$1 " <<<"$3" | head -n 1)"
+  line="$(grep -E -m 1 -- "[-]$1 " <<<"$3")"
   grep -oE "\"checksum/$2\":\"[0-9a-f]+\"" <<<"$line" | cut -d'"' -f4
 }
 
