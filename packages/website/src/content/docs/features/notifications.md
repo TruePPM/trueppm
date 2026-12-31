@@ -141,6 +141,10 @@ a column here.
 | A task you own moves onto the critical path *(0.5)* | ON | OFF |
 | You're added to a project or program *(0.4)* | ON | OFF |
 | Your role on a project or program changes *(0.4)* | ON | OFF |
+| A risk is logged, in a project where you follow risks *(0.5)* | ON | OFF |
+| A risk's severity rises, in a project where you follow risks *(0.5)* | ON | OFF |
+| A sprint starts, in a project where you follow sprints *(0.5)* | ON | OFF |
+| A sprint closes, in a project where you follow sprints *(0.5)* | ON | OFF |
 | Weekly program health digest | OFF | OFF |
 | Weekly resource overallocation digest | OFF | OFF |
 
@@ -150,6 +154,12 @@ without asking. The two weekly digests are the only rows off on **every**
 channel, including in-app, because a recurring send is traffic you have to
 actually want; every other row is on in-app by default so nothing in your own
 work goes unseen from day one.
+
+The four risk and sprint rows will ship in 0.5, and ON in them will not send anything by
+itself. Each also needs the matching row in a project's own
+[notification settings](/features/settings/project-notifications/#risk-and-sprint-notices),
+which is off until you turn it on. Turning a row off here will mute that event in every
+project.
 
 From 0.5, **When a task is assigned to you** will also be checked against the project's own
 [Task assigned to me](/features/settings/project-notifications/#relationship-to-your-personal-preferences)

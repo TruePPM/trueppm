@@ -513,8 +513,8 @@ def _upgrade_project_matrix(pref: ProjectNotificationPreference) -> None:
 
     In memory only, never saved: a caller that routes on the matrix reads it as the
     settings page shows it, so a v1 row still holding the #2904 ``task_assigned``
-    seed does not suppress assignment notices (v1 -> v2). Used by the task.assigned
-    gate and :func:`should_deliver`, so the two cannot disagree on a stored row.
+    seed does not suppress assignment notices (v1 -> v2). Used by the event gate
+    and :func:`should_deliver`, so the two cannot disagree on a stored row.
     """
     if not isinstance(pref.matrix, dict):
         return
@@ -586,11 +586,11 @@ def should_deliver(
 
     Which events it serves: ones that apply the project's quiet hours, as comment
     mentions do. For those, quiet hours also drop transient channels (the in-app inbox
-    is always recorded). The ``task_assigned`` row is the exception, because
-    ``task.assigned`` does not apply quiet hours (see :data:`PROJECT_MATRIX_ROW_FOR_EVENT`),
-    so for that row this skips them too and agrees with the fan-out. It does not model
-    the account-wide ``NotificationPreference`` that ``task.assigned`` also needs, or the
-    rule that an off in-app cell stops the email. For ``task.assigned`` the authority is
+    is always recorded). The rows in :data:`PROJECT_MATRIX_ROW_FOR_EVENT` are the
+    exception, because their fan-outs do not apply quiet hours, so for those rows this
+    skips them too and agrees with the fan-out. It does not model the account-wide
+    ``NotificationPreference`` those events also need, or the rule that an off in-app
+    cell stops the email. For them the authority is
     the gate inside :func:`create_event_notifications` and its batch and multi-project
     siblings. Nothing in production calls this today.
 
@@ -1352,6 +1352,10 @@ def _build_event_notification_gate(
 #: coverage`` holds the two together.
 PROJECT_MATRIX_ROW_FOR_EVENT: dict[str, str] = {
     NotificationEventType.TASK_ASSIGNED.value: ProjectNotificationEventType.TASK_ASSIGNED.value,
+    NotificationEventType.RISK_OPENED.value: ProjectNotificationEventType.RISK_CREATED.value,
+    NotificationEventType.RISK_ESCALATED.value: ProjectNotificationEventType.RISK_CREATED.value,
+    NotificationEventType.SPRINT_ACTIVATED.value: ProjectNotificationEventType.SPRINT_START.value,
+    NotificationEventType.SPRINT_CLOSED.value: ProjectNotificationEventType.SPRINT_END.value,
 }
 
 
@@ -1435,7 +1439,7 @@ def create_event_notifications(
     ``email`` is enabled (default OFF — Priya's VoC blocker). A recipient who has
     turned ``in_app`` off for this event opts out of both channels.
 
-    An event listed in :data:`PROJECT_MATRIX_ROW_FOR_EVENT` (``task.assigned``) is
+    An event listed in :data:`PROJECT_MATRIX_ROW_FOR_EVENT` is
     additionally gated per channel by the recipient's project notification matrix
     for ``project_id`` — suppress-only, so the project row can turn a channel off
     but never on (#3016).

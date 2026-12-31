@@ -246,6 +246,13 @@ will read with `in_app` on and the other channels as stored, because an assignme
 without an inbox row sends no email either. An `in_app` cell that is off, in this matrix or
 in the account-wide preference, therefore stops the `email` channel too.
 
+From 0.5, `risk_created`, `sprint_start` and `sprint_end` will be `true` as well, under the
+same suppress-only rule and with no quiet hours. `risk_created` pairs with the account-wide
+`risk.opened` and `risk.escalated` events, `sprint_start` with `sprint.activated`, and
+`sprint_end` with `sprint.closed`. All three rows default to off on every channel, so a
+member receives nothing until they turn one on. A pre-0.5 row that still holds exactly the
+values a 0.2 or 0.3 release seeded will read as off.
+
 `apply-preset` takes a preset name, not a preference row:
 
 ```json

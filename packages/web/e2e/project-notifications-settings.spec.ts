@@ -62,7 +62,7 @@ const FIXTURE_PREFERENCES = {
     sprint_end: { in_app: true, email: true, slack: true, mobile_push: false },
   },
   // #2904 — the server reports which rows a dispatcher is actually wired for.
-  // comment_mention and task_assigned are; the matrix above is a user's STORED preferences, which
+  // Four are not; the matrix above is a user's STORED preferences, which
   // may legitimately still hold ON values written before the defaults changed.
   event_delivery: {
     task_assigned: true,
@@ -70,10 +70,10 @@ const FIXTURE_PREFERENCES = {
     comment_mention: true,
     status_change: false,
     budget_alert: false,
-    risk_created: false,
+    risk_created: true,
     milestone_reached: false,
-    sprint_start: false,
-    sprint_end: false,
+    sprint_start: true,
+    sprint_end: true,
   },
   // #3378 — the per-column twin. Two of the four columns have no delivery path at
   // all, and the page reads THIS rather than a hardcoded list. Served on the PATCH
@@ -225,23 +225,44 @@ test.describe('Project Settings → Notifications (#522)', () => {
       section.getByRole('heading', { name: 'Notifications', exact: true }),
     ).toBeVisible();
 
-    // Seven of the nine rows are dispatched by nothing. Located by title rather
+    // Four of the nine rows are dispatched by nothing. Located by title rather
     // than text because the explanatory banner repeats the badge wording.
-    await expect(section.getByTitle(/not dispatched yet/i)).toHaveCount(7);
+    await expect(section.getByTitle(/not dispatched yet/i)).toHaveCount(4);
 
-    // The two wired rows carry no label; the mention row stands for both here.
+    // The wired rows carry no label; the mention row stands for them here.
     await expect(
       section.getByRole('switch', { name: /mention \(@\) in a comment via email/i }),
     ).toBeVisible();
 
     // De-emphasis must never remove function: the preference is still saved and
     // applies once the dispatcher lands, so the toggle stays live.
-    const sprintStart = section.getByRole('switch', {
-      name: /sprint started via email/i,
+    const milestone = section.getByRole('switch', {
+      name: /milestone reached via email/i,
     });
-    await sprintStart.click();
+    await milestone.click();
     await expect.poll(() => captures.patches.length).toBeGreaterThan(0);
-    expect(captures.patches[0]).toEqual({ matrix: { sprint_start: { email: false } } });
+    expect(captures.patches[0]).toEqual({ matrix: { milestone_reached: { email: false } } });
+  });
+
+  test('offers the risk and sprint rows as delivered, and saves a toggle (#3016)', async ({
+    page,
+  }) => {
+    const captures: Captures = { patches: [] };
+    await setup(page, captures);
+    await page.goto(`/projects/${PROJECT_ID}/settings/notifications`);
+
+    const section = page.locator('[data-settings-section="notifications"]');
+    for (const row of ['Risk created or escalated', 'Sprint started', 'Sprint closed']) {
+      // An exact name: an undelivered cell's name ends in "not delivered yet".
+      await expect(
+        section.getByRole('switch', { name: `${row} via In-app`, exact: true }),
+      ).toBeVisible();
+    }
+    await section
+      .getByRole('switch', { name: 'Risk created or escalated via In-app', exact: true })
+      .click();
+    await expect.poll(() => captures.patches.length).toBeGreaterThan(0);
+    expect(captures.patches[0]).toEqual({ matrix: { risk_created: { in_app: false } } });
   });
 
   test('labels the two columns with no delivery path (#3249)', async ({ page }) => {

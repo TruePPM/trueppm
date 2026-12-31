@@ -643,7 +643,7 @@ class ProjectNotificationPreferenceView(IdempotencyMixin, APIView):
         # self-consistent lie rather than a fix.
         #
         # `event_delivery` says which rows are actually wired to a dispatcher (#2904).
-        # Eight of the nine were not before #3016, and seven still are not: the
+        # Eight of the nine were not before #3016, and four still are not: the
         # matrix rendered them, they defaulted ON across in-app, email and Slack,
         # and toggling one had no effect in either direction. Reporting it as a
         # server fact lets a client label those rows instead of implying a

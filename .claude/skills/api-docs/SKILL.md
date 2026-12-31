@@ -115,7 +115,7 @@ wider thirds are what keeps shipping:
   matrix, and a default — none of which is a consumer. Verified instance: **eight of
   nine** `ProjectNotificationEventType` values were persisted, defaulted mostly ON
   across in-app/email/Slack, rendered in the settings UI, and dispatched by nothing
-  (seven still are, now defaulted OFF and reported `false` in `event_delivery`).
+  (four still are, now defaulted OFF and reported `false` in `event_delivery`).
   Grep each member name across the app tree and require a dispatch or read site, not
   just a definition and a default.
 - [ ] **Hard-coded nulls and always-empty fields.** A field pinned to `None` in the

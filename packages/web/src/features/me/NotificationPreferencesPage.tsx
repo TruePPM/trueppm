@@ -145,6 +145,25 @@ const EVENT_LABELS: Record<string, { title: string; example: string }> = {
     title: 'When a task you added to a sprint is accepted or rejected',
     example: '“A task you added to Sprint 4 was rejected by Sam Lee”',
   },
+  // #3016: project-wide events. They also need the matching row in that project's
+  // own notification settings, which is off until the member turns it on, so each
+  // title says so: an "on" switch here alone sends nothing.
+  'risk.opened': {
+    title: 'When a risk is logged, in projects where you turned this on',
+    example: '“New risk: Crane delay”',
+  },
+  'risk.escalated': {
+    title: 'When a risk’s severity rises, in projects where you turned this on',
+    example: '“Risk escalated: Crane delay”',
+  },
+  'sprint.activated': {
+    title: 'When a sprint starts, in projects where you turned this on',
+    example: '“Sprint started: Sprint 4”',
+  },
+  'sprint.closed': {
+    title: 'When a sprint closes, in projects where you turned this on',
+    example: '“Sprint closed: Sprint 4”',
+  },
   'sprint.commitment_at_risk': {
     title: 'When committed work is at risk of missing the sprint end',
     example: '“2 committed tasks at risk of missing the end of Sprint 4”',

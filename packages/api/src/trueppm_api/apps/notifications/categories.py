@@ -76,6 +76,12 @@ _EVENT_TYPE_CATEGORY: dict[str, str] = {
     # item count is context for a project-level change, not the thing that
     # changed. Contrast PLAN_AMENDED above, where a single task IS the subject.
     NotificationEventType.PROJECT_CONFIG_CHANGED.value: CATEGORY_PROJECT,
+    # `project` (#3016): offered to the whole membership and about the project, not
+    # about work the recipient is on.
+    NotificationEventType.RISK_OPENED.value: CATEGORY_PROJECT,
+    NotificationEventType.RISK_ESCALATED.value: CATEGORY_PROJECT,
+    NotificationEventType.SPRINT_ACTIVATED.value: CATEGORY_PROJECT,
+    NotificationEventType.SPRINT_CLOSED.value: CATEGORY_PROJECT,
     NotificationEventType.PROGRAM_HEALTH_DIGEST.value: CATEGORY_DIGESTS,
     NotificationEventType.RESOURCE_OVERALLOCATION_DIGEST.value: CATEGORY_DIGESTS,
     # `project`, not a new category (#3645): both events are project/program

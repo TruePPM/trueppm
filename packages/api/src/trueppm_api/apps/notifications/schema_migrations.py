@@ -104,6 +104,37 @@ def _project_notification_matrix_v1_to_v2(payload: Mapping[str, Any]) -> dict[st
     return upgraded
 
 
-register_surface(SURFACE_PROJECT_NOTIFICATION_MATRIX, current_version=2)
+#: What #522 seeded for the three rows #3016 later wired as opt-in, a frozen snapshot.
+#: Every row created before #2904 stores exactly these cells.
+_PRE_2904_OPT_IN_SEEDS: dict[str, dict[str, bool]] = {
+    "risk_created": {"in_app": True, "email": True, "slack": True, "mobile_push": True},
+    "sprint_start": {"in_app": True, "email": True, "slack": True, "mobile_push": False},
+    "sprint_end": {"in_app": True, "email": True, "slack": True, "mobile_push": False},
+}
+
+
+def _project_notification_matrix_v2_to_v3(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Read an untouched 0.2 or 0.3 risk or sprint seed as off (#3016).
+
+    These rows are opt-in. A matrix created before #2904 was seeded with them on while
+    nothing read them, so wiring the events would start sending project-wide notices to
+    members who never chose any. A row that still equals its seed exactly is read as
+    off on every channel. A row that differs in any cell was edited by the member and
+    is kept, as is every row seeded since #2904, which is already off.
+
+    The cost: a member who left the seed alone because they wanted it, or who set
+    exactly those cells by hand, has to turn the row on once.
+    """
+    upgraded: dict[str, Any] = {
+        evt: dict(chans) if isinstance(chans, dict) else chans for evt, chans in payload.items()
+    }
+    for event_type, seed in _PRE_2904_OPT_IN_SEEDS.items():
+        if upgraded.get(event_type) == seed:
+            upgraded[event_type] = dict.fromkeys(seed, False)
+    return upgraded
+
+
+register_surface(SURFACE_PROJECT_NOTIFICATION_MATRIX, current_version=3)
 register_migration(SURFACE_PROJECT_NOTIFICATION_MATRIX, 0, _project_notification_matrix_v0_to_v1)
 register_migration(SURFACE_PROJECT_NOTIFICATION_MATRIX, 1, _project_notification_matrix_v1_to_v2)
+register_migration(SURFACE_PROJECT_NOTIFICATION_MATRIX, 2, _project_notification_matrix_v2_to_v3)

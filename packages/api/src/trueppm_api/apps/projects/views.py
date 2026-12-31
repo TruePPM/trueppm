@@ -255,6 +255,12 @@ from trueppm_api.apps.projects.program_schedule import (
     enqueue_after_cross_edge_change,
     enqueue_merged_set_recompute,
 )
+from trueppm_api.apps.projects.project_event_notices import (
+    notify_risk_escalated,
+    notify_risk_opened,
+    notify_risks_imported,
+    notify_sprint_started,
+)
 from trueppm_api.apps.projects.refusal_codes import (
     CAPABILITY_DEPENDENCIES,
     BulkRefusalCode,
@@ -14745,6 +14751,7 @@ class RiskViewSet(
             transaction.on_commit(
                 lambda: _dispatch_webhooks(project_id_str, "risk.opened", opened_payload)
             )
+            notify_risk_opened(instance, actor=self.request.user)
 
     def perform_update(self, serializer: BaseSerializer[Risk]) -> None:
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
@@ -14791,6 +14798,7 @@ class RiskViewSet(
             transaction.on_commit(
                 lambda: _dispatch_webhooks(project_id, "risk.escalated", escalated_payload)
             )
+            notify_risk_escalated(instance, previous_severity=old_severity, actor=self.request.user)
         if old_status != RiskStatus.CLOSED and instance.status == RiskStatus.CLOSED:
             closed_payload = _risk_webhook_payload(instance, source="api")
             transaction.on_commit(
@@ -14919,7 +14927,7 @@ class RiskViewSet(
         # Create via the model's normal save() path (not bulk_create) so each
         # risk gets its short_id / server_version / sync invariants. Bounded by
         # MAX_ROWS, so the per-row query cost is acceptable for a one-time import.
-        created_ids: list[str] = []
+        created: list[Risk] = []
         with transaction.atomic():
             for draft in plan.drafts:
                 risk = Risk.objects.create(
@@ -14937,11 +14945,12 @@ class RiskViewSet(
                     contingency=draft.contingency,
                     owner=draft.owner,
                 )
-                created_ids.append(str(risk.pk))
+                created.append(risk)
+            notify_risks_imported(project, created, actor=creator)
 
-        if created_ids:
+        if created:
             project_id = str(project.pk)
-            ids = created_ids
+            ids = [str(risk.pk) for risk in created]
             transaction.on_commit(
                 lambda: broadcast_board_event(
                     project_id, "risks_imported", {"count": len(ids), "ids": ids}
@@ -14950,7 +14959,7 @@ class RiskViewSet(
 
         return Response(
             {
-                "imported": len(created_ids),
+                "imported": len(created),
                 "skipped": plan.skipped,
                 "errors": [asdict(issue) for issue in plan.errors],
                 "warnings": [asdict(issue) for issue in plan.warnings],
@@ -20701,6 +20710,7 @@ class SprintViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVi
             transaction.on_commit(
                 lambda: _dispatch_webhooks(project_id_str, "sprint.activated", activated_payload)
             )
+            notify_sprint_started(sprint, actor=request.user)
             # ADR-0074: recompute the linked milestone's rollup so the Gantt
             # reflects the now-active sprint immediately. No-op when the
             # sprint has no target milestone.
