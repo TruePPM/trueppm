@@ -448,7 +448,11 @@ Mutation testing proves the suite's assertions catch regressions rather than mer
 executing lines. In 0.4 its scope is `models.py`, `derive.py`, and `cli.py`, and **the
 `engine/` package — the CPM and Monte Carlo core — is out of scope.** The score floor
 within that scope does gate: `MUTATION_MIN` is 0.95 against observed nightly scores of
-96.1–97.2%, and a run below it reds. From 0.5 the run will be weekly rather than nightly, once a maintainer creates the weekly pipeline schedule (`MUTATION_TEST=true`); until then it does not run.
+96.1–97.2%, and a run below it reds. The 0.4 line ran it nightly; on `main` it now runs
+weekly, on a Saturday pipeline schedule that sets `MUTATION_TEST=true`. The first sharded
+weekly run (2026-12-26) failed: the three non-engine modules scored 94.6% against the
+95.0% floor, while the engine modules passed at 92.5% against their 90.0% floor
+([#5377](https://gitlab.com/trueppm/trueppm/-/issues/5377)).
 
 Mutation testing lands on the first two engine modules in 0.5, `engine/calendar_math.py`
 and `engine/digraph.py`, which every date and ordering computation runs through, scored

@@ -3864,13 +3864,11 @@ scheduler:mutation:shard:
   # non-blocking: nothing starts by itself. The weekly run is the gate, so a score
   # drop can now merge and surface up to a week later (#4146 is that case).
   #
-  # SCHEDULE SETUP (done by a maintainer in the GitLab UI; this file cannot create
-  # it, so check Build > Pipeline schedules before assuming it exists):
-  # `0 3 * * 6` America/New_York on main, a day away from the Visiban weekly
-  # run (Sunday 05:00, same machines), with the nightly's variables
+  # SCHEDULE (kept in the GitLab UI; this file cannot create it): id 4647104,
+  # `0 2 * * 6` America/New_York on main, with the nightly's variables
   # (SONAR_SCHEDULED, SSO_NIGHTLY, REGISTRY_NIGHTLY, all "true") plus
   # MUTATION_TEST=true. A schedule on main picks up every main job (#5362), so the
-  # nightly moves to `30 1 * * 0-5`.
+  # nightly (`0 2 * * 1-5`) skips Saturday.
   #
   # SHARDS. scripts/mutation_shards.py SCOPES owns the count: 1 beachhead job
   # (models.py, derive.py, cli.py) + 4 engine jobs, and `parallel:` below must

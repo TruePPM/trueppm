@@ -48,9 +48,9 @@ BATCH = ("rbac-check", "perf-check", "broadcast-check", "migration-check")
 # Repo scripts a tag-pipeline block runs that are deliberately NOT on the floor, with why. The
 # self-test fails on any other script a tag block references that no `strict` glob covers.
 TAG_SCRIPT_EXEMPT = {
-    "scripts/check-mermaid-rendered.sh": "docs build assertion; publishes nothing",
-    "scripts/ci/fetch-conformance-inputs.py": "conformance report input; publishes nothing",
-    "scripts/gen-scheduler-conformance-report.py": "conformance report; publishes nothing",
+    "scripts/check-mermaid-rendered.sh": "docs build assertion; uploads nothing",
+    "scripts/ci/fetch-conformance-inputs.py": "conformance report input; uploads nothing itself",
+    "scripts/gen-scheduler-conformance-report.py": "conformance report; uploads nothing itself",
 }
 SCRIPT_REF_RE = re.compile(r"(?<![\w.-])(scripts/[\w./-]+\.(?:sh|py|json))")
 
