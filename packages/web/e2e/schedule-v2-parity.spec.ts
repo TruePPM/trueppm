@@ -303,3 +303,47 @@ for (const width of [1440, 1280, 1024, 768]) {
       .toBe(0);
   });
 }
+
+test('the header toggle opens every phase, then folds them all (#5658)', async ({ page }) => {
+  await open(page);
+  const header = page.getByRole('columnheader', { name: 'Item', exact: true });
+  await expect(page.getByText('Past child', { exact: true })).toHaveCount(0);
+
+  await header.getByRole('button', { name: /^Expand all$/ }).click();
+  await expect(page.getByText('Past child', { exact: true })).toBeVisible();
+  await expect(page.getByText('All items expanded.')).toHaveCount(1);
+
+  await header.getByRole('button', { name: /^Collapse all$/ }).click();
+  await expect(page.getByText('Past child', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Design review', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Current phase', { exact: true })).toBeVisible();
+
+  // The same two acts live in More.
+  await runScheduleAction(page, 'Expand all');
+  await expect(page.getByText('Design review', { exact: true })).toBeVisible();
+});
+
+test('folding is off while showing items with no committed start (#5658)', async ({ page }) => {
+  await open(page, {
+    tasks: [
+      ...TASKS,
+      row('now3', '2.3', 'Uncommitted item', 13, 15, {
+        parent_id: 'now',
+        planned_start: null,
+        status: 'IN_PROGRESS',
+      }),
+    ],
+  });
+  await page.getByTestId('schedule-no-start-filter').click();
+  const toggle = page
+    .getByRole('columnheader', { name: 'Item', exact: true })
+    .getByRole('button', { name: /^(Expand|Collapse) all$/ });
+  await expect(toggle).toHaveAttribute('aria-disabled', 'true');
+  const menu = await openScheduleMore(page);
+  for (const name of ['Expand all', 'Collapse all']) {
+    await expect(menu.getByRole('menuitem', { name, exact: true })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  }
+});

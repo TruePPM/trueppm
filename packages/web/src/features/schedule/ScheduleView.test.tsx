@@ -4828,3 +4828,78 @@ describe('ScheduleView — gates while links or full rows are not loaded (#3382)
     expect(toast()).toBe(linksRefusal('error'));
   });
 });
+
+describe.each([false, true])('ScheduleView \u2014 fold all (#5658), shell v2 %s', (v2) => {
+  const row = (id: string, wbs: string, over: Partial<Task> = {}): Task => ({
+    ...FIXTURE_TASKS.find((t) => t.id === 't2')!,
+    id,
+    name: id,
+    wbs,
+    parentId: null,
+    ...over,
+  });
+  const kids = Array.from({ length: 12 }, (_, i) =>
+    row(`k${i + 1}`, `1.${i + 2}`, { parentId: 'phase' }),
+  );
+  const occurrences = Array.from({ length: 3 }, (_, i) =>
+    row(`o${i + 1}`, `${i + 3}`, { recurrenceTemplateId: 'standup' }),
+  );
+  const all = [
+    row('phase', '1', { isSummary: true }),
+    row('sub', '1.1', { isSummary: true, parentId: 'phase' }),
+    row('deep', '1.1.1', { parentId: 'sub' }),
+    ...kids,
+    row('standup', '2'),
+    ...occurrences,
+  ];
+  const listed = () => panelRenders[panelRenders.length - 1];
+  const control = () =>
+    (
+      panelProps as unknown as {
+        foldAll?: { allOpen: boolean; disabled: boolean; onToggle: () => void };
+      }
+    ).foldAll;
+
+  beforeEach(() => {
+    act(() => setFeatureFlag('shell_v2', v2));
+    mockTasks = all;
+    mockLinks = [];
+  });
+  afterEach(() => {
+    act(() => setFeatureFlag('shell_v2', false));
+  });
+
+  it('opens every row, then folds every level and restores the cap', async () => {
+    renderSchedule();
+    await screen.findByText('standup');
+    act(() => useWbsStore.getState().toggle('sub'));
+    act(() => useWbsStore.getState().expand([]));
+    if (control()!.allOpen) act(() => control()!.onToggle());
+    expect(control()!.allOpen).toBe(false);
+
+    act(() => control()!.onToggle());
+    expect([...listed()].sort()).toEqual(all.map((t) => t.id).sort());
+    expect(control()!.allOpen).toBe(true);
+    expect(screen.getByText('All items expanded.')).toBeInTheDocument();
+
+    act(() => control()!.onToggle());
+    expect(listed()).toEqual(['phase', 'standup']);
+    expect(screen.getByText('All items collapsed.')).toBeInTheDocument();
+    // Non-summary ids stay, so a row gaining its first child shows it.
+    expect(useWbsStore.getState().expandedIds.has('standup')).toBe(true);
+    expect(useWbsStore.getState().expandedIds.has('phase')).toBe(false);
+    expect(useWbsStore.getState().expandedIds.has('sub')).toBe(false);
+
+    // Reopening the phase shows the capped list again (v2 only has a cap).
+    act(() => useWbsStore.getState().toggle('phase'));
+    const children = listed().filter((id) => id === 'sub' || id.startsWith('k'));
+    expect(children).toHaveLength(v2 ? 10 : 13);
+  });
+
+  it('offers no control on a plan with no summaries', async () => {
+    mockTasks = [row('standup', '1')];
+    renderSchedule();
+    await screen.findByText('standup');
+    expect(control()).toBeUndefined();
+  });
+});

@@ -352,6 +352,9 @@ export interface ScheduleToolbarV2Props {
   columns: { key: string; label: string; visible: boolean }[];
   onToggleColumn: (key: string) => void;
   onExpandAll: () => void;
+  onCollapseAll: () => void;
+  /** Nothing to fold, or folds are ignored: both rows are listed but disabled (#5658). */
+  foldDisabled?: boolean;
   dependencyLinesShown: boolean;
   onToggleDependencyLines: () => void;
   exportItems: { label: string; onSelect: () => void; disabled?: boolean }[];
@@ -369,7 +372,7 @@ export interface ScheduleToolbarV2Props {
   /**
    * Phone layout (<768px, #5106): the list beneath draws no zoomable canvas,
    * no baseline bars, no dependency arrows, no columns and no folding outline,
-   * so Zoom, Baseline, Group, Expand all, Dependency links and Columns are not
+   * so Zoom, Baseline, Group, Expand all, Collapse all, Dependency links and Columns are not
    * offered there — a control that does nothing is worse than an absent one.
    */
   phone?: boolean;
@@ -509,7 +512,18 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
   // The phone list has no outline to fold, no arrows and no columns, so the rows
   // that act on those are not offered there (see `phone`).
   const outlineRows: V2MenuItem[] = [
-    { kind: 'item', label: 'Expand all', onSelect: props.onExpandAll },
+    {
+      kind: 'item',
+      label: 'Expand all',
+      onSelect: props.onExpandAll,
+      disabled: props.foldDisabled,
+    },
+    {
+      kind: 'item',
+      label: 'Collapse all',
+      onSelect: props.onCollapseAll,
+      disabled: props.foldDisabled,
+    },
     {
       kind: 'checkbox',
       label: 'Dependency links',

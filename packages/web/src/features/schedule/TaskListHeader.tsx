@@ -5,6 +5,41 @@ import { Tooltip } from '@/components/Tooltip';
 import { ABBREVIATIONS } from '@/lib/abbreviations';
 import { ROW_VOCABULARY } from './rowVocabulary';
 import { FloatHelp } from './FloatHelp';
+import { ChevronDownIcon, ChevronRightIcon } from '@/components/Icons';
+import { useRowMetrics } from '@/hooks/useRowHeight';
+
+/** The header's one control that folds or opens the whole outline (#5658). */
+export interface FoldAllControl {
+  /** Every summary is open, nothing is capped and no series is folded. */
+  allOpen: boolean;
+  /** True while folds are ignored (the no-committed-start filter). */
+  disabled: boolean;
+  onToggle: () => void;
+}
+
+const FOLDING_OFF_REASON = 'Folding is off while showing items with no committed start';
+
+function FoldAllButton({ allOpen, disabled, onToggle }: FoldAllControl) {
+  const { coarse } = useRowMetrics();
+  const name = allOpen ? 'Collapse all' : 'Expand all';
+  const Chevron = allOpen ? ChevronDownIcon : ChevronRightIcon;
+  return (
+    <Tooltip content={disabled ? FOLDING_OFF_REASON : name} describe={disabled}>
+      <button
+        type="button"
+        aria-label={name}
+        aria-disabled={disabled || undefined}
+        onClick={disabled ? undefined : onToggle}
+        className={`shrink-0 inline-flex items-center justify-center mr-1 rounded-control
+          text-neutral-text-secondary hover:text-neutral-text-primary
+          focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset
+          focus-visible:ring-brand-primary ${coarse ? 'w-11 h-11 ml-0' : 'w-6 h-6 ml-1'}`}
+      >
+        <Chevron className="h-3.5 w-3.5" aria-hidden="true" />
+      </button>
+    </Tooltip>
+  );
+}
 
 interface ResizeHandleProps {
   colKey: ColumnKey;
@@ -153,6 +188,8 @@ interface Props {
   nudgeReserve: number;
   /** Shared upper bound for the Task column — see `ResizeHandle` (#2960). */
   maxTaskWidth?: number;
+  /** Absent when there is nothing to fold: no summaries, blank project, loading. */
+  foldAll?: FoldAllControl;
 }
 
 export function TaskListHeader({
@@ -162,6 +199,7 @@ export function TaskListHeader({
   gripReserve,
   nudgeReserve,
   maxTaskWidth,
+  foldAll,
 }: Props) {
   // The outline header must be exactly as tall as the canvas's header band —
   // the date ruler plus the cadence rail when one is drawn. It was a hardcoded
@@ -206,7 +244,9 @@ export function TaskListHeader({
           Reading it from the module is what makes that a mechanism rather than a
           third hand sweep (#3031). */}
       <span
-        className="relative pl-2 truncate shrink-0"
+        // With the fold-all button the padding goes: its own margin centers it over a
+        // level-1 caret.
+        className={`relative truncate shrink-0 ${foldAll ? 'flex items-center' : 'pl-2'}`}
         style={{ width: widths.task }}
         role="columnheader"
         // The only one of the eight columns that had no explicit accessible
@@ -218,6 +258,7 @@ export function TaskListHeader({
         // construction rather than by the two happening to agree.
         aria-label={ROW_VOCABULARY.header.rowColumn}
       >
+        {foldAll && <FoldAllButton {...foldAll} />}
         {ROW_VOCABULARY.header.rowColumn}
         <ResizeHandle
           colKey="task"

@@ -14,7 +14,7 @@ import {
 } from './scheduleConstants';
 import type { ColumnWidths } from '@/hooks/useColumnWidths';
 import { useScheduleStore } from '@/stores/scheduleStore';
-import { TaskListHeader } from './TaskListHeader';
+import { TaskListHeader, type FoldAllControl } from './TaskListHeader';
 import { TaskListRow } from './TaskListRow';
 import { BlankOutlineDraftRow } from './buildMode/BlankOutlineDraftRow';
 import { ScheduleSeedingOutlineRows } from './ScheduleSeedingState';
@@ -165,6 +165,8 @@ function PendingTaskRow({ name, leftReserve }: { name: string; leftReserve: numb
 export type { TaskDepChips };
 
 interface Props {
+  /** The header's fold-all toggle (#5658); absent when there is nothing to fold. */
+  foldAll?: FoldAllControl;
   tasks: Task[];
   /** Map of taskId → taskName for tasks pending scheduler assignment. */
   pendingTaskIds?: Map<string, string>;
@@ -382,6 +384,7 @@ export function TaskListPanel({
   bottomReserve = 0,
   readOnly = false,
   maxTaskWidth,
+  foldAll,
 }: Props) {
   // 28px on a mouse, 44px on a coarse pointer (#2997). This is the DOM half of
   // the pitch the canvas engine paints on; both resolve from one binding.
@@ -525,7 +528,23 @@ export function TaskListPanel({
   // real row (WCAG 2.1.1). Arrow Up/Down move the stop via each row's own focus
   // traversal (its onFocus reports back here); Home/End jump to the edges below.
   const [activeRowId, setActiveRowId] = useState<string | null>(null);
-  const activeRowIdResolved = activeRowId ?? tasks[0]?.id ?? null;
+  // A row can leave the list under the stop (a fold, a filter). Its WBS path is kept so
+  // the stop can move to the nearest ancestor still listed rather than to nothing.
+  const activeTask = useMemo(() => tasks.find((t) => t.id === activeRowId), [tasks, activeRowId]);
+  const [lastActiveWbs, setLastActiveWbs] = useState('');
+  if (activeTask && activeTask.wbs !== lastActiveWbs) setLastActiveWbs(activeTask.wbs);
+  const activeRowIdResolved = useMemo(() => {
+    if (activeTask) return activeTask.id;
+    let ancestor: Task | undefined;
+    if (activeRowId !== null) {
+      for (const t of tasks) {
+        if (lastActiveWbs.startsWith(`${t.wbs}.`) && t.wbs.length > (ancestor?.wbs.length ?? 0)) {
+          ancestor = t;
+        }
+      }
+    }
+    return ancestor?.id ?? tasks[0]?.id ?? null;
+  }, [activeTask, activeRowId, lastActiveWbs, tasks]);
 
   // Deferred focus target for Home/End: the edge row is often outside the
   // virtualized window, so we scroll to it and focus once it mounts. Mirrors the
@@ -607,6 +626,7 @@ export function TaskListPanel({
         gripReserve={gripReserve}
         nudgeReserve={nudgeReserve}
         maxTaskWidth={maxTaskWidth}
+        foldAll={foldAll}
       />
 
       {/* Blank project (#2733): the outline opens with a LIVE row and the caret

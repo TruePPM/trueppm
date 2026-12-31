@@ -10,7 +10,7 @@
  * - **Inline** — Today, Baseline. In the bar at 1440, demoted
  *   into the overflow as the bar narrows. Critical-only is gone: critical is a shared
  *   filter key, set in Filter.
- * - **Overflow** — Group, Columns, Expand all, Dependency links (the design's "Link mode": it shows or hides the arrows, so it is named for what it does), Export. Always in
+ * - **Overflow** — Group, Columns, Expand all, Collapse all, Dependency links (the design's "Link mode": it shows or hides the arrows, so it is named for what it does), Export. Always in
  *   the labeled overflow; the overflow's accessible name carries the count.
  *
  * The legend is information, not a control (rule 343 (e): a readout may only
@@ -160,7 +160,14 @@ export function resolveV2Composition(step: number): ScheduleV2Composition {
 }
 
 /** The commands that live in the overflow at every width. */
-export const ALWAYS_OVERFLOW = ['group', 'columns', 'expandAll', 'linkMode', 'export'] as const;
+export const ALWAYS_OVERFLOW = [
+  'group',
+  'columns',
+  'expandAll',
+  'collapseAll',
+  'linkMode',
+  'export',
+] as const;
 export type DemotableCommand = 'baseline' | 'today';
 
 /**
@@ -182,8 +189,8 @@ export function demotedCommands(
  * How many commands the overflow menu holds right now — counted from what it
  * renders, never from `ALWAYS_OVERFLOW`'s length. Group is offered only with
  * edit rights, and Columns and Export only when they have a row to show, so a
- * fixed count would name items a reader cannot find. Expand all and
- * Dependency links are always present.
+ * fixed count would name items a reader cannot find. Expand all, Collapse all
+ * and Dependency links are always present on the desktop.
  */
 export function overflowCommandCount(present: {
   group: boolean;
@@ -192,13 +199,13 @@ export function overflowCommandCount(present: {
   demoted: number;
   /** The v1 acts carried into the overflow (#5106), one per row rendered. */
   actions?: number;
-  /** Expand all and Dependency links; absent on the phone list (#5106). */
+  /** Expand all, Collapse all and Dependency links; absent on the phone list (#5106). */
   outlineControls?: boolean;
 }): number {
   return (
     (present.group ? 1 : 0) +
     (present.columns ? 1 : 0) +
-    (present.outlineControls === false ? 0 : 2) +
+    (present.outlineControls === false ? 0 : 3) +
     (present.exportItems ? 1 : 0) +
     present.demoted +
     (present.actions ?? 0)

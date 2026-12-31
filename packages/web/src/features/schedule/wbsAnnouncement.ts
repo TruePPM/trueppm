@@ -23,3 +23,7 @@ export function formatToggleAnnouncement(
   const count = formatContainmentCount(childCount, !wasExpanded);
   return count ? `${label} ${verb}, ${count}.` : `${label} ${verb}.`;
 }
+
+/** Spoken when the whole outline is opened or folded at once (#5658). */
+export const EXPAND_ALL_ANNOUNCEMENT = 'All items expanded.';
+export const COLLAPSE_ALL_ANNOUNCEMENT = 'All items collapsed.';
