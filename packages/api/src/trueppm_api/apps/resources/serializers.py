@@ -761,6 +761,26 @@ _OVERAGE_FIELDS = (
 )
 
 
+class ResourcePreviewSerializer(ResourceSerializer):
+    """The create body, checked before anything is saved.
+
+    A subclass so that the preview refuses exactly what the create refuses. The name is
+    the one exception: the form asks while it is still being typed.
+    """
+
+    name = serializers.CharField(required=False, allow_blank=True, max_length=255)
+
+
+class ResourcePreviewResultSerializer(serializers.Serializer[dict[str, Any]]):
+    """What the server would say about a resource that is not saved."""
+
+    resource_kind = serializers.ChoiceField(choices=ResourceKind.choices)
+    review = ReviewLimitSerializer(
+        allow_null=True,
+        help_text="As `review` would read after the save. Null for a person.",
+    )
+
+
 class ProjectResourceSerializer(serializers.ModelSerializer[ProjectResource]):
     """Read/write serializer for project roster membership.
 

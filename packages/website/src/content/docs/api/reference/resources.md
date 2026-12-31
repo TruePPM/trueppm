@@ -10,6 +10,7 @@ documentedFor: "0.5"
 |--------|------|-------------|
 | GET | `/api/v1/resources/` | List (per-user throttle: 60 req/min) |
 | POST | `/api/v1/resources/` | Create |
+| POST | `/api/v1/resources/preview/` | Work out `review` for a resource that is not saved. Writes nothing — **workspace Admin**. See [Preview before saving](#preview-before-saving) |
 | GET | `/api/v1/resources/{id}/` | Retrieve |
 | PUT / PATCH | `/api/v1/resources/{id}/` | Update |
 | DELETE | `/api/v1/resources/{id}/` | Soft-delete (deactivate) — also removes the resource from every project roster; **workspace Admin only from 0.4** |
@@ -99,6 +100,31 @@ and `reason` names it: `no_throughput`, `no_review_minutes` or `no_review_hours`
 - A roster `units_override` for one is a whole number of tasks at once on that project, `0`
   or more.
 - `GET /api/v1/resources/?resource_kind=person` returns one kind.
+
+#### Preview before saving
+
+`POST /api/v1/resources/preview/` takes the body of a create, with `name` optional, and
+returns the verdict the create would. It refuses the same values with the same errors, needs
+the same role, and saves nothing. The limit is 60 requests a minute for each user, counted
+apart from the Directory's.
+
+```json
+{
+  "resource_kind": "ai_agent",
+  "review": {
+    "status": "review_bound",
+    "reason": null,
+    "throughput": "12.00",
+    "review_hours_per_day": "2.00",
+    "review_minutes_per_unit": "15.00",
+    "review_rate": "8.00",
+    "effective_rate": "8.00"
+  }
+}
+```
+
+`review` is `null` for a person. An API token with full scope may call it; a read-only MCP
+token may not, as it may not create the resource.
 
 #### Changing the kind
 

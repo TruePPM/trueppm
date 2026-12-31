@@ -119,7 +119,10 @@ linked to its entry on the Agents page. The link is a label and gives the agent 
 
 A workspace Admin will add one from the Directory: **+ Add resource**, then pick the **Kind**.
 The form will show only the fields that kind has, and a **How it appears** card with the
-numbers entered so far. The review limit is worked out when you save. There is no "Always on"
+numbers entered so far. The card will also give the server's verdict on them, before you save:
+the effective rate, whether review limits it, or which number is missing. While you type, the
+earlier verdict will stay up, marked as from the earlier numbers. If the server cannot be
+reached, the card will say so and show no rate. There is no "Always on"
 calendar preset: pick an existing calendar, or keep the workspace default.
 
 In the Directory, on the Team tab, in the load grids and on the allocation views, these

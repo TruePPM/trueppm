@@ -1,0 +1,66 @@
+import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { apiClient } from '@/api/client';
+import type { ResourcePreviewResult, ReviewLimit } from '@/api/types';
+import { createBody, type CreateResourcePayload } from './useResources';
+import { useOnlineStatus } from './useOnlineStatus';
+
+/** Long enough that typing a number asks once, short enough to feel immediate. */
+const PREVIEW_DELAY_MS = 350;
+
+export interface ResourcePreviewState {
+  /** The server's last verdict for this kind; undefined while there is none to show. */
+  review: ReviewLimit | null | undefined;
+  /** `review` answers an earlier version of the form, and a newer answer is on its way. */
+  isStale: boolean;
+  error: Error | null;
+  isOffline: boolean;
+  retry: () => void;
+}
+
+/**
+ * The review verdict for a resource that is not saved (`POST /resources/preview/`, which
+ * writes nothing), asked for once the form stops changing.
+ *
+ * The key is the whole body, so an answer can never be shown as current for other
+ * numbers. The previous answer stays up, marked stale, while the next one loads; it is
+ * dropped on an error, offline, and on a change of kind, when it says nothing true.
+ */
+export function useResourcePreview(payload: CreateResourcePayload): ResourcePreviewState {
+  const kind = payload.kind ?? 'person';
+  // The name and job role change nothing here, so typing them must not ask again.
+  const body = JSON.stringify(createBody({ ...payload, name: '', jobRole: '' }));
+  const [settled, setSettled] = useState(body);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(body), PREVIEW_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [body]);
+  const isOffline = !useOnlineStatus();
+  const isSettled = settled === body;
+
+  const query = useQuery({
+    queryKey: ['resource-preview', kind, body],
+    queryFn: async ({ signal }) => {
+      const res = await apiClient.post<ResourcePreviewResult>(
+        '/resources/preview/',
+        JSON.parse(body),
+        { signal },
+      );
+      return res.data;
+    },
+    enabled: isSettled && !isOffline,
+    retry: false,
+    gcTime: 0,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === kind ? previous : undefined,
+  });
+
+  const failed = query.isError && !query.isFetching && isSettled;
+  return {
+    review: isOffline || query.isError ? undefined : query.data?.review,
+    isStale: query.isPlaceholderData || !isSettled,
+    error: failed && !isOffline ? query.error : null,
+    isOffline,
+    retry: () => void query.refetch(),
+  };
+}

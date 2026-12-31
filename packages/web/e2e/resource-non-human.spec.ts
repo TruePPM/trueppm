@@ -85,6 +85,27 @@ async function setup(page: Page) {
   let created = false;
   await page.route('**/api/v1/resources/**', async (route) => {
     const request = route.request();
+    if (new URL(request.url()).pathname.endsWith('/resources/preview/')) {
+      const body = request.postDataJSON() as Record<string, unknown>;
+      if (body.throughput === '13') {
+        await route.abort();
+        return;
+      }
+      if (body.throughput === undefined) {
+        const review = {
+          ...BOT.review,
+          status: 'not_computable',
+          reason: 'no_throughput',
+          throughput: null,
+          review_rate: null,
+          effective_rate: null,
+        };
+        await route.fulfill({ json: { resource_kind: 'ai_agent', review } });
+        return;
+      }
+      await route.fulfill({ json: { resource_kind: 'ai_agent', review: BOT.review } });
+      return;
+    }
     if (request.method() === 'POST') {
       posted.push(request.postDataJSON() as Record<string, unknown>);
       if (posted.length === 1) {
@@ -131,8 +152,17 @@ for (const viewport of [
       await page.getByRole('radio', { name: 'AI agent' }).check();
       await expect(page.getByRole('textbox', { name: 'Email' })).toHaveCount(0);
       await page.getByRole('textbox', { name: 'Name' }).fill('Planner bot');
-      await page.getByRole('spinbutton', { name: /Throughput/ }).fill('12');
-      await expect(page.getByText('The review limit is worked out when you save.')).toBeVisible();
+      // The preview is the server's: a missing input, then no answer, then the rate.
+      await expect(page.getByText(/can’t be computed: no throughput is set/)).toBeVisible();
+      const throughput = page.getByRole('spinbutton', { name: /Throughput/ });
+      await throughput.fill('13');
+      await expect(page.getByText(/Couldn’t work out the review limit/)).toBeVisible();
+      await expect(page.getByText(/effective rate/)).toHaveCount(0);
+      const retry = page.getByRole('button', { name: 'Try again' });
+      expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await throughput.fill('12');
+      await expect(page.getByText(/limits the effective rate to 8.00 units a day/)).toBeVisible();
+      expect(posted).toHaveLength(0);
 
       // WCAG rules only: the v1 Directory page has no level-one heading of its own.
       const scan = await new AxeBuilder({ page })

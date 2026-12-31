@@ -72,6 +72,7 @@ from trueppm_api.apps.resources.models import (
     TaskResource,
     TaskSkillRequirement,
 )
+from trueppm_api.apps.resources.profile import review_limit
 from trueppm_api.apps.resources.serializers import (
     ProjectResourceDeleteConflictSerializer,
     ProjectResourceDeleteResponseSerializer,
@@ -79,6 +80,8 @@ from trueppm_api.apps.resources.serializers import (
     RateCoverageSerializer,
     ResourceAssignmentSerializer,
     ResourceLinkUserSerializer,
+    ResourcePreviewResultSerializer,
+    ResourcePreviewSerializer,
     ResourceRateResponseSerializer,
     ResourceRateSerializer,
     ResourceSerializer,
@@ -924,6 +927,13 @@ class ResourceCatalogThrottle(UserRateThrottle):
     rate = "60/min"
 
 
+class ResourcePreviewThrottle(UserRateThrottle):
+    """A bucket of its own: typing in the New resource form must not use up the catalog's."""
+
+    scope = "resource_preview"
+    rate = "60/min"
+
+
 def _compute_skill_fit(
     resource: Resource, requirements: list[TaskSkillRequirement]
 ) -> tuple[str, list[dict[str, object]]]:
@@ -1585,6 +1595,40 @@ class ResourceViewSet(
 
         serializer = self.get_serializer(resource)
         return Response(serializer.data)
+
+    @extend_schema(
+        summary="Work out the review limit for a resource that is not saved",
+        request=ResourcePreviewSerializer,
+        responses={200: ResourcePreviewResultSerializer},
+    )
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="preview",
+        throttle_classes=[ResourcePreviewThrottle],
+    )
+    def preview(self, request: Request) -> Response:
+        """Return the review verdict and effective rate a create would produce.
+
+        Takes the create body (``name`` may be left out) and refuses what the create
+        refuses. Same permission as the create. Writes nothing.
+        """
+        serializer = ResourcePreviewSerializer(
+            data=request.data, context=self.get_serializer_context()
+        )
+        serializer.is_valid(raise_exception=True)
+        attrs = serializer.validated_data
+        unsaved = Resource(
+            resource_kind=attrs.get("resource_kind", ResourceKind.PERSON),
+            throughput=attrs.get("throughput"),
+            review_hours_per_day=attrs.get("review_hours_per_day"),
+            review_minutes_per_unit=attrs.get("review_minutes_per_unit"),
+        )
+        return Response(
+            ResourcePreviewResultSerializer(
+                {"resource_kind": unsaved.resource_kind, "review": review_limit(unsaved)}
+            ).data
+        )
 
     @extend_schema(
         summary="Preview or set a resource's hourly cost rate",

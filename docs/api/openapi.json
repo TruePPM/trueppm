@@ -64194,6 +64194,151 @@
                 }
             }
         },
+        "/api/v1/resources/preview/": {
+            "post": {
+                "operationId": "v1_resources_preview_create",
+                "description": "Return the review verdict and effective rate a create would produce.\n\nTakes the create body (``name`` may be left out) and refuses what the create\nrefuses. Same permission as the create. Writes nothing.",
+                "summary": "Work out the review limit for a resource that is not saved",
+                "tags": [
+                    "resources"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ResourcePreviewRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ResourcePreviewRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ResourcePreviewRequest"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ResourcePreviewResult"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request was rejected. Either a field failed validation — in which case the body is keyed by field name with a list of messages — or the request was refused as a whole, in which case it carries ``detail`` and, when the failure is one a client is expected to handle rather than merely report, a stable ``code``. Branch on ``code`` **when it is a string**; a list or object under ``code`` or ``detail`` is field validation of the field of that name, not the envelope. ``detail`` is prose and may be reworded at any time. See the error reference for the code vocabulary.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                            "example": "Request body must be a JSON object."
+                                        },
+                                        "code": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                            "example": "invalid_body"
+                                        }
+                                    },
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ]
+            }
+        },
         "/api/v1/resources/rate-coverage/": {
             "get": {
                 "operationId": "v1_resources_rate_coverage_retrieve",
@@ -118192,6 +118337,118 @@
                 },
                 "required": [
                     "user"
+                ]
+            },
+            "ResourcePreviewRequest": {
+                "type": "object",
+                "description": "The create body, checked before anything is saved.\n\nA subclass so that the preview refuses exactly what the create refuses. The name is\nthe one exception: the form asks while it is still being typed.",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "email": {
+                        "type": "string",
+                        "maxLength": 254
+                    },
+                    "job_role": {
+                        "type": "string",
+                        "maxLength": 120
+                    },
+                    "employee_id": {
+                        "type": "string",
+                        "maxLength": 64
+                    },
+                    "calendar": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "max_units": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,2}(?:\\.\\d{0,2})?$"
+                    },
+                    "resource_kind": {
+                        "$ref": "#/components/schemas/ResourceKindEnum"
+                    },
+                    "throughput": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,8}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "concurrency": {
+                        "type": "integer",
+                        "maximum": 99,
+                        "minimum": 1,
+                        "nullable": true,
+                        "description": "Tasks a non-human resource holds at once. The same stored value as `max_units` (3 is `3.00`). Null for a person."
+                    },
+                    "review_hours_per_day": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,2}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "review_minutes_per_unit": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "reviewer": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "The person whose hours review the output. Present only for workspace Admins and for the reviewer."
+                    },
+                    "agent": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "The agent on the Agents page this resource stands for (`ai_agent` only). Present only for a workspace Admin in a signed-in session. Grants nothing."
+                    },
+                    "usage_ceiling": {
+                        "type": "integer",
+                        "maximum": 1000000000000000,
+                        "minimum": 1,
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "usage_ceiling_unit": {
+                        "nullable": true,
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/UsageCeilingUnitEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    }
+                }
+            },
+            "ResourcePreviewResult": {
+                "type": "object",
+                "description": "What the server would say about a resource that is not saved.",
+                "properties": {
+                    "resource_kind": {
+                        "$ref": "#/components/schemas/ResourceKindEnum"
+                    },
+                    "review": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ReviewLimit"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "As `review` would read after the save. Null for a person."
+                    }
+                },
+                "required": [
+                    "resource_kind",
+                    "review"
                 ]
             },
             "ResourceRateProject": {

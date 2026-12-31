@@ -1797,6 +1797,13 @@ export interface ReviewLimit {
   effective_rate: string | null;
 }
 
+/** `POST /resources/preview/`: the verdict on a resource that is not saved. */
+export interface ResourcePreviewResult {
+  resource_kind: ResourceKind;
+  /** Null for a person. */
+  review: ReviewLimit | null;
+}
+
 export interface RosterLoadPerson {
   resource_kind?: ResourceKind;
   /** Null for a person. */

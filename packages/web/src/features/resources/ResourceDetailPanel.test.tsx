@@ -1,10 +1,12 @@
 import { screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import userEvent from '@testing-library/user-event';
+import { AxiosError } from 'axios';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderWithProviders } from '@/test/utils';
 import { ResourceDetailPanel } from './ResourceDetailPanel';
 import type { OrgResource } from '@/hooks/useResources';
+import type { ReviewLimit } from '@/api/types';
 
 // Mock apiClient so resource-skill reads and the add mutation are controllable.
 const { getMock, postMock, patchMock, deleteMock } = vi.hoisted(() => ({
@@ -51,6 +53,16 @@ const RESOURCE_WIRE = {
   max_units: '1.0',
   is_deleted: false,
   skills: [],
+};
+
+const UNKNOWN_REVIEW: ReviewLimit = {
+  status: 'not_computable',
+  reason: 'no_review_minutes',
+  throughput: '12.00',
+  review_hours_per_day: null,
+  review_minutes_per_unit: null,
+  review_rate: null,
+  effective_rate: null,
 };
 
 const paginated = (results: object[]) => ({
@@ -514,14 +526,20 @@ describe('ResourceDetailPanel — create mode', () => {
 
   it('creates an AI agent with concurrency and no capacity units or email', async () => {
     const user = userEvent.setup();
-    postMock.mockResolvedValue({ data: { id: 'res-bot', max_units: '3.00', skills: [] } });
+    postMock.mockImplementation((url: string) =>
+      Promise.resolve({
+        data:
+          url === '/resources/preview/'
+            ? { resource_kind: 'ai_agent', review: UNKNOWN_REVIEW }
+            : { id: 'res-bot', max_units: '3.00', skills: [] },
+      }),
+    );
     renderCreate();
 
     await user.click(screen.getByRole('radio', { name: 'AI agent' }));
     expect(screen.queryByRole('textbox', { name: 'Email' })).not.toBeInTheDocument();
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Planner bot');
     await user.type(screen.getByRole('spinbutton', { name: /Throughput/ }), '12');
-    expect(screen.getByText('The review limit is worked out when you save.')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Create resource' }));
 
     await waitFor(() =>
@@ -534,6 +552,92 @@ describe('ResourceDetailPanel — create mode', () => {
         throughput: '12',
       }),
     );
+  });
+
+  describe('the verdict before saving (#5623)', () => {
+    const bound = (rate: string): ReviewLimit => ({
+      ...UNKNOWN_REVIEW,
+      status: 'review_bound',
+      reason: null,
+      review_rate: rate,
+      effective_rate: rate,
+    });
+    const throughput = () => screen.getByRole('spinbutton', { name: /Throughput/ });
+
+    async function openBot() {
+      renderCreate();
+      await userEvent.click(screen.getByRole('radio', { name: 'AI agent' }));
+    }
+
+    it('asks once the numbers settle, with the body the create would send', async () => {
+      postMock.mockResolvedValue({ data: { resource_kind: 'ai_agent', review: bound('8.00') } });
+      await openBot();
+      fireEvent.change(throughput(), { target: { value: '1' } });
+      fireEvent.change(throughput(), { target: { value: '12' } });
+      const asked = () =>
+        (postMock.mock.calls as [string, { throughput?: string }][])
+          .filter(([url]) => url === '/resources/preview/')
+          .map(([, body]) => body.throughput);
+      await waitFor(() => expect(asked()).toContain('12'));
+      expect(asked()).not.toContain('1');
+      expect(await screen.findByText(/limits the effective rate to 8.00 units/)).toBeVisible();
+    });
+
+    it('marks the earlier verdict as earlier until the next one arrives', async () => {
+      postMock.mockResolvedValue({ data: { resource_kind: 'ai_agent', review: bound('8.00') } });
+      await openBot();
+      await screen.findByText(/effective rate to 8.00/);
+      expect(screen.queryByText(/From the earlier numbers/)).not.toBeInTheDocument();
+      postMock.mockReturnValue(new Promise(() => {}));
+      fireEvent.change(throughput(), { target: { value: '5' } });
+      expect(screen.getByText('From the earlier numbers. Updating…')).toBeVisible();
+      expect(screen.getByText(/effective rate to 8.00/)).toBeVisible();
+    });
+
+    it('drops the verdict on a failure, offers a retry, and still lets you create', async () => {
+      const user = userEvent.setup();
+      postMock.mockResolvedValue({ data: { resource_kind: 'ai_agent', review: bound('8.00') } });
+      await openBot();
+      await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Planner bot');
+      await screen.findByText(/effective rate to 8.00/);
+      postMock.mockRejectedValue(new Error('Network Error'));
+      fireEvent.change(throughput(), { target: { value: '5' } });
+      expect(await screen.findByText(/Couldn’t work out the review limit/)).toBeVisible();
+      expect(screen.queryByText(/effective rate/)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Create resource' })).toBeEnabled();
+      postMock.mockResolvedValue({ data: { resource_kind: 'ai_agent', review: bound('2.00') } });
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(await screen.findByText(/effective rate to 2.00/)).toBeVisible();
+    });
+
+    it('gives the server’s reason for refusing the values, with no retry', async () => {
+      postMock.mockRejectedValue(
+        new AxiosError('Bad Request', '400', undefined, undefined, {
+          status: 400,
+          data: { concurrency: ['Concurrency must be between 1 and 99.'] },
+        } as never),
+      );
+      await openBot();
+      expect(
+        await screen.findByText('No review limit yet: Concurrency must be between 1 and 99.'),
+      ).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    });
+
+    it('says it is offline and shows no rate', async () => {
+      const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      await openBot();
+      expect(screen.getByText(/You’re offline/)).toBeVisible();
+      expect(screen.queryByText(/effective rate/)).not.toBeInTheDocument();
+      expect(postMock).not.toHaveBeenCalled();
+      online.mockRestore();
+    });
+
+    it('asks for nothing about a person', () => {
+      renderCreate();
+      expect(screen.queryByText(/review limit/i)).not.toBeInTheDocument();
+      expect(postMock).not.toHaveBeenCalled();
+    });
   });
 
   it('says a reviewer the caller was not sent is not shown, rather than none', () => {

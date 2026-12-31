@@ -244,19 +244,24 @@ export interface CreateResourcePayload {
   profile?: ProfileBody;
 }
 
+/** The create body, shared with the preview so both send the server the same thing. */
+export function createBody(payload: CreateResourcePayload): Record<string, unknown> {
+  return {
+    name: payload.name,
+    email: payload.email ?? '',
+    job_role: payload.jobRole ?? '',
+    ...(payload.kind && payload.kind !== 'person'
+      ? { resource_kind: payload.kind, ...payload.profile }
+      : { max_units: payload.maxUnits ?? 1.0 }),
+    ...(payload.calendarId && { calendar: payload.calendarId }),
+  };
+}
+
 export function useCreateResource() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: CreateResourcePayload) => {
-      const res = await apiClient.post<ApiResource>('/resources/', {
-        name: payload.name,
-        email: payload.email ?? '',
-        job_role: payload.jobRole ?? '',
-        ...(payload.kind && payload.kind !== 'person'
-          ? { resource_kind: payload.kind, ...payload.profile }
-          : { max_units: payload.maxUnits ?? 1.0 }),
-        ...(payload.calendarId && { calendar: payload.calendarId }),
-      });
+      const res = await apiClient.post<ApiResource>('/resources/', createBody(payload));
       return mapResource(res.data);
     },
     onSuccess: (created) => {
