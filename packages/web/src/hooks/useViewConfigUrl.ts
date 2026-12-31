@@ -5,11 +5,14 @@ import { useLocation, useNavigate } from 'react-router';
 export type ViewConfigParams = Record<string, string | null | undefined>;
 
 /**
- * Keeps a view's configuration in the address bar, so a copied URL opens the same
- * view (#3886). One call writes all of a view's keys in one replace; separate
- * writes in one tick would overwrite each other. The hash and location state are
- * kept, so a `#task-` deep link survives. The write is re-asserted whenever the
- * query changes, because another writer on the page can overwrite it.
+ * Mirrors configuration that lives in a store into the address bar, so a copied URL
+ * opens the same view. Prefer making the URL the only store (`useBoardViewUrl`,
+ * `useRiskViewUrl`); this is for state the URL cannot hold, such as the Schedule's zoom.
+ *
+ * One call writes all of a view's keys in one replace. The hash and location state are
+ * kept, so a `#task-` deep link survives. The write is re-asserted whenever the location
+ * changes, because a sibling's write in the same commit overwrites it; the reverse also
+ * holds, so pass `undefined` during the mount pass if a sibling writes once there.
  *
  * Reading the keys back is the view's job: a value from a link applies to that
  * visit and must not be saved over the reader's own stored preference.

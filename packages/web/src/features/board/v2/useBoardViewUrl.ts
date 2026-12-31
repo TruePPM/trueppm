@@ -1,32 +1,43 @@
-import { useState } from 'react';
+import { useCallback } from 'react';
 import { usePageSearchParams } from '@/hooks/usePageSearchParams';
-import { useViewConfigUrl } from '@/hooks/useViewConfigUrl';
 import { parseBoardSort, type BoardSort } from './boardSort';
 
 /**
- * The Board's sort and column switches, held in the URL so a copied link opens the same
- * board (#3886). Defaults are left out.
+ * The Board's sort and column switches. The URL is the only store, as it is for the
+ * shared filters: each setter is one write from an event handler and nothing mirrors
+ * state back, so there is no second writer to race on arrival. Defaults are left out.
  */
 export function useBoardViewUrl() {
-  const [searchParams] = usePageSearchParams();
-  const [showWip, setShowWip] = useState(() => searchParams.get('wip') !== '0');
-  const [showFields, setShowFields] = useState(() => searchParams.get('fields') !== '0');
-  const [sort, setSort] = useState<BoardSort>(() => parseBoardSort(searchParams.get('sort')));
-  const [showSpi, setShowSpi] = useState(() => searchParams.get('spi') === '1');
-  useViewConfigUrl({
-    sort: sort === 'priority' ? null : sort,
-    wip: showWip ? null : '0',
-    fields: showFields ? null : '0',
-    spi: showSpi ? '1' : null,
-  });
+  const [searchParams, setSearchParams] = usePageSearchParams();
+  const write = useCallback(
+    (key: string, value: string | null) =>
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (value === null) next.delete(key);
+          else next.set(key, value);
+          return next;
+        },
+        // Without the flush a ticked menu item springs back until the router's
+        // transition lands.
+        { replace: true, flushSync: true },
+      ),
+    [setSearchParams],
+  );
+  const showWip = searchParams.get('wip') !== '0';
+  const showFields = searchParams.get('fields') !== '0';
+  const showSpi = searchParams.get('spi') === '1';
   return {
+    sort: parseBoardSort(searchParams.get('sort')),
+    setSort: useCallback(
+      (next: BoardSort) => write('sort', next === 'priority' ? null : next),
+      [write],
+    ),
     showWip,
-    setShowWip,
+    toggleWip: () => write('wip', showWip ? '0' : null),
     showFields,
-    setShowFields,
-    sort,
-    setSort,
+    toggleFields: () => write('fields', showFields ? '0' : null),
     showSpi,
-    setShowSpi,
+    toggleSpi: () => write('spi', showSpi ? null : '1'),
   };
 }

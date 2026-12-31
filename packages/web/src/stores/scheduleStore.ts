@@ -40,20 +40,20 @@ function readQuarterMode(): QuarterMode {
  * layout the app shipped before the toggle existed. Guarded for SSR /
  * private-mode where localStorage may be unavailable.
  */
+function readViewMode(): ScheduleViewMode {
+  try {
+    return localStorage.getItem(VIEW_MODE_KEY) === 'timeline' ? 'timeline' : 'grid';
+  } catch {
+    return 'grid';
+  }
+}
+
 /** Whether the reader has ever picked Grid or Timeline, as opposed to taking the default. */
 export function hasStoredViewMode(): boolean {
   try {
     return localStorage.getItem(VIEW_MODE_KEY) !== null;
   } catch {
     return false;
-  }
-}
-
-function readViewMode(): ScheduleViewMode {
-  try {
-    return localStorage.getItem(VIEW_MODE_KEY) === 'timeline' ? 'timeline' : 'grid';
-  } catch {
-    return 'grid';
   }
 }
 

@@ -66,6 +66,9 @@ export function matchesRiskFilter(
 
 export type SeveritySort = 'none' | 'desc' | 'asc';
 
+/** The register's one ordering: a severity direction, newest first, or as loaded. */
+export type RiskOrdering = SeveritySort | 'newest';
+
 /** Cycle order for the sortable Severity header: none → desc → asc → none. */
 export function nextSeveritySort(current: SeveritySort): SeveritySort {
   if (current === 'none') return 'desc';

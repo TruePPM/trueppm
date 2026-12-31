@@ -1116,6 +1116,28 @@ describe('Board2Page', () => {
       expect(order()).toEqual(['Low', 'High']);
     });
 
+    it('opens a linked sort and card switches, and falls back on an unknown sort', () => {
+      seed([
+        t({ id: 'Low', priorityRank: 9, progress: 80 }),
+        t({ id: 'High', priorityRank: 1, progress: 5 }),
+      ]);
+      const order = () =>
+        [...document.querySelectorAll<HTMLElement>('[data-board2-card]')].map(
+          (c) => c.dataset.board2Card,
+        );
+      const linked = renderWithRouter(<Board2Page />, {
+        initialEntries: ['/?sort=percent_complete&wip=0&fields=0'],
+      });
+      expect(order()).toEqual(['Low', 'High']);
+      openMenu();
+      expect(screen.getByRole('menuitemcheckbox', { name: 'WIP limits' })).not.toBeChecked();
+      expect(screen.getByRole('menuitemcheckbox', { name: 'Card fields' })).not.toBeChecked();
+      linked.unmount();
+
+      renderWithRouter(<Board2Page />, { initialEntries: ['/?sort=toString'] });
+      expect(order()).toEqual(['High', 'Low']);
+    });
+
     it('sorts the cards in a column', () => {
       seed([
         t({ id: 'Low', priorityRank: 9, progress: 80 }),

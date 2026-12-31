@@ -336,7 +336,7 @@ export function Board2Page() {
   const [exportDestination, setExportDestination] = useState<BoardExportDestination>('download');
   const printRef = useRef<HTMLDivElement>(null);
   // Never remembered, as on the v1 board; the URL carries them so a link can (#3886).
-  const { showWip, setShowWip, showFields, setShowFields, sort, setSort, showSpi, setShowSpi } =
+  const { sort, setSort, showWip, toggleWip, showFields, toggleFields, showSpi, toggleSpi } =
     useBoardViewUrl();
   const [columnsOpen, setColumnsOpen] = useState(false);
   const { showCustomFieldsOnCards, setShowCustomFieldsOnCards } = useBoardToolbarPrefs();
@@ -822,7 +822,7 @@ export function Board2Page() {
     sort,
     onSort: setSort,
     showSpi,
-    onShowSpi: () => setShowSpi((v) => !v),
+    onShowSpi: toggleSpi,
     onOpenColumns: () => {
       // Saving writes every column, so the panel must never open on the stand-in defaults.
       if (boardConfig.isLoading) {
@@ -964,10 +964,10 @@ export function Board2Page() {
           ariaLabel="More board options: card fields, WIP limits, sort, collapse, export"
           label={<span aria-hidden="true">⋯</span>}
         >
-          <MenuCheck checked={showFields} onChange={() => setShowFields((v) => !v)}>
+          <MenuCheck checked={showFields} onChange={toggleFields}>
             Card fields
           </MenuCheck>
-          <MenuCheck checked={showWip} onChange={() => setShowWip((v) => !v)}>
+          <MenuCheck checked={showWip} onChange={toggleWip}>
             WIP limits
           </MenuCheck>
           <BoardViewItems {...viewOptions} />
@@ -1071,7 +1071,7 @@ export function Board2Page() {
           doneCollapsed={doneCollapsed}
           onDoneCollapsed={toggleDone}
           showFields={showFields}
-          onShowFields={() => setShowFields((v) => !v)}
+          onShowFields={toggleFields}
           view={viewOptions}
           collapseLabel={collapseLabel}
           onCollapseAll={toggleAllLanes}
