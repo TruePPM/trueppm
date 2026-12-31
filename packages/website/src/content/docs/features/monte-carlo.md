@@ -401,9 +401,9 @@ and a large project gets fewer runs by default. See
 
 ### Step 3 — Read the output
 
-![The schedule after a Monte Carlo run: the Forecast bar shows P50, P80 and P95 finish dates, the CPM date, and the top driver](../../../assets/screenshots/monte-carlo.webp)
+![The Forecast page for Migration Tooling after a Monte Carlo run: the P50, P80 and P95 finish dates and the chance of finishing by each date](../../../assets/screenshots/monte-carlo.webp)
 
-*The Schedule's forecast bar, as in 0.4 and the previous layout. From 0.5 the forecast will have its own **Forecast** page.*
+*The **Forecast** page, which ships in 0.5. In the current release the forecast is a bar along the bottom of the Schedule.*
 
 | Field | Meaning |
 |---|---|

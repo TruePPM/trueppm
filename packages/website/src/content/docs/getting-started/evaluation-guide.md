@@ -148,7 +148,7 @@ what each sample is built to demonstrate.
 Every "look here" below assumes this much orientation, which is worth 30 seconds
 before you start clicking:
 
-![My Work for a team member on the Atlas sample: needs-attention and sprint tiles, today's blocked task, the ship-date forecast, and the active sprint](../../../assets/screenshots/my-work.webp)
+![My Work for a team member on the Atlas sample: needs-attention and sprint tiles, a blocked task, the ship-date forecast, and the active sprint](../../../assets/screenshots/my-work.webp)
 
 - **A project's views are tabs in its header**, not rows in the left rail:
   **Overview**, **Plan** (Schedule, Grid, Calendar), **Deliver** (Board, Sprints,
@@ -303,9 +303,9 @@ name if you would rather not read URLs.
 | Labels | every sample | Board or Schedule → the toolbar filter | Themed labels (e.g. Bayside "critical-path", "inspection"; Atlas "security", "cutover") |
 | Monte Carlo P50/P80/P95 | Bayside · `bayside-sam` / Atlas · `atlas-alex` | Project header → **Forecast** | Monotonic P50 ≤ P80 ≤ P95; the risk register does not move P80 (the forecast comes from three-point estimates) |
 
-![The schedule after a Monte Carlo run: the Forecast bar shows P50, P80 and P95 finish dates, the CPM date, and the top driver](../../../assets/screenshots/monte-carlo.webp)
+![The Forecast page for Migration Tooling after a Monte Carlo run: the P50, P80 and P95 finish dates and the chance of finishing by each date](../../../assets/screenshots/monte-carlo.webp)
 
-*The Schedule's forecast bar, as in 0.4 and the previous layout. From 0.5 the forecast will have its own **Forecast** page.*
+*The **Forecast** page, which ships in 0.5. In the current release the forecast is a bar along the bottom of the Schedule.*
 
 ### Risk register
 
