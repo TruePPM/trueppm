@@ -69,7 +69,7 @@ These features require coordinating across multiple programs and enforcing gover
 ## Evaluate it yourself (~5 minutes, no login of your own)
 
 :::note[Ships in 0.5]
-The directions below follow the 0.5 project header. In the current release the views are in the left rail, and the forecast is on the **Schedule** instead: a **Forecast** bar along the bottom, with **Details ›** for the distribution and the tornado of top drivers.
+The directions below follow the 0.5 project header. In the current release the views are in the left rail, and the forecast is on the **Schedule** instead: a **Forecast** bar along the bottom, with **Details ›** for the distribution and the tornado of top drivers. To follow these directions on a hosted demo with the same layout, open [next.trueppm.com](https://next.trueppm.com), a pre-release that can change or break.
 :::
 
 You don't need to learn the tool to judge it, and you don't need a terminal.

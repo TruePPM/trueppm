@@ -1,17 +1,52 @@
 ---
 title: Try TruePPM
-description: Two zero-config ways to evaluate TruePPM before you install anything — a hosted read-only demo and a one-command local trial.
+description: Start here. Try TruePPM in a browser with no account, preview the next release, or run a sample install, then pick a guide for your role.
 documentedFor: "0.5"
 ---
 
-TruePPM's zero-config evaluation paths — a hosted read-only demo and a
-one-command local trial, both preloaded with the same **Atlas Platform Launch**
-hybrid sample project — arrived with the **0.4 beta**.
+Try it first, then read. Every option here opens the same sample program, **Atlas
+Platform Launch**: three related projects, one waterfall, one agile and one hybrid.
+
+## Pick a way in
+
+| Way in | What you get | Setup |
+|---|---|---|
+| **[try.trueppm.com](https://try.trueppm.com)** | A read-only demo of the current release, 0.4 | None. Click **Explore the demo** |
+| **[next.trueppm.com](https://next.trueppm.com)** | A read-only preview of the next release, on a 0.5 pre-release | None. Click **Explore the demo** |
+| **[Demo on your own machine](#one-command-run-the-demo-locally)** | A read-only copy of the sample schedule, opened from a share link | One command, with Docker |
+| **[Sample install](#a-sample-install-you-can-change)** | Your own instance with sample people to sign in as, where you can change anything | Docker and a few minutes |
+
+`next` runs a pre-release, so screens can change or break from one day to the next.
+Use `try` to judge what you can install as a release today, and `next` to see where the
+product is going.
+
+:::note[Ships in 0.5]
+The role guides describe the 0.5 screens. Until 0.5 ships, `next` matches those
+directions and `try` does not; each guide says what differs in the current release.
+:::
+
+### Then read
+
+1. **The docs.** [The Story](/the-story/) explains the idea in eight steps.
+   [What TruePPM doesn't do yet](/overview/what-it-does-not-do/) covers the gaps.
+2. **A walkthrough for your role.** Each guide says what to open and what to look for:
+   [project managers](/guides/project-managers/),
+   [Scrum Masters](/guides/scrum-masters/),
+   [product owners](/guides/product-owners/),
+   [agile coaches](/guides/agile-coaches/),
+   [team members](/guides/team-members/),
+   [resource managers](/guides/resource-managers/),
+   [PMO directors](/guides/pmo-directors/) and
+   [executives](/guides/executives/).
+3. **Your own project.** Follow
+   [Waterfall day one](/getting-started/waterfall-day-one/),
+   [Agile day one](/getting-started/agile-day-one/) or
+   [Hybrid setup](/getting-started/hybrid-setup/) on your own install.
 
 ## The hosted read-only demo
 
-Nothing to install — open the hosted demo and click around a real, populated
-schedule:
+This section describes `try`, the demo of the current release. Nothing to install: open
+it and click around a real, populated schedule:
 
 **→ [try.trueppm.com](https://try.trueppm.com)**
 
@@ -40,7 +75,7 @@ message saying the change was not saved carries the same link.
 
 :::note[Ships in 0.5]
 The admin-screens preview described in this section is not in the latest release.
-Until 0.5, the hosted demo has no admin preview: you see the Member experience only.
+Until 0.5, try.trueppm.com has no admin preview: you see the Member experience only.
 :::
 
 The interactive demo signs you in as a **Member**, so the invite, role and
@@ -140,6 +175,28 @@ The reload replaces the sample, so project addresses change. Pass the same
 URL stays the same; without one the command prints a new link and the old one stops
 working. To do this on a schedule, run the command from your host's cron.
 
+## A sample install you can change
+
+The demos above are read-only. To move cards, edit the schedule or sign in as different
+people, install TruePPM on your own machine and load the sample.
+
+`git clone` checks out the development branch, which is ahead of the latest release. To
+run the release that `try` runs, use `git checkout v0.4.0` in the `trueppm` folder before
+you start the stack. Newer stable tags are on the
+[Releases page](https://gitlab.com/trueppm/trueppm/-/releases).
+
+1. Follow [Installation](/getting-started/installation/) to start the stack. The first
+   start builds the images, so allow several minutes.
+2. From the same folder, load the sample with its sign-ins:
+
+   ```bash
+   docker compose exec api python manage.py load_sample_project --with-personas
+   ```
+
+3. Open `http://localhost:5173` and sign in as one of the usernames the command prints.
+   The [Quickstart](/getting-started/quickstart/) lists who each person is and what to
+   open first.
+
 ## Inspect before you import
 
 "Load demo data" writes a whole program — projects, tasks, resources, baselines,
@@ -202,6 +259,7 @@ has nothing to verify.
 | Stand up a real instance for your team | [Installation](/getting-started/installation/) | Now |
 | Run the read-only demo on your own machine | `docker compose -f docker-compose.demo.yml up` | Now |
 | Click around a live schedule with nothing to install | [try.trueppm.com](https://try.trueppm.com) | Now |
+| Preview the next release with nothing to install | [next.trueppm.com](https://next.trueppm.com) | Now |
 
 ## Next steps
 

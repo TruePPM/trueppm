@@ -45,7 +45,7 @@ Each project carries a Monte Carlo forecast — P50 / P80 / P95 — instead of a
 ## Evaluate it yourself (~10 minutes)
 
 :::note[Ships in 0.5]
-The directions below follow the 0.5 shell. In the current release a project's views are in the left rail, you select a program with the location switcher in the top bar, and **Audit log** is under the settings gear in the sidebar.
+The directions below follow the 0.5 shell. In the current release a project's views are in the left rail, you select a program with the location switcher in the top bar, and **Audit log** is under the settings gear in the sidebar. To follow these directions on a hosted demo with the same layout, open [next.trueppm.com](https://next.trueppm.com), a pre-release that can change or break.
 :::
 
 **Start on the hosted demo, with nothing to install:** open [try.trueppm.com](https://try.trueppm.com) and click **Explore the demo**. You get the Atlas sample as a shared, read-only **Team Member**, with no account to create. There you can open the program's **Overview** and **Schedule** (steps 4 and 5) without signing in as anyone else. Steps marked *(local install)* need your own stack, because they sign in as a named persona or change data.

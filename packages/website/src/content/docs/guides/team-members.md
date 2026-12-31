@@ -101,6 +101,10 @@ curl -s "http://localhost:8000/api/v1/tasks/?project=$PROJECT_ID&sprint=$SPRINT_
 
 ## Evaluate it yourself (~5 minutes)
 
+:::note[Ships in 0.5]
+The directions below follow the 0.5 layout, where My Work will be in the account menu and a project's views will be tabs. In the current release **My Work** is at the top of the left sidebar and a project's views are in the left rail. To follow these directions on a hosted demo with the same layout, open [next.trueppm.com](https://next.trueppm.com), a pre-release that can change or break.
+:::
+
 **Start on the hosted demo, with nothing to install:** open [try.trueppm.com](https://try.trueppm.com) and click **Explore the demo**. You get the Atlas sample as a shared, read-only **Team Member**, with no account to create. You can browse any project's board there. The demo account has no assigned tasks, so its **My Work** is empty. Steps marked *(local install)* need your own stack, because they sign in as a named persona or change data.
 
 The only question that matters: does this remove a click, or add one? Run these steps in order. The local ones start from a machine with nothing running.
