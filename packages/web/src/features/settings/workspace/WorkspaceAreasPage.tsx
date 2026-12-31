@@ -38,17 +38,62 @@ const PATCH_FIELD = {
 const BTN =
   'inline-flex h-9 items-center justify-center rounded-control border border-neutral-border px-3 text-sm font-medium text-neutral-text-primary hover:bg-neutral-surface-raised focus:outline-none focus:ring-2 focus:ring-brand-primary disabled:opacity-50';
 
-/** The server's "type the workspace name" refusal, or null for any other error. */
-function activeSprintCount(error: unknown): number | null {
-  if (!(error instanceof AxiosError)) return null;
-  const body = error.response?.data as { code?: string; active_sprint_count?: number } | undefined;
-  return body?.code === 'confirm_required' ? (body.active_sprint_count ?? 0) : null;
+/** A switch-off the server will not apply until it is confirmed. */
+interface Pending {
+  patch: WorkspaceSettingsPatch;
+  area: WorkspaceCapabilityKey;
+  /** Active sprint count when the workspace name must be typed, else null. */
+  sprints: number | null;
+  countsAsOf?: string;
+  counts: string;
 }
+
+const COUNT_LABEL: Record<string, string> = {
+  sprints: 'sprints',
+  backlog_items: 'backlog items',
+  resources: 'resources',
+  assignments: 'assignments',
+  time_entries: 'time entries',
+};
+
+/** The server's confirm-first refusal, or null for any other error. */
+function refusalOf(error: unknown, patch: WorkspaceSettingsPatch): Pending | null {
+  if (!(error instanceof AxiosError)) return null;
+  const body = error.response?.data as
+    | {
+        code?: string;
+        active_sprint_count?: number;
+        counts_as_of?: string;
+        counts?: Record<string, Record<string, number>>;
+      }
+    | undefined;
+  if (body?.code !== 'confirm_required' && body?.code !== 'counts_required') return null;
+  const area = AREA_KEYS.find((key) => patch[PATCH_FIELD[key]] === false) ?? 'agile';
+  return {
+    patch,
+    area,
+    sprints: body.code === 'confirm_required' ? (body.active_sprint_count ?? 0) : null,
+    countsAsOf: body.counts_as_of,
+    counts: Object.values(body.counts ?? {})
+      .flatMap((group) => Object.entries(group))
+      .filter(([, n]) => n > 0)
+      .map(([name, n]) => `${COUNT_LABEL[name] ?? name}: ${n}`)
+      .join(', '),
+  };
+}
+
+interface NotifiedPerson {
+  name: string;
+  roles: ('product_owner' | 'scrum_master')[];
+}
+
+const ROLE_LABEL = { product_owner: 'Product Owner', scrum_master: 'Scrum Master' };
 
 export function WorkspaceAreasPage() {
   const { data: ws, isLoading, isError, error, refetch } = useWorkspaceSettings();
   const update = useUpdateWorkspaceSettings();
-  const [sprints, setSprints] = useState<number | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [notified, setNotified] = useState<NotifiedPerson[]>([]);
   const [typed, setTyped] = useState('');
   const [failed, setFailed] = useState(false);
   const inputId = useId();
@@ -56,14 +101,15 @@ export function WorkspaceAreasPage() {
   const listRef = useRef<HTMLDivElement>(null);
   // The confirm form unmounts with focus inside it; send focus back to the switch
   // that opened it rather than letting it fall to <body>.
-  const focusAgileSwitch = () =>
-    listRef.current
-      ?.querySelector<HTMLElement>(`[aria-label="${AREA_LABEL.agile} area"]`)
-      ?.focus();
+  const focusSwitch = (area: WorkspaceCapabilityKey) =>
+    listRef.current?.querySelector<HTMLElement>(`[aria-label="${AREA_LABEL[area]} area"]`)?.focus();
+  const submitRef = useRef<HTMLButtonElement>(null);
   // The admin just asked for this; seat them on the one thing left to do.
   useEffect(() => {
-    if (sprints !== null) inputRef.current?.focus();
-  }, [sprints]);
+    if (pending === null) return;
+    if (pending.sprints !== null) inputRef.current?.focus();
+    else submitRef.current?.focus();
+  }, [pending]);
 
   if (isError) {
     return (
@@ -90,20 +136,23 @@ export function WorkspaceAreasPage() {
 
   const save = async (patch: WorkspaceSettingsPatch) => {
     setFailed(false);
+    setNotified([]);
     try {
-      await update.mutateAsync(patch);
-      if (sprints !== null) focusAgileSwitch();
-      setSprints(null);
+      const result = (await update.mutateAsync(patch)) as { notified?: NotifiedPerson[] };
+      if (pending !== null) focusSwitch(pending.area);
+      setPending(null);
       setTyped('');
+      setNotified(result?.notified ?? []);
     } catch (err) {
-      const active = activeSprintCount(err);
-      if (active === null) {
+      const refused = refusalOf(err, patch);
+      if (refused === null) {
         setFailed(true);
         // The submit button was disabled while saving, which drops its focus.
         inputRef.current?.focus();
-      } else setSprints(active);
+      } else setPending(refused);
     }
   };
+  const nameMissing = pending !== null && pending.sprints !== null && typed !== ws.name;
 
   return (
     <div>
@@ -128,42 +177,57 @@ export function WorkspaceAreasPage() {
           );
         })}
 
-        {sprints !== null && (
+        {pending !== null && (
           <form
             className="mt-4 rounded-card border border-neutral-border p-4"
-            aria-label="Confirm turning Agile off"
+            aria-label={`Confirm turning ${AREA_LABEL[pending.area]} off`}
             onSubmit={(e) => {
               e.preventDefault();
-              if (typed === ws.name) void save({ agileEnabled: false, confirmText: typed });
+              if (nameMissing) return;
+              void save({
+                ...pending.patch,
+                ...(pending.sprints !== null && { confirmText: typed }),
+                ...(pending.countsAsOf && { countsAsOf: pending.countsAsOf }),
+              });
             }}
           >
-            <label htmlFor={inputId} className="block text-sm text-neutral-text-primary">
-              {sprints === 1 ? '1 sprint is' : `${sprints} sprints are`} active. Type{' '}
-              <strong>{ws.name}</strong> to turn Agile off.
-            </label>
-            <input
-              id={inputId}
-              ref={inputRef}
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-              autoComplete="off"
-              className="mt-2 h-9 w-full rounded-control border border-neutral-border bg-neutral-surface px-2 text-sm text-neutral-text-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
-            />
+            {pending.counts && (
+              <p className="mb-2 text-sm text-neutral-text-primary">
+                This hides data, and keeps it. {pending.counts}.
+              </p>
+            )}
+            {pending.sprints !== null && (
+              <>
+                <label htmlFor={inputId} className="block text-sm text-neutral-text-primary">
+                  {pending.sprints === 1 ? '1 sprint is' : `${pending.sprints} sprints are`} active.
+                  Type <strong>{ws.name}</strong> to turn Agile off.
+                </label>
+                <input
+                  id={inputId}
+                  ref={inputRef}
+                  value={typed}
+                  onChange={(e) => setTyped(e.target.value)}
+                  autoComplete="off"
+                  className="mt-2 h-9 w-full rounded-control border border-neutral-border bg-neutral-surface px-2 text-sm text-neutral-text-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                />
+              </>
+            )}
             <div className="mt-3 flex gap-2">
               {/* boundary + pending, not a placeholder (rule 122): off until the name matches */}
               <button
+                ref={submitRef}
                 type="submit"
                 className={BTN}
-                disabled={typed !== ws.name || update.isPending}
+                disabled={nameMissing || update.isPending}
               >
-                Turn Agile off
+                Turn {AREA_LABEL[pending.area]} off
               </button>
               <button
                 type="button"
                 className={BTN}
                 onClick={() => {
-                  focusAgileSwitch();
-                  setSprints(null);
+                  focusSwitch(pending.area);
+                  setPending(null);
                   setTyped('');
                 }}
               >
@@ -171,6 +235,15 @@ export function WorkspaceAreasPage() {
               </button>
             </div>
           </form>
+        )}
+        {notified.length > 0 && (
+          <p role="status" className="mt-3 text-sm text-neutral-text-secondary">
+            Notified:{' '}
+            {notified
+              .map((p) => `${p.name} (${p.roles.map((r) => ROLE_LABEL[r]).join(', ')})`)
+              .join('; ')}
+            .
+          </p>
         )}
         {failed && (
           <p role="alert" className="mt-3 text-sm text-semantic-critical">

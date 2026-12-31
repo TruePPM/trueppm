@@ -261,11 +261,7 @@ def dispatch_webhooks(
     from django.db.models import Q
 
     from trueppm_api.apps.projects.models import Project
-    from trueppm_api.apps.webhooks.models import (
-        Webhook,
-        WebhookDelivery,
-        _next_delivery_sequence,
-    )
+    from trueppm_api.apps.webhooks.models import Webhook
 
     # Resolve the project's program (if any) so program-scoped webhooks fire
     # for events on any of the program's projects. One extra SELECT for the
@@ -291,6 +287,44 @@ def dispatch_webhooks(
     if project_id is not None:
         webhooks = _drop_webhooks_without_live_member_owner(webhooks, project_id)
     webhooks = _drop_program_webhooks_without_live_program_admin_owner(webhooks, program_id)
+
+    _create_and_enqueue(
+        webhooks, event_type, payload, project_id, enqueue_on_commit=enqueue_on_commit
+    )
+
+
+def dispatch_workspace_webhooks(event_type: str, payload: dict[str, Any]) -> None:
+    """Deliver a workspace-wide event to every subscribed webhook (ADR-1460, #4888).
+
+    There is no workspace-scoped webhook, so each project and program subscription
+    gets one delivery, after the same live-owner gates :func:`dispatch_webhooks`
+    applies. Call inside the writing transaction: rows commit with the write and
+    the tasks are enqueued on commit.
+    """
+    from trueppm_api.apps.webhooks.models import Webhook
+
+    scoped: dict[tuple[str | None, UUID | None], list[Any]] = {}
+    for webhook in Webhook.objects.filter(is_active=True, events__contains=[event_type]):
+        project = str(webhook.project_id) if webhook.project_id else None
+        scoped.setdefault((project, webhook.program_id), []).append(webhook)
+    live: list[Any] = []
+    for (project_id, program_id), group in scoped.items():
+        if project_id is not None:
+            live += _drop_webhooks_without_live_member_owner(group, project_id)
+        else:
+            live += _drop_program_webhooks_without_live_program_admin_owner(group, program_id)
+    _create_and_enqueue(live, event_type, payload, None, enqueue_on_commit=True)
+
+
+def _create_and_enqueue(
+    webhooks: list[Any],
+    event_type: str,
+    payload: dict[str, Any],
+    project_id: str | None,
+    *,
+    enqueue_on_commit: bool,
+) -> None:
+    from trueppm_api.apps.webhooks.models import WebhookDelivery, _next_delivery_sequence
 
     # Allocate in pk order: when this runs inside a caller's transaction the row
     # locks are held to commit, and two dispatches over overlapping webhook sets

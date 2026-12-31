@@ -6,3 +6,8 @@ from django.apps import AppConfig
 class WebhooksConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
     name = "trueppm_api.apps.webhooks"
+
+    def ready(self) -> None:
+        from trueppm_api.apps.webhooks.signals import connect_workspace_receivers
+
+        connect_workspace_receivers()

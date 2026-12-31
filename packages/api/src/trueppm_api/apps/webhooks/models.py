@@ -86,6 +86,9 @@ class WebhookEventType(models.TextChoices):
     DECISION_RECORDED = "decision.recorded", "Decision Recorded"
     # Program-scoped: a backlog item belongs to a program, never to a project.
     BACKLOG_ITEM_STATUS_CHANGED = "backlog_item.status_changed", "Backlog Item Status Changed"
+    # ADR-1460 / #4888: a workspace area was switched on or off. Workspace-wide, so
+    # every subscribed webhook receives it; area keys and booleans only.
+    CAPABILITIES_CHANGED = "capabilities.changed", "Workspace Areas Changed"
 
 
 ALL_WEBHOOK_EVENTS = [e.value for e in WebhookEventType]
@@ -98,12 +101,13 @@ ALL_WEBHOOK_EVENTS = [e.value for e in WebhookEventType]
 # baseline.kept), then 26→27 by sprint.commitment_at_risk (ADR-1485 D6, #5127),
 # then 27→32 by ADR-1687 (time entry, resource assignment, decision, backlog item),
 # then 32→33 by ADR-1719 (task.restored).
-# Adding a 34th event requires its own ADR — this is the gate
+# then 33→34 by ADR-1460 (capabilities.changed, #4888).
+# Adding a 35th event requires its own ADR — this is the gate
 # against the per-customer event proliferation that is the explicit Enterprise
 # upsell. These are all first-party domain events, not custom/user-defined events,
 # so the upsell line is unaffected. ``test_event_type_cap`` fails loudly if
 # WebhookEventType drifts from this number.
-OSS_WEBHOOK_EVENT_CAP = 33
+OSS_WEBHOOK_EVENT_CAP = 34
 
 # Events whose object belongs to a program and no project (ADR-1687): only a
 # program-scoped webhook can ever receive them, so a project webhook may not

@@ -37,14 +37,22 @@ will:
   opens on its Dashboard, and a task from search or a notification opens on the
   Schedule.
 
-Turning **Agile** off while a sprint is active will ask you to type the workspace name.
+Turning off Agile, Resources or Time & cost while the area holds data will first show
+what it hides and ask you to confirm. Turning **Agile** off while a sprint is active will
+also ask you to type the workspace name, and will send an Inbox notice to the Product
+Owner and Scrum Master of each project with an active sprint. The page then lists who
+was told. Someone who turned off "project settings changed" notices is not sent one and
+is not listed.
+
+While Agents is off, **Workspace settings → Agents** will show how many token requests
+have been refused since it was turned off.
 
 :::note[Not built yet]
 - Time logging from inside a task, and cost fields inside pages that belong to no
   area, will stay visible while Time & cost is off.
 - A program's Backlog stays visible while Agile is off.
-- Sprint owners are not notified when Agile is turned off.
-- Other people will see a change when their app next reloads workspace settings.
+- A tab with a project open will pick up a change at once. Other tabs will see it
+  when their app next reloads workspace settings.
 :::
 
 ## Hidden is not the same as blocked
@@ -74,6 +82,12 @@ kinds arrive (#1063). People signed in to the web app are not affected.
 - Turning **Agile** off while any sprint is active needs a typed confirmation: send
   `confirm_text` set to the workspace's exact name. Without it the server answers
   `400` with `code: "confirm_required"` and `active_sprint_count`.
+- Turning off Agile, Resources or Time & cost while it holds data needs
+  `counts_as_of`. The first request answers `400` with `counts` and `counts_as_of`
+  (`code: "counts_required"`, or `confirm_required` while a sprint is active). Send
+  that `counts_as_of` value back unchanged within 10 minutes. Agents never needs it.
+- The response to turning Agile off includes `notified`: a list of
+  `{user_id, name, roles}`.
 
 Each change writes a `workspace_capability_changed` entry to the
 [audit log](/administration/audit-log/), with the area, the new value and an optional
@@ -115,6 +129,18 @@ authenticated with a sign-in access token (JWT), with `agile_enabled`,
 `GET /api/v1/projects/{id}/views/` reports each view owned by an off area as
 `source: "capability"` and `binding: "enforced"`. A person's own "show this view"
 setting cannot override it.
+
+A workspace Admin who is signed in also gets `agent_refusals_since_off` on
+`GET /api/v1/workspace/` while Agents is off. It is `null` otherwise.
+
+Each change will also emit the `capabilities.changed` webhook, with
+`{"changes": [{"key": "agile", "enabled": false}]}`. There is no workspace-scoped
+webhook, so every project and program webhook subscribed to it receives one delivery.
+Open project boards receive the same list as a `capability_changed` WebSocket event.
+
+For operators, `GET /api/v1/health/mcp/` serves the Prometheus gauge
+`trueppm_mcp_refusals_recent{constraint}`: agent-token requests refused in the last
+hour. It needs the same operator credential as `/api/v1/health/email/`.
 
 MCP clients read the same switches with the `get_workspace_capabilities` tool, which
 calls `GET /api/v1/workspace/capabilities/`.

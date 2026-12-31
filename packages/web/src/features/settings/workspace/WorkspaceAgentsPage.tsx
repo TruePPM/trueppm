@@ -118,6 +118,13 @@ export function WorkspaceAgentsPage() {
             ? 'Agent reads are allowed at the workspace level. Each program and project can still block agent reads for itself.'
             : 'Agent reads are blocked for every program and project in this workspace. Programs and projects cannot re-enable them.'}
         </p>
+        {!initialMcpEnabled && ws?.agentRefusalsSinceOff != null && (
+          <p className="mt-2 text-[13px] text-neutral-text-secondary">
+            {ws.agentRefusalsSinceOff === 1
+              ? '1 token request refused since Agents was turned off.'
+              : `${ws.agentRefusalsSinceOff} token requests refused since Agents was turned off.`}
+          </p>
+        )}
       </div>
     </div>
   );

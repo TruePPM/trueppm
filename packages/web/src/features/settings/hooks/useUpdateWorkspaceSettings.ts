@@ -21,7 +21,10 @@ import type {
  * is mutated via the dedicated /workspace/logo/ endpoint, not this PATCH).
  */
 export type WorkspaceSettingsPatch = Partial<
-  Omit<WorkspaceSettings, 'subdomain' | 'fiscalYearStartDisplay' | 'logoUrl' | 'capabilities'>
+  Omit<
+    WorkspaceSettings,
+    'subdomain' | 'fiscalYearStartDisplay' | 'logoUrl' | 'capabilities' | 'agentRefusalsSinceOff'
+  >
 > & {
   /** Area switches (ADR-1460); Agents is `mcpEnabled`. */
   agileEnabled?: boolean;
@@ -29,6 +32,8 @@ export type WorkspaceSettingsPatch = Partial<
   timeCostEnabled?: boolean;
   /** The workspace's exact name; needed to turn Agile off while a sprint is active. */
   confirmText?: string;
+  /** Echo of the server's counts stamp; needed to turn off an area that has data. */
+  countsAsOf?: string;
 };
 
 /** snake_case body sent to the API. `fiscal_year_start_display` is read-only. */
@@ -65,6 +70,7 @@ interface WorkspaceSettingsPatchRaw {
   resources_enabled?: boolean;
   time_cost_enabled?: boolean;
   confirm_text?: string;
+  counts_as_of?: string;
   calendar?: string | null;
   calendar_override_policy?: CalendarOverridePolicy;
 }
@@ -107,6 +113,7 @@ const FIELD_MAP: ReadonlyArray<[keyof WorkspaceSettingsPatch, keyof WorkspaceSet
   ['resourcesEnabled', 'resources_enabled'],
   ['timeCostEnabled', 'time_cost_enabled'],
   ['confirmText', 'confirm_text'],
+  ['countsAsOf', 'counts_as_of'],
   ['calendar', 'calendar'],
   ['calendarOverridePolicy', 'calendar_override_policy'],
   ['feedbackEnabled', 'feedback_enabled'],

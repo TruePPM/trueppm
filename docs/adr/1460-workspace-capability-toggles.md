@@ -20,10 +20,17 @@ Accepted (2026-12-03)
 > (the workspace name). Resolved project views (ADR-1478) report an off area's views
 > as `binding: enforced`. MCP has `get_workspace_capabilities`, which reads
 > `GET /workspace/capabilities/`.
-> **Not built yet:** the server counts-timestamp echo on turning off an area with
-> data, notifying the sprint's POs and SMs, the `capabilities.changed` webhook and
-> WS event, the Agents refusal count and metric. The web half (settings rows, navigation,
-> ⌘K, notification rows, AreaOff, More › "Off in {workspace}") is built.
+> The web half (settings rows, navigation, ⌘K, notification rows, AreaOff, More ›
+> "Off in {workspace}") is built.
+>
+> **Built later (#4888):** the counts echo is a signed `counts_as_of` value returned
+> by the refusing `400` and valid for 10 minutes (hide-only areas only, so the Agents
+> kill switch stays one request); PO and SM Inbox notices use the existing
+> "project settings changed" preference; `capabilities.changed` goes to every
+> subscribed project and program webhook (there is no workspace-scoped one) and, as
+> `capability_changed`, to every project channel; it raises the webhook event cap
+> to 34; the refusal count is `agent_refusals_since_off` on `GET /workspace/`, and the
+> metric is served at `GET /api/v1/health/mcp/`.
 
 ## Context
 

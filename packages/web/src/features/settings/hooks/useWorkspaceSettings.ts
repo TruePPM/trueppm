@@ -58,6 +58,8 @@ interface WorkspaceSettingsRaw {
   calendar: string | null;
   calendar_override_policy: CalendarOverridePolicy;
   logo_url: string | null;
+  /** Admin-session only, and null while Agents is on (ADR-1460). */
+  agent_refusals_since_off?: number | null;
 }
 
 /** Maps snake_case wire shape to the camelCase interface consumed by pages. */
@@ -102,6 +104,7 @@ function mapSettings(raw: WorkspaceSettingsRaw): WorkspaceSettings {
     calendar: raw.calendar,
     calendarOverridePolicy: raw.calendar_override_policy,
     logoUrl: raw.logo_url,
+    agentRefusalsSinceOff: raw.agent_refusals_since_off ?? null,
   };
 }
 

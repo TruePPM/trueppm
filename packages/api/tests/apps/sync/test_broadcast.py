@@ -669,6 +669,7 @@ FROZEN_WS_EVENT_TYPES = frozenset(
         "project_calendar_changed",
         "project_created",
         "project_custom_fields_updated",
+        "capability_changed",
         "project_deleted",
         "project_hard_deleted",
         "project_restored",

@@ -18,6 +18,7 @@ from trueppm_api.apps.access.models import Role
 from trueppm_api.apps.projects.methodology_advisory import METHODOLOGY_ADVISORY_NOTE
 from trueppm_api.apps.workspace.capabilities import (
     CAPABILITY_FIELDS,
+    agent_refusals_since_off,
     capabilities_payload,
     may_see_capability_actor,
 )
@@ -113,6 +114,15 @@ class WorkspaceCapabilitiesSerializer(serializers.Serializer[Any]):
     capabilities = WorkspaceCapabilitySerializer(many=True)
 
 
+class NotifiedPersonSerializer(serializers.Serializer[Any]):
+    """A Product Owner or Scrum Master told that Agile was turned off (ADR-1460)."""
+
+    user_id = serializers.CharField()
+    name = serializers.CharField()
+    #: ``product_owner`` and/or ``scrum_master``.
+    roles = serializers.ListField(child=serializers.CharField())
+
+
 class WorkspaceSettingsSerializer(serializers.ModelSerializer[Workspace]):
     """GET/PATCH /api/v1/workspace/. ``subdomain`` is read-only (#517).
 
@@ -147,6 +157,9 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer[Workspace]):
     # Typed confirmation for turning Agile off while a sprint is active: the
     # workspace's exact name (ADR-1460 §3). Ignored otherwise.
     confirm_text = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    counts_as_of = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    agent_refusals_since_off = serializers.SerializerMethodField()
+    notified = serializers.SerializerMethodField()
 
     class Meta:
         model = Workspace
@@ -232,6 +245,9 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer[Workspace]):
             "capabilities",
             "capability_reason",
             "confirm_text",
+            "counts_as_of",
+            "agent_refusals_since_off",
+            "notified",
             # Workspace-wide default working calendar (ADR-0441, #1987) — the root of
             # the Project → Program → Workspace → system-default chain. Nullable: NULL =
             # fall through to the system default (Mon-Fri/8h/UTC). calendar_override_policy
@@ -307,6 +323,18 @@ class WorkspaceSettingsSerializer(serializers.ModelSerializer[Workspace]):
         return data
 
     @extend_schema_field(WorkspaceCapabilitySerializer(many=True))
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_agent_refusals_since_off(self, obj: Workspace) -> int | None:
+        """Admin with a session only: the agent activity log is admin-only."""
+        if not may_see_capability_actor(self.context.get("request")):
+            return None
+        return agent_refusals_since_off(obj)
+
+    @extend_schema_field(NotifiedPersonSerializer(many=True))
+    def get_notified(self, obj: Workspace) -> list[dict[str, Any]]:
+        """Empty on a read; the PATCH that turns Agile off fills it in."""
+        return []
+
     def get_capabilities(self, obj: Workspace) -> list[dict[str, Any]]:
         """Each area switch; who changed it last only for a workspace Admin (ADR-1460)."""
         return capabilities_payload(

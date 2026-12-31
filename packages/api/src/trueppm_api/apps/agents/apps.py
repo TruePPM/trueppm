@@ -11,5 +11,9 @@ class AgentsConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
 
     def ready(self) -> None:
+        from trueppm_api.apps.agents.services import count_refusals_since
+        from trueppm_api.apps.workspace.capabilities import set_refusal_counter
+
+        set_refusal_counter(count_refusals_since)
         # Connects the refusal Inbox receiver (#4814).
         from trueppm_api.apps.agents import receivers  # noqa: F401

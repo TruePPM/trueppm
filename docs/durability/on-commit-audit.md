@@ -35,6 +35,7 @@ gate fails when it drifts.
 
 | Outbox helper | Outbox model | Drain task |
 |---|---|---|
+| `_create_and_enqueue` | `WebhookDelivery` | `drain_webhook_queue` |
 | `_dispatch_webhooks` | `WebhookDelivery` | `drain_webhook_queue` |
 | `announce_assignment` | `WebhookDelivery` | `drain_webhook_queue` |
 | `dispatch_external_sync` | `ExternalSyncRequest` | `drain_external_sync` |

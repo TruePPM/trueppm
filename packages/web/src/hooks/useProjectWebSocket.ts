@@ -1569,6 +1569,17 @@ function registerMembershipAndBoardHandlers(on: OnFn, deps: WsHandlerDeps): void
   );
 }
 
+// --- Workspace area switches (ADR-1460, #4888) ---
+function registerCapabilityHandlers(on: OnFn, deps: WsHandlerDeps): void {
+  const { queryClient } = deps;
+  // A switch changes navigation and route guards (workspace settings) and which
+  // views the server reports as `enforced`.
+  on(['capability_changed'], () => {
+    void queryClient.invalidateQueries({ queryKey: ['workspace-settings'] });
+    void queryClient.invalidateQueries({ queryKey: ['project-views'] });
+  });
+}
+
 // --- Signal-privacy ceiling-voting events (ADR-0104 Amendment A, #2845, #3771) ---
 function registerSignalPrivacyHandlers(on: OnFn, deps: WsHandlerDeps): void {
   const { queryClient, projectIdRef } = deps;
@@ -1648,6 +1659,7 @@ function registerEventHandlers(on: OnFn, deps: WsHandlerDeps): void {
   registerTokenAndFieldHandlers(on, deps);
   registerSprintHandlers(on, deps);
   registerMembershipAndBoardHandlers(on, deps);
+  registerCapabilityHandlers(on, deps);
   registerSignalPrivacyHandlers(on, deps);
   registerDecisionsPolicyHandlers(on, deps);
 }

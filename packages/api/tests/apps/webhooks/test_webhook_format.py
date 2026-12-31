@@ -92,7 +92,7 @@ def test_event_type_cap() -> None:
     record-keeping events, 27→32; ADR-1719 added task.restored, 32→33.
     """
     assert len(ALL_WEBHOOK_EVENTS) == OSS_WEBHOOK_EVENT_CAP
-    assert OSS_WEBHOOK_EVENT_CAP == 33
+    assert OSS_WEBHOOK_EVENT_CAP == 34
     assert set(ALL_WEBHOOK_EVENTS) == {
         "sprint.commitment_at_risk",
         "time_entry.logged",
@@ -100,6 +100,7 @@ def test_event_type_cap() -> None:
         "resource.unassigned",
         "decision.recorded",
         "backlog_item.status_changed",
+        "capabilities.changed",
         "task.created",
         "task.updated",
         "task.deleted",

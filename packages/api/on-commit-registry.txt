@@ -8,6 +8,7 @@
 # transaction; it defers only dispatch_schedule_request (registered below) to commit.
 outbox | dispatch_schedule_request | ScheduleRequest | drain_schedule_queue
 outbox | dispatch_webhooks | WebhookDelivery | drain_webhook_queue
+outbox | _create_and_enqueue | WebhookDelivery | drain_webhook_queue
 outbox | _dispatch_webhooks | WebhookDelivery | drain_webhook_queue
 outbox | announce_assignment | WebhookDelivery | drain_webhook_queue
 outbox | enqueue_import | ImportRequest | import drain

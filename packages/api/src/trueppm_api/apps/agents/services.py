@@ -20,10 +20,11 @@ import hashlib
 import ipaddress
 import json
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from django.db import connection, transaction
+from django.db.models import Count
 from django.utils import timezone
 from psycopg import sql
 
@@ -585,3 +586,33 @@ def verify_chain() -> ChainVerifyResult:
         expected_sequence += 1
         count += 1
     return ChainVerifyResult(ok=True, record_count=count, anchor=anchor)
+
+
+def count_refusals_since(since: datetime) -> int:
+    """Token requests refused for ``capability_scope`` since ``since`` (ADR-1460)."""
+    from trueppm_api.apps.agents.models import RefusalConstraint
+
+    return AgentAction.objects.filter(
+        verdict=AgentActionVerdict.REFUSED,
+        refusal_detail__constraint=RefusalConstraint.CAPABILITY_SCOPE,
+        occurred_at__gte=since,
+    ).count()
+
+
+def recent_refusals_by_constraint(window: timedelta) -> dict[str, int]:
+    """Refused agent actions in the last ``window``, one entry per constraint code."""
+    from trueppm_api.apps.agents.models import RefusalConstraint
+
+    out = {value: 0 for value in RefusalConstraint.values}
+    rows = (
+        AgentAction.objects.filter(
+            verdict=AgentActionVerdict.REFUSED,
+            refusal_detail__isnull=False,
+            occurred_at__gte=timezone.now() - window,
+        )
+        .values("refusal_detail__constraint")
+        .annotate(total=Count("pk"))
+    )
+    for row in rows:
+        out[row["refusal_detail__constraint"]] = row["total"]
+    return out

@@ -12,9 +12,13 @@ so the settings serializer, the view resolver and the docs read the same set.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
+from django.core import signing
 from django.db.models.fields.json import KeyTextTransform
+from django.utils import timezone
 
 from trueppm_api.apps.workspace.models import AuditEvent, AuditEventType, Workspace
 
@@ -42,6 +46,93 @@ CAPABILITY_VIEWS: dict[str, frozenset[str]] = {
 
 #: The PATCH fields that change a switch, and so need a person, not a token.
 CAPABILITY_WRITE_FIELDS: frozenset[str] = frozenset(CAPABILITY_FIELDS.values())
+
+
+#: How long a ``counts_as_of`` value may be echoed back (ADR-1460 decision 3).
+COUNTS_ECHO_MAX_AGE_SECONDS = 600
+_COUNTS_SALT = "trueppm.workspace.capability-counts"
+
+
+def area_data_counts(areas: list[str]) -> dict[str, dict[str, int]]:
+    """What turning each hide-only area off would hide, omitting areas with no data.
+
+    Agents is deliberately absent: it is the MCP consent kill switch, and a kill
+    switch must not need a second round trip.
+    """
+
+    from trueppm_api.apps.projects.models import BacklogItem, Sprint
+    from trueppm_api.apps.resources.models import Resource, TaskResource
+    from trueppm_api.apps.timetracking.models import TimeEntry
+
+    queries: dict[str, dict[str, Callable[[], int]]] = {
+        "agile": {
+            "sprints": lambda: Sprint.objects.filter(is_deleted=False).count(),
+            "backlog_items": lambda: BacklogItem.objects.filter(is_deleted=False).count(),
+        },
+        "resources": {
+            "resources": lambda: Resource.objects.filter(is_deleted=False).count(),
+            "assignments": lambda: TaskResource.objects.filter(task__is_deleted=False).count(),
+        },
+        "time_cost": {
+            "time_entries": lambda: TimeEntry.objects.filter(is_deleted=False).count(),
+        },
+    }
+    out: dict[str, dict[str, int]] = {}
+    for area in areas:
+        counts = {name: query() for name, query in queries.get(area, {}).items()}
+        if any(counts.values()):
+            out[area] = counts
+    return out
+
+
+def sign_counts_as_of(areas: list[str], now: datetime | None = None) -> str:
+    """The counts timestamp the server hands out, signed so a client cannot make one up."""
+
+    stamp = (now or timezone.now()).isoformat()
+    return signing.TimestampSigner(salt=_COUNTS_SALT).sign(f"{','.join(sorted(areas))}@{stamp}")
+
+
+def counts_echo_covers(value: str, areas: list[str]) -> bool:
+    """Whether ``value`` is a fresh server-issued stamp covering every area in ``areas``."""
+
+    try:
+        signed = signing.TimestampSigner(salt=_COUNTS_SALT).unsign(
+            value, max_age=COUNTS_ECHO_MAX_AGE_SECONDS
+        )
+    except signing.BadSignature:
+        return False
+    return set(areas) <= set(signed.partition("@")[0].split(","))
+
+
+#: Counts MCP refusals since a moment. Registered by the agents app, which sits a
+#: layer above workspace and so cannot be imported from here.
+_refusal_counter: Callable[[datetime], int] | None = None
+
+
+def set_refusal_counter(counter: Callable[[datetime], int]) -> None:
+    global _refusal_counter
+    _refusal_counter = counter
+
+
+def agent_refusals_since_off(workspace: Workspace) -> int | None:
+    """Token requests refused since Agents was last turned off; ``None`` while it is on.
+
+    Also ``None`` when no audit row dates the switch, because a count with no start
+    would claim refusals that happened while Agents was on.
+    """
+
+    if workspace.mcp_enabled or _refusal_counter is None:
+        return None
+    off = (
+        AuditEvent.objects.filter(
+            event_type=AuditEventType.CAPABILITY_CHANGED,
+            metadata__key="agents",
+            metadata__enabled=False,
+        )
+        .order_by("-created_at")
+        .first()
+    )
+    return None if off is None else _refusal_counter(off.created_at)
 
 
 def off_capabilities(workspace: Workspace) -> frozenset[str]:
