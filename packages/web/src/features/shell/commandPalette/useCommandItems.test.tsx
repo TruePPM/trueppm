@@ -1094,7 +1094,23 @@ describe('"Log time…" (shell v2)', () => {
 
 // These mocks have no QueryClient; the cut-off search itself is covered in
 // useSearchableProjects.test.tsx.
+const searchable = vi.hoisted(() => ({
+  cutoff: null as { shown: number; total: number } | null,
+  queries: [] as string[],
+}));
 vi.mock('@/hooks/useSearchableProjects', async () => {
   const { useProjects } = await import('@/hooks/useProjects');
-  return { useSearchableProjects: () => ({ ...useProjects(), cutoff: null }) };
+  return {
+    useSearchableProjects: (q: string) => {
+      searchable.queries.push(q);
+      return { ...useProjects(), cutoff: searchable.cutoff };
+    },
+  };
+});
+
+describe('useCommandItems — cut-off project list (#5619)', () => {
+  it('hands the palette query to the project search', () => {
+    renderHook(() => useCommandItems(true, 'zephyr'));
+    expect(searchable.queries).toContain('zephyr');
+  });
 });

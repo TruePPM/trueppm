@@ -2082,3 +2082,35 @@ describe('<SettingsShell> field-level filter (#2324)', () => {
     expect(screen.getByText(/No settings match/)).toBeInTheDocument();
   });
 });
+
+describe('SettingsShell cut-off context switcher (#5619)', () => {
+  it('passes the search through to the switcher, which shows the notice', () => {
+    const onQueryChange = vi.fn();
+    render(
+      <MemoryRouter initialEntries={['/projects/p1/settings']}>
+        <SettingsShell
+          scope="project"
+          scopeLinks={SCOPE_LINKS}
+          contextName="Project Atlas"
+          contextOptions={[
+            { id: 'p1', name: 'Project Atlas', health: 'onTrack', to: '/projects/p1/settings' },
+            { id: 'p2', name: 'Borealis', health: 'onTrack', to: '/projects/p2/settings' },
+          ]}
+          contextActiveId="p1"
+          contextSearch={{ cutoff: { shown: 2, total: 201 }, onQueryChange }}
+          navGroups={NAV_GROUPS}
+          exitTo="/projects/p1/overview"
+          exitLabel="Overview"
+        >
+          <div />
+        </SettingsShell>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Switch project/ }));
+    expect(screen.getByText('Showing 2 of 201 projects — type to search the rest')).toBeVisible();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Find a project' }), {
+      target: { value: 'zephyr' },
+    });
+    expect(onQueryChange).toHaveBeenCalledWith('zephyr');
+  });
+});

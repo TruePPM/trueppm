@@ -1,6 +1,7 @@
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { expect, it, vi } from 'vitest';
+import type { PickerSearch } from './SettingsContextSwitcher';
 import type { SettingsScopeLink } from './SettingsShell';
 import { ProjectSettingsPage } from './ProjectSettingsPage';
 
@@ -8,6 +9,7 @@ const state = vi.hoisted(() => ({
   canOpen: true,
   programId: 'prog-1' as string | null,
   links: [] as unknown[],
+  contextSearch: undefined as PickerSearch | undefined,
 }));
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({ user: { can_access_admin_settings: true } }),
@@ -31,7 +33,8 @@ vi.mock('@/hooks/useProjects', () => ({
 // The scope links are the subject; the admin page's sections each need their own data.
 vi.mock('./SettingsShell', async (original) => ({
   ...(await original<object>()),
-  SettingsShell: (props: { scopeLinks: SettingsScopeLink[] }) => {
+  SettingsShell: (props: { scopeLinks: SettingsScopeLink[]; contextSearch?: PickerSearch }) => {
+    state.contextSearch = props.contextSearch;
     state.links = props.scopeLinks;
     return null;
   },
@@ -68,7 +71,25 @@ it('disables the tab, with the reason, for a project Admin outside the program (
 
 // These mocks have no QueryClient; the cut-off search itself is covered in
 // useSearchableProjects.test.tsx.
+const searchable = vi.hoisted(() => ({
+  cutoff: null as { shown: number; total: number } | null,
+  queries: [] as string[],
+}));
 vi.mock('@/hooks/useSearchableProjects', async () => {
   const { useProjects } = await import('@/hooks/useProjects');
-  return { useSearchableProjects: () => ({ ...useProjects(), cutoff: null }) };
+  return {
+    useSearchableProjects: (q: string) => {
+      searchable.queries.push(q);
+      return { ...useProjects(), cutoff: searchable.cutoff };
+    },
+  };
+});
+
+it('gives the context switcher the cut-off and searches past it (#5619)', () => {
+  searchable.cutoff = { shown: 1, total: 201 };
+  programLink(true);
+  expect(state.contextSearch?.cutoff).toEqual({ shown: 1, total: 201 });
+  act(() => state.contextSearch?.onQueryChange('zephyr'));
+  expect(searchable.queries).toContain('zephyr');
+  searchable.cutoff = null;
 });

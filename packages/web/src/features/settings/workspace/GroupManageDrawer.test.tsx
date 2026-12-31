@@ -188,3 +188,27 @@ describe('GroupManageDrawer', () => {
     await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('/workspace/groups/g1/members/3/'));
   });
 });
+
+describe('GroupManageDrawer cut-off project list (#5619)', () => {
+  it('says the list is cut off and searches the server for a typed name', async () => {
+    getMock.mockImplementation((url: string) =>
+      Promise.resolve({
+        data: url.startsWith('/projects/')
+          ? url.includes('search=')
+            ? { count: 1, results: [{ ...RAW_PROJECTS[1], id: 'far', name: 'Zephyr Far' }] }
+            : { count: 201, results: RAW_PROJECTS }
+          : { results: [], next: null },
+      }),
+    );
+    const user = userEvent.setup();
+    render(<GroupManageDrawer group={GROUP} onClose={vi.fn()} />, { wrapper: makeWrapper() });
+
+    expect(
+      await screen.findByText('Showing 2 of 201 projects — type to search the rest'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Choose project' }));
+    await user.keyboard('zephyr');
+    expect(await screen.findByRole('option', { name: 'Zephyr Far' })).toBeInTheDocument();
+    expect(getMock).toHaveBeenCalledWith('/projects/?search=zephyr');
+  });
+});

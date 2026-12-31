@@ -513,3 +513,17 @@ describe('ProjectLabelsPage — copy from another project (#3802)', () => {
     expect(screen.queryByText('Copy from another project')).not.toBeInTheDocument();
   });
 });
+
+describe('ProjectLabelsPage cut-off project list (#5619)', () => {
+  it('says the copy-from list is cut off', () => {
+    useCurrentUserRole.mockReturnValue({ role: ROLE_ADMIN });
+    useProjects.mockReturnValue({
+      data: [{ id: 'p-2', name: 'Near', myRole: ROLE_ADMIN }],
+      count: 201,
+      isLoading: false,
+      error: null,
+    });
+    renderPage();
+    expect(screen.getByText('Showing 1 of 201 projects')).toBeInTheDocument();
+  });
+});

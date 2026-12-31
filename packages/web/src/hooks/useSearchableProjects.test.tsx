@@ -25,8 +25,9 @@ function serve(count: number) {
   );
 }
 
+let client: QueryClient;
+
 function wrapper({ children }: { children: ReactNode }) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return createElement(QueryClientProvider, { client }, children);
 }
 
@@ -39,6 +40,40 @@ const render = () =>
 describe('useSearchableProjects (#5619)', () => {
   beforeEach(() => {
     get.mockReset();
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  });
+
+  it('keeps unchanged matches when a project is added while a search is typed', async () => {
+    serve(201);
+    const { result, rerender } = render();
+    await waitFor(() => expect(result.current.cutoff).not.toBeNull());
+    rerender({ q: 'zephyr far' });
+    await waitFor(() => expect(result.current.data).toHaveLength(2));
+
+    // The refetched matches are identical; only the total moves.
+    serve(202);
+    await act(() => client.invalidateQueries({ queryKey: ['projects'] }));
+    await waitFor(() => expect(result.current.cutoff?.total).toBe(202));
+    expect(result.current.data?.map((p) => p.id)).toEqual(['near', 'far']);
+  });
+
+  it('drops a match that a later search read no longer returns', async () => {
+    serve(202);
+    const { result, rerender } = render();
+    await waitFor(() => expect(result.current.cutoff).not.toBeNull());
+    rerender({ q: 'zephyr far' });
+    await waitFor(() => expect(result.current.data).toHaveLength(2));
+
+    // The far project is deleted: the total and the matches both change.
+    get.mockImplementation((url: string) =>
+      Promise.resolve({
+        data: url.includes('search=')
+          ? { count: 0, results: [] }
+          : { count: 201, results: [row('near', 'Near')] },
+      }),
+    );
+    await act(() => client.invalidateQueries({ queryKey: ['projects'] }));
+    await waitFor(() => expect(result.current.data?.map((p) => p.id)).toEqual(['near']));
   });
 
   it('reaches a project past the first page, and keeps it after the query clears', async () => {

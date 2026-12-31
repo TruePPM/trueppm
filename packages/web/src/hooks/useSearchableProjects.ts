@@ -15,7 +15,12 @@ export interface UseSearchableProjectsResult extends UseProjectsResult {
 }
 
 const DEBOUNCE_MS = 200;
-const NONE: Project[] = [];
+
+interface Found {
+  total: number | undefined;
+  byTerm: ReadonlyMap<string, Project[]>;
+}
+const NOTHING: Found = { total: undefined, byTerm: new Map() };
 
 /**
  * {@link useProjects} for a picker with a search box (#5619). The list read is one
@@ -49,21 +54,25 @@ export function useSearchableProjects(search: string): UseSearchableProjectsResu
     queryFn: searching ? projectsQueryOptions(debounced).queryFn : skipToken,
   });
 
-  const [found, setFound] = useState<Project[]>(NONE);
-  // A changed total means a project was added or removed, so earlier matches may be stale.
-  useEffect(() => setFound(NONE), [base.count]);
+  // Matches per search term, with the server total they were read against. Reset and
+  // merge are one update: done separately, a reset could outlive unchanged matches.
+  const [found, setFound] = useState<Found>(NOTHING);
+  const items = searching ? matches?.items : undefined;
   useEffect(() => {
-    if (!matches) return;
     setFound((prev) => {
-      const fresh = new Map(matches.items.map((p) => [p.id, p]));
-      return [...prev.filter((p) => !fresh.has(p.id)), ...matches.items];
+      // A changed total means a project was added or removed, so other terms may be stale.
+      const byTerm = new Map(prev.total === total ? prev.byTerm : NOTHING.byTerm);
+      // Replacing the term's own entry lets a match the server stops returning drop out.
+      if (items) byTerm.set(debounced, items);
+      return { total, byTerm };
     });
-  }, [matches]);
+  }, [items, total, debounced]);
 
   const data = useMemo(() => {
-    if (!base.data || found.length === 0) return base.data;
-    const ids = new Set(base.data.map((p) => p.id));
-    return [...base.data, ...found.filter((p) => !ids.has(p.id))];
+    if (!base.data || found.byTerm.size === 0) return base.data;
+    const extra = new Map([...found.byTerm.values()].flat().map((p) => [p.id, p]));
+    for (const p of base.data) extra.delete(p.id);
+    return extra.size === 0 ? base.data : [...base.data, ...extra.values()];
   }, [base.data, found]);
 
   return { ...base, data, cutoff };
