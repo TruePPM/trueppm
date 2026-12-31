@@ -361,6 +361,9 @@ test.describe('Commit plan (#3129)', () => {
     await expect(readout).toHaveAccessibleName('State · Draft. Open project overview.');
     // The mode word is only in the More menu's row, which names the mode to switch TO:
     // leaving Author shows that the word for editing is "Author" before commit.
+    // The empty plan's first-item input focuses itself when it mounts. Let it, or it takes
+    // focus from the More menu and Escape never reaches the menu.
+    await expect(page.getByLabel('First item name')).toBeFocused();
     await expectScheduleMode(page, 'author');
     await toggleAuthorMode(page);
     await expectScheduleMode(page, 'read');

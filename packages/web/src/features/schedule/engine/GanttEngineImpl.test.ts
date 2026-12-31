@@ -17,7 +17,12 @@ import type { Task } from '@/types';
 import { GanttEngineImpl, CPM_DELTA_FIELDS } from './GanttEngineImpl';
 import { getFontScale, refreshFontScale } from './GanttRenderer';
 import { applyTaskDatesDelta } from '@/hooks/useScheduleTasks';
-import { CHART_HEADER_HEIGHT, ROW_HEIGHT } from '../scheduleConstants';
+import {
+  CADENCE_RAIL_HEIGHT,
+  CHART_HEADER_HEIGHT,
+  ROW_HEIGHT,
+  syncCadenceRail,
+} from '../scheduleConstants';
 import { CALENDAR_QUARTERS, ZOOM_CONFIGS, dateToLeft, dateToRight } from './GanttScaleData';
 import {
   drawRowBands,
@@ -2974,6 +2979,21 @@ describe('GanttEngineImpl — touch tap (#481)', () => {
     t.internals._onPointerDown(touch(300, 180));
     t.internals._onPointerUp(touch(302, 181));
     expect(t.taps).toHaveBeenLastCalledWith({ taskId: null });
+  });
+
+  it('hits the bar where it is drawn after the header stack grows', () => {
+    const t = tapSetup();
+    // Builds the hit index at the current header height.
+    const y = barY(t);
+    try {
+      syncCadenceRail(true);
+      const moved = y + CADENCE_RAIL_HEIGHT;
+      t.internals._onPointerDown(touch(t.barX, moved));
+      t.internals._onPointerUp(touch(t.barX, moved));
+      expect(t.taps).toHaveBeenLastCalledWith({ taskId: 'a' });
+    } finally {
+      syncCadenceRail(false);
+    }
   });
 
   it('emits nothing for a pan, a bar drag, a pinch, a cancel or a mouse click', () => {

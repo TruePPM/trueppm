@@ -192,4 +192,17 @@ describe('BlankOutlineDraftRow — focus on arrival', () => {
       modal.remove();
     }
   });
+
+  it('does not pull focus back when onCommit changes', () => {
+    const { rerender } = render(<BlankOutlineDraftRow onCommit={vi.fn()} nameWidth={240} />);
+    const other = document.createElement('button');
+    document.body.appendChild(other);
+    other.focus();
+    try {
+      rerender(<BlankOutlineDraftRow onCommit={vi.fn()} nameWidth={240} />);
+      expect(other).toHaveFocus();
+    } finally {
+      other.remove();
+    }
+  });
 });
