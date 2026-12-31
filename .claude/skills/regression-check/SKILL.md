@@ -45,6 +45,13 @@ Run these as `Bash` calls; they are pure pattern matching:
 
 If any tier-1 check fails, stop here and report. Do not delegate.
 
+**Stale-mock aid (web and mobile branches).** Also run
+`node packages/web/scripts/check-stale-mocks.mjs`. It compares `vi.mock`/`jest.mock`
+factories with the exports the branch changed. Its findings are leads to triage, not a
+tier-1 failure: a new export a test never reaches is harmless. It cannot see a changed
+signature behind an unchanged name or a factory built by a helper, so it does not replace
+dimension 1 below. Pass its output to that agent.
+
 ### Tier 2 — Scoped pattern audits (Sonnet sub-agents, parallel)
 
 If you are a subagent, you cannot spawn; do these scans yourself in order.
