@@ -107,8 +107,8 @@ on or after it. In 0.4 the date is one inside the bucket, so the curve reads up 
 bucket early and can reach 100% before the last simulated finish. The P50, P80 and P95 are
 right in both.
 
-A forecast saved by 0.4 keeps its old curve after you upgrade, and nothing marks it: rerun
-the forecast.
+A forecast saved by 0.4 keeps its old curve and bucket dates after you upgrade. Nothing marks
+it, so treat a date read from one of its bars as approximate and rerun the forecast.
 :::
 
 ![The Monte Carlo finish-date distribution histogram, with the P50, P80 and P95 dates marked as vertical lines](../../../assets/screenshots/monte-carlo-histogram.webp)
