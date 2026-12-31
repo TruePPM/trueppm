@@ -31,7 +31,9 @@ function run(entry: string, initialProps: Props = {}) {
 }
 const zoomTo = (pxPerDay: number) => {
   act(() => useScheduleStore.setState({ pxPerDay }));
-  act(() => vi.advanceTimersByTime(ZOOM_URL_DEBOUNCE_MS));
+  act(() => {
+    vi.advanceTimersByTime(ZOOM_URL_DEBOUNCE_MS);
+  });
 };
 
 describe('useScheduleViewUrl', () => {
