@@ -496,7 +496,7 @@ the criterion in the report:
 - a red job whose root cause is not in the log tail
 
 `/fix-mr` runs in the user's main session, so escalating means recommending that the user
-rerun it on Opus, or spawning one agent (`subagent_type: "general-purpose"`, `model: "opus"`, prompt including "Do not spawn subagents; diagnose directly with Read/Grep/Bash.") for that diagnosis only. There is no tier
+rerun it on Opus, or spawning one agent (`subagent_type: "general-purpose"`, `model: "opus"`, prompt including "Do not spawn subagents; diagnose directly with Read/Grep/Bash." and "Expected cost: under 170k tokens. If you are past that, stop widening and report what you have, naming what you did not cover." No band has been measured for this spawn) for that diagnosis only. There is no tier
 above Opus: a pipeline Opus cannot diagnose after a strike-two stop goes to the user.
 
 ---
