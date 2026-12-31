@@ -552,6 +552,13 @@ example on a very slow first migration or a `migrate` that keeps failing.
 that command. Check the log with `docker compose logs api`, fix the cause if the
 log shows one, then run `docker compose up -d` again.
 
+If that error names the `db` container, PostgreSQL is usually still in crash
+recovery after an unclean stop, such as a host reboot. `docker compose logs db`
+shows `the database system is starting up` or `not yet accepting connections`.
+Wait for `database system is ready to accept connections`, then run
+`docker compose up -d` again. Do not delete the volume: recovery does not require that, and deleting it destroys your data.
+From 0.5, Compose will wait up to 5 minutes for recovery before it gives up.
+
 **On a first install, rule out a normal start.** `Init:0/3` on the api pod is
 expected for a while, with or without `--wait`. So are, from 0.5, `Init:0/1` on
 the worker and beat pods and `Waiting for the database` in the `migrate` log. See
