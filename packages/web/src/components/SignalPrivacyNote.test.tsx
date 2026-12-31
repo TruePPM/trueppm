@@ -53,6 +53,7 @@ const FLAG =
 const SILENT: Record<string, string> = {
   'features/board/BoardView.tsx': 'drops the WIP trend arrow',
   'features/shell/healthClusterModel.ts': 'model only; HealthCluster renders it',
+  'features/sprints/export/sprintSummaryData.ts': 'model only; SprintSummaryPrintLayout renders it',
   'features/sprints/SprintForecastChips.tsx': 'drops the horizon note',
   'features/sprints/VelocitySparkline.tsx': 'renders nothing; the card states it',
 };

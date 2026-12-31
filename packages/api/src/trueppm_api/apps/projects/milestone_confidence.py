@@ -80,7 +80,9 @@ def milestone_confidence(milestones: Iterable[Any]) -> dict[Any, dict[str, Any]]
         project_ids = {by_pk[pk].project_id for pk in usable}
         zones = project_zones(project_ids)
         closes = _sprint_closes(project_ids)
-        moved = _finish_moved({pk: (by_pk[pk], snap) for pk, snap in usable.items()})
+        pairs = {pk: (by_pk[pk], snap) for pk, snap in usable.items()}
+        moved = _finish_moved(pairs)
+        deltas = _p80_deltas(pairs)
         for pk, snap in usable.items():
             project_id = by_pk[pk].project_id
             out[pk] = _computed(
@@ -88,6 +90,7 @@ def milestone_confidence(milestones: Iterable[Any]) -> dict[Any, dict[str, Any]]
                 zone=zones.get(project_id),
                 closes=closes.get(project_id, []),
                 finish_moved=pk in moved,
+                p80_delta_days=deltas.get(pk),
                 sprint_days=bound[pk],
             )
     for pk in by_pk:
@@ -224,12 +227,59 @@ def _finish_moved(pairs: dict[Any, tuple[Any, Any]]) -> set[Any]:
     return moved
 
 
+def _p80_deltas(pairs: dict[Any, tuple[Any, Any]]) -> dict[Any, int]:
+    """Calendar days from each milestone's scheduled finish to its P80 (#1102); + = P80 later.
+
+    A velocity band's P80 is the snapshot's ``cpm_finish`` plus a penalty in calendar days
+    (``services._velocity_band_percentiles``), so it sits on the same edge of the day as
+    that finish: its distance is the plain offset between the two dates. A finish that has
+    moved since the snapshot shifts the answer by that move, measured in working time
+    (#4178). A P80 that is not such an offset (a simulated finish day, or no
+    ``cpm_finish``) is read as the end of its day. A milestone with no scheduled finish
+    has no entry.
+    """
+    from trueppm_api.apps.projects.models import ForecastBasis
+    from trueppm_api.apps.scheduling.calendars import project_sched_calendars
+    from trueppm_api.apps.scheduling.finish_reading import (
+        finish_shift_days,
+        task_finish_at_day_start,
+    )
+
+    # ``{pk: (live finish, the finish to measure to, days to add)}``
+    readings: dict[Any, tuple[Any, Any, int]] = {}
+    for pk, (milestone, snap) in pairs.items():
+        if milestone.early_finish is None:
+            continue
+        live = (milestone.early_finish, task_finish_at_day_start(milestone))
+        if snap.basis == ForecastBasis.VELOCITY_BAND and snap.cpm_finish is not None:
+            target = (snap.cpm_finish, snap.cpm_finish_at_day_start)
+            readings[pk] = (live, target, (snap.p80 - snap.cpm_finish).days)
+        else:
+            readings[pk] = (live, (snap.p80, False), 0)
+    # An unrecorded edge (``None``) on the same day is not a difference.
+    moved = {
+        pk
+        for pk, (live, target, _) in readings.items()
+        if live[0] != target[0] or target[1] not in (None, live[1])
+    }
+    projects = {pairs[pk][0].project_id for pk in moved}
+    calendars = project_sched_calendars(projects) if projects else {}
+    deltas: dict[Any, int] = {}
+    for pk, (live, target, offset) in readings.items():
+        if pk in moved:
+            calendar = calendars.get(str(pairs[pk][0].project_id))
+            offset += finish_shift_days(live, target, calendar)
+        deltas[pk] = offset
+    return deltas
+
+
 def _computed(
     snap: Any,
     *,
     zone: Any,
     closes: list[tuple[Any, str]],
     finish_moved: bool,
+    p80_delta_days: int | None,
     sprint_days: int,
 ) -> dict[str, Any]:
     from django.utils import timezone
@@ -249,6 +299,7 @@ def _computed(
         "reason": None,
         "p50": snap.p50,
         "p80": snap.p80,
+        "p80_delta_days": p80_delta_days,
         "confidence": snap.confidence,
         "basis": snap.basis,
         "as_of": snap.taken_at,
@@ -268,6 +319,7 @@ def _not_computed(reason: MilestoneForecastReason) -> dict[str, Any]:
         "reason": reason.value,
         "p50": None,
         "p80": None,
+        "p80_delta_days": None,
         "confidence": None,
         "basis": None,
         "as_of": None,

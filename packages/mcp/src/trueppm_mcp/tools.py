@@ -1767,6 +1767,9 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         give ``p50`` and ``p80`` together with ``confidence``, name the ``basis``, say so
         when ``is_stale`` is true, and give the ``reason`` when ``status`` is
         ``not_computed``. ``confidence`` is not a probability.
+        ``p80_delta_days`` is the calendar days from the milestone's scheduled finish to
+        ``p80`` (positive = ``p80`` is later); it is null with no band or no scheduled
+        finish. Report it as served; do not recompute it from the dates.
 
         Args:
             project_id: The project's UUID.

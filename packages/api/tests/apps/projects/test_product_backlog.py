@@ -15,6 +15,8 @@ Covers:
 
 from __future__ import annotations
 
+import csv
+import io
 from collections.abc import Callable
 from datetime import date
 from typing import Any
@@ -27,8 +29,10 @@ from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.projects.authentication import sha256_hex
 from trueppm_api.apps.projects.models import (
     AcceptanceCriterion,
+    ApiToken,
     Calendar,
     DorState,
     PrioritizationModel,
@@ -1629,3 +1633,124 @@ def test_reorder_backlog_ignores_backlog_phase_under_row_lock(
     phase.refresh_from_db()
     other.refresh_from_db()
     assert other.priority_rank == 1
+
+
+# --------------------------------------------------------------------------- #
+# CSV export (#1102)
+# --------------------------------------------------------------------------- #
+
+
+def _export_url(project: Project) -> str:
+    return f"/api/v1/projects/{project.pk}/product-backlog/export/"
+
+
+def _rows(response: Any) -> list[list[str]]:
+    return list(csv.reader(io.StringIO(response.content.decode())))
+
+
+@pytest.mark.parametrize("role", [Role.VIEWER, Role.MEMBER, Role.SCHEDULER, Role.ADMIN, Role.OWNER])
+def test_backlog_export_open_to_every_project_role(project: Project, role: int) -> None:
+    user = User.objects.create_user(username=f"r{role}", password="pw")
+    ProjectMembership.objects.create(project=project, user=user, role=role)
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    response = client.get(_export_url(project))
+
+    assert response.status_code == 200
+    assert response["Content-Type"].startswith("text/csv")
+
+
+def test_backlog_export_refuses_non_member_and_anonymous(project: Project) -> None:
+    outsider = APIClient()
+    outsider.force_authenticate(user=User.objects.create_user(username="out", password="pw"))
+
+    assert outsider.get(_export_url(project)).status_code in (403, 404)
+    assert APIClient().get(_export_url(project)).status_code == 401
+
+
+def test_backlog_export_rows_follow_rank_and_skip_non_stories(
+    project: Project, owner_client: APIClient
+) -> None:
+    project.code = "PLAT"
+    project.prioritization_model = PrioritizationModel.WSJF
+    project.save()
+    second = _story(project, name="Second", priority_rank=2, dor=DorState.IDEA)
+    first = _story(
+        project,
+        name="First",
+        priority_rank=1,
+        story_points=5,
+        dor=DorState.READY,
+        business_value=8,
+        time_criticality=3,
+        risk_reduction=2,
+        job_size=3,
+    )
+    _story(project, name="Epic", type=TaskType.EPIC, priority_rank=0)
+    _story(project, name="Started", status=TaskStatus.IN_PROGRESS, priority_rank=0)
+
+    response = owner_client.get(_export_url(project))
+
+    assert 'filename="backlog-PLAT-' in response["Content-Disposition"]
+    header, *rows = _rows(response)
+    assert header == ["Rank", "ID", "Story", "Score", "Points", "Definition of ready"]
+    ref = lambda t: f"PLAT-T-{int(t.short_id, 16)}"  # noqa: E731
+    assert rows == [
+        ["1", ref(first), "First", "4.33", "5", DorState.READY.label],
+        ["2", ref(second), "Second", "", "", DorState.IDEA.label],
+    ]
+
+
+def test_backlog_export_escapes_spreadsheet_formulas(
+    project: Project, owner_client: APIClient
+) -> None:
+    _story(project, name='=HYPERLINK("http://x")', priority_rank=1)
+
+    rows = _rows(owner_client.get(_export_url(project)))
+
+    assert rows[1][2] == '\'=HYPERLINK("http://x")'
+    # No project code: the ID falls back to the short form.
+    assert rows[1][1].startswith("T-")
+
+
+def test_backlog_export_of_an_empty_backlog_is_the_header_row(
+    project: Project, owner_client: APIClient
+) -> None:
+    assert len(_rows(owner_client.get(_export_url(project)))) == 1
+
+
+def test_backlog_export_query_count_does_not_grow_with_stories(
+    project: Project, owner_client: APIClient
+) -> None:
+    _story(project, priority_rank=1)
+    with CaptureQueriesContext(connection) as one:
+        owner_client.get(_export_url(project))
+    for i in range(2, 30):
+        _story(project, priority_rank=i)
+    with CaptureQueriesContext(connection) as many:
+        response = owner_client.get(_export_url(project))
+
+    assert len(_rows(response)) == 30
+    assert len(many) == len(one)
+
+
+@pytest.mark.django_db
+def test_export_is_readable_with_a_personal_access_token(project: Project, owner: object) -> None:
+    """The token docs list this CSV among the exports a token can still call."""
+    _story(project, name="Token story")
+    raw = "tppm_" + "ab" * 32
+    ApiToken.objects.create(
+        owner=owner,
+        name="PAT",
+        scopes=["legacy:full"],
+        token_prefix=raw[5:13],
+        token_hash=sha256_hex(raw),
+    )
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+
+    response = client.get(_export_url(project))
+
+    assert response.status_code == 200
+    assert "Token story" in response.content.decode()

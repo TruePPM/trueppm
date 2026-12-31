@@ -11,6 +11,7 @@
  * Mock-only — no backend. The user is role 300 (Member) so demo/note/flag
  * curation controls are present.
  */
+import { readFileSync } from 'node:fs';
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures';
 
@@ -307,5 +308,103 @@ test.describe('Wave D — Sprint Review polish', () => {
     );
     await buttons.first().click();
     await req;
+  });
+});
+
+test.describe('Sprint summary PDF export (#1102)', () => {
+  test('downloads a PDF from a closed sprint', async ({ page }) => {
+    await setup(page);
+    await page.goto(BASE_URL);
+
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export summary PDF' }).click();
+
+    expect((await download).suggestedFilename()).toMatch(/^sprint-summary-.*\.pdf$/);
+  });
+
+  test('breaks a long list between rows, with no near-empty page', async ({ page }) => {
+    // Rasterizing 420 rows passes 30s when the soak job runs five copies on 8 workers.
+    test.setTimeout(120_000);
+    // 420 rows lay out past 8192 CSS px, so the rasterizer also shrinks the canvas.
+    const didntShip = Array.from({ length: 420 }, (_, i) => ({
+      task_id: `t${i}`,
+      task_short_id: `T${i}`,
+      task_qualified_id: `PRJ-${i}`,
+      task_title: `Unshipped story ${i}`,
+      story_points: 3,
+      disposition: 'carried',
+    }));
+    await setup(page);
+    await page.route(/\/api\/v1\/sprints\/.*\/outcome\//, (route) =>
+      route.fulfill({ json: { ...OUTCOME, didnt_ship: didntShip } }),
+    );
+    // The print layout only exists while exporting, so measure its rows as it mounts.
+    await page.addInitScript(() => {
+      new MutationObserver(() => {
+        const head = document.querySelector('[data-print-text="masthead"]');
+        const root = head?.parentElement;
+        if (!root) return;
+        const box = root.getBoundingClientRect();
+        (window as unknown as { printLayout: unknown }).printLayout = {
+          width: box.width,
+          height: box.height,
+          rows: Array.from(root.querySelectorAll('li[data-print-text="row"]'), (li) => {
+            const r = li.getBoundingClientRect();
+            return [r.top - box.top, r.bottom - box.top];
+          }),
+        };
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await page.goto(BASE_URL);
+
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export summary PDF' }).click();
+    const pdf = readFileSync(await (await download).path(), 'latin1');
+    const layout = await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            printLayout: { width: number; height: number; rows: [number, number][] };
+          }
+        ).printLayout,
+    );
+
+    // One RGB image XObject per page, in page order.
+    const pages = Array.from(pdf.matchAll(/\/Subtype \/Image[^>]*?>>/g), (m) => m[0])
+      .filter((dict) => dict.includes('/DeviceRGB'))
+      .map((dict) => ({
+        width: Number(/\/Width (\d+)/.exec(dict)![1]),
+        height: Number(/\/Height (\d+)/.exec(dict)![1]),
+      }));
+    expect(layout.rows).toHaveLength(420);
+    expect(layout.height).toBeGreaterThan(8192);
+    expect(pages.length).toBeGreaterThan(5);
+    const ratio = pages[0].width / layout.width;
+    expect(ratio).toBeLessThan(2);
+
+    // A4 landscape is 841.89 x 595.28 pt.
+    const pageHeight = (pages[0].width * 595.28) / 841.89;
+    let cut = 0;
+    for (const [i, { height }] of pages.slice(0, -1).entries()) {
+      expect(height).toBeGreaterThan(pageHeight * 0.8);
+      cut += height;
+      // Each page canvas drops its fractional pixel, so the summed cut lags by up to 1px a page.
+      const slack = i + 2;
+      const sliced = layout.rows.filter(
+        ([top, bottom]) => top * ratio < cut - slack && bottom * ratio > cut + slack,
+      );
+      expect(sliced).toEqual([]);
+    }
+  });
+
+  test('offers no export when the outcome cannot be loaded', async ({ page }) => {
+    await setup(page);
+    await page.route(/\/api\/v1\/sprints\/.*\/outcome\//, (route) =>
+      route.fulfill({ status: 500, body: '' }),
+    );
+    await page.goto(BASE_URL);
+
+    await expect(page.getByText("Couldn't load the outcome.")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'Export summary PDF' })).toHaveCount(0);
   });
 });

@@ -801,3 +801,41 @@ test.describe('Product backlog grooming (#494/#921/#922)', () => {
     await expect.poll(() => committedSprint).toBe('sp-plan');
   });
 });
+
+test.describe('Product backlog CSV export (#1102)', () => {
+  const EXPORT_ROUTE = '**/api/v1/projects/*/product-backlog/export/';
+
+  test('downloads the server CSV from the header button', async ({ page }) => {
+    await setup(page);
+    await page.route(EXPORT_ROUTE, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'text/csv; charset=utf-8',
+        body: 'Rank,ID,Story,Score,Points,Definition of ready\r\n',
+      }),
+    );
+    await page.goto(`${BASE_URL}/product-backlog`);
+
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export backlog CSV' }).click();
+
+    expect((await download).suggestedFilename()).toMatch(/^backlog-.*\.csv$/);
+  });
+
+  test('says so when the export fails', async ({ page }) => {
+    await setup(page);
+    await page.route(EXPORT_ROUTE, (route) => route.fulfill({ status: 500, body: '' }));
+    await page.goto(`${BASE_URL}/product-backlog`);
+
+    await page.getByRole('button', { name: 'Export backlog CSV' }).click();
+
+    await expect(page.getByText("Couldn't export the backlog — try again.")).toBeVisible();
+  });
+
+  test('is disabled on an empty backlog', async ({ page }) => {
+    await setup(page, { empty: true });
+    await page.goto(`${BASE_URL}/product-backlog`);
+
+    await expect(page.getByRole('button', { name: 'Export backlog CSV' })).toBeDisabled();
+  });
+});

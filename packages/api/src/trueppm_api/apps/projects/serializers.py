@@ -13049,6 +13049,14 @@ class MilestoneForecastSerializer(serializers.Serializer[dict[str, Any]]):
     reason = serializers.ChoiceField(choices=MilestoneForecastReason.choices, allow_null=True)
     p50 = serializers.DateField(allow_null=True)
     p80 = serializers.DateField(allow_null=True)
+    p80_delta_days = serializers.IntegerField(
+        allow_null=True,
+        help_text=(
+            "Calendar days from the milestone's scheduled finish to `p80`; positive = "
+            "`p80` is later. If that finish has moved since the forecast, the move is "
+            "counted in working time. Null with no band or no scheduled finish."
+        ),
+    )
     confidence = serializers.ChoiceField(
         choices=ForecastConfidence.choices,
         allow_null=True,

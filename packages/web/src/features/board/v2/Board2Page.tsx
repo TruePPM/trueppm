@@ -463,7 +463,10 @@ export function Board2Page() {
             columns: columns.map((c) => ({ status: c.status, label: c.label })),
             lanes,
             userName: currentUser?.display_name ?? null,
-            generatedAtLabel: fmtUtcLong(new Date().toISOString()),
+            // A failed refresh leaves the last good copy on screen; the file says so.
+            generatedAtLabel: `${fmtUtcLong(new Date().toISOString())}${
+              error ? ' from an earlier copy (the board could not be refreshed)' : ''
+            }`,
             filters: {
               myTasks: false,
               atRisk: false,

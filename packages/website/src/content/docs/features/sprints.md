@@ -120,6 +120,20 @@ An inline **milestone picker** lets the team bind or change the advancing milest
 
 A read-only sidebar lists the unfinished tasks from the **previous closed sprint** that rolled forward into this planned sprint, with the points each carried. It answers "what came in before we even started planning?" so the team plans on top of the real remaining commitment rather than a clean slate. It is backed by the `incoming_carryover` endpoint (see [API endpoints](#api-endpoints)).
 
+## Export a closed sprint as a PDF
+
+:::note[Ships in 0.5]
+The sprint summary PDF is not in a tagged release yet.
+:::
+
+On a closed sprint, **Export summary PDF** will download a light-theme PDF with the five
+outcome cards, what didn't ship, and the burndown of remaining work against the ideal
+line. It carries only what your own view of the page carries: if the team keeps velocity
+private from you, the velocity and rolled-over figures print as
+**Team-private**, a line says that this team's signal settings hide velocity, and story
+points are left off the list. The file carries the date it was generated, and the button is
+disabled if the burndown could not be loaded.
+
 ## Where to find it in the app
 
 - Route: `/projects/:projectId/sprints`

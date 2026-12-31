@@ -953,6 +953,11 @@ export interface MilestoneForecast {
   reason: string | null;
   p50: string | null;
   p80: string | null;
+  /**
+   * Calendar days from the milestone's scheduled finish to `p80`; positive = later. A
+   * finish moved since the forecast is counted in working time. Server-computed.
+   */
+  p80_delta_days?: number | null;
   confidence: 'high' | 'medium' | 'low' | null;
   basis: 'velocity_band' | 'monte_carlo' | null;
   as_of: string | null;

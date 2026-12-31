@@ -4,21 +4,32 @@ import { exportBoardPdf, boardPdfFileName } from './exportBoardPdf';
 // html-to-image + jspdf are dynamically imported by the helper; mock both.
 // Spies are declared via vi.hoisted so the hoisted vi.mock factories can close
 // over them (a plain const would be in the temporal dead zone at mock time).
-const { toPng, addImage, addPage, save, autoPrint, output, text, setFontSize, setTextColor, setLanguage, setProperties } =
-  vi.hoisted(() => ({
-    toPng: vi.fn(),
-    addImage: vi.fn(),
-    addPage: vi.fn(),
-    save: vi.fn(),
-    autoPrint: vi.fn(),
-    output: vi.fn(),
-    // The selectable text layer (issue 1687) exercises these; real jsPDF exposes them.
-    text: vi.fn(),
-    setFontSize: vi.fn(),
-    setTextColor: vi.fn(),
-    setLanguage: vi.fn(),
-    setProperties: vi.fn(),
-  }));
+const {
+  toPng,
+  addImage,
+  addPage,
+  save,
+  autoPrint,
+  output,
+  text,
+  setFontSize,
+  setTextColor,
+  setLanguage,
+  setProperties,
+} = vi.hoisted(() => ({
+  toPng: vi.fn(),
+  addImage: vi.fn(),
+  addPage: vi.fn(),
+  save: vi.fn(),
+  autoPrint: vi.fn(),
+  output: vi.fn(),
+  // The selectable text layer (issue 1687) exercises these; real jsPDF exposes them.
+  text: vi.fn(),
+  setFontSize: vi.fn(),
+  setTextColor: vi.fn(),
+  setLanguage: vi.fn(),
+  setProperties: vi.fn(),
+}));
 vi.mock('html-to-image', () => ({ toPng }));
 vi.mock('jspdf', () => ({
   // A class so `new jsPDF()` constructs; methods delegate to the hoisted spies.
@@ -133,7 +144,10 @@ describe('exportBoardPdf', () => {
     stubImage(800, 2000);
     // Provide a working 2D context + canvas so the slicing loop runs (jsdom's
     // canvas returns null otherwise, which would hit the single-page fallback).
-    const fakeCtx = { clearRect: vi.fn(), drawImage: vi.fn() } as unknown as CanvasRenderingContext2D;
+    const fakeCtx = {
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D;
     const realCreate = document.createElement.bind(document);
     vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
       if (tag === 'canvas') {
@@ -192,6 +206,64 @@ describe('exportBoardPdf — selectable text layer (issue 1687)', () => {
       expect.any(Number),
       expect.objectContaining({ renderingMode: 'invisible', baseline: 'top' }),
     );
+  });
+});
+
+describe('exportBoardPdf — page breaks and sampling ratio (#1102)', () => {
+  // Captured before any test spies on it, or the spy would call itself.
+  const realCreate = document.createElement.bind(document);
+  /** A 1000 CSS px node holding one 40px row at `top`, inside a shrunk or full bitmap. */
+  function rowNode(top: number) {
+    const node = document.createElement('div');
+    const row = document.createElement('div');
+    row.dataset.printText = 'row';
+    row.textContent = 'row';
+    const rect = (y: number, height: number) => () =>
+      ({ left: 0, top: y, bottom: y + height, width: 1000, height }) as DOMRect;
+    node.getBoundingClientRect = rect(0, 2000);
+    row.getBoundingClientRect = rect(top, 40);
+    node.appendChild(row);
+    return node;
+  }
+
+  async function sliceHeights(node: HTMLElement, keepBlocks?: boolean) {
+    const drawn: number[] = [];
+    vi.spyOn(document, 'createElement').mockImplementation((tag: string) =>
+      tag === 'canvas'
+        ? ({
+            width: 0,
+            height: 0,
+            getContext: () => ({
+              clearRect: vi.fn(),
+              drawImage: (...args: unknown[]) => drawn.push(args[4] as number),
+            }),
+            toDataURL: () => 'data:image/png;base64,slice',
+          } as unknown as HTMLCanvasElement)
+        : realCreate(tag),
+    );
+    await exportBoardPdf(node, { fileName: 'b.pdf', keepBlocks });
+    return drawn;
+  }
+
+  // 1500px bitmap of a 1000px node = ratio 1.5; a page is ~1060 image px, so the
+  // row at CSS 690..730 (image 1035..1095) straddles the first break.
+  it('keeps the board on fixed-height bands', async () => {
+    stubImage(1500, 3000);
+    const heights = await sliceHeights(rowNode(690));
+    expect(heights[0]).toBeCloseTo((595.28 * 1500) / 841.89, 1);
+  });
+
+  it('moves a break above the row using the measured ratio, not 2', async () => {
+    stubImage(1500, 3000);
+    const heights = await sliceHeights(rowNode(690), true);
+    expect(heights[0]).toBe(690 * 1.5);
+  });
+
+  it('places the text layer with the measured ratio', async () => {
+    stubImage(1500, 750);
+    await exportBoardPdf(rowNode(100), { fileName: 'b.pdf' });
+    const y = text.mock.calls[0][2] as number;
+    expect(y).toBeCloseTo(100 * 1.5 * (841.89 / 1500), 0);
   });
 });
 

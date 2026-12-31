@@ -35936,6 +35936,90 @@
                 }
             }
         },
+        "/api/v1/projects/{id}/product-backlog/export/": {
+            "get": {
+                "operationId": "v1_projects_product_backlog_export_retrieve",
+                "description": "Download the whole product backlog as CSV (#1102). Viewer+.",
+                "summary": "Export the product backlog as CSV",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this project.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "sprints"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "Every product-backlog story in priority order, not one page: `Rank`, `ID`, `Story`, `Score`, `Points`, `Definition of ready`. Viewer+, the same gate as the grooming view."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/projects/{id}/product-backlog/reorder/": {
             "post": {
                 "operationId": "v1_projects_product_backlog_reorder_create",
@@ -96631,6 +96715,11 @@
                         "format": "date",
                         "nullable": true
                     },
+                    "p80_delta_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Calendar days from the milestone's scheduled finish to `p80`; positive = `p80` is later. If that finish has moved since the forecast, the move is counted in working time. Null with no band or no scheduled finish."
+                    },
                     "confidence": {
                         "nullable": true,
                         "description": "How steady the forecast behind a milestone's P50 and P80 dates is. High when the team's completed work changes little from sprint to sprint, medium when it changes somewhat, low when it changes a lot. Always low when the milestone waits on work no bound sprint holds, when a bound sprint's scope changed after it was bound, or when some simulated runs ran out of sprints before finishing the work, which makes P50 and P80 the earliest the dates could be. It is not the probability of meeting the date. P50 and P80 are the finish dates with even odds and with some slow sprints allowed for; under the basis velocity_band they are estimated from recent sprints, not simulated. The risk register is not included.\n\n* `high` - High\n* `medium` - Medium\n* `low` - Low",
@@ -96701,6 +96790,7 @@
                     "is_stale",
                     "p50",
                     "p80",
+                    "p80_delta_days",
                     "reason",
                     "stale_reason",
                     "status"

@@ -599,3 +599,60 @@ test.describe('Sprint → milestone rollup card (ADR-0074)', () => {
     ).toBeVisible();
   });
 });
+
+test.describe('Milestone forecast PDF export (#1102)', () => {
+  const forecast = {
+    status: 'computed',
+    reason: null,
+    p50: '2026-04-21',
+    p80: '2026-04-30',
+    p80_delta_days: 9,
+    confidence: 'medium',
+    basis: 'velocity_band',
+    as_of: '2026-04-04T12:00:00Z',
+    as_of_sprint_name: null,
+    age_days: 1,
+    is_stale: false,
+    stale_reason: null,
+    definition: 'How far to trust the forecast.',
+  };
+
+  async function open(page: import('@playwright/test').Page, band: object) {
+    await setupCommon(page);
+    const sprint = makeSprint(BASELINE_ROLLUP) as { target_milestone_detail: object };
+    sprint.target_milestone_detail = { ...sprint.target_milestone_detail, forecast: band };
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/sprints/`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ count: 1, next: null, previous: null, results: [sprint] }),
+      }),
+    );
+    await page.goto(BASE_URL);
+    return page.getByRole('region', { name: /Advancing to Milestone/i });
+  }
+
+  test('downloads a one-page PDF from the milestone card', async ({ page }) => {
+    const card = await open(page, forecast);
+
+    const download = page.waitForEvent('download');
+    await card.getByRole('button', { name: 'Export forecast PDF' }).click();
+
+    expect((await download).suggestedFilename()).toMatch(/^milestone-forecast-fat-review-.*\.pdf$/);
+  });
+
+  test('is disabled when the milestone has no forecast', async ({ page }) => {
+    const card = await open(page, {
+      ...forecast,
+      status: 'not_computed',
+      reason: 'no_forecast_yet',
+      p50: null,
+      p80: null,
+      p80_delta_days: null,
+      confidence: null,
+      basis: null,
+    });
+
+    await expect(card.getByRole('button', { name: 'Export forecast PDF' })).toBeDisabled();
+  });
+});

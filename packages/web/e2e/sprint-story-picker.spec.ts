@@ -172,6 +172,7 @@ function milestoneDetail(computed: boolean) {
       as_of_sprint_name: computed ? 'Sprint 13' : null,
       age_days: computed ? 3 : null,
       is_stale: false,
+      p80_delta_days: null,
       stale_reason: null,
       definition: 'How steady the forecast is.',
     },

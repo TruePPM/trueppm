@@ -42,7 +42,8 @@ HEADERS = (
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 
-def _cell(value: Any) -> str:
+def csv_cell(value: Any) -> str:
+    """One CSV cell as text, with the formula-injection guard applied."""
     text = "" if value is None else str(value)
     if text.startswith(_FORMULA_PREFIXES):
         return "'" + text
@@ -76,7 +77,7 @@ def risk_register_csv(risks: QuerySet[Any]) -> str:
         due = risk.mitigation_due_date
         writer.writerow(
             [
-                _cell(value)
+                csv_cell(value)
                 for value in (
                     ids.get_qualified_id(risk),
                     risk.title,

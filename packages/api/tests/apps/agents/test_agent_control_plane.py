@@ -1274,6 +1274,7 @@ _SCHEDULE_VIEW_ALLOWLIST: dict[str, str] = {
     "ProjectViewSet.methodology_provenance": "when the methodology last changed; no plan fields",
     "ProjectViewSet.resolved_settings": "configuration; each section keeps its own guards",
     "ProjectViewSet.product_backlog": "backlog task rows without baseline/assignment fields",
+    "ProjectViewSet.product_backlog_export": "backlog story CSV; no baseline or assignment fields",
     "ProjectViewSet.retro_carryover": "carried-over retro action items",
     "ProjectViewSet.template_divergence": "template structure diff",
     "ProjectViewSet.trash": "soft-deleted project rows",
@@ -2303,6 +2304,7 @@ _BODY_SCAN_SKIPPED_REASONS: dict[str, str] = {
         "it never calls forecast_commitment_facts, so no commitment, cost or baseline fields; the "
         "external_inputs link counts are declared in agent_strips"
     ),
+    "ProjectViewSet.product_backlog_export": "CSV file response, no key-bearing body",
     "RiskViewSet.export_csv": "CSV file response, no key-bearing body",
 }
 _BODY_SCAN_SKIPPED = frozenset(_BODY_SCAN_SKIPPED_REASONS)
