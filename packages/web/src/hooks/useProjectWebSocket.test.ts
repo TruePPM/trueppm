@@ -20,6 +20,7 @@ import { useSchedulerStore } from '@/stores/schedulerStore';
 import { useTaskRunStore } from '@/stores/taskRunStore';
 import { usePresenceStore } from '@/stores/presenceStore';
 import { useWsConnectionStore } from '@/stores/wsConnectionStore';
+import { TASK_SPLICE_MAX_PEERS } from './taskRowSplice';
 import type { Task } from '@/types';
 
 // The hook now mints a single-use ticket (ADR-0141) before opening the socket.
@@ -1038,7 +1039,20 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
           data: { id, server_version: 3, percent_complete: 50, is_blocked: false },
         });
       });
-    const gets = () => apiGetMock.mock.calls.map((c) => String(c[0])).sort();
+    /** URLs read so far; a batched peer read names its ids. */
+    const gets = () =>
+      apiGetMock.mock.calls
+        .map((c) => {
+          const ids = (c[1] as { params?: { id__in?: string } } | undefined)?.params?.id__in;
+          return ids ? `${String(c[0])}?id__in=${ids.split(',').sort().join(',')}` : String(c[0]);
+        })
+        .sort();
+    type ReadConfig = { params?: { id__in?: string } };
+    /** Answer both read shapes: one row by URL, or a `?id__in=` page of rows. */
+    const answer = (url: string, config: ReadConfig | undefined, row: (id: string) => object) =>
+      url === '/tasks/'
+        ? { results: (config?.params?.id__in ?? '').split(',').map(row) }
+        : row(url.split('/')[2]);
 
     it('updates the ancestor rollup in the cache after a child percent edit', async () => {
       graph();
@@ -1057,6 +1071,62 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
       expect(qc.getQueryData<Task[]>(['tasks', 'proj-1'])![0].progress).toBe(50);
     });
 
+    it('completing an owned child updates ancestors and load peers, with no list refetch', async () => {
+      qc.setQueryData(['tasks', 'proj-1'], [
+        { id: 'sum', serverVersion: 1, wbs: '1', parentId: null, progress: 0, assignees: [] },
+        { id: 't1', serverVersion: 1, wbs: '1.1', parentId: 'sum', status: 'IN_PROGRESS' },
+        { id: 't9', serverVersion: 1, wbs: '2', parentId: null, assigneeIsOverallocated: true },
+      ] as unknown as Task[]);
+      apiGetMock.mockImplementation((url: string, config?: ReadConfig) =>
+        Promise.resolve({
+          data: answer(url, config, (id) => ({
+            id,
+            server_version: 3,
+            status: id === 'sum' ? 'IN_PROGRESS' : 'COMPLETE',
+            percent_complete: 100,
+            assignee: id === 't1' ? 7 : null,
+            assignee_is_overallocated: false,
+          })),
+        }),
+      );
+      const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+      renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+      // What the API announces for a PATCH of `status: COMPLETE`.
+      dispatchTaskUpdated({
+        id: 't1',
+        actor_id: 'x',
+        version: 3,
+        changed_fields: ['actual_finish', 'percent_complete', 'remaining_points', 'status'],
+      });
+      await settle();
+
+      expect(gets()).toEqual(['/tasks/?id__in=t9', '/tasks/sum/', '/tasks/t1/']);
+      const rows = qc.getQueryData<Task[]>(['tasks', 'proj-1'])!;
+      expect(rows.slice(0, 2).map((t) => t.progress)).toEqual([100, 100]);
+      expect(rows[2].assigneeIsOverallocated).toBe(false);
+      expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(0);
+    });
+
+    it.each([
+      ['a cached milestone', 'sum', ['/tasks/sum/'], 0],
+      ['a milestone outside the cache', 'elsewhere', [], 1],
+    ])(
+      'splices %s and its ancestors on milestone_rollup_updated',
+      async (_label, milestoneId, expected, refetches) => {
+        graph();
+        readRows();
+        const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+        renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+        dispatchFrame('milestone_rollup_updated', { milestone_id: milestoneId });
+        await settle();
+
+        expect(gets()).toEqual(expected);
+        expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(refetches);
+      },
+    );
+
     it('also reads dependency successors on a status edit, with no list refetch', async () => {
       graph();
       readRows();
@@ -1072,40 +1142,63 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
     });
 
     it.each([
-      ['closes it', 'IN_PROGRESS', 'COMPLETE', 1],
-      ['keeps it open', 'IN_PROGRESS', 'REVIEW', 0],
+      ['closes it', 'IN_PROGRESS', 'COMPLETE', ['/tasks/?id__in=t2', '/tasks/t1/'], false],
+      ['keeps it open', 'IN_PROGRESS', 'REVIEW', ['/tasks/t1/'], true],
     ])(
-      'with another row overallocated, a status frame that %s refetches as needed',
-      async (_label, from, to, refetches) => {
+      'with another row overallocated, a status frame that %s reads what it can move',
+      async (_label, from, to, expected, stillFlagged) => {
         qc.setQueryData(['tasks', 'proj-1'], [
           { id: 't1', serverVersion: 1, status: from },
           { id: 't2', serverVersion: 1, status: from, assigneeIsOverallocated: true },
         ] as unknown as Task[]);
-        apiGetMock.mockResolvedValue({ data: { id: 't1', server_version: 3, status: to } });
+        apiGetMock.mockImplementation((url: string, config?: ReadConfig) =>
+          Promise.resolve({
+            data: answer(url, config, (id) => ({
+              id,
+              server_version: id === 't1' ? 3 : 1,
+              status: id === 't1' ? to : from,
+              assignee_is_overallocated: false,
+            })),
+          }),
+        );
         const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
         renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
 
         dispatchTaskUpdated({ id: 't1', actor_id: 'x', version: 3, changed_fields: ['status'] });
         await settle();
 
-        expect(apiGetMock).toHaveBeenCalledTimes(1);
-        expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(refetches);
+        expect(gets()).toEqual(expected);
+        const peer = qc.getQueryData<Task[]>(['tasks', 'proj-1'])![1];
+        expect(peer.assigneeIsOverallocated).toBe(stillFlagged);
+        expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(0);
       },
     );
 
     it.each([
-      ['an assignee', { assignee: 7 }, 1],
-      ['resource assignments', { assignments: [{ resource_id: 'r', units: '1.00' }] }, 1],
-      ['nobody on it', { assignee: null, assignments: [] }, 0],
+      ['an assignee', { assignee: 7 }, ['/tasks/?id__in=t2', '/tasks/t1/']],
+      [
+        'resource assignments',
+        { assignments: [{ resource_id: 'r', units: '1.00' }] },
+        ['/tasks/?id__in=t2', '/tasks/t1/'],
+      ],
+      ['nobody on it', { assignee: null, assignments: [] }, ['/tasks/t1/']],
     ])(
-      'reopening a task with %s refetches only if it can flag rows',
-      async (_label, who, refetches) => {
+      'reopening a task with %s reads the owned rows only if it can flag them',
+      async (_label, who, expected) => {
         qc.setQueryData(['tasks', 'proj-1'], [
-          { id: 't1', serverVersion: 1, status: 'COMPLETE' },
+          { id: 't1', serverVersion: 1, status: 'COMPLETE', assignees: [] },
+          { id: 't2', serverVersion: 1, status: 'IN_PROGRESS', assignees: [], assigneeId: '7' },
         ] as unknown as Task[]);
-        apiGetMock.mockResolvedValue({
-          data: { id: 't1', server_version: 3, status: 'IN_PROGRESS', ...who },
-        });
+        apiGetMock.mockImplementation((url: string, config?: ReadConfig) =>
+          Promise.resolve({
+            data: answer(url, config, (id) => ({
+              id,
+              server_version: 3,
+              status: 'IN_PROGRESS',
+              ...(id === 't1' ? who : {}),
+            })),
+          }),
+        );
         const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
         renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
 
@@ -1118,7 +1211,8 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
         });
         await settle();
 
-        expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(refetches);
+        expect(gets()).toEqual(expected);
+        expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(0);
       },
     );
 
@@ -1320,19 +1414,18 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
         loadRow('idle'),
       ] as unknown as Task[]);
     const serve = (flags: Record<string, boolean>, assignee: number | null) =>
-      apiGetMock.mockImplementation((url: string) => {
-        const id = url.split('/')[2];
-        return Promise.resolve({
-          data: {
+      apiGetMock.mockImplementation((url: string, config?: ReadConfig) =>
+        Promise.resolve({
+          data: answer(url, config, (id) => ({
             id,
             server_version: 3,
             status: 'IN_PROGRESS',
             assignee: id === 't1' ? assignee : id === 'old' ? 1 : null,
             assignments: id === 'new' ? [{ resource_id: 'r2', units: '1.00' }] : [],
             assignee_is_overallocated: flags[id] ?? false,
-          },
-        });
-      });
+          })),
+        }),
+      );
     const flag = (id: string) =>
       qc.getQueryData<Task[]>(['tasks', 'proj-1'])!.find((t) => t.id === id)!
         .assigneeIsOverallocated;
@@ -1352,7 +1445,7 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
         dispatchTaskUpdated({ id: 't1', actor_id: 'x', version: 3, changed_fields: fields });
         await settle();
 
-        expect(gets()).toEqual(['/tasks/new/', '/tasks/old/', '/tasks/t1/']);
+        expect(gets()).toEqual(['/tasks/?id__in=new,old', '/tasks/t1/']);
         expect(flag('old')).toBe(false);
         expect(flag('new')).toBe(flags.new ?? false);
         expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(0);
@@ -1360,10 +1453,10 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
     );
 
     it.each([
-      ['assignment_created', ['/tasks/new/', '/tasks/old/', '/tasks/t1/'], true],
-      ['assignment_updated', ['/tasks/new/', '/tasks/old/', '/tasks/t1/'], true],
+      ['assignment_created', ['/tasks/?id__in=new,old', '/tasks/t1/'], true],
+      ['assignment_updated', ['/tasks/?id__in=new,old', '/tasks/t1/'], true],
       // Load only falls on a removal: only the flagged row can change.
-      ['assignment_deleted', ['/tasks/old/', '/tasks/t1/'], false],
+      ['assignment_deleted', ['/tasks/?id__in=old', '/tasks/t1/'], false],
     ])('splices the affected rows on %s', async (event, expected, newFlag) => {
       loaded();
       serve({ new: true }, 1);
@@ -1382,22 +1475,22 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
     /** Every GET stays pending until the test resolves it. */
     const hold = () => {
       const held: { id: string; resolve: (flagged: boolean) => Promise<void> }[] = [];
-      apiGetMock.mockImplementation((url: string) => {
-        const id = url.split('/')[2];
+      apiGetMock.mockImplementation((url: string, config?: ReadConfig) => {
+        const id = config?.params?.id__in?.split(',').sort().join(',') ?? url.split('/')[2];
         return new Promise((done) => {
           held.push({
             id,
             resolve: async (flagged) => {
               await act(async () => {
                 done({
-                  data: {
-                    id,
+                  data: answer(url, config, (rowId) => ({
+                    id: rowId,
                     server_version: 3,
                     status: 'IN_PROGRESS',
                     assignee: 1,
                     assignments: [],
                     assignee_is_overallocated: flagged,
-                  },
+                  })),
                 });
                 await Promise.resolve();
               });
@@ -1415,54 +1508,102 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
 
       dispatchFrame('assignment_created', { id: 'a1', task_id: 't1' });
       await settle();
-      expect(held.map((h) => h.id).sort()).toEqual(['new', 'old', 't1']);
+      // The edited row is read first, then its load peers in one batch.
+      expect(held.map((h) => h.id)).toEqual(['t1']);
+      await held[0].resolve(true);
+      await settle();
+      expect(held.map((h) => h.id)).toEqual(['t1', 'new,old']);
 
       // `new` is not flagged in the cache yet, only its pending read will say so.
       dispatchFrame('assignment_deleted', { id: 'a1', task_id: 't1' });
       await settle();
       // No second read starts beside the first, so the two cannot resolve out of order.
-      expect(held).toHaveLength(3);
+      expect(held).toHaveLength(2);
 
-      for (const h of [...held].reverse()) await h.resolve(true);
+      await held[1].resolve(true);
       expect(flag('new')).toBe(true);
       await settle();
-      const later = held.slice(3);
-      expect(later.map((h) => h.id).sort()).toEqual(['new', 'old', 't1']);
-      for (const h of later) await h.resolve(false);
+      await held[2].resolve(false);
+      await settle();
+      expect(held.map((h) => h.id)).toEqual(['t1', 'new,old', 't1', 'new,old']);
+      await held[3].resolve(false);
 
       expect([flag('t1'), flag('old'), flag('new')]).toEqual([false, false, false]);
     });
 
-    it('re-reads a row instead of splicing it over a list load that landed meanwhile', async () => {
+    it('re-reads rows instead of splicing them over a list load that landed meanwhile', async () => {
       loaded();
       const held = hold();
       renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+      const listLoad = () =>
+        act(async () => {
+          await qc.fetchQuery({
+            queryKey: ['tasks', 'proj-1'],
+            queryFn: () => [loadRow('t1'), loadRow('old')] as unknown as Task[],
+            staleTime: 0,
+          });
+        });
 
       dispatchFrame('assignment_deleted', { id: 'a1', task_id: 't1' });
       await settle();
-      expect(held.map((h) => h.id).sort()).toEqual(['old', 't1']);
-      await act(async () => {
-        await qc.fetchQuery({
-          queryKey: ['tasks', 'proj-1'],
-          queryFn: () => [loadRow('t1'), loadRow('old')] as unknown as Task[],
-          staleTime: 0,
-        });
-      });
-
-      for (const h of [...held]) await h.resolve(true);
+      await listLoad(); // lands while the edited row is being read
+      await held[0].resolve(true);
+      await settle();
+      await listLoad(); // lands while the peer batch is being read
+      await held[1].resolve(true);
       expect([flag('t1'), flag('old')]).toEqual([false, false]);
       await settle();
+      await held[2].resolve(false);
+      await settle();
+      expect(held.map((h) => h.id)).toEqual(['t1', 'old', 't1', 'old']);
+    });
+
+    it('reads many load peers in batches, with no list refetch', async () => {
+      qc.setQueryData(
+        ['tasks', 'proj-1'],
+        ['t1', ...Array.from({ length: 250 }, (_, i) => `p${i}`)].map((id) =>
+          loadRow(id, { assigneeId: '1' }),
+        ) as unknown as Task[],
+      );
+      serve({ p0: true, p249: true }, 1);
+      const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+      renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+      dispatchTaskUpdated({ id: 't1', actor_id: 'x', version: 3, changed_fields: ['owners'] });
+      await settle();
+
+      const batches = apiGetMock.mock.calls.filter(([url]) => url === '/tasks/');
       expect(
-        held
-          .slice(2)
-          .map((h) => h.id)
-          .sort(),
-      ).toEqual(['old', 't1']);
+        batches.map(
+          (c) => (c[1] as { params: { id__in: string } }).params.id__in.split(',').length,
+        ),
+      ).toEqual([100, 100, 50]);
+      expect([flag('p0'), flag('p1'), flag('p249')]).toEqual([true, false, true]);
+      expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(0);
+    });
+
+    it('refetches the list when a peer row is no longer listed', async () => {
+      loaded();
+      apiGetMock.mockImplementation((url: string) =>
+        Promise.resolve({
+          data:
+            url === '/tasks/'
+              ? { results: [] }
+              : { id: 't1', server_version: 3, status: 'IN_PROGRESS', assignee: 1 },
+        }),
+      );
+      const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+      renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+      dispatchTaskUpdated({ id: 't1', actor_id: 'x', version: 3, changed_fields: ['owners'] });
+      await settle();
+
+      expect(tasksInvalidationCount(invalidateSpy.mock.calls)).toBe(1);
     });
 
     it.each([
       ['the edited row is not cached', 'nope', 0],
-      ['the loaded rows exceed the burst cap', 't1', 20],
+      ['the load peers outnumber what batched reads are worth', 't1', TASK_SPLICE_MAX_PEERS + 1],
     ])('refetches the list when %s', async (_label, taskId, extra) => {
       qc.setQueryData(
         ['tasks', 'proj-1'],

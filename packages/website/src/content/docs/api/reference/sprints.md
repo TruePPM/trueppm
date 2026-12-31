@@ -110,7 +110,7 @@ settings rather than surfacing prose.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/api/v1/sprints/{id}/promote-to-milestone/` | Bind the sprint's commitment to a schedule milestone so sprint velocity forecasts a P50/P80 band around its CPM finish |
+| POST | `/api/v1/sprints/{id}/promote-to-milestone/` | Bind the sprint's commitment to a schedule milestone so sprint velocity forecasts a P50/P80 band around its CPM finish. From 0.5 a close that can simulate the remaining work will record [simulated dates](/features/sprint-milestone-rollup/#the-forecast-range-at-sprint-close) instead |
 | POST | `/api/v1/sprints/{id}/unbind-milestone/` | Remove the binding between the sprint and its milestone |
 
 See [Sprint–milestone rollup](/features/sprint-milestone-rollup/) for the UI

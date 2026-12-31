@@ -9,7 +9,9 @@
  *
  * The same splice serves the other rows a change is known to move: ancestor
  * summaries, a status change's dependency successors, and the successor of a
- * remote dependency edit (#4950).
+ * remote dependency edit (#4950). Rows that only share a person's load (an owner
+ * edit, a task closed or reopened) can be hundreds, so they are read back in
+ * `?id__in=` batches of the task list rather than one GET each.
  *
  * Anything this cannot do safely falls back to the full coalesced invalidate:
  * structural fields (WBS numbering is array-index based), a row that is not
@@ -31,6 +33,10 @@ export const TASK_SPLICE_CONCURRENCY = 3;
  * refetch is cheaper than N row reads — and keeps total requests bounded.
  */
 export const TASK_SPLICE_MAX_BURST = 20;
+/** Load peers per `?id__in=` read: ~37 URL characters each, well under proxy limits. */
+export const TASK_SPLICE_PEER_BATCH = 100;
+/** Beyond this many load peers the batched reads cost as much as a list load. */
+export const TASK_SPLICE_MAX_PEERS = 1000;
 
 // Allow-list, not a deny-list: only fields whose change is local to the edited row
 // may be spliced. Anything unknown takes the full refetch. Excluded on purpose:
@@ -46,7 +52,8 @@ export const TASK_SPLICE_MAX_BURST = 20;
 // chain and, for a status change, their dependency successors (#4950).
 // Still full-refetch by design: sprint and structural fields (parent, wbs_path,
 // order/rank, structure_role). Overload flags on other rows can also lag a duration
-// or date change until the next full load.
+// or date change until the next full load. A status change that closes or reopens a
+// task moves them too; `readOne` queues those rows as load peers.
 const SPLICEABLE_FIELDS: ReadonlySet<string> = new Set([
   'name',
   'description',
@@ -54,6 +61,10 @@ const SPLICEABLE_FIELDS: ReadonlySet<string> = new Set([
   'labels',
   'label_ids',
   'priority',
+  // Per-row values the server derives on a status write: remaining effort goes to
+  // zero on completion and back on reopening, and a board move may set the lane.
+  'remaining_points',
+  'board_lane',
   'custom_fields',
   'custom_field_values',
   // The human blocker flag (ADR-0124) is local to the flagged row: `is_blocked`, the
@@ -197,9 +208,10 @@ export interface TaskRowSplicer {
   requestWithAncestors(taskId: string, version: number | null, statusChanged?: boolean): void;
   /**
    * Queue the OTHER rows a load change on `taskId` can move (see
-   * `cachedLoadPeerIds`). The caller queues `taskId` itself only on true. False
-   * means the full refetch was scheduled instead: the row is not cached, the list
-   * is partial or loading, or the rows outnumber the burst cap.
+   * `cachedLoadPeerIds`), read back in batches. The caller queues `taskId` itself
+   * only on true. False means the full refetch was scheduled instead: the row is
+   * not cached, the list is partial or loading, or the rows outnumber
+   * `TASK_SPLICE_MAX_PEERS`.
    */
   requestLoadPeers(taskId: string, mayIncrease: boolean): boolean;
   /**
@@ -221,6 +233,8 @@ export function createTaskRowSplicer(opts: {
   const { queryClient, getProjectId, fallback } = opts;
   const pending = new Map<string, number | null>();
   const pendingEdges = new Set<string>();
+  // Load peers, read in batches and not counted toward the per-row burst cap.
+  const pendingPeers = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
   // One flush at a time: a new 100 ms window must not start more GETs while a slow
@@ -285,16 +299,63 @@ export function createTaskRowSplicer(opts: {
         return false;
       }
       // The server's overload count covers open tasks only, so crossing that line
-      // moves `assignee_is_overallocated` on the same person's OTHER rows, which
-      // the cache cannot identify: take the full path when it could matter.
+      // moves `assignee_is_overallocated` on the same person's OTHER rows. The
+      // cache cannot tell which those are, so every row that could move is read.
       if (isOpenStatus(current.status) !== isOpenStatus(fresh.status)) {
-        const couldFlag = data.assignee != null || (data.assignments?.length ?? 0) > 0;
-        const couldUnflag = cached.some((t) => t.id !== taskId && t.assigneeIsOverallocated);
-        if (isOpenStatus(fresh.status) ? couldFlag : couldUnflag) return false;
+        const reopened = isOpenStatus(fresh.status);
+        const couldMove = reopened
+          ? data.assignee != null || (data.assignments?.length ?? 0) > 0
+          : cached.some((t) => t.id !== taskId && t.assigneeIsOverallocated);
+        if (couldMove) {
+          // A slim first paint carries no owners or flags to choose rows from.
+          if (isSlimScheduleCache(projectId)) return false;
+          const peers = cachedLoadPeerIds(cached, taskId, reopened);
+          if (peers.length > TASK_SPLICE_MAX_PEERS) return false;
+          for (const id of peers) pendingPeers.add(id);
+        }
       }
       queryClient.setQueryData<Task[]>(key, (old) =>
         // `wbs` is derived client-side from tree position, not by mapTask.
         old?.map((t) => (t.id === taskId ? { ...fresh, wbs: t.wbs } : t)),
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function readPeers(projectId: string, ids: readonly string[]): Promise<boolean> {
+    const loadsAtStart = listLoads;
+    try {
+      // The task list narrowed to these rows; `project` keys the baseline
+      // annotation exactly as the single-row read does.
+      const { data } = await apiClient.get<{ results: ApiTask[] }>('/tasks/', {
+        params: { project: projectId, id__in: ids.join(','), page_size: ids.length },
+        signal: abort.signal,
+      });
+      if (disposed || getProjectId() !== projectId) return true;
+      if (listLoads !== loadsAtStart) {
+        for (const id of ids) pendingPeers.add(id);
+        arm();
+        return true;
+      }
+      const fresh = new Map(data.results.map((t) => [t.id, mapTask(t)]));
+      // A row the server no longer lists was deleted or moved: the cache is wrong.
+      if (ids.some((id) => !fresh.has(id))) return false;
+      queryClient.setQueryData<Task[]>(['tasks', projectId], (old) =>
+        old?.map((t) => {
+          const next = fresh.get(t.id);
+          if (!next) return t;
+          // A newer write already landed in the cache; keep it.
+          if (
+            t.serverVersion !== undefined &&
+            next.serverVersion !== undefined &&
+            next.serverVersion < t.serverVersion
+          ) {
+            return t;
+          }
+          return { ...next, wbs: t.wbs };
+        }),
       );
       return true;
     } catch {
@@ -328,10 +389,12 @@ export function createTaskRowSplicer(opts: {
     pendingEdges.clear();
     if (!projectId) {
       pending.clear();
+      pendingPeers.clear();
       return;
     }
     if (pending.size + edges.length > TASK_SPLICE_MAX_BURST) {
       pending.clear();
+      pendingPeers.clear();
       fallback();
       return;
     }
@@ -345,18 +408,42 @@ export function createTaskRowSplicer(opts: {
       const batch = [...pending];
       pending.clear();
       if (resolved.some((ok) => !ok) || batch.length > TASK_SPLICE_MAX_BURST) {
+        pendingPeers.clear();
         fallback();
         return;
       }
-      for (const [id] of batch) inFlight.add(id);
+      // A peer also queued as a row is read below; one queued again after that read
+      // starts stays queued.
+      for (const [id] of batch) {
+        pendingPeers.delete(id);
+        inFlight.add(id);
+      }
       const results = await mapWithConcurrency(batch, TASK_SPLICE_CONCURRENCY, ([id, v]) =>
         readOne(projectId, id, v),
       );
-      if (!disposed && results.some((ok) => !ok)) fallback();
+      if (disposed) return;
+      if (results.some((ok) => !ok)) {
+        pendingPeers.clear();
+        fallback();
+        return;
+      }
+      // Taken after the row reads, which queue the peers of a closed or reopened
+      // task.
+      const peers = [...pendingPeers];
+      pendingPeers.clear();
+      for (const id of peers) inFlight.add(id);
+      const chunks: string[][] = [];
+      for (let i = 0; i < peers.length; i += TASK_SPLICE_PEER_BATCH) {
+        chunks.push(peers.slice(i, i + TASK_SPLICE_PEER_BATCH));
+      }
+      const peerResults = await mapWithConcurrency(chunks, TASK_SPLICE_CONCURRENCY, (ids) =>
+        readPeers(projectId, ids),
+      );
+      if (!disposed && peerResults.some((ok) => !ok)) fallback();
     } finally {
       inFlight.clear();
       flushing = false;
-      if (!disposed && (pending.size > 0 || pendingEdges.size > 0)) arm();
+      if (!disposed && (pending.size > 0 || pendingEdges.size > 0 || pendingPeers.size > 0)) arm();
     }
   }
 
@@ -414,12 +501,12 @@ export function createTaskRowSplicer(opts: {
       // read again after the running flush, whatever the cache says about it now.
       const peers = new Set([...cachedLoadPeerIds(rows, taskId, mayIncrease), ...inFlight]);
       peers.delete(taskId);
-      // +1 for the edited row the caller queues next.
-      if (peers.size + 1 > TASK_SPLICE_MAX_BURST) {
+      if (peers.size > TASK_SPLICE_MAX_PEERS) {
         fallback();
         return false;
       }
-      for (const id of peers) enqueue(id, null);
+      for (const id of peers) pendingPeers.add(id);
+      arm();
       return true;
     },
     requestDependency(dependencyId, deleted) {
@@ -454,6 +541,7 @@ export function createTaskRowSplicer(opts: {
       timer = null;
       pending.clear();
       pendingEdges.clear();
+      pendingPeers.clear();
     },
   };
 }

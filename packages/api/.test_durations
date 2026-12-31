@@ -19323,7 +19323,7 @@
     "tests/test_valkey_sentinel.py::test_check_is_silent_in_single_endpoint_mode": 0.002075395081192255,
     "tests/test_valkey_sentinel.py::test_check_warns_when_redis_url_is_shadowed_by_sentinel_mode": 0.0025372630916535854,
     "tests/test_valkey_sentinel.py::test_data_and_sentinel_passwords_go_to_different_places": 0.002563745016232133,
-    "tests/test_valkey_sentinel.py::test_experimental_notice_is_info_not_warning": 0.0030911400681361556,
+    "tests/test_valkey_sentinel.py::test_sentinel_notice_is_info_not_warning": 0.0030911400681361556,
     "tests/test_valkey_sentinel.py::test_no_new_raw_redis_url_clients": 0.12864385009743273,
     "tests/test_valkey_sentinel.py::test_parse_sentinels_empty_disables_sentinel_mode": 0.0019255060469731688,
     "tests/test_valkey_sentinel.py::test_parse_sentinels_keeps_ipv6_literal_intact": 0.002073590992949903,

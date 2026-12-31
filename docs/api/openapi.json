@@ -69151,7 +69151,7 @@
         "/api/v1/sprints/{id}/reforecast-preview/": {
             "get": {
                 "operationId": "v1_sprints_reforecast_preview_retrieve",
-                "description": "Dry-run reforecast for the promote dialog (ADR-0106 §E1.1, #928).\n\nComputes the same dates + team-pace band the on-close reforecast (§3)\nwill, but **live and persisting nothing**. Velocity-band only until #411\nMonte Carlo lands (``basis=\"velocity_band\"``). ``?milestone_id=<uuid>``\npreviews against an existing milestone (same project; ``404`` otherwise);\nomitted previews the to-be-created milestone. Any project member.",
+                "description": "Dry-run reforecast for the promote dialog (ADR-0106 §E1.1, #928).\n\nComputes the same dates + team-pace band the on-close reforecast (§3)\nfalls back to, **live and persisting nothing**. Velocity-band only\n(``basis=\"velocity_band\"``): the close may instead simulate, and then\nstores ``basis=\"monte_carlo\"``. ``?milestone_id=<uuid>``\npreviews against an existing milestone (same project; ``404`` otherwise);\nomitted previews the to-be-created milestone. Any project member.",
                 "parameters": [
                     {
                         "in": "path",
@@ -95824,7 +95824,7 @@
                 "properties": {
                     "p80_finish": {
                         "type": "string",
-                        "description": "The latest P80 finish among your member projects that are not drafts, each read from that project's latest Monte Carlo result: the same date its forecast endpoint serves."
+                        "description": "The latest P80 finish among your member projects that are not drafts, each read from that project's latest Monte Carlo result: the same date its forecast endpoint serves. The risk register is not included."
                     }
                 },
                 "required": [
@@ -96633,7 +96633,7 @@
                     },
                     "confidence": {
                         "nullable": true,
-                        "description": "How steady the forecast behind a milestone's P50 and P80 dates is. High when the team's completed work changes little from sprint to sprint, medium when it changes somewhat, low when it changes a lot. Always low when the milestone waits on work no bound sprint holds, or when a bound sprint's scope changed after it was bound. It is not the probability of meeting the date. P50 and P80 are the finish dates with even odds and with some slow sprints allowed for; under the basis velocity_band they are estimated from recent sprints, not simulated.\n\n* `high` - High\n* `medium` - Medium\n* `low` - Low",
+                        "description": "How steady the forecast behind a milestone's P50 and P80 dates is. High when the team's completed work changes little from sprint to sprint, medium when it changes somewhat, low when it changes a lot. Always low when the milestone waits on work no bound sprint holds, when a bound sprint's scope changed after it was bound, or when some simulated runs ran out of sprints before finishing the work, which makes P50 and P80 the earliest the dates could be. It is not the probability of meeting the date. P50 and P80 are the finish dates with even odds and with some slow sprints allowed for; under the basis velocity_band they are estimated from recent sprints, not simulated. The risk register is not included.\n\n* `high` - High\n* `medium` - Medium\n* `low` - Low",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/ForecastConfidenceEnum"
@@ -97400,15 +97400,15 @@
                 "properties": {
                     "p50": {
                         "type": "string",
-                        "description": "The finish date half of the simulated schedules finish on or before."
+                        "description": "The finish date half of the simulated schedules finish on or before. The risk register is not included."
                     },
                     "p80": {
                         "type": "string",
-                        "description": "The finish date 80% of the simulated schedules finish on or before."
+                        "description": "The finish date 80% of the simulated schedules finish on or before. The risk register is not included."
                     },
                     "p95": {
                         "type": "string",
-                        "description": "The finish date 95% of the simulated schedules finish on or before."
+                        "description": "The finish date 95% of the simulated schedules finish on or before. The risk register is not included."
                     },
                     "p80_delta_vs_commitment_days": {
                         "type": "string",
@@ -107383,7 +107383,7 @@
                     "p80_completion": {
                         "type": "string",
                         "readOnly": true,
-                        "description": "The latest P80 finish among the contributing projects' own Monte Carlo forecasts. Not a joint simulation of the program, whose P80 would be this date or later, unless projects_ignoring_external_links is above zero."
+                        "description": "The latest P80 finish among the contributing projects' own Monte Carlo forecasts. Not a joint simulation of the program, whose P80 would be this date or later, unless projects_ignoring_external_links is above zero. The risk register is not included."
                     },
                     "open_risks": {
                         "type": "string",
@@ -107393,12 +107393,12 @@
                     "p50_completion": {
                         "type": "string",
                         "readOnly": true,
-                        "description": "The latest P50 finish among the contributing projects' own Monte Carlo forecasts, read from the same runs as the program P80. Each project's P50 is its own; the latest of them is not a joint probability, so the program's P50 would be this date or later, unless projects_ignoring_external_links is above zero."
+                        "description": "The latest P50 finish among the contributing projects' own Monte Carlo forecasts, read from the same runs as the program P80. Each project's P50 is its own; the latest of them is not a joint probability, so the program's P50 would be this date or later, unless projects_ignoring_external_links is above zero. The risk register is not included."
                     },
                     "p95_completion": {
                         "type": "string",
                         "readOnly": true,
-                        "description": "The latest P95 finish among the contributing projects' own Monte Carlo forecasts, read from the same runs as the program P80. Each project's P95 is its own; the latest of them is not a joint probability, so the program's P95 would be this date or later, unless projects_ignoring_external_links is above zero."
+                        "description": "The latest P95 finish among the contributing projects' own Monte Carlo forecasts, read from the same runs as the program P80. Each project's P95 is its own; the latest of them is not a joint probability, so the program's P95 would be this date or later, unless projects_ignoring_external_links is above zero. The risk register is not included."
                     },
                     "projects": {
                         "type": "string",

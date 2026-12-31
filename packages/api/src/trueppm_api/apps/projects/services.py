@@ -6528,8 +6528,9 @@ def _velocity_band_percentiles(
     """Coarse velocity-band percentile derivation (ADR-0106 §E1.1, band fallback).
 
     Shared by the dry-run preview (§E1.1) and the on-close reforecast (§3) so both
-    produce an identical range from the same inputs — the true percentiles arrive
-    with #411's agile-aware Monte Carlo. The 1-σ slow-pace day penalty re-paces the
+    produce an identical range from the same inputs. The reforecast replaces ``p50``
+    and ``p80`` with the agile-aware Monte Carlo's when it can (#953); the band is
+    its fallback and the preview's only basis. The 1-σ slow-pace day penalty re-paces the
     remaining committed work from the team's average to its slow-tail velocity:
     ``penalty = remaining × (sprint_days/velocity_low − sprint_days/avg)``. ``p80``
     takes 0.6 of it, ``p95`` the whole tail. Below the 2-closed-sprint floor (band
@@ -6587,9 +6588,9 @@ def reforecast_preview(
     """Dry-run reforecast for the promote dialog (ADR-0106 §E1.1, #928).
 
     Computes the same dates+band shape the on-close reforecast (§3) will, **live
-    and persisting nothing** — there is no ``ForecastSnapshot`` write. Until the
-    agile-aware Monte Carlo (#411) lands this is **velocity-band only**, so
-    ``basis`` is always ``"velocity_band"``.
+    and persisting nothing** — there is no ``ForecastSnapshot`` write. The preview
+    is **velocity-band only**, so ``basis`` is always ``"velocity_band"``: unlike
+    the close, a request does not run the Monte Carlo simulation.
 
     ``milestone_id`` set → preview against that existing milestone (its CPM
     ``early_finish`` is the spine; its out-of-sprint predecessors set the
@@ -6632,9 +6633,8 @@ def reforecast_preview(
     velocity_high = vel["forecast_range_high"]
     avg = vel["rolling_avg_points"]
 
-    # Coarse velocity-band fallback shared with the on-close reforecast (§3); the
-    # true percentiles arrive with #411 MC. Uses this sprint's pace + remaining
-    # committed work as the basis.
+    # Coarse velocity-band shared with the on-close reforecast (§3). Uses this
+    # sprint's pace + remaining committed work as the basis.
     remaining = current_committed_points(sprint.pk)
     sprint_days = max(1, (sprint.finish_date - sprint.start_date).days + 1)
     p50, p80, p95, usable = _velocity_band_percentiles(
@@ -6723,10 +6723,13 @@ def _forecast_confidence(
     return ForecastConfidence.LOW
 
 
-def _scan_targeting_sprints(milestone_pk: uuid.UUID) -> tuple[int, int, bool]:
+def _scan_targeting_sprints(
+    milestone_pk: uuid.UUID,
+) -> tuple[int, int, bool, dict[uuid.UUID, int | None]]:
     """One pass over a milestone's targeting sprints for the reforecast inputs.
 
-    Returns ``(remaining_points, representative_sprint_days, binding_drifted)``:
+    Returns ``(remaining_points, representative_sprint_days, binding_drifted,
+    remaining_work)``:
 
     - ``remaining_points`` — incomplete committed (pending-excluded) story points
       across the milestone's not-yet-closed targeting sprints. Closed/cancelled
@@ -6737,6 +6740,11 @@ def _scan_targeting_sprints(milestone_pk: uuid.UUID) -> tuple[int, int, bool]:
       to 14 (a fortnight) when no dated sprint is bound.
     - ``binding_drifted`` — True when any bound sprint's current accepted points
       diverge from its promote-time ``binding_committed_snapshot`` (ADR-0106 §1).
+    - ``remaining_work`` — every incomplete committed task behind
+      ``remaining_points`` (unpointed ones included) mapped to its story points,
+      which is what the simulation has to model before its range replaces the band.
+      Recurring rows are left out: no schedule or simulation holds them (ADR-0090),
+      so requiring one would keep the band for good.
     """
     from trueppm_api.apps.projects.models import (
         Sprint,
@@ -6745,7 +6753,7 @@ def _scan_targeting_sprints(milestone_pk: uuid.UUID) -> tuple[int, int, bool]:
         committed_sprint_tasks,
     )
 
-    remaining = 0
+    open_work: dict[uuid.UUID, tuple[int | None, bool]] = {}
     day_lengths: list[int] = []
     drifted = False
     for sprint in Sprint.objects.filter(target_milestone_id=milestone_pk, is_deleted=False).exclude(
@@ -6759,15 +6767,16 @@ def _scan_targeting_sprints(milestone_pk: uuid.UUID) -> tuple[int, int, bool]:
         if sprint.start_date is not None and sprint.finish_date is not None:
             day_lengths.append(max(1, (sprint.finish_date - sprint.start_date).days + 1))
         if sprint.state != SprintState.COMPLETED:
-            remaining += sum(
-                p
-                for p in committed_sprint_tasks(sprint.pk)
+            open_work.update(
+                (pk, (points, recurring))
+                for pk, points, recurring in committed_sprint_tasks(sprint.pk)
                 .exclude(status=TaskStatus.COMPLETE)
-                .values_list("story_points", flat=True)
-                if p is not None
+                .values_list("pk", "story_points", "is_recurring")
             )
+    remaining = sum(points for points, _ in open_work.values() if points is not None)
+    remaining_work = {pk: points for pk, (points, recurring) in open_work.items() if not recurring}
     sprint_days = round(sum(day_lengths) / len(day_lengths)) if day_lengths else 14
-    return remaining, sprint_days, drifted
+    return remaining, sprint_days, drifted, remaining_work
 
 
 def reforecast_bound_milestone(
@@ -6778,9 +6787,8 @@ def reforecast_bound_milestone(
     """Reforecast a bound milestone's finish as a range and persist it (ADR-0106 §3).
 
     Computes the milestone-anchored range — ``cpm_finish`` (the deterministic CPM
-    spine = the milestone's current ``early_finish``) plus ``p50``/``p80`` from the
-    velocity band re-paced over the remaining bound backlog — writes one
-    ``ForecastSnapshot`` row, and (when ``broadcast``) emits
+    spine = the milestone's current ``early_finish``) plus ``p50``/``p80`` — writes
+    one ``ForecastSnapshot`` row, and (when ``broadcast``) emits
     ``milestone_forecast_updated`` to the board and fires the
     ``milestone_forecast_recomputed`` Enterprise seam signal, both deferred to
     ``transaction.on_commit()``.
@@ -6788,14 +6796,25 @@ def reforecast_bound_milestone(
     Privacy (§3): the broadcast, the signal, and the persisted row carry only the
     band + dates — **never** the per-sprint ``completed_points`` series.
 
-    Until #411's agile-aware Monte Carlo lands, ``basis`` is always
-    ``velocity_band``; the snapshot records the path so the UI labels confidence
-    honestly. Returns the created ``ForecastSnapshot``, or ``None`` when the
-    milestone no longer exists or has no live (non-cancelled) targeting sprint —
-    there is nothing to forecast in that case.
+    ``p50``/``p80`` come from the agile-aware Monte Carlo (``basis`` ``monte_carlo``,
+    #953) or from the velocity band re-paced over the remaining bound backlog
+    (``velocity_band``). Which one applies is decided by
+    :func:`~trueppm_api.apps.scheduling.milestone_mc.simulate_milestone_forecast`,
+    whose module docstring lists the conditions.
+
+    A Celery soft time limit that lands in the simulation does not cost the forecast:
+    the band row is written and announced, then ``SoftTimeLimitExceeded`` is raised.
+
+    Call it after the sprint close has committed: the simulation loads the whole
+    project network and must not run while the close holds its row locks.
+
+    Returns the created ``ForecastSnapshot``, or ``None`` when the milestone no
+    longer exists or has no live (non-cancelled) targeting sprint — there is nothing
+    to forecast in that case.
     """
     from trueppm_api.apps.projects.models import (
         ForecastBasis,
+        ForecastConfidence,
         ForecastSnapshot,
         Sprint,
         SprintState,
@@ -6806,6 +6825,7 @@ def reforecast_bound_milestone(
         FINISH_READING_FIELDS,
         task_finish_at_day_start,
     )
+    from trueppm_api.apps.scheduling.milestone_mc import simulate_milestone_forecast
     from trueppm_api.apps.sync.broadcast import broadcast_board_event
     from trueppm_api.core.extension_signals import dispatch_extension_signal
 
@@ -6838,7 +6858,7 @@ def reforecast_bound_milestone(
     avg = vel["rolling_avg_points"]
     stdev = vel["rolling_stdev_points"]
 
-    remaining, sprint_days, binding_drifted = _scan_targeting_sprints(milestone.pk)
+    remaining, sprint_days, binding_drifted, remaining_work = _scan_targeting_sprints(milestone.pk)
 
     p50, p80, _p95, usable = _velocity_band_percentiles(
         cpm_finish=cpm_finish,
@@ -6851,20 +6871,34 @@ def reforecast_bound_milestone(
         velocity_low = None
         velocity_high = None
 
+    basis = ForecastBasis.VELOCITY_BAND
+    interrupted: SoftTimeLimitExceeded | None = None
+    try:
+        simulation = simulate_milestone_forecast(milestone.project_id, milestone.pk, remaining_work)
+    except SoftTimeLimitExceeded as exc:
+        # The close has committed and nothing re-drives this forecast, so write the
+        # band before the limit stops the task.
+        simulation, interrupted = None, exc
+    if simulation is not None:
+        basis = ForecastBasis.MONTE_CARLO
+        p50, p80 = simulation.p50, simulation.p80
+
     unmodeled_ids = _unmodeled_predecessors(milestone)
     unmodeled = bool(unmodeled_ids)
     confidence = _forecast_confidence(
-        usable_band=usable,
+        usable_band=usable or simulation is not None,
         stdev=stdev,
         avg=avg,
         unmodeled=unmodeled,
         drifted=binding_drifted,
     )
+    if simulation is not None and simulation.saturated:
+        confidence = ForecastConfidence.LOW
 
     snapshot = ForecastSnapshot.objects.create(
         project_id=milestone.project_id,
         milestone=milestone,
-        basis=ForecastBasis.VELOCITY_BAND,
+        basis=basis,
         cpm_finish=cpm_finish,
         # Which edge of cpm_finish the milestone sits on (#4178), so the digest and
         # the bridge card can compare two snapshots in working time.
@@ -6916,6 +6950,8 @@ def reforecast_bound_milestone(
 
         transaction.on_commit(_emit)
 
+    if interrupted is not None:
+        raise interrupted
     return snapshot
 
 
@@ -6933,16 +6969,23 @@ def _band_offsets(snap: Any) -> tuple[Any, Any]:
 def _forecast_unmoved(prior: Any, snapshot: Any) -> bool:
     """Whether two milestone snapshots forecast the same finish (#861, #4178).
 
-    ``p50``/``p80`` are ``cpm_finish`` plus a velocity penalty in calendar days
-    (:func:`_velocity_band_percentiles`), so they hop a weekend whenever the CPM
-    finish does. The band is therefore compared as offsets from ``cpm_finish``,
+    A velocity band's ``p50``/``p80`` are ``cpm_finish`` plus a penalty in calendar
+    days (:func:`_velocity_band_percentiles`), so they hop a weekend whenever the CPM
+    finish does. Two bands are therefore compared as offsets from ``cpm_finish``,
     and ``cpm_finish`` itself in working time: a milestone whose shown day moves
     from the end of a Friday to the start of the next Monday has not moved, and
-    its PM cohort must not be told its forecast shifted.
+    its PM cohort must not be told its forecast shifted. Simulated dates are not
+    built from ``cpm_finish``, so any pair with one is compared date for date (#953).
     """
+    from trueppm_api.apps.projects.models import ForecastBasis
+
     if prior.confidence != snapshot.confidence:
         return False
-    if _band_offsets(prior) != _band_offsets(snapshot):
+    band = ForecastBasis.VELOCITY_BAND
+    if prior.basis == band and snapshot.basis == band:
+        if _band_offsets(prior) != _band_offsets(snapshot):
+            return False
+    elif (prior.p50, prior.p80) != (snapshot.p50, snapshot.p80):
         return False
     if prior.cpm_finish is None or snapshot.cpm_finish is None:
         return bool(prior.cpm_finish == snapshot.cpm_finish)
@@ -6974,10 +7017,10 @@ def notify_milestone_forecast_shift(
     issue requires).
 
     Privacy (ADR-0104, web-rule 166): the digest carries schedule **dates** and a
-    confidence **label** only — never per-sprint velocity points — and uses
-    velocity-band language ("likely finish", "est. by"), not P50/P80 percentile
-    vocabulary, because the milestone reforecast basis is ``velocity_band`` (a
-    deterministic band heuristic), not a Monte Carlo distribution. Recipients are
+    confidence **label** only — never per-sprint velocity points — and uses plain
+    language ("likely finish", "est. by") rather than P50/P80 percentile
+    vocabulary, because most snapshots are ``velocity_band`` (a deterministic band
+    heuristic). The last sentence says which basis produced the dates. Recipients are
     the project's PM cohort (role >= ADMIN), minus whoever requested the close
     (they already know). Deferred to ``on_commit`` so the rows land only once the
     close transaction is durable.
@@ -6985,7 +7028,7 @@ def notify_milestone_forecast_shift(
     from trueppm_api.apps.access.models import ProjectMembership, Role
     from trueppm_api.apps.notifications.models import NotificationEventType
     from trueppm_api.apps.notifications.services import create_event_notifications
-    from trueppm_api.apps.projects.models import ForecastSnapshot
+    from trueppm_api.apps.projects.models import ForecastBasis, ForecastSnapshot
 
     prior = (
         ForecastSnapshot.objects.filter(milestone_id=snapshot.milestone_id)
@@ -7028,7 +7071,11 @@ def notify_milestone_forecast_shift(
     body = (
         f"{sprint.name} closed — {milestone_name} {finish_clause} "
         f"(est. by {_date(snapshot.p80)}, {snapshot.confidence} confidence). "
-        f"Velocity-based estimate."
+        + (
+            "Simulated from recent sprints."
+            if snapshot.basis == ForecastBasis.MONTE_CARLO
+            else "Velocity-based estimate."
+        )
     )
 
     project_id = str(snapshot.project_id)

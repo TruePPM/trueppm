@@ -143,6 +143,15 @@ describe('StatusSlot saved time and Review (#3261)', () => {
     expect(dialog.getByText('Mar 1 is before Permit submission finishes.')).toBeInTheDocument();
   });
 
+  it('opens the review on the first refusal and closes it on Escape', () => {
+    renderSlot();
+    refuse('name', 'Name', 'No.');
+    fireEvent.click(screen.getByRole('button', { name: /Review/ }));
+    expect(screen.getByRole('button', { name: 'Retry Name of Pour slab' })).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Changes not saved' }), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('steps focus to the next refusal, and Revert all empties the list and the count', () => {
     renderSlot();
     refuse('name', 'Name', 'No.');

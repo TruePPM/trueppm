@@ -178,7 +178,7 @@ The layout is concern first, then tier: a knob that more than one tier has lives
 | `dashboards.enabled` | `false` | Ship the starter Grafana dashboard as a labeled ConfigMap. |
 | `alerts.enabled` | `false` | Ship async/outbox `PrometheusRule` alerts. Requires the Prometheus Operator CRDs. |
 | `env.DATABASE_URL` / `env.REDIS_URL` | unset (built by chart) | Required when the bundled datastores are disabled, and **rejected** while they are enabled. Either a `secretKeyRef` map (preferred) or a URL string — see [Production](#production-managed-datastores). `env.REDIS_URL` is not required when `valkey.sentinel.enabled` is true. |
-| `valkey.sentinel.enabled` | `false` | **Experimental** (0.4). Use an external Valkey Sentinel topology. Requires `valkey.enabled: false`, `valkey.sentinel.nodes`, and `valkey.sentinel.masterName`. Not yet verified against a live quorum failover. |
+| `valkey.sentinel.enabled` | `false` | Experimental in 0.4; supported from 0.5. Use an external Valkey Sentinel topology. Requires `valkey.enabled: false`, `valkey.sentinel.nodes`, and `valkey.sentinel.masterName`. Validate a failover on your own Sentinels before depending on it. |
 | `global.trueppm.connectionSecretName` | `""` (derived) | Override only if you renamed the connection Secret. |
 | `backup.enabled` | `false` | Opt-in scheduled `pg_dump` backup CronJob (see below). |
 | `backup.schedule` | `0 2 * * *` | Cron schedule (cluster timezone). |

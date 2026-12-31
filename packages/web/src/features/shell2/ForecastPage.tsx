@@ -11,6 +11,7 @@ import { DefinitionTip } from '@/components/page2/DefinitionTip';
 import { PAGE_BUTTON } from '@/components/page2/classes';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { QueryErrorState } from '@/components/QueryErrorState';
+import { ForecastBasisHelp } from '@/features/schedule/ForecastBasisHelp';
 import { HistogramChart, SCurveChart, forecastToSCurveProps } from '@/features/charts';
 import { formatRelative } from '@/lib/formatRelative';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
@@ -103,6 +104,11 @@ function ForecastBody() {
               </div>
             ))}
           </dl>
+          {/* #3882: what these dates leave out, said where they are read. */}
+          <div className="flex items-center gap-2">
+            <p className="text-xs text-p1-text-2">The risk register does not move these dates.</p>
+            <ForecastBasisHelp />
+          </div>
           {/* Rule 415: when the server says the run no longer describes the plan,
               the "as of" claim is replaced, not left beside a warning. */}
           {state.stale ? (

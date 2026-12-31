@@ -22,6 +22,13 @@ const NOT_CHECKED: Record<AssignmentNotJudgedReason, string> = {
   window_too_long: 'this task runs longer than the check covers',
 };
 
+/**
+ * What a load verdict leaves out (#3882, #5290). The check reads bookings and resource
+ * assignments and never `Task.assignee`, so "fits" is not a statement about that work.
+ */
+export const ASSIGNMENTS_ONLY_NOTE =
+  'Counts bookings and resource assignments only; work held only by an assignee is not counted.';
+
 /** Why an assignment was not judged. Worded so it cannot be read as "fits". */
 export function notCheckedText(
   personName: string,

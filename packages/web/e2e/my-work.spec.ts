@@ -21,7 +21,8 @@ const TASK_ID = 'task-mywork-aaaa';
 const SPRINT_ID = 'sprint-mywork-bbbb';
 const FORECAST_DEFINITION =
   'The latest P80 finish among your member projects that are not drafts, each read from ' +
-  "that project's latest Monte Carlo result: the same date its forecast endpoint serves.";
+  "that project's latest Monte Carlo result: the same date its forecast endpoint serves. " +
+  'The risk register is not included.';
 
 const ACTIVE_SPRINT = {
   id: SPRINT_ID,

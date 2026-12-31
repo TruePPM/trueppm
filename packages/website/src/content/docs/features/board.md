@@ -250,6 +250,12 @@ Drag a card to a new column to change its status. The status change is optimisti
 
 **Keyboard alternative**: every card's `···` overflow menu includes a **Move to…** item with a submenu. Arrow keys navigate the submenu; Enter commits. Screen readers announce the move as it happens.
 
+### Other people's changes
+
+The board is live. When a teammate moves, adds, edits, or deletes a card in the same project, your board shows the change without a reload. A move you are part-way through is not interrupted: it still lands where you drop it. Live updates need at least the Team Member role; Viewers get no live stream, and their task data refreshes from the server every 5 minutes (see [Real-time collaboration](/features/real-time/)).
+
+The app says when live updates stop. In 0.5, the redesigned shell will show **Synced** in its status indicator while everything is current and **Live updates paused** if the connection stays down; a brief reconnect will not change it. The current shell's status bar shows **Live**, **Reconnecting…**, **Connection lost**, or **Disconnected**.
+
 ### Moving cards offline
 
 The board keeps working with no signal. If you change a card's status while offline — by drag, the **Move to…** menu, or the keyboard — the card moves immediately and the change is saved to a durable on-device queue that survives a page reload. Each queued card shows a **Pending** badge so you can see at a glance what has not yet reached the server.

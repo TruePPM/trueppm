@@ -87,6 +87,17 @@ describe('isRollupChange / cachedAncestorIds', () => {
     expect(isRollupChange([])).toBe(false);
   });
 
+  // The server reports every column that moved, derived ones included (verified
+  // against the API: a PATCH of `status` alone names these).
+  it.each([
+    [['actual_start', 'status']],
+    [['actual_finish', 'percent_complete', 'remaining_points', 'status']],
+    [['actual_finish', 'remaining_points', 'status']],
+    [['status', 'board_lane']],
+  ])('splices a real status transition: %s', (fields) => {
+    expect(isRollupChange(fields)).toBe(true);
+  });
+
   it('walks cached parent links nearest-first and survives a cycle / missing parent', () => {
     const r = (id: string, parentId: string | null) => ({ id, parentId }) as unknown as Task;
     expect(cachedAncestorIds([r('c', 'b'), r('b', 'a'), r('a', null)], 'c')).toEqual(['b', 'a']);

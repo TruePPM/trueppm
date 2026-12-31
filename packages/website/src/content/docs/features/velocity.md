@@ -22,7 +22,8 @@ cites 6 — these are not in tension, they answer different questions:
   both velocity calibration and the [milestone reforecast estimate](#on-the-board-sprint-panel).
 - **2** — the minimum closed sprints before the separate
   [backlog delivery forecast](#backlog-delivery-forecast) (a real Monte Carlo,
-  not the deterministic reforecast band) will render at all.
+  not the deterministic reforecast band) will render at all. From 0.5 it will also be the
+  minimum for a [simulated milestone reforecast](/features/sprint-milestone-rollup/#the-forecast-range-at-sprint-close).
 :::
 
 ## Where this lives in the story
@@ -52,7 +53,7 @@ The active-sprint panel at the top of the **Board** carries a compact version of
 
 - **History chart with a range band:** the 8-sprint bars sit behind a shaded **min–max band** with a dashed **P50 (median)** line, so the typical throughput reads at a glance.
 - **Delivery forecast line:** a one-line answer to "when does it ship?" —
-  - if the active sprint is bound to a milestone, the milestone's reforecast delivery **estimate** (from the sprint-close reforecast bridge, ADR-0106) — labeled a *velocity-based estimate, not a simulation*, because the bridge reforecast is a deterministic velocity-band heuristic; true probabilistic P50/P80 lands once agile-aware Monte Carlo backs it;
+  - if the active sprint is bound to a milestone, the milestone's reforecast delivery **estimate** (from the sprint-close reforecast bridge, ADR-0106) — labeled a *velocity-based estimate, not a simulation* when it is the velocity band. From 0.5 a sprint close that can [simulate the milestone](/features/sprint-milestone-rollup/#the-forecast-range-at-sprint-close) will show P50 and P80 instead;
   - otherwise the remaining sprint work re-paced into "~N–M more sprints to clear X pts (by ~date)";
   - falling back to "Need at least 3 closed sprints to forecast delivery" until there is enough history.
 - **Team-private by default:** velocity is gated by the team-signal privacy ladder (ADR-0104). When the reader's tier is below the velocity audience, the card shows a "Velocity is team-private" state and the forecast is not fetched — never a misleading empty chart.
@@ -66,7 +67,7 @@ The active-sprint panel at the top of the **Board** carries a compact version of
 
 A **backlog delivery forecast** was added in 0.3. It answers "when is the remaining sprint work done?" without spreadsheet math, from a **velocity Monte Carlo**: it bootstrap-samples the team's historical per-sprint throughput a thousand times to clear the remaining sprint work, and reports **P50 / P80** sprint counts and calendar dates.
 
-Because this is a real simulation — not the deterministic velocity *band* the milestone reforecast uses — the **P50/P80 percentile vocabulary is honest here** and is shown as such. It surfaces in the places below, all reading the same `/sprint-forecast/` endpoint (no duplicate computation):
+Because this is a real simulation — not the deterministic velocity *band* the milestone reforecast uses when it cannot simulate — the **P50/P80 percentile vocabulary is honest here** and is shown as such. It surfaces in the places below, all reading the same `/sprint-forecast/` endpoint (no duplicate computation):
 
 - **Project overview** — a *Backlog forecast* card: "At current velocity, the remaining sprint work is forecast to clear by *[P50 date]*" (before 0.5 the card says "the remaining backlog"), with the P80 date and sprint counts below.
 - **Board sprint panel** — two compact projection chips beneath the burndown: a **sprint-finish** chip ("on track to finish ahead" / "*N* pts behind at this pace", from the current sprint's burn pace) and a **release-horizon** chip ("at this pace, the remaining sprint work clears in ~*N* sprints"). Both link to the overview forecast.

@@ -10960,8 +10960,9 @@ class ForecastSnapshot(models.Model):
     taken_at = models.DateTimeField(auto_now_add=True)
     basis = models.CharField(max_length=20, choices=ForecastBasis.choices)
     # The deterministic CPM spine (the milestone's early_finish at reforecast
-    # time); p50/p80 are anchored on it. Nullable: a milestone with no CPM pass
-    # yet has no finish to anchor.
+    # time). A velocity band's p50/p80 are anchored on it; simulated ones (basis
+    # monte_carlo) come from their own run. Nullable: a milestone with no CPM pass
+    # yet has no finish to show.
     cpm_finish = models.DateField(null=True, blank=True)
     # Whether cpm_finish is the START of that day (a milestone the engine shows at
     # the start of its day, #4079/#4173) rather than its end (#4178). The start of

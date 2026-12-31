@@ -187,3 +187,44 @@ The four sign-off choices were confirmed at their proposed defaults when §3/§5
 **E1.4 — RBAC (C).** Both new GETs are read-only and carry no schedule write: `[IsAuthenticated, IsProjectMember, IsProjectNotArchived]` (any project member, matching the §5 forecast-read posture and `ProjectVelocityView`). Promote/unbind stay `>= SCHEDULER` per §2. The preview is sprint-scoped; `milestone_id`, when supplied, is validated to the **same project** (404 otherwise) — no cross-project read.
 
 **E1.5 — Durability.** Both GETs are pure reads (no async, no broadcast — N/A). The create-override path inherits §2's durability verbatim (synchronous FK/provenance write; `enqueue_recalculate` + `milestone_rollup_updated`/`sprint_updated` broadcast deferred in `transaction.on_commit()`); overrides only change the new milestone's `name`/`planned_start` before that existing flow.
+
+## Amendment E2 — the simulated basis, as built (#953)
+
+§3.2 left "MC is unavailable" undefined. It is defined here, and implemented by
+`simulate_milestone_forecast` in `apps/scheduling/milestone_mc.py`.
+
+**The remaining work** is every unfinished task committed to a sprint that targets the
+milestone and is not completed or canceled (`committed_sprint_tasks`, so no epics and no
+tasks awaiting scope acceptance), less recurring tasks, which ADR-0090 keeps out of every
+schedule and simulation.
+
+A close records `basis=monte_carlo` when all of these hold, and the velocity band
+otherwise:
+
+1. at least one of those tasks has story points;
+2. two or more velocity-eligible closed sprints carry completed points;
+3. the milestone is on the schedule, and every one of those tasks is upstream of it in the
+   schedule network. A story with subtasks never is, because the network holds the
+   subtasks in its place, so its points would not be sampled;
+4. every pointed one has `delivery_mode=scrum`;
+5. the run is admitted and completes (run, task, cell, slot and wall-clock limits, no
+   cycle or other invalid input) and the engine can use the velocity history.
+
+The upstream condition is the point of the rule: a milestone minted by promote has no
+incoming links, so a simulation would report its date as certain and label it P80.
+
+**Stories in BACKLOG status.** Sprint planning sets `Task.sprint` and leaves the status at
+`BACKLOG`, which `Task.committed` (ADR-0057) keeps out of the schedule network. For this
+simulation only, the sprint's commitment (ADR-0102) wins and those rows are added to the
+network; without that the simulation would almost never run on a planned sprint. The CPM
+pass, the stored `cpm_finish` and `POST /monte-carlo/` still leave them out, so the
+simulated range can sit well past `cpm_finish`.
+
+A saturated run (one that reached the engine's sprint cap without burning the work down)
+keeps the simulated dates, which are then lower bounds, at LOW confidence.
+
+The reforecast now runs after the close transaction commits, as §3 described, not inside
+it: a simulation must not run while the close holds its row locks. Nothing re-drives a
+reforecast after that commit, so a Celery soft time limit that lands in the simulation
+writes the band row and then propagates; that close sends no forecast-shift notification.
+The `reforecast-preview` dry run (§E1.1) stays velocity-band only.

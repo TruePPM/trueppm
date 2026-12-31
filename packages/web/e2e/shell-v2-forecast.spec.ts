@@ -89,6 +89,9 @@ test.describe('shell v2 forecast view', () => {
       await expect(main.getByText(term, { exact: true }).first()).toBeVisible();
     }
     await expect(main.getByRole('button', { name: 'Run forecast' })).toBeEnabled();
+    await expect(main.getByText('The risk register does not move these dates.')).toBeVisible();
+    await main.getByRole('button', { name: /How these dates are computed/ }).click();
+    await expect(page.getByRole('dialog', { name: 'How these dates are computed' })).toBeVisible();
   });
 
   test('a project with no run reads "Not run yet"', async ({ page }) => {

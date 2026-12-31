@@ -5,7 +5,7 @@ import { PAGE_BUTTON } from '@/components/page2/classes';
 import { checkBreaks, type AssignmentCheckState } from '@/hooks/useAllocation';
 import { isClientRejection } from '@/lib/apiError';
 import { AllocationVerdictSurface } from './AllocationVerdictSurface';
-import { checkErrorText, fitsText, notCheckedText } from './verdictText';
+import { ASSIGNMENTS_ONLY_NOTE, checkErrorText, fitsText, notCheckedText } from './verdictText';
 
 export interface AssignmentCheckNoticeProps {
   /** The check on the held change, or undefined when nothing is held. */
@@ -67,6 +67,9 @@ export function AssignmentCheckNotice({
         )}
         {status}
       </p>
+      {result?.verdict && !check?.error && (
+        <p className="text-xs text-neutral-text-secondary">{ASSIGNMENTS_ONLY_NOTE}</p>
+      )}
       {check?.error && (
         <div
           role="alert"

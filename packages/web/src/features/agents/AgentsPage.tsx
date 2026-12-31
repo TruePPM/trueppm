@@ -15,6 +15,7 @@ import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { PageFrame } from '@/components/page2/PageFrame';
+import { ScopeMatrix, type ScopeColumn } from '@/components/page2/ScopeMatrix';
 import { Toggle } from '@/features/settings/components/Toggle';
 import { formatRelative } from '@/lib/formatRelative';
 import { LEVEL_LABEL, VerdictChip, includes, scopeInWords } from './agentWords';
@@ -207,7 +208,14 @@ function PhoneScope({
   );
 }
 
-function ScopeMatrix({
+// The server refuses a write grant until the committing write path ships, so the
+// column says why instead of offering a grant.
+const SCOPE_COLUMNS: Partial<Record<'propose' | 'write', ScopeColumn>> = {
+  propose: { label: 'Dry run' },
+  write: { disabledReason: 'Ships in 0.6' },
+};
+
+function ScopeEditor({
   agent,
   areas,
   onDone,
@@ -219,7 +227,6 @@ function ScopeMatrix({
   const editing = onDone !== undefined;
   const [draft, setDraft] = useState<AgentScope>(agent.scope);
   const edit = useEditAgentScope(agent.id);
-  const writeNote = useId();
   const capped = areas.some((a) => agent.scope[a.key] !== agent.effective_scope[a.key]);
   // Phone frame 5A-5 (Pass 5): below the md breakpoint the four-column grid does not
   // fit, so each area becomes one row. Same draft, same save, same server rule.
@@ -233,91 +240,35 @@ function ScopeMatrix({
     setDraft({ ...draft, [key]: level });
   };
 
-  const cell = (key: string, column: 'read' | 'propose', label: string) => {
-    const level = editing ? draft[key] : agent.scope[key];
-    const on = includes(level, column);
-    if (!editing) {
-      return (
-        <td className="px-2 py-2 text-sm">
-          {on ? (
-            <>
-              <span aria-hidden="true">✓ </span>Yes
-            </>
-          ) : (
-            <>
-              <span aria-hidden="true">– </span>No
-            </>
-          )}
-        </td>
-      );
-    }
-    return (
-      <td className="px-2 py-1">
-        <label className="inline-flex min-h-11 min-w-11 items-center justify-center">
-          <input
-            type="checkbox"
-            checked={on}
-            onChange={(e) => set(key, column, e.target.checked)}
-            aria-label={`${label}: ${LEVEL_LABEL[column]}`}
-            className={`h-4 w-4 ${FOCUS}`}
-          />
-        </label>
-      </td>
-    );
-  };
-
   return (
     <div>
       {phone ? (
         <PhoneScope agent={agent} areas={areas} editing={editing} draft={draft} onSet={set} />
       ) : (
-        <table className="w-full border-collapse text-left">
-          <caption className="sr-only">Capability scope for {agent.name}</caption>
-          <thead>
-            <tr className="text-xs text-neutral-text-secondary">
-              <th scope="col" className="px-2 py-2 font-medium">
-                Area
-              </th>
-              <th scope="col" className="px-2 py-2 font-medium">
-                Read
-              </th>
-              <th scope="col" className="px-2 py-2 font-medium">
-                Dry run
-              </th>
-              <th scope="col" className="px-2 py-2 font-medium" id={writeNote}>
-                Write · <span aria-hidden="true">◌</span> Ships in 0.6
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {areas.map((a) => (
-              <tr key={a.key} className="border-t border-neutral-border">
-                <th scope="row" className="px-2 py-2 text-sm font-normal text-neutral-text-primary">
-                  {a.label}
-                  {a.covers && (
-                    <span className="mt-0.5 block text-xs text-neutral-text-secondary">
-                      {a.covers}
-                    </span>
-                  )}
-                </th>
-                {cell(a.key, 'read', a.label)}
-                {cell(a.key, 'propose', a.label)}
-                <td className="px-2 py-1">
-                  <label className="inline-flex min-h-11 min-w-11 items-center justify-center">
-                    <input
-                      type="checkbox"
-                      checked={false}
-                      disabled
-                      aria-label={`${a.label}: Write`}
-                      aria-describedby={writeNote}
-                      className="h-4 w-4"
-                    />
-                  </label>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ScopeMatrix
+          label={`Capability scope for ${agent.name}`}
+          areas={areas.map((a) => {
+            const level = editing ? draft[a.key] : agent.scope[a.key];
+            return {
+              id: a.key,
+              label: a.label,
+              covers: a.covers,
+              access: {
+                read: includes(level, 'read'),
+                propose: includes(level, 'propose'),
+                write: false,
+              },
+            };
+          })}
+          columns={SCOPE_COLUMNS}
+          onChange={
+            editing
+              ? (key, column, on) => {
+                  if (column !== 'write') set(key, column, on);
+                }
+              : undefined
+          }
+        />
       )}
       {phone ? (
         <p className="mt-2 text-xs text-neutral-text-secondary">
@@ -467,7 +418,7 @@ function AgentPanel({ id, areas }: { id: string; areas: Area[] }) {
 
       <div>
         <h3 className="mb-1 text-sm font-semibold text-neutral-text-primary">Capability scope</h3>
-        <ScopeMatrix
+        <ScopeEditor
           key={`${agent.id}-${editing ? 'edit' : 'view'}`}
           agent={agent}
           areas={areas}

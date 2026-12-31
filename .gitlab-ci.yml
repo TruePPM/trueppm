@@ -748,11 +748,10 @@ scripts:test:
   #     below HEAD" kept the drill on beta.2 -> HEAD while operators were on
   #     beta.3.
   #   - helm-sentinel-schema-experimental — every valkey.sentinel.* key's
-  #     values.schema.json `description` still carries the EXPERIMENTAL marker
-  #     (#3778). Before #3778 that caveat lived only in a values.yaml comment, so
-  #     `helm show values` and any schema-driven tooling showed six ordinary,
-  #     validated keys indistinguishable from the stable surface. No cluster, no
-  #     `helm template` needed — pure JSON, ~1s.
+  #     values.schema.json `description` states its maturity (experimental in 0.4,
+  #     supported from 0.5: #3778, #5253), so `helm show values` and
+  #     schema-driven tooling say it, not only a values.yaml comment. No cluster,
+  #     no `helm template` needed — pure JSON, ~1s.
   #   - backup-media — restore.sh's `-m`/`--media-dir` extraction branch
   #     (restore.sh:213-223) (#4368). backup-s3.test.sh and backup:restore-drill
   #     both proved backup.sh PACKS media into the archive, never that

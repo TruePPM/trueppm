@@ -499,7 +499,9 @@ means not complete, not in the backlog, not an epic and not a recurring task.
   Overview tiles, the People load view, the what-if preview, the over-allocation email and
   the indicator on a task. Four surfaces do not yet count this estimate (#5290): the
   allocation timeline, program resource contention, the booking-conflict check and sprint
-  capacity. They still read resource assignments only.
+  capacity. They still read resource assignments only, and each will say so where you read
+  it, as will My Work's **Load vs target** card (built on sprint capacity) and the
+  roster's **Load** definition.
 - **Estimated figures are marked.** A heatmap week or a utilization day that includes an
   estimate is flagged in the API (`util_includes_estimate`, `includes_estimate`), and the
   over-allocation email says when an over-capacity line includes one.

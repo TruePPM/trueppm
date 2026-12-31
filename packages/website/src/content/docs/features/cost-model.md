@@ -205,7 +205,7 @@ When a `by_role` line covers one person, its amount divided by its priced hours 
 
 ## P50 and P80 cost
 
-A [Monte Carlo](/features/monte-carlo/) run also prices every simulated schedule, so the P80 cost sits beside the P80 date and both come from the same runs. The cost breakdown reports them as `p50_cost` and `p80_cost`:
+A [Monte Carlo](/features/monte-carlo/) run also prices every simulated schedule, so the P80 cost sits beside the P80 date and both come from the same runs. Neither includes the risk register. The cost breakdown reports them as `p50_cost` and `p80_cost`:
 
 - **P80 cost**: 80% of the simulated schedules finish at or below this cost: actual to date + remaining assigned hours x each person's current rate. P50 is the same at 50%.
 - **Actual to date** is `actual_cost`: labor plus the [expenses](#expenses) dated today or earlier. Expenses are a fixed addition to every run and are not simulated. An expense dated after today is not in P50 or P80 cost until its date; `expenses_at_completion` shows the full amount.

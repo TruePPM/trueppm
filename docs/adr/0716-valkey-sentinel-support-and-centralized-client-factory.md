@@ -3,6 +3,10 @@
 ## Status
 Accepted — Sentinel support ships **experimental** in 0.4 (see Consequences → Risks)
 
+> **Update (2026-12-30, #5253):** Sentinel is supported from 0.5. The risk below that
+> it is not exercised end to end no longer holds: `helm:valkey-failover` kills the
+> primary on a kind cluster, against the drill's own Sentinels.
+
 ## Context
 
 Every Valkey role in the API is derived from one environment variable by string

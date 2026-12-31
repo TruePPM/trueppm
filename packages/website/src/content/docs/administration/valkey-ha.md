@@ -78,8 +78,8 @@ whether a given topology can work at all:
 |----------|-----------|-------|
 | **Replicated Valkey behind one stable endpoint** | Yes | Primary with one or more replicas, fronted by a managed service endpoint, Kubernetes Service, or VIP that always resolves to the current primary. **The simplest production path.** |
 | **Managed Valkey / Redis-compatible service** | Yes | Cluster mode must be **disabled** — see below. The provider handles failover, patching, and backups. |
-| **Sentinel** | **Experimental** | Shipped in 0.4 as experimental. Configure it with the `TRUEPPM_VALKEY_*` settings below; all four databases are wired to follow the primary across a failover with no restart. **Not yet verified against a live Sentinel quorum** — see the caution below. |
-| **In-cluster replicated Valkey (chart-managed Sentinel)** | **Ships in 0.5, not yet drill-verified** | `valkey.replication.enabled: true`: three pods, each a Valkey data node plus a Sentinel. Every TruePPM process connects through the Sentinels. See [In-cluster replicated Valkey](#in-cluster-replicated-valkey). The kind failover drill ([#3404](https://gitlab.com/trueppm/trueppm/-/issues/3404)) has run in CI but has not yet passed within its failover window ([#5253](https://gitlab.com/trueppm/trueppm/-/issues/5253)); until it passes repeatedly inside that window, it carries the same caveat as external Sentinel. |
+| **Sentinel** | **Experimental in 0.4** | Configure it with the `TRUEPPM_VALKEY_*` settings below; all four databases are wired to follow the primary across a failover with no restart. It will be supported from 0.5, where a CI drill kills the primary and checks recovery — see the caution below. |
+| **In-cluster replicated Valkey (chart-managed Sentinel)** | **Ships in 0.5** | `valkey.replication.enabled: true`: three pods, each a Valkey data node plus a Sentinel. Every TruePPM process connects through the Sentinels. See [In-cluster replicated Valkey](#in-cluster-replicated-valkey). A kind failover drill ([#3404](https://gitlab.com/trueppm/trueppm/-/issues/3404)) kills the primary in CI and holds recovery to a 90 s window. |
 | **Cluster mode** | **No** | Not supported, and not planned. A clustered endpoint exposes only database `0`, and TruePPM uses four. The Channels layer has no cluster support in any case. |
 
 :::caution[Do not enable Cluster mode]
@@ -93,28 +93,23 @@ So the goal is reachable two ways: **no single Valkey process whose loss takes
 down real-time, async, and caching together** — via replication behind one
 endpoint that survives failover, or via Sentinel.
 
-**For a production deployment you can only rely on today, choose a replicated
-primary behind one stable endpoint.** That path is the one this project exercises;
-Sentinel is new and carries the caveat below.
+**For a production deployment on 0.4, rely on a replicated primary behind one
+stable endpoint.** Sentinel is experimental in that release and carries the
+caveat below.
 
 ## Configuring Sentinel
 
-:::caution[Sentinel support is experimental in 0.4]
-The Sentinel wiring is unit-tested — the right topology, database, and credentials
-reach every one of TruePPM's Valkey consumers — but it has **not been verified
-against a live Sentinel quorum with a real failover**. TruePPM's bundled
-development stack is a single-node Valkey, so there is no continuous end-to-end
-test of promotion behavior. An advisory `helm:valkey-failover` drill (#3404) kills
-the primary on a kind cluster and checks recovery, but it has not yet passed within
-its failover window (its earlier green runs finished the Celery check about 138 s
-after the kill, against a 90 s window; #5253), so it does not change this status.
+:::caution[Validate a failover before you depend on Sentinel]
+In 0.4, Sentinel support is experimental: the wiring is unit-tested, so the right
+topology, database, and credentials reach every one of TruePPM's Valkey consumers,
+but it has **not been verified against a live Sentinel quorum with a real failover**.
 
-Treat it as experimental: **validate a full failover in a staging environment that
-mirrors your production topology before you depend on it**, and prefer a
-replicated primary behind one stable endpoint if you need a path that is already
-proven. Please report what you find on
-[#2554](https://gitlab.com/trueppm/trueppm/-/issues/2554) — real-world results are
-what will move this from experimental to supported.
+It will be supported from 0.5, where the `helm:valkey-failover` CI drill (#3404)
+force-deletes the primary on a kind cluster, for this external-Sentinel path and
+for the chart's replicated Valkey, and holds recovery to a 90 s window. The drill
+runs against its own Sentinels, not yours, so **validate a full failover in a
+staging environment that mirrors your production topology**. Please report what
+you find on [#2554](https://gitlab.com/trueppm/trueppm/-/issues/2554).
 :::
 
 Sentinel monitors a primary/replica set and promotes a replica when the primary
@@ -160,14 +155,11 @@ valkey:
 With `sentinel.enabled: true` you do **not** need to supply `env.REDIS_URL` — the
 chart stops requiring it, because there is no single endpoint to name.
 
-**Verify a failover in staging before relying on it** — this is the step that
-matters most while support is experimental. The steps below are a manual runbook
-you run yourself; they are not a substitute for an automated, continuously
-exercised quorum test, which TruePPM does not yet run (tracked in
-[#2554](https://gitlab.com/trueppm/trueppm/-/issues/2554) and
-[#3404](https://gitlab.com/trueppm/trueppm/-/issues/3404)). Completing this
-runbook once tells you Sentinel works for *your* topology on *that* day — it does
-not make Sentinel support any less experimental for the next reader.
+**Verify a failover in staging before relying on it.** The steps below are a manual
+runbook you run yourself. TruePPM's CI drill
+([#3404](https://gitlab.com/trueppm/trueppm/-/issues/3404)) exercises its own
+Sentinels on a kind cluster and cannot test yours. Completing this runbook once
+tells you Sentinel works for *your* topology on *that* day.
 
 ### Manual failover verification runbook
 
@@ -214,12 +206,12 @@ not make Sentinel support any less experimental for the next reader.
    what you're testing) and confirm the quorum re-stabilizes cleanly.
 6. **Record the result** — see the log below — and report it on
    [#2554](https://gitlab.com/trueppm/trueppm/-/issues/2554), whether it
-   passed or found a problem. Real-world results are what move Sentinel from
-   experimental to supported; a silent pass helps nobody but you.
+   passed or found a problem. A CI cluster cannot give us real-world results,
+   so a silent pass helps nobody but you.
 
 If any of the four roles stays broken after promotion, that is a bug worth
 reporting on [#2554](https://gitlab.com/trueppm/trueppm/-/issues/2554) — do not
-treat it as expected experimental behavior.
+treat it as expected behavior.
 
 **Results log** — copy this table into your own runbook and fill in a row each
 time you exercise a failover:
@@ -355,7 +347,7 @@ StatefulSet `<release>-valkey` gets fresh PVCs. Plan for it:
    kubectl -n <ns> delete pvc data-<release>-valkey-primary-0
    ```
 
-:::caution[The CI failover drill has not yet passed within its window]
+:::note[What the CI failover drill checks]
 The topology has been exercised by hand (a three-node Sentinel set in Docker
 promoted a replica about six seconds after the primary hung, kept the data, and
 a rescheduled pod rejoined as a replica). A kind-based drill
@@ -366,13 +358,13 @@ returns 200 again within the failover window, a Celery task submitted after the 
 command was issued is executed and its result is back within the same window (this shows the system accepts and runs work
 after the kill; it does not prove the task crossed the promotion), a fresh channel-layer client exchanges a group message
 through the new primary, and the old primary, once recreated, reports `role:slave` while the new primary
-reports `role:master`. Its earlier green runs do not count: the Celery check was not
-held to the window then, and it finished about 138 s after the kill. TruePPM now bounds
-every Celery connection to Valkey (5 s to connect, 10 s per read) so a call that
-reaches the dead primary now fails within seconds and is retried, instead of waiting
-about two minutes. Whether this removes the drill's stall is still being measured
-(#5253). The drill stays advisory, and this page keeps the
-experimental label, until both legs pass within the window repeatedly. It does not drive a browser WebSocket and does not reconnect one: it checks
+reports `role:master`. TruePPM bounds every Celery
+connection to Valkey (5 s to connect, 10 s per read), so a call that reaches the
+dead primary fails within seconds and is retried. With those bounds, both legs passed
+within the window on 30 consecutive `main` pipelines in late December 2026, with the
+slowest task result 42 s after the kill
+([#5253](https://gitlab.com/trueppm/trueppm/-/issues/5253)); the job blocks the
+pipeline. It does not drive a browser WebSocket and does not reconnect one: it checks
 channel-layer delivery only. Replay of missed WebSocket events is read from the
 database, not Valkey, and the drill does not exercise it.
 Validate a failover in staging before you depend on it, and record it in the

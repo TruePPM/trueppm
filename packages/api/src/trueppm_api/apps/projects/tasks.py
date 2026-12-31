@@ -256,6 +256,8 @@ def close_sprint(self: object, request_id: str) -> None:
       4. Marks the SprintCloseRequest COMPLETED
       5. Enqueues a ScheduleRequest with ``reason=SPRINT_CLOSED`` for CPM recompute
       6. Broadcasts a ``sprint_closed`` board event to connected clients
+      7. After the commit, reforecasts the bound milestone and notifies the PM
+         cohort of a material shift (ADR-0106 §3, #861)
 
     Args:
         request_id: SprintCloseRequest UUID string.
@@ -392,7 +394,7 @@ def close_sprint(self: object, request_id: str) -> None:
                     sprint.pk,
                 )
 
-            _recompute_and_reforecast_milestone(sprint, req)
+            _recompute_bound_milestone(sprint)
 
             SprintCloseRequest.objects.filter(pk=req.pk).update(
                 status=SprintCloseRequestStatus.COMPLETED,
@@ -507,6 +509,8 @@ def close_sprint(self: object, request_id: str) -> None:
         from trueppm_api.apps.scheduling.headline_forecast import note_headline_forecast_kind
 
         note_headline_forecast_kind(req.sprint.project_id)
+        # Also after the commit, so the simulation never holds the close's locks.
+        _reforecast_bound_milestone_after_close(sprint, req)
 
 
 def _finalize_close_failure(
@@ -739,18 +743,11 @@ def _clear_sprint_ranks(sprint: Any) -> None:
     )
 
 
-def _recompute_and_reforecast_milestone(sprint: Any, req: Any) -> None:
-    """Recompute the bound milestone rollup and reforecast its finish (ADR-0074/0106).
+def _recompute_bound_milestone(sprint: Any) -> None:
+    """Recompute the bound milestone rollup with the final snapshot (ADR-0074).
 
-    ADR-0074: recompute the milestone rollup with the final ``completed_*`` snapshot.
     Runs inside the drain transaction, after carry-over, so the milestone reflects the
     closed sprint's final contribution before the sprint_closed broadcast goes out.
-
-    ADR-0106 §3 (#860) — the bridge WOW: reforecast the bound milestone's finish as a
-    range from the just-closed sprint's velocity. The snapshot write is synchronous
-    (durable with the close); the milestone_forecast_updated broadcast + Enterprise-seam
-    signal defer to on_commit inside the service. Wrapped non-blocking: a reforecast bug
-    must never strand or revert a sprint close (ADR-0106 §Durable 8).
     """
     if sprint.target_milestone_id is None:
         return
@@ -758,6 +755,20 @@ def _recompute_and_reforecast_milestone(sprint: Any, req: Any) -> None:
     from trueppm_api.apps.projects.services import recompute_milestone_rollup
 
     recompute_milestone_rollup(sprint.target_milestone_id)
+
+
+def _reforecast_bound_milestone_after_close(sprint: Any, req: Any) -> None:
+    """Reforecast the bound milestone's finish once the close has committed (ADR-0106 §3).
+
+    ADR-0106 §3 (#860) — the bridge WOW: reforecast the bound milestone's finish as a
+    range from the just-closed sprint's velocity. It runs after the commit because
+    the range may come from a Monte Carlo run over the whole project network (#953),
+    and the close holds the sprint row and the project's sync cursor until it commits.
+    Wrapped non-blocking: the close is already durable, and a reforecast bug only
+    costs this close its forecast.
+    """
+    if sprint.target_milestone_id is None:
+        return
 
     try:
         from trueppm_api.apps.projects.services import (
@@ -767,19 +778,18 @@ def _recompute_and_reforecast_milestone(sprint: Any, req: Any) -> None:
 
         # velocity-unfiltered-ok: writes ForecastSnapshot rows on sprint close; the
         # forecast also goes to notify_milestone_forecast_shift for the PM cohort,
-        # carrying only p50 + a confidence label, which ADR-0106 permits.
+        # carrying only dates + a confidence label, which ADR-0106 permits.
         forecast = reforecast_bound_milestone(sprint.target_milestone_id)
         # #861 — push the PM cohort the milestone-confidence shift so the bridge
         # reforecast isn't silent when the team closes the sprint outside the PM's
-        # session. Non-blocking with the reforecast itself: a digest failure must
-        # never strand close.
+        # session. Non-blocking with the reforecast itself.
         if forecast is not None:
             notify_milestone_forecast_shift(forecast, sprint, actor_id=req.requested_by_id)
     except SoftTimeLimitExceeded:
         raise
     except Exception:
         logger.exception(
-            "close_sprint: reforecast failed for milestone %s — continuing close",
+            "close_sprint: reforecast failed for milestone %s after the close",
             sprint.target_milestone_id,
         )
 

@@ -944,9 +944,9 @@ function PercentileBar({ preview }: { preview: ReforecastPreview }) {
   const committed = pct(preview.cpmFinish);
   const hit = preview.p80 <= preview.cpmFinish;
   // #1094: P50/P80/P95 percentile vocabulary implies a Monte Carlo distribution, but
-  // the bridge reforecast is a deterministic velocity-band heuristic. Reserve the
-  // percentile labels for real simulation (#953); otherwise label the band honestly
-  // (Early/Likely/Late) and caption it as an estimate, not a simulation.
+  // this preview is the deterministic velocity band (only a sprint close simulates,
+  // #953). Reserve the percentile labels for real simulation; otherwise label the band
+  // honestly (Early/Likely/Late) and caption it as an estimate, not a simulation.
   const simulated = preview.basis === 'monte_carlo';
   const earlyLabel = simulated ? 'P50' : 'Early';
   const likelyLabel = simulated ? 'P80' : 'Likely';

@@ -69,22 +69,17 @@ def check_valkey_topology(
         )
 
     # Info, not Warning: operators legitimately run `manage.py check --deploy
-    # --fail-level WARNING` in CI, and an experimental-status notice must not fail
-    # their pipeline. It still puts the caveat in front of anyone who never read the
-    # HA page — which is the whole point of surfacing it at boot.
+    # --fail-level WARNING` in CI, and a reminder must not fail their pipeline. It
+    # still puts the one thing CI cannot test, the operator's own Sentinels, in
+    # front of anyone who never read the HA page.
     errors.append(
         Info(
-            "Valkey Sentinel support is EXPERIMENTAL: the client wiring is unit-tested "
-            "but has not been verified by a CI failover drill (#3404), whether the "
-            "Sentinels are your own (external) or the chart's opt-in in-cluster "
-            "replicated Valkey (valkey.replication.enabled).",
+            "Valkey Sentinel mode is active. TruePPM's CI failover drill runs against "
+            "its own Sentinels (including the chart's valkey.replication), not yours.",
             hint=(
-                "Validate a full failover in a staging environment that mirrors "
-                "production before depending on this, and report results on "
-                "https://gitlab.com/trueppm/trueppm/-/issues/2554. Pointing REDIS_URL "
-                "at one stable endpoint in front of a replicated primary (a managed "
-                "service or a proxy you operate) is the path with the longest "
-                "production track record."
+                "If you run the Sentinels yourself, validate a full failover in a "
+                "staging environment that mirrors production before depending on it, "
+                "and report results on https://gitlab.com/trueppm/trueppm/-/issues/2554."
             ),
             id="trueppm.valkey.I001",
         )

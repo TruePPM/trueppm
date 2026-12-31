@@ -261,12 +261,21 @@ describe('utilizationCard (#1912)', () => {
     });
     // The raw hours + window make the ratio auditable; neutral so it never
     // competes with the value color (a11y — text carries the meaning).
-    expect(card?.detail).toEqual({ text: '32h of 40h · Sprint 9', tone: 'neutral' });
+    expect(card?.detail).toEqual({
+      text: '32h of 40h · Sprint 9 · assignments only',
+      tone: 'neutral',
+    });
   });
 
   it('flags the over-capacity state with the critical semantic tone', () => {
     const card = utilizationCard(
-      util({ committed_hours: 60, available_hours: 40, ratio: 1.5, is_over: true, label: 'over_capacity' }),
+      util({
+        committed_hours: 60,
+        available_hours: 40,
+        ratio: 1.5,
+        is_over: true,
+        label: 'over_capacity',
+      }),
     );
     expect(card).toMatchObject({ value: '150%', delta: 'over capacity', variant: 'critical' });
   });
@@ -279,7 +288,7 @@ describe('utilizationCard (#1912)', () => {
       value: 'No capacity',
       delta: 'over capacity',
       variant: 'critical',
-      detail: { text: '32h committed · Sprint 9' },
+      detail: { text: '32h committed · Sprint 9 · assignments only' },
     });
   });
 
@@ -329,11 +338,7 @@ describe('utilization focus card wiring (#1912)', () => {
 describe('burndownSpark', () => {
   it('normalizes remaining points against the committed baseline', () => {
     const heights = burndownSpark(
-      [
-        { remaining_points: 40 },
-        { remaining_points: 20 },
-        { remaining_points: 0 },
-      ],
+      [{ remaining_points: 40 }, { remaining_points: 20 }, { remaining_points: 0 }],
       40,
     );
     expect(heights).toEqual([1, 0.5, 0.06]); // floored at 0.06 so an empty bar still shows

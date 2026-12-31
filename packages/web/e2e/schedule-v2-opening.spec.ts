@@ -529,7 +529,9 @@ test.describe('shell v2 Schedule opening state (#5106)', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    const P80_DEF = 'The finish date 80% of the simulated schedules finish on or before.';
+    const P80_DEF =
+      'The finish date 80% of the simulated schedules finish on or before. ' +
+      'The risk register is not included.';
     const COMMIT_DEF =
       "The commitment is the active baseline's finish: the latest baselined finish date of any task.";
     await open(page, 13, {

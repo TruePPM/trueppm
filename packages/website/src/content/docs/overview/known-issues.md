@@ -54,7 +54,8 @@ two units meet on the same timeline, so a weekend or holiday can absorb a short 
   successor's date around weekends and holidays.
 - **Open** — whether lag should be able to count working days is tracked in
   [#2535](https://gitlab.com/trueppm/trueppm/-/issues/2535). The 0.5 web app will show
-  the unit as "d lag (calendar)" in its link editors and link lists.
+  the unit as "d lag (calendar)" in its link editors and link lists; 0.5 will not
+  change the unit itself.
 
 ### Monte Carlo what-if runs on the request thread
 

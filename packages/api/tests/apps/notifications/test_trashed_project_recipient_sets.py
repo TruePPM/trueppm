@@ -164,6 +164,7 @@ def test_milestone_forecast_shift_skips_trashed_project(
         p50=date(2026, 3, 1),
         p80=date(2026, 3, 8),
         confidence="medium",
+        basis="velocity_band",
     )
     sprint = SimpleNamespace(name="S1")
     with django_capture_on_commit_callbacks(execute=True):  # type: ignore[operator]

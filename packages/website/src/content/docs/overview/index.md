@@ -1,6 +1,7 @@
 ---
 title: Platform Overview
 description: What TruePPM is, who it's for, and how the open-core model works.
+documentedFor: "0.5"
 ---
 
 TruePPM is an open-core Project, Program, and Portfolio Management (P3M) platform built for teams that run **waterfall, agile, and hybrid programs** — all from a single data model.
@@ -27,7 +28,12 @@ This is a statement about fit, not about worth — the constraint is what gives 
 
 **Agile sprint workflows.** Full sprint lifecycle: plan → activate → close. Board view with WIP limits, velocity tracking, burndown charts, capacity preflight, and retrospective-to-backlog automation. The Scrum Master gets a native agile surface and never needs to open a Gantt.
 
-**Hybrid bridge.** The same task is both a WBS node and a sprint story. Sprint velocity feeds the CPM forecast through non-destructive duration suggestions the PM reviews and applies — and since 0.3, closing a sprint bound to a milestone writes a fresh P50/P80 forecast band around that milestone's CPM date. Estimates change only when the PM accepts a suggestion; the plan is never rewritten underneath them. No status meetings, no reconciliation spreadsheets.
+**Hybrid bridge.** The same task is both a WBS node and a sprint story. Sprint velocity feeds the CPM forecast through non-destructive duration suggestions the PM reviews and applies — and since 0.3, closing a sprint bound to a milestone writes a fresh P50/P80 forecast band around that milestone's CPM date. From 0.5, when it can simulate the remaining work, the close will record [simulated P50 and P80 dates](/features/sprint-milestone-rollup/#the-forecast-range-at-sprint-close) instead. Estimates change only when the PM accepts a suggestion; the plan is never rewritten underneath them. No status meetings, no reconciliation spreadsheets.
+
+:::note[Ships in 0.5]
+Simulated dates at sprint close ship in 0.5. In 0.4 the forecast written at close is
+always the velocity band around the milestone's CPM date.
+:::
 
 **Real-time collaboration.** Every mutation is broadcast to connected clients over WebSocket, deferred to transaction commit so you never see phantom events from rolled-back writes.
 

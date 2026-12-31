@@ -21,8 +21,9 @@
  *                  version (ADR-0152, #327): a plain field edit on a cached row reads that one
  *                  task back (GET /tasks/{id}/, coalesced) and splices it in (#2341); a status/progress/duration
  *                  edit also reads the cached ancestor summaries back, and a status change their
- *                  dependency successors (#4950); an owners/assignee edit also reads the other
- *                  loaded rows back; structural fields / no
+ *                  dependency successors (#4950); an owners/assignee edit, and a status change
+ *                  that closes or reopens a task, also read the other loaded rows that can
+ *                  move back in `?id__in=` batches; structural fields / no
  *                  changed_fields / uncached row / failed read → invalidate tasks
  *   tasks_reordered / tasks_bulk_mutated → invalidate tasks (bulk also poker + sprint-backlog)
  *   tasks_restructured → invalidate tasks + dependencies (ungroup drops edges, undo restores them)
@@ -49,6 +50,8 @@
  *   task_relation_created / task_relation_updated / task_relation_deleted → invalidate every
  *                  mounted task-relations query (payload is relation-id-only, no task id, #2068/#3774)
  *   sprint_created / sprint_updated / sprint_deleted / sprint_activated / sprint_cancelled / sprint_closed → invalidate sprints
+ *   milestone_rollup_updated → invalidate sprints + read back the milestone row and its
+ *                  ancestor summaries (#4950); invalidate tasks if it is not cached
  *   sprint_close_failed → invalidate sprints + ['sprint', id, 'close-request'] (a queued close was
  *                  abandoned and the sprint stays open); invalidate-only, never renders on receipt
  *                  because the event is replayed on reconnect (#2992)
@@ -1181,7 +1184,7 @@ function registerTokenAndFieldHandlers(on: OnFn, deps: WsHandlerDeps): void {
 
 // --- Sprint, retro-board, scope-injection, review-curation, milestone events ---
 function registerSprintHandlers(on: OnFn, deps: WsHandlerDeps): void {
-  const { queryClient, projectIdRef, scheduleInvalidate } = deps;
+  const { queryClient, projectIdRef, scheduleInvalidate, taskRowSplicer } = deps;
 
   // --- Sprint events ---
   on(
@@ -1339,11 +1342,20 @@ function registerSprintHandlers(on: OnFn, deps: WsHandlerDeps): void {
   );
 
   // --- Milestone rollup events (ADR-0074) ---
-  on('milestone_rollup_updated', () => {
-    // Aggregated rollup payload arrives independent of the task feed.
-    // Invalidate both tasks (Gantt + drawer) and sprints (the rollup
-    // mirrors onto SprintTargetMilestone.rollup).
-    scheduleInvalidate('tasks');
+  on('milestone_rollup_updated', (payload) => {
+    // Aggregated rollup payload arrives independent of the task feed. Every save of
+    // a task in a targeting sprint announces one, so read back only the milestone row
+    // and the summaries above it (#4950). A load in flight may predate the rollup,
+    // and an uncached milestone cannot be spliced: both take the list refetch.
+    const id = typeof payload.milestone_id === 'string' ? payload.milestone_id : null;
+    const key = ['tasks', projectIdRef.current];
+    const cached = queryClient.getQueryData<Task[]>(key)?.some((t) => t.id === id) === true;
+    if (id !== null && cached && queryClient.isFetching({ queryKey: key }) === 0) {
+      taskRowSplicer.requestWithAncestors(id, null);
+    } else {
+      scheduleInvalidate('tasks');
+    }
+    // The rollup also mirrors onto SprintTargetMilestone.rollup.
     void queryClient.invalidateQueries({ queryKey: ['sprints', projectIdRef.current] });
   });
 

@@ -108,6 +108,10 @@ test.describe('Task drawer dependency writes are role-gated (#3143)', () => {
     // The type select and lag input are controls too — absent, not disabled.
     await expect(region.getByRole('combobox')).toHaveCount(0);
     await expect(region.getByRole('spinbutton')).toHaveCount(0);
+
+    // #3882: reading a lag, one click says what it counts — a Viewer included.
+    await region.getByRole('button', { name: /How lag is counted/ }).click();
+    await expect(page.getByRole('dialog', { name: 'How lag is counted' })).toBeVisible();
   });
 
   test('a Member is refused too — task content does not imply edges', async ({ page }) => {

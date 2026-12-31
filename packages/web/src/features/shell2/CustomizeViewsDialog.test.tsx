@@ -8,7 +8,7 @@ auditDialogsAfterEach();
 
 const patch = vi.fn();
 const reset = vi.fn();
-const state = { error: null as unknown, isError: false };
+const state = { error: null as unknown, isError: false, pending: false };
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({ user: { view_badges: false } }),
 }));
@@ -21,7 +21,7 @@ vi.mock('@/hooks/useProjectViews', async (orig) => ({
   ...(await orig<typeof import('@/hooks/useProjectViews')>()),
   useUpdateProjectViews: () => ({
     mutate: patch,
-    isPending: false,
+    isPending: state.pending,
     error: state.error,
     isError: state.isError,
   }),
@@ -92,6 +92,7 @@ beforeEach(() => {
   reset.mockReset();
   state.error = null;
   state.isError = false;
+  state.pending = false;
 });
 
 describe('buildRows', () => {
@@ -142,6 +143,23 @@ describe('CustomizeViewsDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset to Scrum Master suggestions' }));
     expect(reset).toHaveBeenCalled();
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('keeps focus and still closes while a write is pending', () => {
+    state.pending = true;
+    const onClose = renderDialog();
+    const showAll = screen.getByRole('button', { name: 'Show all' });
+    showAll.focus();
+    fireEvent.click(showAll);
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to Scrum Master suggestions' }));
+    expect(patch).not.toHaveBeenCalled();
+    expect(reset).not.toHaveBeenCalled();
+    expect(showAll).toHaveAttribute('aria-disabled', 'true');
+    expect(showAll).not.toBeDisabled();
+    expect(showAll).toHaveFocus();
+    // A write paused offline stays pending, so it must not hold the dialog shut.
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalled();
   });
 

@@ -446,7 +446,7 @@ The same `forecast` object will appear in three reads: each `milestone_confidenc
 Rules for a client:
 
 - Show `p50` and `p80` together. One date, or the tier alone, is not the forecast.
-- When `basis` is `velocity_band`, label the dates as an estimate. They are not simulated percentiles. Those will be in `targets` on [`monte-carlo/latest/`](#latest-and-history), and the two can differ for the same milestone.
+- When `basis` is `velocity_band`, label the dates as an estimate. They are not simulated percentiles. A sprint close will record `monte_carlo` only when [the simulation can price the milestone](/features/sprint-milestone-rollup/#the-forecast-range-at-sprint-close). The live percentiles stay in `targets` on [`monte-carlo/latest/`](#latest-and-history), and the two can differ for the same milestone.
 - When `is_stale` is true, say so next to the dates.
 - `confidence` is not a percent chance of meeting the date. The API does not serve one for a milestone.
 

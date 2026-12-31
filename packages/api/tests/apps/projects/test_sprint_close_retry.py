@@ -15,6 +15,7 @@ leave it null.
 
 from __future__ import annotations
 
+import contextlib
 from datetime import date, timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -759,10 +760,9 @@ def test_close_request_route_is_readable_by_a_viewer(project: Project, owner: An
     "target",
     [
         "trueppm_api.apps.projects.services.notify_carryover_assignees",
-        "trueppm_api.apps.projects.services.reforecast_bound_milestone",
         "trueppm_api.apps.scheduling.services.compute_velocity_suggestions",
     ],
-    ids=["carryover-notify", "reforecast", "velocity"],
+    ids=["carryover-notify", "velocity"],
 )
 def test_soft_time_limit_rolls_back_finalizes_and_raises(
     project: Project, owner: Any, target: str
@@ -786,3 +786,42 @@ def test_soft_time_limit_rolls_back_finalizes_and_raises(
     assert req.status == SprintCloseRequestStatus.FAILED
     assert req.next_attempt_at is not None
     assert sprint.state == SprintState.ACTIVE
+
+
+@pytest.mark.parametrize(
+    "raised", [SoftTimeLimitExceeded(), RuntimeError("boom")], ids=["soft-limit", "error"]
+)
+def test_post_close_reforecast_failure_leaves_the_close_committed(
+    project: Project, owner: Any, raised: Exception
+) -> None:
+    """#953: the reforecast runs after the commit, so it cannot revert or strand the close.
+
+    It may run a Monte Carlo simulation, which must not hold the close's row locks. A
+    time limit still propagates (#4421) and the request row is already terminal.
+    """
+    sprint = _active_sprint(project)
+    sprint.target_milestone = Task.objects.create(
+        project=project, name="Gate", duration=0, is_milestone=True
+    )
+    sprint.save(update_fields=["target_milestone"])
+    req = _request(sprint, owner)
+
+    expected = (
+        pytest.raises(SoftTimeLimitExceeded)
+        if isinstance(raised, SoftTimeLimitExceeded)
+        else contextlib.nullcontext()
+    )
+    with (
+        patch(
+            "trueppm_api.apps.projects.services.reforecast_bound_milestone",
+            side_effect=raised,
+        ),
+        expected,
+    ):
+        close_sprint.run(str(req.id))
+
+    req.refresh_from_db()
+    sprint.refresh_from_db()
+    assert req.status == SprintCloseRequestStatus.COMPLETED
+    assert req.next_attempt_at is None
+    assert sprint.state == SprintState.COMPLETED

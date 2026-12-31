@@ -122,11 +122,21 @@ describe('AgentsPage', () => {
   it('shows the scope matrix with Dry run and a disabled Write column', () => {
     renderWithRouter(<AgentsPage />);
     expect(screen.getByRole('columnheader', { name: 'Dry run' })).toBeTruthy();
-    expect(screen.getByRole('columnheader', { name: /Write ·\s+Ships in 0.6/ })).toBeTruthy();
-    for (const cb of screen.getAllByRole('checkbox', { name: /: Write$/ })) {
-      expect(cb).toBeDisabled();
-    }
+    expect(screen.getByRole('columnheader', { name: /Write\s*Ships in 0.6/ })).toBeTruthy();
+    // Read-only states glyph and word; only the editor renders boxes.
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
     expect(screen.queryByText(/Proposals land in your Inbox/)).toBeNull();
+  });
+
+  it('keeps every Write box disabled while editing the scope', () => {
+    renderWithRouter(<AgentsPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit scope' }));
+    const writes = screen.getAllByRole('checkbox', { name: /: Write$/ });
+    expect(writes.length).toBeGreaterThan(0);
+    for (const cb of writes) {
+      expect(cb).toBeDisabled();
+      expect(cb).not.toBeChecked();
+    }
   });
 
   it('pauses through the API and never decides locally', () => {

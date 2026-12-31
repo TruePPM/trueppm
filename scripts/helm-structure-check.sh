@@ -2483,7 +2483,7 @@ valkey_grace="$(echo "$valkey_place_render" | yq eval '.spec.template.spec.termi
 #      failover: no single-endpoint Service a client could write to a replica
 #      through, every REDIS_URL consumer pointed at the chart's own Sentinels by
 #      the same per-pod names the StatefulSet creates, a drainable PDB, and the
-#      refusals. A live failover is the kind drill #3404 still owes.
+#      refusals. A live failover is the kind drill's job (helm:valkey-failover).
 repl_render="$(helm template trueppm "$CHART" --set image.tag=latest --set valkey.replication.enabled=true \
   --set networkPolicy.ingressControllerConfirmed=true)"
 repl_primary_svc="$(yq eval 'select(.kind == "Service" and .metadata.name == "trueppm-valkey-primary") | .metadata.name' - <<<"$repl_render" | grep -v '^---$' | grep -v '^$' || true)"
@@ -2542,7 +2542,7 @@ grep -q trueppm-valkey-primary <<<"$(yq eval 'select(.kind == "Service" and .met
 
 # 12c-2. In-cluster HA PostgreSQL through CloudNativePG (#3403, ADR-1542).
 #        Asserts the shape, not a failover (scripts/helm-cnpg-failover-drill.sh
-#        owes that): the Cluster renders only with the CRD and mode=operator, the
+#        does that): the Cluster renders only with the CRD and mode=operator, the
 #        three extensions are in its bootstrap, DATABASE_URL is assembled from the
 #        operator's app Secret with sslmode=require and no literal credential, the
 #        chart's connection Secret carries no database key, the bundled subchart

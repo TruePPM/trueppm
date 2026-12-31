@@ -146,7 +146,7 @@ test.describe('Workspace Agents page', () => {
 
     const panel = page.getByRole('region', { name: 'Claude', exact: true });
     await expect(panel.getByRole('columnheader', { name: 'Dry run' })).toBeVisible();
-    await expect(panel.getByRole('checkbox', { name: 'Resources: Write' })).toBeDisabled();
+    await expect(panel.getByRole('columnheader', { name: /Write\s*Ships in 0.6/ })).toBeVisible();
     await expect(panel.getByText(/Refused · outside scope/)).toBeVisible();
     await expectNoA11yViolations(page, testInfo);
 
@@ -154,6 +154,7 @@ test.describe('Workspace Agents page', () => {
     await panel.getByRole('button', { name: 'Edit scope' }).focus();
     await page.keyboard.press('Enter');
     await expect(panel.getByRole('checkbox', { name: 'Resources: Read' })).toBeEnabled();
+    await expect(panel.getByRole('checkbox', { name: 'Resources: Write' })).toBeDisabled();
     await panel.getByRole('button', { name: 'Cancel' }).click();
 
     await panel.getByRole('button', { name: 'Pause' }).click();
