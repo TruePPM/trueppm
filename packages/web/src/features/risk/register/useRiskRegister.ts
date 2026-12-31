@@ -12,10 +12,12 @@ import {
   riskFilterCounts,
   sortRisksByNewest,
   sortRisksBySeverity,
+  RISK_FILTERS,
   type RiskFilter,
   type SeveritySort,
 } from '../riskFilters';
 import type { SelectedCell } from '../RiskMatrix';
+import { useViewConfigUrl } from '@/hooks/useViewConfigUrl';
 import { useRiskDeepLink } from './useRiskDeepLink';
 import {
   HIDDEN_SEVERITIES_KEY,
@@ -87,15 +89,26 @@ export function useRiskRegister(projectId: string) {
   const { role } = useCurrentUserRole(projectId || undefined);
 
   const [searchParams] = useSearchParams();
-  // Seeded once from `?severity=high` so the Overview "Open risks" card drills
-  // straight into the High segment (#1691).
-  const [filter, setFilter] = useState<RiskFilter>(
-    searchParams.get('severity') === 'high' ? 'high' : 'all',
-  );
-  const [severitySort, setSeveritySort] = useState<SeveritySort>('none');
+  // The segment and ordering travel in the URL (#3886). `?severity=high` is the Overview
+  // "Open risks" drill-in (#1691); it seeds the High segment and is then rewritten.
+  const [filter, setFilter] = useState<RiskFilter>(() => {
+    if (searchParams.get('severity') === 'high') return 'high';
+    const linked = searchParams.get('segment');
+    return RISK_FILTERS.find((f) => f.value === linked)?.value ?? 'all';
+  });
+  const [severitySort, setSeveritySort] = useState<SeveritySort>(() => {
+    const order = searchParams.get('order');
+    return order === 'asc' || order === 'desc' ? order : 'none';
+  });
   // "Newest" sort (issue 1230) — mutually exclusive with the severity column
   // sort, so the table is never governed by two competing orderings.
-  const [newestSort, setNewestSort] = useState(false);
+  const [newestSort, setNewestSort] = useState(() => searchParams.get('order') === 'newest');
+  const ordering = newestSort ? 'newest' : severitySort;
+  useViewConfigUrl({
+    severity: null,
+    segment: filter === 'all' ? null : filter,
+    order: ordering === 'none' ? null : ordering,
+  });
   const [selectedCell, setSelectedCell] = useState<SelectedCell | null>(null);
   // Client-side severity-band visibility — seeded from localStorage so the
   // preference survives a remount, persisted on every change.

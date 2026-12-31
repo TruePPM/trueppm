@@ -86,6 +86,7 @@ import { FilterBar } from '@/components/filters/shared/FilterBar';
 import { useMyTasksFilter } from '@/hooks/useMyTasksFilter';
 import { FilterCheck } from '@/components/filters/shared/FilterPanel';
 import { SCHEDULE_FILTERS } from '@/components/filters/shared/sharedFilters';
+import { useScheduleViewUrl } from './useScheduleViewUrl';
 import { useViewFilters } from '@/components/filters/shared/useViewFilters';
 import { usePausableAutoDismiss } from '@/components/Toast/usePausableAutoDismiss';
 import { useWbsStore } from '@/stores/wbsStore';
@@ -2270,6 +2271,12 @@ export function ScheduleView() {
     readPxPerDay,
     writePxPerDay,
   } = useScheduleProjectLayout(projectId);
+  const linkedPx = useScheduleViewUrl({
+    projectId,
+    enabled: shellV2,
+    hasScale: scheduleScales !== null,
+    readPxPerDay,
+  });
   const setWidth = useCallback<ColWidthsHook['setWidth']>(
     (col, width) => {
       if (col === 'task' && setProjectTaskWidth(Math.max(width, MIN_TASK_WIDTH))) return;
@@ -2446,7 +2453,8 @@ export function ScheduleView() {
         isOpeningZoomRef.current = false;
       }
     };
-    const rememberedPx = readPxPerDay();
+    // A link's zoom outranks the stored one, and is not saved over it (#3886).
+    const rememberedPx = linkedPx ?? readPxPerDay();
     if (!didSeedZoomRef.current) {
       didSeedZoomRef.current = true;
       const before = engine.pxPerDay;
@@ -2543,6 +2551,7 @@ export function ScheduleView() {
     hashTaskId,
     rowHeight,
     isDemoReadOnly,
+    linkedPx,
     shellV2,
     layoutReady,
     readPxPerDay,

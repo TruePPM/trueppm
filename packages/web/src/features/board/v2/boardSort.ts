@@ -8,6 +8,11 @@ export const SORT_LABEL: Record<BoardSort, string> = {
   percent_complete: '% complete',
 };
 
+/** `?sort=` from a link; anything unknown is the default. */
+export function parseBoardSort(raw: string | null): BoardSort {
+  return raw !== null && Object.hasOwn(SORT_LABEL, raw) ? (raw as BoardSort) : 'priority';
+}
+
 /** Orders cards within a column. A card without the value goes last; ties keep plan order. */
 export function sortCards(cards: readonly Task[], sort: BoardSort): Task[] {
   const by = (cmp: (a: Task, b: Task) => number) => [...cards].sort(cmp);

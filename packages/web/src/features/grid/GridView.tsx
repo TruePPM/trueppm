@@ -7,6 +7,7 @@ import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { ChevronDownIcon, ChevronUpIcon, InfoIcon } from '@/components/Icons';
 import type { ReactNode, RefObject } from 'react';
 import { usePageSearchParams } from '@/hooks/usePageSearchParams';
+import { useViewConfigUrl } from '@/hooks/useViewConfigUrl';
 import { useProjectId } from '@/hooks/useProjectId';
 import { canAuthorPlan } from '@/lib/roles';
 import { setSearchParam } from '@/hooks/useUrlSelectedId';
@@ -26,6 +27,8 @@ import { GridEmptyState, GridFilteredEmptyState } from './GridEmptyState';
 import {
   loadMode,
   saveMode,
+  parseGroupBy,
+  parseMode,
   loadGroupBy,
   saveGroupBy,
   type GridMode,
@@ -169,30 +172,42 @@ export function GridView() {
 
   // Mode + group-by are persisted per project. The first paint reads from
   // localStorage; subsequent project switches reload from that project's
-  // stored value (or the methodology default).
+  // stored value (or the methodology default). A link's `?mode=`/`?group=`
+  // outranks the stored value for this visit and is never saved (#3886).
+  const [searchParams, setSearchParams] = usePageSearchParams();
+  const linkRef = useRef({
+    projectId,
+    mode: parseMode(searchParams.get('mode')),
+    groupBy: parseGroupBy(searchParams.get('group')),
+  });
   const [mode, setModeState] = useState<GridMode>(() => {
+    if (linkRef.current.mode) return linkRef.current.mode;
     if (!projectId) return methodologyDefaultMode(methodology);
     return loadMode(projectId) ?? methodologyDefaultMode(methodology);
   });
   const [groupBy, setGroupByState] = useState<GridGroupBy>(() => {
+    if (linkRef.current.groupBy) return linkRef.current.groupBy;
     if (!projectId) return 'phase';
     return loadGroupBy(projectId) ?? 'phase';
   });
 
   useEffect(() => {
     if (!projectId) return;
-    const persisted = loadMode(projectId);
-    setModeState(persisted ?? methodologyDefaultMode(methodology));
+    const link = linkRef.current;
+    const linked = link.projectId === projectId ? link.mode : undefined;
+    setModeState(linked ?? loadMode(projectId) ?? methodologyDefaultMode(methodology));
   }, [projectId, methodology]);
 
   useEffect(() => {
     if (!projectId) return;
-    const persisted = loadGroupBy(projectId);
-    setGroupByState(persisted ?? 'phase');
+    const link = linkRef.current;
+    const linked = link.projectId === projectId ? link.groupBy : undefined;
+    setGroupByState(linked ?? loadGroupBy(projectId) ?? 'phase');
   }, [projectId]);
 
   const setMode = useCallback(
     (next: GridMode) => {
+      linkRef.current.mode = undefined;
       setModeState(next);
       if (projectId) saveMode(projectId, next);
     },
@@ -201,15 +216,24 @@ export function GridView() {
 
   const setGroupBy = useCallback(
     (next: GridGroupBy) => {
+      linkRef.current.groupBy = undefined;
       setGroupByState(next);
       if (projectId) saveGroupBy(projectId, next);
     },
     [projectId],
   );
 
+  // Written only once the project is loaded (before that the mode is a guess), and only
+  // when somebody chose it: an untouched visit keeps a clean address.
+  const chosenMode = linkRef.current.mode ?? (projectId ? loadMode(projectId) : undefined);
+  const chosenGroup = linkRef.current.groupBy ?? (projectId ? loadGroupBy(projectId) : undefined);
+  useViewConfigUrl({
+    mode: project.data ? (chosenMode ? mode : null) : undefined,
+    group: project.data ? (mode === 'grouped' && chosenGroup ? groupBy : null) : undefined,
+  });
+
   // The shared filter lives in the URL under the same keys as on the Board and Schedule;
   // `?task=` (the open drawer, #2031) and the flat-mode sort ride the same params object.
-  const [searchParams, setSearchParams] = usePageSearchParams();
   // Turning Mine on or off here is remembered for the Board, which carried it in
   // (#5614). Shell v2 only: the classic board owns that preference in v1.
   const shellV2 = useFeatureFlag(SHELL_V2_FLAG);

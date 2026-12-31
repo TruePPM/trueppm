@@ -46,10 +46,11 @@ import { expandColumnTracks, parseTrackKey, type BoardTrack } from '../statusLan
 import { AddCardForm, type NewCard } from './AddCardForm';
 import { AddedOutsideNotice, type AddedOutside } from './AddedOutsideNotice';
 import { BoardCardContextProvider } from './BoardCardContextProvider';
-import { sortCards, type BoardSort } from './boardSort';
+import { sortCards } from './boardSort';
 import { BoardLocalFilterRows, dropLocalKeys, useBoardLocalFilters } from './boardLocalFilters';
 import { toast } from '@/components/Toast/toast';
 import { fmtUtcLong } from '@/lib/formatUtcDate';
+import { useBoardViewUrl } from './useBoardViewUrl';
 import { BoardPrintLayout } from '../export/BoardPrintLayout';
 import { buildBoardPrintData } from '../export/boardPrintData';
 import {
@@ -334,11 +335,9 @@ export function Board2Page() {
   const [exportRequested, setExportRequested] = useState(false);
   const [exportDestination, setExportDestination] = useState<BoardExportDestination>('download');
   const printRef = useRef<HTMLDivElement>(null);
-  const [showWip, setShowWip] = useState(true);
-  const [showFields, setShowFields] = useState(true);
-  // Per visit, as on the v1 board: a sort or an index is a question asked of the board now.
-  const [sort, setSort] = useState<BoardSort>('priority');
-  const [showSpi, setShowSpi] = useState(false);
+  // Never remembered, as on the v1 board; the URL carries them so a link can (#3886).
+  const { showWip, setShowWip, showFields, setShowFields, sort, setSort, showSpi, setShowSpi } =
+    useBoardViewUrl();
   const [columnsOpen, setColumnsOpen] = useState(false);
   const { showCustomFieldsOnCards, setShowCustomFieldsOnCards } = useBoardToolbarPrefs();
   const [doneChoice, setDoneChoice] = useState<boolean | null>(null);

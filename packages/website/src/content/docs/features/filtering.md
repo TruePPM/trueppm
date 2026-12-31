@@ -76,6 +76,25 @@ Naming another person by their **user id** in `owner` (as opposed to picking the
 panel) will need the workspace **Admin** role. Everyone can use `owner=me` and the links
 the panel writes.
 
+## Share the view itself
+
+The address bar will also carry how the view is set up, so a copied link opens the same
+view for the person you send it to:
+
+| View | What the link will carry |
+|---|---|
+| Grid | Mode (`mode`), grouping in Grouped mode (`group`), and the flat-mode sort (`sort`, `dir`) |
+| Schedule | Grid or Timeline layout (`layout`) and zoom (`zoom`, in pixels per day) |
+| Board | Card sort (`sort`), and the WIP limits (`wip`), card fields (`fields`) and SPI (`spi`) switches |
+| Risk register | Segment (`segment`) and ordering (`order`) |
+
+A value in a link applies to that visit and will not replace the reader's saved choice.
+
+A link will **not** carry what belongs to one person or one moment: scroll position, which
+phases are expanded, column widths, card density, and the Schedule's Display menu choices.
+An [external share link](/features/board-sharing/) is separate: it takes none of these
+settings and shows its own read-only page.
+
 ## With the older layout
 
 These rules describe the new layout. If you still use the older one:

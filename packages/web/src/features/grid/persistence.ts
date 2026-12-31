@@ -22,6 +22,16 @@ function groupByKey(projectId: string): string {
   return `trueppm.grid.groupBy.${projectId}.v1`;
 }
 
+/** `?mode=` from a link; anything unknown is ignored. */
+export function parseMode(raw: string | null): GridMode | undefined {
+  return raw && MODE_VALUES.has(raw) ? (raw as GridMode) : undefined;
+}
+
+/** `?group=` from a link; anything unknown is ignored. */
+export function parseGroupBy(raw: string | null): GridGroupBy | undefined {
+  return raw && GROUP_BY_VALUES.has(raw) ? (raw as GridGroupBy) : undefined;
+}
+
 export function loadMode(projectId: string): GridMode | undefined {
   try {
     const raw = window.localStorage.getItem(modeKey(projectId));
