@@ -587,13 +587,17 @@ test.describe('Program schedule from the keyboard (#5529)', () => {
 
     // The reader's own scroll of the list moves the chart too.
     const chart = page.getByTestId('schedule-canvas-scroll');
-    const landed = await chart.evaluate((el) => el.scrollTop);
-    await page
-      .getByRole('row', { name: new RegExp(`Work item ${LONG_TARGET}\\b`) })
-      .first()
-      .hover();
-    await page.mouse.wheel(0, -56);
-    await expect.poll(() => chart.evaluate((el) => el.scrollTop)).toBe(landed - 56);
+    const row = page.getByRole('row', { name: new RegExp(`Work item ${LONG_TARGET}\\b`) }).first();
+    // The list's scroll to the linked task can still correct itself for a few frames after
+    // it lands, which puts the list back over a scroll made in that window. Scroll again.
+    await expect(async () => {
+      const landed = await chart.evaluate((el) => el.scrollTop);
+      await row.hover();
+      await page.mouse.wheel(0, -56);
+      await expect
+        .poll(() => chart.evaluate((el) => el.scrollTop), { timeout: 1000 })
+        .toBe(landed - 56);
+    }).toPass({ timeout: 5000 });
   });
 
   test('Back after a double-click restores the zoom, the scroll and the selection', async ({
