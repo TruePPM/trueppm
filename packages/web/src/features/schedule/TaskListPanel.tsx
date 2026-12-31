@@ -11,6 +11,7 @@ import {
   resolveOutlineGripReserve,
   resolveOutlineNudgeReserve,
   resolveOutlineLeftReserve,
+  resolveRowToggleAdvance,
 } from './scheduleConstants';
 import type { ColumnWidths } from '@/hooks/useColumnWidths';
 import { useScheduleStore } from '@/stores/scheduleStore';
@@ -104,8 +105,19 @@ function computeNameSuggestions(tasks: Task[]): string[] {
 // PendingTaskRow — shown for tasks created but not yet scheduled (no dates yet)
 // ---------------------------------------------------------------------------
 
-function PendingTaskRow({ name, leftReserve }: { name: string; leftReserve: number }) {
-  const { rowHeight } = useRowMetrics();
+function PendingTaskRow({
+  name,
+  leftReserve,
+  wbsWidth,
+  nameWidth,
+}: {
+  name: string;
+  leftReserve: number;
+  /** Null when the WBS column is hidden. */
+  wbsWidth: number | null;
+  nameWidth: number;
+}) {
+  const { rowHeight, coarse } = useRowMetrics();
   const [timedOut, setTimedOut] = useState(false);
 
   // After 8 s without the scheduler responding, swap spinner for a "Pending" label
@@ -121,38 +133,55 @@ function PendingTaskRow({ name, leftReserve }: { name: string; leftReserve: numb
       // treegrid) until the scheduler assigns them a real position.
       aria-level={1}
       aria-label={`${name}, pending scheduling`}
-      className="flex items-center px-2 gap-1 border-b border-neutral-800/50
-        bg-white/5 border-l-2 border-brand-primary/40"
+      // The accent is a pseudo-element, not `border-l-2`: a border would push every
+      // column 2px right of the real rows'.
+      className="relative flex items-stretch border-b border-neutral-800/50 bg-white/5
+        before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-brand-primary/40"
       style={{ height: rowHeight }}
     >
       {leftReserve > 0 && (
         <span aria-hidden="true" className="shrink-0" style={{ width: leftReserve }} />
       )}
-      {/* Empty checkbox column */}
-      <span className="w-6 flex-shrink-0" />
-      {/* WBS placeholder */}
-      <span className="w-8 flex-shrink-0 text-xs font-mono text-neutral-text-disabled text-right pr-1">
-        —
-      </span>
-      {/* Name */}
-      <span className="flex-1 min-w-0 text-xs text-neutral-text-secondary italic truncate pr-2">
-        {name}
-      </span>
-      {/* Scheduling indicator */}
-      <span className="flex items-center gap-1 flex-shrink-0 text-xs text-neutral-text-secondary pr-1">
-        {timedOut ? (
-          <span className="text-semantic-at-risk">Pending schedule</span>
-        ) : (
-          <>
-            <span
-              role="status"
-              aria-label="Scheduling in progress"
-              className="inline-block w-2.5 h-2.5 rounded-full border-2 border-current border-t-transparent animate-spin"
-            />
-            Scheduling…
-          </>
-        )}
-      </span>
+      {/* The same columns a real level-1 row draws, so the name does not jump
+          when the row schedules (#5656). */}
+      {wbsWidth !== null && (
+        <span
+          className="flex items-center shrink-0 border-r border-neutral-border/20 pl-2 pr-1
+            tppm-mono text-xs text-neutral-text-disabled"
+          style={{ width: wbsWidth }}
+        >
+          —
+        </span>
+      )}
+      <div
+        className="flex items-center shrink-0 border-r border-neutral-border/20"
+        style={{ width: nameWidth, paddingLeft: 8 }}
+      >
+        {/* The fold toggle's place, as on a leaf row. */}
+        <span
+          aria-hidden="true"
+          className="shrink-0"
+          style={{ width: resolveRowToggleAdvance(coarse) }}
+        />
+        <span className="flex-1 min-w-0 text-xs text-neutral-text-secondary italic truncate pr-2">
+          {name}
+        </span>
+        {/* Scheduling indicator */}
+        <span className="flex items-center gap-1 shrink-0 text-xs text-neutral-text-secondary pr-1">
+          {timedOut ? (
+            <span className="text-semantic-at-risk">Pending schedule</span>
+          ) : (
+            <>
+              <span
+                role="status"
+                aria-label="Scheduling in progress"
+                className="inline-block w-2.5 h-2.5 rounded-full border-2 border-current border-t-transparent animate-spin"
+              />
+              Scheduling…
+            </>
+          )}
+        </span>
+      </div>
     </div>
   );
 }
@@ -753,7 +782,13 @@ export function TaskListPanel({
         {pendingTaskIds && pendingTaskIds.size > 0 && (
           <div role="presentation">
             {Array.from(pendingTaskIds.entries()).map(([id, name]) => (
-              <PendingTaskRow key={id} name={name} leftReserve={leftReserve} />
+              <PendingTaskRow
+                key={id}
+                name={name}
+                leftReserve={leftReserve}
+                wbsWidth={visible.wbs ? widths.wbs : null}
+                nameWidth={widths.task}
+              />
             ))}
           </div>
         )}

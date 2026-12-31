@@ -24,7 +24,8 @@ function naiveSiblingIds(task: Task, all: Task[]): string[] {
   const parent = task.wbs.split('.').slice(0, -1).join('.');
   return all
     .filter(
-      (o) => o.wbs.split('.').length === level && o.wbs.split('.').slice(0, -1).join('.') === parent,
+      (o) =>
+        o.wbs.split('.').length === level && o.wbs.split('.').slice(0, -1).join('.') === parent,
     )
     .map((o) => o.id);
 }
@@ -227,7 +228,10 @@ describe('TaskListPanel — grid + row wiring', () => {
     expect(screen.getByTestId('row-b')).toHaveTextContent('Beta');
     // Header row (1) + one row per task (2) = 3 (#2204: aria-rowindex on the
     // header is 1 and on data rows is 2-based, so the count includes the header).
-    expect(screen.getByRole('treegrid', { name: 'Item list' })).toHaveAttribute('aria-rowcount', '3');
+    expect(screen.getByRole('treegrid', { name: 'Item list' })).toHaveAttribute(
+      'aria-rowcount',
+      '3',
+    );
   });
 
   it('assigns 2-based aria-rowindex to data rows (header is row 1) (#2204)', () => {
@@ -406,7 +410,10 @@ describe('TaskListPanel — sprint / planned / phase-in-waiting / auto-edit wiri
       ['p', { count: 4, primarySprintId: 's1', sprintNames: ['Sprint 7'] }],
     ]);
     renderPanel({
-      tasks: [task({ id: 'p', wbs: '1', name: 'Phase' }), task({ id: 'q', wbs: '2', name: 'Other' })],
+      tasks: [
+        task({ id: 'p', wbs: '1', name: 'Phase' }),
+        task({ id: 'q', wbs: '2', name: 'Other' }),
+      ],
       plannedByPhase,
     });
     expect(screen.getByTestId('row-p')).toHaveAttribute('data-planned-count', '4');
@@ -431,6 +438,7 @@ describe('TaskListPanel — sprint / planned / phase-in-waiting / auto-edit wiri
 describe('TaskListPanel — pending scheduler rows', () => {
   afterEach(() => {
     vi.useRealTimers();
+    restoreCoarsePointer();
   });
 
   it('renders a spinner row for each pending task before the timeout', () => {
@@ -462,6 +470,35 @@ describe('TaskListPanel — pending scheduler rows', () => {
       vi.useRealTimers();
     }
   });
+
+  it.each([
+    { coarse: false, wbs: true, advance: 20 },
+    { coarse: true, wbs: true, advance: 36 },
+    { coarse: false, wbs: false, advance: 20 },
+    { coarse: true, wbs: false, advance: 36 },
+  ])(
+    'draws the columns of a level-1 row (coarse: $coarse, WBS: $wbs) (#5656)',
+    ({ coarse, wbs, advance }) => {
+      stubCoarsePointer(coarse);
+      renderPanel({
+        tasks: [task({ id: 'a' })],
+        widths: { wbs: 48, task: 240 } as never,
+        visible: { wbs, task: true } as never,
+        pendingTaskIds: new Map([['p1', 'New item']]),
+      });
+      const pending = screen.getByRole('row', { name: /pending scheduling/ });
+      // No row padding or gap: a real row has neither.
+      expect(pending.className).not.toMatch(/(^| )(px-\S+|gap-\S+|border-l-\S+)/);
+      const columns = Array.from(pending.children) as HTMLElement[];
+      expect(columns).toHaveLength(wbs ? 2 : 1);
+      if (wbs) expect(columns[0].style.width).toBe('48px');
+      const nameCell = columns[columns.length - 1];
+      expect(nameCell.style.width).toBe('240px');
+      expect(nameCell.style.paddingLeft).toBe('8px');
+      expect((nameCell.firstElementChild as HTMLElement).style.width).toBe(`${advance}px`);
+      expect(nameCell.children[1]).toHaveTextContent('New item');
+    },
+  );
 
   it('renders no pending block when the pending map is empty', () => {
     renderPanel({
@@ -599,7 +636,6 @@ describe('TaskListPanel — the outline drag session', () => {
   });
 });
 
-
 /**
  * #2997 — the row pitch is a runtime value, and two things have to move with it.
  */
@@ -680,7 +716,7 @@ describe('TaskListPanel — the row pitch follows the pointer class (#2997)', ()
     expect(screen.getByTestId('row-a')).toHaveAttribute('data-nudge-reserve', '0');
   });
 
-  it('reserves the grip\'s OWN width on a fine pointer, not nothing (#3078)', () => {
+  it("reserves the grip's OWN width on a fine pointer, not nothing (#3078)", () => {
     // This case used to assert `'0'` and was named for it. That was the whole
     // defect: the grip is `absolute left-0 z-10`, so reserving nothing did not
     // mean the grip took no space — it meant the grip drew on top of whatever

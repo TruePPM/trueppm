@@ -43,6 +43,9 @@ function taskRow(over: Record<string, unknown>) {
   };
 }
 
+const LONG_NAME =
+  'Commissioning and operational readiness verification for every mechanical and electrical subsystem';
+
 /**
  * `Closeout` is a level-1 phase directly under a level-3 row, where the row
  * above's insert `+` and the phase's toggle contend for the same pixels.
@@ -55,6 +58,8 @@ const TASKS = [
   taskRow({ id: 'close', wbs_path: '2', name: 'Closeout', is_summary: true }),
   taskRow({ id: 'punch', wbs_path: '2.1', name: 'Punchlist', parent_id: 'close' }),
   taskRow({ id: 'hand', wbs_path: '3', name: 'Handover' }),
+  taskRow({ id: 'long', wbs_path: '4', name: LONG_NAME, is_summary: true }),
+  taskRow({ id: 'long-kid', wbs_path: '4.1', name: 'Walkdown', parent_id: 'long' }),
 ];
 
 async function open(page: Page) {
@@ -79,7 +84,7 @@ function foldToggle(page: Page, name: string) {
 }
 
 /**
- * Every insert `+` that does not receive a hit at its own centre, or 5px below
+ * Every insert `+` that does not receive a hit at its own center, or 5px below
  * it (the half that straddles the next row), with what takes it instead.
  */
 async function coveredInserts(page: Page) {
@@ -168,6 +173,22 @@ for (const { coarse, size, triangle } of [
       expect(await nameX(page, 'site', 'Sitework')).toBe(await nameX(page, 'survey', 'Survey'));
     });
 
+    test('truncates a long phase name and keeps its count inside the cell', async ({ page }) => {
+      const name = row(page, 'long').getByTestId('row-task-name');
+      const count = row(page, 'long').getByTestId('containment-count');
+      // The redesigned page opens this phase folded; open it for the `inside` wording.
+      await foldToggle(page, LONG_NAME).click();
+      await expect(count).toHaveText('1 inside');
+      const overflow = await name.evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(overflow).toBeGreaterThan(0);
+      const past = await count.evaluate((el) => {
+        const cell = el.closest('[role="gridcell"]');
+        if (!cell) throw new Error('the count is outside a gridcell');
+        return el.getBoundingClientRect().right - cell.getBoundingClientRect().right;
+      });
+      expect(past).toBeLessThanOrEqual(0);
+    });
+
     test('click folds and unfolds the phase', async ({ page }) => {
       await page.getByRole('button', { name: /^Collapse Mobilization/ }).click();
       await expect(row(page, 'survey')).toHaveCount(0);
@@ -187,7 +208,7 @@ for (const { coarse, size, triangle } of [
       await open(page);
     });
 
-    // The `+` covers part of each toggle here, on a finger sometimes its centre
+    // The `+` covers part of each toggle here, on a finger sometimes its center
     // (#5660). What holds today: the left edge is clear and folds the phase.
     test('folds from its left edge and leaves the insert + on top', async ({ page }) => {
       await expect(
