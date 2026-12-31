@@ -7,6 +7,7 @@ import { useScheduleViewUrl } from './useScheduleViewUrl';
 import { ZOOM_URL_DEBOUNCE_MS } from './zoomParam';
 
 interface Props {
+  projectId?: string;
   enabled?: boolean;
   hasScale?: boolean;
   stored?: number | null;
@@ -17,9 +18,9 @@ function run(entry: string, initialProps: Props = {}) {
     <MemoryRouter initialEntries={[entry]}>{children}</MemoryRouter>
   );
   return renderHook(
-    ({ enabled = true, hasScale = true, stored = null }: Props) => {
+    ({ projectId = 'p1', enabled = true, hasScale = true, stored = null }: Props) => {
       const linkedPx = useScheduleViewUrl({
-        projectId: 'p1',
+        projectId,
         enabled,
         hasScale,
         readPxPerDay: () => stored,
@@ -40,7 +41,7 @@ describe('useScheduleViewUrl', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     localStorage.clear();
-    useScheduleStore.setState({ viewMode: 'grid', pxPerDay: 7 });
+    useScheduleStore.setState({ viewMode: 'grid', linkVisit: null, pxPerDay: 7 });
   });
   afterEach(() => vi.useRealTimers());
 
@@ -54,6 +55,53 @@ describe('useScheduleViewUrl', () => {
     expect(useScheduleStore.getState().viewMode).toBe('timeline');
     expect(localStorage.getItem('schedule.viewMode')).toBe('grid');
     expect(result.current.linkedPx).toBe(20);
+  });
+
+  const saved = () => localStorage.getItem('schedule.viewMode');
+  const layout = () => useScheduleStore.getState().viewMode;
+
+  it('takes the linked layout back when the reader leaves the Schedule', () => {
+    localStorage.setItem('schedule.viewMode', 'grid');
+    const { unmount } = run('/schedule?layout=timeline&zoom=20');
+    unmount();
+    expect(layout()).toBe('grid');
+    expect(saved()).toBe('grid');
+  });
+
+  it('keeps a layout the reader picked during a linked visit', () => {
+    localStorage.setItem('schedule.viewMode', 'timeline');
+    const { unmount } = run('/schedule?layout=timeline');
+    act(() => useScheduleStore.getState().setViewMode('grid'));
+    unmount();
+    expect(layout()).toBe('grid');
+    expect(saved()).toBe('grid');
+  });
+
+  it('does not carry the link’s layout or zoom to another project, or back again', () => {
+    localStorage.setItem('schedule.viewMode', 'grid');
+    const { result, rerender } = run('/schedule?layout=timeline&zoom=20');
+    rerender({ projectId: 'p2' });
+    expect(layout()).toBe('grid');
+    expect(result.current.linkedPx).toBeNull();
+    expect(result.current.search).toContain('layout=grid');
+    rerender({ projectId: 'p1' });
+    expect(layout()).toBe('grid');
+    expect(result.current.linkedPx).toBeNull();
+    expect(saved()).toBe('grid');
+  });
+
+  it('never saves the linked layout when Author mode switches away and back', () => {
+    localStorage.setItem('schedule.viewMode', 'grid');
+    const { unmount } = run('/schedule?layout=timeline');
+    const { switchViewMode } = useScheduleStore.getState();
+    act(() => switchViewMode('grid'));
+    act(() => switchViewMode('timeline'));
+    expect(layout()).toBe('timeline');
+    expect(saved()).toBe('grid');
+    unmount();
+    expect(layout()).toBe('grid');
+    act(() => switchViewMode('timeline'));
+    expect(saved()).toBe('timeline');
   });
 
   it('writes the stored layout only once the chart has a scale', () => {

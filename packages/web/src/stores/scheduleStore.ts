@@ -104,6 +104,11 @@ interface GanttState {
    *  timeline; `timeline` hides it for a full-width canvas. Persisted. */
   viewMode: ScheduleViewMode;
   /**
+   * Set while a link's layout is applied to this visit (#3886). `ownMode` is the
+   * layout the reader goes back to when the visit ends.
+   */
+  linkVisit: { ownMode: ScheduleViewMode } | null;
+  /**
    * Cross-component bridge (#1798): a request to expand the Unscheduled tray and
    * scroll a target sprint's group into view. The "N planned" badge on a phase
    * row sets it; `UnscheduledGutter` consumes it (the gutter owns its collapsed
@@ -118,12 +123,23 @@ interface GanttState {
   setScheduleError: (msg: string | null) => void;
   setScheduleActionToast: (toast: ScheduleActionToast | null) => void;
   setQuarterMode: (mode: QuarterMode) => void;
+  /** The reader's own layout choice. Saved. */
   setViewMode: (mode: ScheduleViewMode) => void;
+  /** Apply a link's layout to this visit without saving it. */
+  visitViewMode: (mode: ScheduleViewMode) => void;
+  /** End a link visit and restore the reader's own layout. No-op otherwise. */
+  endViewVisit: () => void;
+  /**
+   * A switch the app makes on the reader's behalf (Author mode, #3114). Saved as
+   * before, except during a link visit, where the layout being left or restored
+   * may be the link's and must not be saved.
+   */
+  switchViewMode: (mode: ScheduleViewMode) => void;
   /** Request the Unscheduled tray to reveal (and scroll to) a sprint group (#1798). */
   requestRevealGutterSprint: (sprintId: string | null) => void;
 }
 
-export const useScheduleStore = create<GanttState>()((set) => ({
+export const useScheduleStore = create<GanttState>()((set, get) => ({
   // Default to the 'week' tier's px/day so the initial derived tier is 'week'
   // (matches the pre-#351 default zoomLevel). pxPerDay is the source of truth.
   pxPerDay: ZOOM_CONFIGS.week.pxPerDay,
@@ -134,6 +150,7 @@ export const useScheduleStore = create<GanttState>()((set) => ({
   scheduleActionToast: null,
   quarterMode: readQuarterMode(),
   viewMode: readViewMode(),
+  linkVisit: null,
   revealGutterSprint: null,
   setPxPerDay: (px) => {
     const pxPerDay = clampPxPerDay(px);
@@ -157,7 +174,15 @@ export const useScheduleStore = create<GanttState>()((set) => ({
     } catch {
       // Private mode / SSR — the in-memory store value still drives the session.
     }
-    set({ viewMode });
+    set((s) => ({ viewMode, linkVisit: s.linkVisit && { ownMode: viewMode } }));
+  },
+  visitViewMode: (viewMode) =>
+    set((s) => ({ viewMode, linkVisit: s.linkVisit ?? { ownMode: s.viewMode } })),
+  endViewVisit: () =>
+    set((s) => (s.linkVisit ? { viewMode: s.linkVisit.ownMode, linkVisit: null } : {})),
+  switchViewMode: (viewMode) => {
+    if (get().linkVisit) set({ viewMode });
+    else get().setViewMode(viewMode);
   },
   requestRevealGutterSprint: (sprintId) =>
     set((s) => ({

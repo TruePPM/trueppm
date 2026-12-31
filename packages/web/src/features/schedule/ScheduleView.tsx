@@ -1917,7 +1917,7 @@ export function ScheduleView() {
   const setSelectedTaskId = useScheduleStore((s) => s.setSelectedTaskId);
   const scrollToTask = useScheduleStore((s) => s.scrollToTask);
   const viewMode = useScheduleStore((s) => s.viewMode);
-  const setViewMode = useScheduleStore((s) => s.setViewMode);
+  const switchViewMode = useScheduleStore((s) => s.switchViewMode);
   // The changeset's grouping key (ADR-1477 §3): Grid and Timeline are separate
   // surfaces, so switching between them closes the open group.
   useEffect(() => {
@@ -2729,7 +2729,7 @@ export function ScheduleView() {
     isLoading: authorMode.isLoading,
     isMobile,
     viewMode,
-    setViewMode,
+    setViewMode: switchViewMode,
   });
   // Where focus goes when the how-to bar is dismissed (#3134) — see `onDismiss` below.
   const displayTriggerRef = useRef<HTMLButtonElement>(null);

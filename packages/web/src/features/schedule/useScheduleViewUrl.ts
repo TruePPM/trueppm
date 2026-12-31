@@ -35,19 +35,24 @@ export function useScheduleViewUrl({
   readPxPerDay,
 }: UseScheduleViewUrlOptions): number | null {
   const [searchParams] = usePageSearchParams();
-  const [link] = useState(() => ({
+  const [link, setLink] = useState(() => ({
     projectId,
     layout: enabled ? searchParams.get('layout') : null,
     zoom: enabled ? parseZoomParam(searchParams.get('zoom')) : null,
   }));
   const linked = link.projectId === projectId;
+  // Leaving the linked project ends the visit for good: coming back is a new one.
+  if (!linked && (link.layout !== null || link.zoom !== null)) {
+    setLink({ ...link, layout: null, zoom: null });
+  }
 
-  // Set without `setViewMode`, which would save the link's choice as the reader's.
+  // The store outlives this page, so the link's layout is taken back on the way out.
+  const linkedLayout = linked ? link.layout : null;
   useLayoutEffect(() => {
-    if (link.layout === 'grid' || link.layout === 'timeline') {
-      useScheduleStore.setState({ viewMode: link.layout });
-    }
-  }, [link]);
+    if (linkedLayout !== 'grid' && linkedLayout !== 'timeline') return;
+    useScheduleStore.getState().visitViewMode(linkedLayout);
+    return () => useScheduleStore.getState().endViewVisit();
+  }, [linkedLayout]);
 
   const viewMode = useScheduleStore((s) => s.viewMode);
   const settled = useDebounced(
