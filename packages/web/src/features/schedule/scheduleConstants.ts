@@ -361,9 +361,9 @@ export const WBS_INDENT = 16;
  * for why the border box costs a pixel).
  *
  * Nothing subtracts this from a column. The row's columns move over by
- * `resolveGripReserve()` instead, and `TaskListRow`'s `taskNameWidth` budget
- * (`widths.task - (level - 1) * WBS_INDENT - 26`) is unrelated — its 26 is the
- * fold caret (18) plus the cell's own left padding (8).
+ * `resolveGripReserve()` instead, and `TaskListRow`'s `taskNameWidth` budget is
+ * unrelated: it subtracts the indent, the cell's own left padding and the fold
+ * toggle's `resolveRowToggleAdvance()`.
  */
 export const GRIP_WIDTH_FINE = 14;
 export const GRIP_WIDTH_COARSE = 44;
@@ -531,6 +531,40 @@ export const NUDGE_COUNT = 3;
 /** Edge length of ONE nudge button. Square, so this is both width and height. */
 export function resolveNudgeSize(coarse: boolean): number {
   return coarse ? ROW_HEIGHT_COARSE : NUDGE_SIZE_FINE;
+}
+
+/**
+ * The outline's fold toggle (#5656). It was a 16px button around an 8px SVG,
+ * below the 24px WCAG 2.5.8 floor, and it did not grow on a coarse pointer.
+ *
+ * The button reaches `resolveRowTogglePull()` px back into the task cell's 8px
+ * left padding, so on a mouse the triangle stays centered where it was (indent
+ * origin + 8). A row with no children draws a spacer of
+ * `resolveRowToggleAdvance()` so names at one depth stay aligned.
+ */
+export const ROW_TOGGLE_SIZE_FINE = 24;
+
+/** Edge length of the square fold toggle. */
+export function resolveRowToggleSize(coarse: boolean): number {
+  return coarse ? ROW_HEIGHT_COARSE : ROW_TOGGLE_SIZE_FINE;
+}
+
+/** How far the toggle extends left of the indent origin, into the cell padding. */
+export function resolveRowTogglePull(coarse: boolean): number {
+  return coarse ? 8 : 4;
+}
+
+/** Horizontal space the toggle (or a leaf row's spacer) takes in the name cell. */
+export function resolveRowToggleAdvance(coarse: boolean): number {
+  return resolveRowToggleSize(coarse) - resolveRowTogglePull(coarse);
+}
+
+/**
+ * Square SVG edge for the triangle. The path fills 7x10 of a 12-unit box, so
+ * this draws about 7x10px on a mouse and 8x12px on a finger.
+ */
+export function resolveRowToggleGlyphSize(coarse: boolean): number {
+  return coarse ? 14 : 12;
 }
 
 /** Width of the lane holding every nudge plus the gaps between them. */

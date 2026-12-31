@@ -31,6 +31,10 @@ import type { ProjectResource, Task } from '@/types';
 import {
   INSERT_DISC_SIZE,
   WBS_INDENT,
+  resolveRowToggleAdvance,
+  resolveRowToggleGlyphSize,
+  resolveRowTogglePull,
+  resolveRowToggleSize,
   resolveInsertLaneGap,
   resolveInsertTapSize,
 } from './scheduleConstants';
@@ -2151,7 +2155,16 @@ function RowStructureNudges({
 
 /**
  * Collapse/expand chevron for summary rows; a fixed-width spacer keeps leaf rows
- * aligned. Split out of TaskListRowInner (#2081).
+ * aligned. Split out of TaskListRowInner (#2081). Sizes follow the pointer class
+ * (#5656, `resolveRowToggleSize`).
+ *
+ * `aboveInsert` lifts the toggle over the neighboring rows' insert `+` (z-10),
+ * whose coarse tap box would otherwise take the toggle's taps. It is off when the
+ * WBS column is hidden: the `+` then sits inside this cell, and lifting the
+ * toggle would bury it.
+ *
+ * The hover wash is translucent so the phase edge and depth guides under a
+ * lifted toggle stay visible.
  */
 function RowExpandChevron({
   hasChildren,
@@ -2160,6 +2173,8 @@ function RowExpandChevron({
   onToggleId,
   tabIndex,
   childCount,
+  coarse,
+  aboveInsert,
 }: {
   hasChildren: boolean;
   isExpanded: boolean;
@@ -2167,8 +2182,20 @@ function RowExpandChevron({
   onToggleId?: (id: string) => void;
   tabIndex: number;
   childCount: number;
+  coarse: boolean;
+  aboveInsert: boolean;
 }) {
-  if (!hasChildren) return <span className="shrink-0 w-4 mr-0.5" aria-hidden="true" />;
+  if (!hasChildren) {
+    return (
+      <span
+        className="shrink-0"
+        style={{ width: resolveRowToggleAdvance(coarse) }}
+        aria-hidden="true"
+      />
+    );
+  }
+  const size = resolveRowToggleSize(coarse);
+  const glyph = resolveRowToggleGlyphSize(coarse);
   // One derivation of the phrase, shared with the visible chip and the live
   // region (#3025) — see `containmentCount.ts`.
   const containment = formatContainmentCount(childCount, isExpanded);
@@ -2197,19 +2224,21 @@ function RowExpandChevron({
       // so a tooltip here would be a second copy of a fact already on screen —
       // and it was the *only* copy, which is the defect (#3025).
       title={undefined}
-      className="shrink-0 w-4 h-4 flex items-center justify-center mr-0.5
-        text-neutral-text-secondary hover:text-neutral-text-primary
-        focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-primary rounded-control"
+      className={`shrink-0 flex items-center justify-center
+        text-neutral-text-secondary hover:text-neutral-text-primary hover:bg-neutral-text-primary/[0.08]
+        focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-primary rounded-control
+        ${aboveInsert ? 'relative z-[11]' : ''}`}
+      style={{ width: size, height: size, marginLeft: -resolveRowTogglePull(coarse) }}
     >
       <svg
-        width="8"
-        height="8"
-        viewBox="0 0 8 8"
+        width={glyph}
+        height={glyph}
+        viewBox="0 0 12 12"
         fill="currentColor"
         aria-hidden="true"
-        className={`transition-transform duration-150 ${isExpanded ? 'rotate-90' : ''}`}
+        className={`transition-transform duration-150 motion-reduce:transition-none ${isExpanded ? 'rotate-90' : ''}`}
       >
-        <path d="M2 1l4 3-4 3z" />
+        <path d="M2.5 1l7 5-7 5z" />
       </svg>
     </button>
   );
@@ -2838,9 +2867,12 @@ function TaskListRowInner({
   // advisory (#2314) flag the identical condition (ADR-0603).
   const hasMissingDatesWarning = isMissingCommittedStart(task);
 
-  // Width available for task name content: full task column minus indent, chevron, and base left padding.
-  // (paddingLeft = (level-1)*WBS_INDENT + 8; chevron = 18px; base = 8px)
-  const taskNameWidth = Math.max(0, widths.task - (level - 1) * WBS_INDENT - 26);
+  // Width available for task name content: full task column minus indent, fold
+  // toggle, and base left padding (paddingLeft = (level-1)*WBS_INDENT + 8).
+  const taskNameWidth = Math.max(
+    0,
+    widths.task - (level - 1) * WBS_INDENT - 8 - resolveRowToggleAdvance(coarse),
+  );
 
   // Pending state during indent/outdent/delete — shows the row in an "in-flight"
   // treatment (per ADR-0054 § Optimistic update strategy: no client prediction,
@@ -3195,6 +3227,8 @@ function TaskListRowInner({
           task={task}
           onToggleId={onToggleId}
           tabIndex={rovingChildTabIndex}
+          coarse={coarse}
+          aboveInsert={visible.wbs}
         />
 
         {/* Seeded-and-untouched tick (#2731, ADR-0799 §4) — a machine wrote this

@@ -1,12 +1,13 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import { renderWithRouter } from '@/test/utils';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import { TaskListRow, truncateWbsPath } from './TaskListRow';
 import type { Task } from '@/types';
 import type { ColumnWidths } from '@/hooks/useColumnWidths';
 import { pinShellV1 } from '@/test/pinShellV1';
+import { stubCoarsePointer, restoreCoarsePointer } from '@/test/coarsePointer';
 
 const defaultWidths: ColumnWidths['widths'] = {
   wbs: 48,
@@ -1482,4 +1483,47 @@ describe('TaskListRow — the nudge lane is the panel’s, not the row’s (#302
     );
     expect(screen.queryByTestId('row-structure-nudges')).toBeNull();
   });
+});
+
+describe('TaskListRow — fold toggle size and name alignment (#5656)', () => {
+  afterEach(restoreCoarsePointer);
+
+  function renderRow(hasChildren: boolean) {
+    return renderWithRouter(
+      <TaskListRow
+        task={base}
+        level={2}
+        widths={defaultWidths}
+        visible={defaultVisible}
+        hasChildren={hasChildren}
+        isExpanded={hasChildren}
+        onToggleId={vi.fn()}
+      />,
+    );
+  }
+
+  it.each([
+    { coarse: false, size: 24, pull: 4, nameWidth: 180 - 16 - 28 },
+    { coarse: true, size: 44, pull: 8, nameWidth: 180 - 16 - 44 },
+  ])(
+    'phase and leaf take the same advance (coarse: $coarse)',
+    ({ coarse, size, pull, nameWidth }) => {
+      stubCoarsePointer(coarse);
+      const phase = renderRow(true);
+      const toggle = screen.getByRole('button', { name: /^Collapse Design Phase/ });
+      expect(toggle.style.width).toBe(`${size}px`);
+      expect(toggle.style.height).toBe(`${size}px`);
+      expect(toggle.style.marginLeft).toBe(`-${pull}px`);
+      const nameSelector = `[style*="width: ${nameWidth}px"]`;
+      expect(phase.container.querySelector(nameSelector)).not.toBeNull();
+      phase.unmount();
+
+      const leaf = renderRow(false);
+      const spacer = leaf.container.querySelector<HTMLElement>(
+        '[role="gridcell"] > span.shrink-0[aria-hidden="true"][style]',
+      );
+      expect(spacer?.style.width).toBe(`${size - pull}px`);
+      expect(leaf.container.querySelector(nameSelector)).not.toBeNull();
+    },
+  );
 });
