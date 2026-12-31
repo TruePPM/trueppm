@@ -3,7 +3,12 @@ import { setupCatchAll } from './fixtures/api-mocks';
 
 /** A toast Undo pressed offline is refused and comes back with the connection (#5618). */
 const pj = (d: unknown) => JSON.stringify(d);
-const list = (results: unknown[]) => ({ count: results.length, next: null, previous: null, results });
+const list = (results: unknown[]) => ({
+  count: results.length,
+  next: null,
+  previous: null,
+  results,
+});
 const json = (d: unknown) => ({ status: 200, contentType: 'application/json', body: pj(d) });
 
 for (const viewport of [
@@ -74,7 +79,9 @@ for (const viewport of [
       enabled: true,
       updated_at: '2026-04-01T00:00:00Z',
     };
-    await page.route('**/api/v1/me/notification-preferences/', (r) => r.fulfill(json(list([pref]))));
+    await page.route('**/api/v1/me/notification-preferences/', (r) =>
+      r.fulfill(json(list([pref]))),
+    );
     await page.route('**/api/v1/me/notification-preferences/1/', (r) => {
       patches.push(r.request().postDataJSON());
       return r.fulfill(json(pref));
@@ -87,7 +94,9 @@ for (const viewport of [
 
     await context.setOffline(true);
     await undo.click();
-    await expect(page.getByText('You’re offline — nothing was changed.')).toBeVisible();
+    await expect(
+      page.getByText('You’re offline — nothing was changed. Undo comes back when you reconnect.'),
+    ).toBeVisible();
     await expect(undo).toBeHidden();
     expect(patches).toEqual([{ enabled: false }]);
 

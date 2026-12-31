@@ -202,30 +202,39 @@ export function useTaskDelete(projectId: string | null) {
         title: retentionSentence(receipt.retention_days),
         onClick: () => useDeleteSession.getState().openTrash(entry.projectId),
       };
-      const offer = (onClick: () => void) =>
-        (entry.toastId = toast.action(
+      const expiresAt = Date.now() + aliveMs;
+      let detail = words.detail ?? 'Forecast updating…';
+      // Offered again on reconnect (#5618), so this records the id now on screen, and
+      // offers Trash once the Undo's window has closed.
+      const offer = (onClick: () => void) => {
+        const open = Date.now() < expiresAt;
+        entry.toastId = toast.action(
           words.message,
-          { label: 'Undo', onClick },
+          open ? { label: 'Undo', onClick } : { label: trash.label, onClick: trash.onClick },
           {
-            detail: words.detail ?? 'Forecast updating…',
+            detail,
             detailOptional: words.detail === null,
-            link: deleteRoots(receipt).length > 1 ? trash : undefined,
+            link: open && deleteRoots(receipt).length > 1 ? trash : undefined,
             durationMs: UNDO_WINDOW_MS,
             trailBacked: true,
           },
-        ));
-      const id = offer(whenOnline(() => undo(entry), offer));
-      entry.toastId = id;
+        );
+      };
+      offer(whenOnline(() => undo(entry), offer));
       const { update } = useToastStore.getState();
       if (words.detail === null) {
-        onNextForecast(entry.projectId, (finish, previous) =>
-          update(id, { detail: forecastSentence(finish, previous) }),
-        );
+        onNextForecast(entry.projectId, (finish, previous) => {
+          detail = forecastSentence(finish, previous);
+          update(entry.toastId!, { detail });
+        });
       }
       // A hovered or focused toast can outlast the Undo it offers.
       setTimeout(
         () =>
-          update(id, { action: { label: trash.label, onClick: trash.onClick }, link: undefined }),
+          update(entry.toastId!, {
+            action: { label: trash.label, onClick: trash.onClick },
+            link: undefined,
+          }),
         Math.max(0, aliveMs),
       );
     },

@@ -20,7 +20,10 @@ describe('whenOnline (#5618)', () => {
     const press = whenOnline(undo, offer);
     press();
     expect(undo).not.toHaveBeenCalled();
-    expect(toast.error).toHaveBeenCalledWith('You’re offline — nothing was changed.', 10_000);
+    expect(toast.error).toHaveBeenCalledWith(
+      'You’re offline — nothing was changed. Undo comes back when you reconnect.',
+      10_000,
+    );
     expect(offer).not.toHaveBeenCalled();
 
     setOnline(true);

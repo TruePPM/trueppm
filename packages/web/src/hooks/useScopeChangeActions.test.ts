@@ -5,6 +5,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { pressOffline } from '@/test/pressOffline';
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
 import {
@@ -155,7 +156,7 @@ describe('useScopeDecisionFeedback — success/undo contract (#2149)', () => {
     expect(toastMock.success).toHaveBeenCalledWith('Login flow accepted into the sprint.');
   });
 
-  it('confirmRejectedWithUndo offers an Undo that re-assigns the task to the sprint', () => {
+  it('confirmRejectedWithUndo offers an Undo that re-assigns the task to the sprint', async () => {
     const qc = new QueryClient();
     const { result } = renderHook(() => useScopeDecisionFeedback('p1', 's1'), {
       wrapper: makeWrapper(qc),
@@ -173,6 +174,8 @@ describe('useScopeDecisionFeedback — success/undo contract (#2149)', () => {
     expect(opts).toEqual({ variant: 'info' });
 
     // Invoking the Undo re-adds the task via a plain sprint re-assign.
+    await pressOffline(action.onClick);
+    expect(updateTaskMutate).not.toHaveBeenCalled();
     action.onClick();
     expect(updateTaskMutate).toHaveBeenCalledWith({ id: 't9', projectId: 'p1', sprint: 's1' });
   });

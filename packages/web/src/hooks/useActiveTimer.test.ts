@@ -1,6 +1,7 @@
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { pressOffline } from '@/test/pressOffline';
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
 import { AxiosError } from 'axios';
@@ -157,6 +158,8 @@ describe('useActiveTimer', () => {
     // Undo deletes the finalized entry.
     deleteMock.mockResolvedValue({});
     const action = toastAction.mock.calls[0][1] as { onClick: () => void };
+    await pressOffline(action.onClick);
+    expect(deleteMock).not.toHaveBeenCalled();
     act(() => action.onClick());
     await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('/me/time-entries/entry-9/'));
   });

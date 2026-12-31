@@ -1,4 +1,4 @@
-import { refusedOffline } from '@/lib/offlineUndo';
+import { refusedOffline, UNDO_RETURNS } from '@/lib/offlineUndo';
 import { useCallback } from 'react';
 import { toast } from '@/components/Toast/toast';
 import type { TaskBulkResponse } from '@/hooks/useTaskMutations';
@@ -65,7 +65,7 @@ export function useUnscheduledActions(projectId: string | null) {
           );
         };
         const handle = useUnscheduledActs.getState().remember(() => {
-          if (refusedOffline()) {
+          if (refusedOffline(UNDO_RETURNS)) {
             useUnscheduledActs.getState().settle(handle, false);
             // Pressing the toast's Undo closes it, and a phone has no session trail or
             // ⌘Z to reach the act again, so the Undo comes back with the connection.

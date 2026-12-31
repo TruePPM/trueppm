@@ -3,10 +3,18 @@ import { OFFLINE_WRITE_REFUSAL } from '@/lib/writeRefusal';
 
 const REFUSAL_MS = 10_000;
 
-/** Says so and returns true when offline; a write checks this before it sends anything. */
-export function refusedOffline(): boolean {
+/** Added where the refused Undo is shown again, so the user knows it is not lost. */
+export const UNDO_RETURNS = 'Undo comes back when you reconnect.';
+
+/**
+ * Says so and returns true when offline; a write checks this before it sends anything.
+ *
+ * @param note - what happens next, when the caller offers the act again.
+ */
+export function refusedOffline(note?: string): boolean {
   if (navigator.onLine) return false;
-  toast.error(OFFLINE_WRITE_REFUSAL.message, REFUSAL_MS);
+  const { message } = OFFLINE_WRITE_REFUSAL;
+  toast.error(note ? `${message} ${note}` : message, REFUSAL_MS);
   return true;
 }
 
@@ -26,7 +34,7 @@ export function whenOnline(
   local = false,
 ): () => void {
   const press = () => {
-    if (local || !refusedOffline()) {
+    if (local || !refusedOffline(UNDO_RETURNS)) {
       undo();
       return;
     }

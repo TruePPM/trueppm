@@ -2,6 +2,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pressOffline } from '@/test/pressOffline';
 import { ToastHost } from '@/components/Toast';
 import { useToastStore } from '@/components/Toast/toastStore';
 import type { Task } from '@/types';
@@ -90,6 +91,40 @@ describe('useTaskDelete', () => {
     await screen.findByText('Restored “Lift”.');
     expect(api.post).toHaveBeenCalledWith('/tasks/restore/', { undo_token: 'tok-1' });
     expect(onUndone).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses its Undo offline and offers it again on reconnect (#5618)', async () => {
+    const { result } = setup();
+    act(() => result.current.deleteTasks([row('t1')]));
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    vi.mocked(api.post).mockClear();
+    await pressOffline(() => fireEvent.click(undo));
+    expect(api.post).not.toHaveBeenCalled();
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/tasks/restore/', { undo_token: 'tok-1' }),
+    );
+  });
+
+  it('brings back Trash, not a spent Undo, when the window closed offline (#5618)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { result } = setup();
+    act(() => result.current.deleteTasks([row('t1')]));
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    await act(async () => {
+      vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValueOnce(false);
+      fireEvent.click(undo);
+      await Promise.resolve();
+    });
+    vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(await screen.findByRole('button', { name: 'In Trash' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });
 
   it('refreshes the sprint totals on delete and on undo', async () => {

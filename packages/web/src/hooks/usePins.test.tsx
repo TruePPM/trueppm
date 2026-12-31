@@ -9,6 +9,7 @@
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { pressOffline } from '@/test/pressOffline';
 import type { ReactNode } from 'react';
 import { usePinned, useTogglePin, PINNED_KEY } from './usePins';
 
@@ -313,6 +314,8 @@ describe('useTogglePin — the Undo toast', () => {
       ),
     );
 
+    await pressOffline(lastToastAction().onClick);
+    expect(deleteMock).not.toHaveBeenCalled();
     act(() => lastToastAction().onClick());
     await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('/projects/p1/pin/'));
   });

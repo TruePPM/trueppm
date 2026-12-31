@@ -1,5 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { pressOffline } from '@/test/pressOffline';
 import { LogTimePopover } from './LogTimePopover';
 import { auditDialogsAfterEach } from '@/test/a11y';
 
@@ -8,9 +9,8 @@ auditDialogsAfterEach();
 // Stub the write hooks so the popover is deterministic (no network). `create.mutate`
 // invokes its onSuccess synchronously with a created entry so the undo toast wires up.
 const { createMutate, deleteMutate } = vi.hoisted(() => ({
-  createMutate: vi.fn(
-    (_vars: unknown, opts?: { onSuccess?: (e: { id: string }) => void }) =>
-      opts?.onSuccess?.({ id: 'created-1' }),
+  createMutate: vi.fn((_vars: unknown, opts?: { onSuccess?: (e: { id: string }) => void }) =>
+    opts?.onSuccess?.({ id: 'created-1' }),
   ),
   deleteMutate: vi.fn(),
 }));
@@ -76,7 +76,7 @@ describe('LogTimePopover', () => {
     expect(screen.getByRole('button', { name: /^Log 0:00$/ })).toBeDisabled();
   });
 
-  it('logs and fires the success + Undo toast, then Undo deletes the entry', () => {
+  it('logs and fires the success + Undo toast, then Undo deletes the entry', async () => {
     const onClose = vi.fn();
     render(<LogTimePopover task={TASK} onClose={onClose} />);
     fireEvent.click(screen.getByRole('button', { name: '2h' }));
@@ -90,10 +90,10 @@ describe('LogTimePopover', () => {
 
     // Invoke the Undo action the toast was given.
     const action = toastAction.mock.calls[0][1] as { onClick: () => void };
+    await pressOffline(action.onClick);
+    expect(deleteMutate).not.toHaveBeenCalled();
     action.onClick();
-    expect(deleteMutate).toHaveBeenCalledWith(
-      expect.objectContaining({ entryId: 'created-1' }),
-    );
+    expect(deleteMutate).toHaveBeenCalledWith(expect.objectContaining({ entryId: 'created-1' }));
   });
 
   it('closes on Cancel and on Escape', () => {

@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { pressOffline } from '@/test/pressOffline';
 import { ProjectArchivePage } from './ProjectArchivePage';
 import { setFeatureFlag } from '@/lib/featureFlags';
 import { auditDialogsAfterEach } from '@/test/a11y';
@@ -343,6 +344,8 @@ describe('ProjectArchivePage move to Trash', () => {
 
     // Pull the Undo closure out of the toast and invoke it
     const action = h.toast.action.mock.calls[0][1] as { onClick: () => void };
+    await pressOffline(action.onClick);
+    expect(h.apiPost).not.toHaveBeenCalled();
     action.onClick();
 
     await waitFor(() => expect(h.apiPost).toHaveBeenCalledWith('/projects/p-1/restore/'));
