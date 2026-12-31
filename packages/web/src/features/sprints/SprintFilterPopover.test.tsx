@@ -79,7 +79,10 @@ describe('SprintFilterPopover', () => {
         value={{ assignee: 'anyone', statuses: new Set() }}
         onChange={() => {}}
         tasks={[
-          task({ id: 't1', assignments: [{ resource_id: 'r1', resource_name: 'Alice', units: 1 }] }),
+          task({
+            id: 't1',
+            assignments: [{ resource_id: 'r1', resource_name: 'Alice', units: 1 }],
+          }),
           task({ id: 't2', assignments: [{ resource_id: 'r2', resource_name: 'Bob', units: 1 }] }),
         ]}
         onClose={() => {}}
@@ -104,9 +107,7 @@ describe('SprintFilterPopover', () => {
       />,
     );
     await user.click(screen.getByRole('radio', { name: 'Me' }));
-    expect(onChange).toHaveBeenCalledWith(
-      expect.objectContaining({ assignee: 'me' }),
-    );
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ assignee: 'me' }));
   });
 
   it('toggling a status chip adds it to the statuses set', async () => {
@@ -163,9 +164,24 @@ describe('SprintFilterPopover', () => {
 
 describe('applySprintFilter', () => {
   const tasks: SprintBacklogTask[] = [
-    task({ id: 't1', name: 'Alice in progress', status: 'IN_PROGRESS', assignments: [{ resource_id: 'r1', resource_name: 'Alice', units: 1 }] }),
-    task({ id: 't2', name: 'Bob review', status: 'REVIEW', assignments: [{ resource_id: 'r2', resource_name: 'Bob', units: 1 }] }),
-    task({ id: 't3', name: 'Alice review', status: 'REVIEW', assignments: [{ resource_id: 'r1', resource_name: 'Alice', units: 1 }] }),
+    task({
+      id: 't1',
+      name: 'Alice in progress',
+      status: 'IN_PROGRESS',
+      assignments: [{ resource_id: 'r1', resource_name: 'Alice', units: 1 }],
+    }),
+    task({
+      id: 't2',
+      name: 'Bob review',
+      status: 'REVIEW',
+      assignments: [{ resource_id: 'r2', resource_name: 'Bob', units: 1 }],
+    }),
+    task({
+      id: 't3',
+      name: 'Alice review',
+      status: 'REVIEW',
+      assignments: [{ resource_id: 'r1', resource_name: 'Alice', units: 1 }],
+    }),
     task({ id: 't4', name: 'Unassigned', status: 'IN_PROGRESS', assignments: [] }),
   ];
 
@@ -185,35 +201,45 @@ describe('applySprintFilter', () => {
   });
 
   it('filters by "me" using the supplied resource id', () => {
-    const out = applySprintFilter(
-      tasks,
-      { assignee: 'me', statuses: new Set() },
-      'r1',
-    );
+    const out = applySprintFilter(tasks, { assignee: 'me', statuses: new Set() }, 'r1');
     expect(out.map((t) => t.id).sort()).toEqual(['t1', 't3']);
   });
 
   it('returns nothing when assignee="me" but myResourceId is null', () => {
-    expect(
-      applySprintFilter(tasks, { assignee: 'me', statuses: new Set() }, null),
-    ).toEqual([]);
+    expect(applySprintFilter(tasks, { assignee: 'me', statuses: new Set() }, null)).toEqual([]);
   });
 
   it('combines assignee + status filters', () => {
-    const out = applySprintFilter(
-      tasks,
-      { assignee: 'me', statuses: new Set(['REVIEW']) },
-      'r1',
-    );
+    const out = applySprintFilter(tasks, { assignee: 'me', statuses: new Set(['REVIEW']) }, 'r1');
     expect(out.map((t) => t.id)).toEqual(['t3']);
   });
 
   it('filters by a specific resource id', () => {
-    const out = applySprintFilter(
-      tasks,
-      { assignee: 'r2', statuses: new Set() },
-      null,
-    );
+    const out = applySprintFilter(tasks, { assignee: 'r2', statuses: new Set() }, null);
     expect(out.map((t) => t.id)).toEqual(['t2']);
+  });
+});
+
+describe('SprintFilterPopover resource kind (rule 471)', () => {
+  it('draws a tile for an agent and none for a person', () => {
+    render(
+      <Harness
+        open
+        value={{ assignee: 'anyone', statuses: new Set() }}
+        onChange={() => {}}
+        tasks={[
+          task({
+            assignments: [
+              { resource_id: 'r1', resource_name: 'Alice', resource_kind: 'person', units: 1 },
+              { resource_id: 'r2', resource_name: 'Bot', resource_kind: 'ai_agent', units: 1 },
+            ],
+          }),
+        ]}
+        onClose={() => {}}
+      />,
+    );
+    const rowOf = (name: RegExp) => screen.getByRole('radio', { name }).closest('label');
+    expect(rowOf(/Bot/)?.querySelector('[data-kind="bot"]')).not.toBeNull();
+    expect(rowOf(/Alice/)?.querySelector('[data-kind]')).toBeNull();
   });
 });

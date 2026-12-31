@@ -35,7 +35,9 @@ day length. It is used in three places:
   capacity preflight counts committed and available hours the same way. The sprint
   panel's working-day count uses the project's full calendar — inherited base,
   overlays and holiday exceptions — so it matches the sprint's own window and the
-  schedule rather than a plain Monday-to-Friday count.
+  schedule rather than a plain Monday-to-Friday count. From 0.5, a resource that has its
+  own calendar will be counted on that calendar instead: its working days, exceptions and
+  hours per day.
   Hours per day follows the same inherited base calendar (project, then program, then
   workspace), so a project with no calendar of its own uses its program's or the
   workspace's day length.

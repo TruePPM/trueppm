@@ -156,7 +156,8 @@ export function ProfileFields({
           className={INPUT}
         >
           <option value="">Workspace default</option>
-          {!calendars.calendars.some(isAlwaysOnCalendar) && (
+          {/* Kept while picked: a refetch can list an always-on calendar under another id. */}
+          {(calendarId === ALWAYS_ON || !calendars.calendars.some(isAlwaysOnCalendar)) && (
             <option value={ALWAYS_ON}>
               {calendars.calendars.some((c) => c.name === 'Always on')
                 ? 'Always on (no days off)'

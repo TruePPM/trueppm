@@ -179,12 +179,21 @@ describe('useUpdateAssignment', () => {
   it('hands the row to another person in one PATCH and shows them at once (#5513)', async () => {
     patchMock.mockReturnValueOnce(new Promise<never>(() => {}));
     const qc = makeQC();
-    qc.setQueryData<TaskAssignment[]>(['task-assignments', 't1'], [assignment({ units: 0.5 })]);
+    qc.setQueryData<TaskAssignment[]>(
+      ['task-assignments', 't1'],
+      [assignment({ units: 0.5, resourceKind: 'ai_agent' })],
+    );
     const { result } = renderHook(() => useUpdateAssignment('t1', 'p1'), {
       wrapper: makeWrapper(qc),
     });
 
-    result.current.mutate({ id: 'a1', resourceId: 'r2', units: 0.5, replacementName: 'Bo' });
+    result.current.mutate({
+      id: 'a1',
+      resourceId: 'r2',
+      units: 0.5,
+      replacementName: 'Bo',
+      replacementKind: 'machine',
+    });
 
     await waitFor(() => expect(patchMock).toHaveBeenCalled());
     expect(patchMock).toHaveBeenCalledWith('/task-resources/a1/', {
@@ -195,8 +204,28 @@ describe('useUpdateAssignment', () => {
     expect(qc.getQueryData<TaskAssignment[]>(['task-assignments', 't1'])?.[0]).toMatchObject({
       resourceId: 'r2',
       resourceName: 'Bo',
+      resourceKind: 'machine',
       units: 0.5,
     });
+  });
+
+  it("drops the old row's kind when the new one is not said", async () => {
+    patchMock.mockReturnValueOnce(new Promise<never>(() => {}));
+    const qc = makeQC();
+    qc.setQueryData<TaskAssignment[]>(
+      ['task-assignments', 't1'],
+      [assignment({ resourceKind: 'ai_agent' })],
+    );
+    const { result } = renderHook(() => useUpdateAssignment('t1', 'p1'), {
+      wrapper: makeWrapper(qc),
+    });
+
+    result.current.mutate({ id: 'a1', resourceId: 'r2', units: 0.5, replacementName: 'Bo' });
+
+    await waitFor(() => expect(patchMock).toHaveBeenCalled());
+    expect(
+      qc.getQueryData<TaskAssignment[]>(['task-assignments', 't1'])?.[0].resourceKind,
+    ).toBeUndefined();
   });
 
   it('puts the old person back and says the replacement failed', async () => {

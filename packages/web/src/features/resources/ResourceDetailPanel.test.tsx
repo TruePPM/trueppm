@@ -4,7 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { AxiosError } from 'axios';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderWithProviders } from '@/test/utils';
+import { ProfileFields } from './ProfileFields';
 import { ResourceDetailPanel } from './ResourceDetailPanel';
+import { EMPTY_PROFILE } from './resourceKind';
 import type { OrgResource } from '@/hooks/useResources';
 import type { ReviewLimit } from '@/api/types';
 
@@ -621,6 +623,22 @@ describe('ResourceDetailPanel — create mode', () => {
         await within(picker()).findByRole('option', { name: 'Always on (no days off)' }),
       ).toHaveValue('always_on');
       expect(within(picker()).getByRole('option', { name: 'Always on' })).toHaveValue('cal-1');
+    });
+
+    it('keeps the picked preset when a refetch then lists an always-on calendar', async () => {
+      withCalendars([calendar({})]);
+      renderWithProviders(
+        <ProfileFields
+          kind="machine"
+          values={EMPTY_PROFILE}
+          onChange={vi.fn()}
+          calendarId="always_on"
+          onCalendarChange={vi.fn()}
+          errors={{}}
+        />,
+      );
+      await within(picker()).findByRole('option', { name: 'Always on (no days off)' });
+      expect(picker()).toHaveValue('always_on');
     });
 
     it('never shows a stored calendar it cannot name as the workspace default', () => {

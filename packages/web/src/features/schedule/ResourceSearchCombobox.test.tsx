@@ -78,7 +78,9 @@ function missingSkill(name: string): ApiMissingSkill {
 function resource(
   id: string,
   name: string,
-  extra: Partial<Pick<ApiResource, 'skill_fit' | 'skills' | 'missing_skills' | 'resource_kind'>> = {},
+  extra: Partial<
+    Pick<ApiResource, 'skill_fit' | 'skills' | 'missing_skills' | 'resource_kind'>
+  > = {},
 ): ApiResource {
   return {
     id,
@@ -132,7 +134,18 @@ describe.each([undefined, 't1'])('ResourceSearchCombobox — kinds (task %s)', (
     renderCombobox({ taskId });
     const bot = await screen.findByRole('option', { name: 'AI agent Planner bot' });
     expect(within(bot).getByRole('img', { name: 'AI agent' })).toBeInTheDocument();
-    expect(within(screen.getByRole('option', { name: 'Ann Rivera' })).queryByRole('img')).toBeNull();
+    expect(
+      within(screen.getByRole('option', { name: 'Ann Rivera' })).queryByRole('img'),
+    ).toBeNull();
+  });
+
+  it("hands the picked resource's kind to the caller", async () => {
+    mockResources([
+      resource('r2', 'Planner bot', { resource_kind: 'ai_agent', skill_fit: 'exact' }),
+    ]);
+    const { onSelect } = renderCombobox({ taskId });
+    fireEvent.pointerDown(await screen.findByRole('option', { name: 'AI agent Planner bot' }));
+    expect(onSelect).toHaveBeenCalledWith('r2', 'Planner bot', 'ai_agent');
   });
 });
 
@@ -215,7 +228,7 @@ describe('ResourceSearchCombobox — flat search', () => {
 
     fireEvent.pointerDown(await screen.findByRole('option', { name: 'Bob' }));
 
-    expect(onSelect).toHaveBeenCalledWith('r2', 'Bob');
+    expect(onSelect).toHaveBeenCalledWith('r2', 'Bob', undefined);
   });
 });
 
@@ -269,7 +282,7 @@ describe('ResourceSearchCombobox — keyboard traversal', () => {
     fireEvent.keyDown(input(), { key: 'ArrowDown' });
     fireEvent.keyDown(input(), { key: 'Enter' });
 
-    expect(onSelect).toHaveBeenCalledWith('r2', 'Bob');
+    expect(onSelect).toHaveBeenCalledWith('r2', 'Bob', undefined);
   });
 
   it('Enter does nothing while no option is active', async () => {
@@ -434,7 +447,7 @@ describe('ResourceSearchCombobox — skill-fit mode', () => {
     expect(screen.getByRole('option', { name: /Alice/ })).toHaveAttribute('aria-selected', 'false');
 
     fireEvent.keyDown(input(), { key: 'Enter' });
-    expect(onSelect).toHaveBeenCalledWith('r2', 'Bob');
+    expect(onSelect).toHaveBeenCalledWith('r2', 'Bob', undefined);
   });
 
   it('clamps the keyboard cursor to the last grouped option', async () => {
@@ -445,7 +458,7 @@ describe('ResourceSearchCombobox — skill-fit mode', () => {
     for (let i = 0; i < 6; i++) fireEvent.keyDown(input(), { key: 'ArrowDown' });
     fireEvent.keyDown(input(), { key: 'Enter' });
 
-    expect(onSelect).toHaveBeenCalledWith('r3', 'Cara');
+    expect(onSelect).toHaveBeenCalledWith('r3', 'Cara', undefined);
   });
 
   it('selects a grouped resource on pointer down', async () => {
@@ -454,7 +467,7 @@ describe('ResourceSearchCombobox — skill-fit mode', () => {
 
     fireEvent.pointerDown(await screen.findByRole('option', { name: /Cara/ }));
 
-    expect(onSelect).toHaveBeenCalledWith('r3', 'Cara');
+    expect(onSelect).toHaveBeenCalledWith('r3', 'Cara', undefined);
   });
 
   it('shows no listbox when no resource matches the task', async () => {

@@ -96,6 +96,14 @@ describe('FilterBar', () => {
     ).toBeInTheDocument();
   });
 
+  it('names a non-human in the owner facet, from the roster and from a loaded row', () => {
+    h.pool = [{ resourceId: AISHA, resource: { name: 'Aisha N.', isMe: false, kind: 'ai_agent' } }];
+    open();
+    fireEvent.click(button());
+    const owners = within(screen.getByRole('group', { name: 'Owner' }));
+    expect(owners.getByRole('checkbox', { name: /^Aisha N\. \(AI agent\)/ })).toBeInTheDocument();
+  });
+
   it('lists the signed-in person once, as Me', () => {
     open();
     fireEvent.click(button());

@@ -693,3 +693,25 @@ describe('CommandPalette — says what it searches (#3895)', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('CommandPalette resource kind (rule 471)', () => {
+  it.each([
+    ['ai_agent', true],
+    ['person', false],
+  ] as const)('draws a tile for a %s row: %s', (resourceKind, tiled) => {
+    mockItems = [
+      {
+        id: 'person:r1',
+        label: 'Planner Bot',
+        group: 'jump',
+        tag: 'View',
+        resourceKind,
+        run: vi.fn(),
+      },
+    ];
+    open();
+    render(<CommandPalette />);
+    const option = screen.getByRole('option', { name: /Planner Bot/ });
+    expect(option.querySelector('[data-kind="bot"]') !== null).toBe(tiled);
+  });
+});

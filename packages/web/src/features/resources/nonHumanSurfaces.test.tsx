@@ -20,6 +20,8 @@ import { OwnerAvatar } from '@/features/grid/ui';
 import { AssigneeAvatar } from '@/features/project/backlog/components/atoms';
 import { AssigneeChips, formatOwnerCellLabel } from '@/features/schedule/AssigneeChips';
 import { AssignmentRow } from '@/features/schedule/AssignmentRow';
+import { SchedulePrintLayout } from '@/features/schedule/export/SchedulePrintLayout';
+import { buildSchedulePrintData } from '@/features/schedule/export/schedulePrintData';
 import { TaskSummaryStrip } from '@/features/schedule/TaskSummaryStrip';
 import { ownerSuggestions } from '@/features/schedule/buildMode/tokenSuggestions';
 import { CapacityPreflight } from '@/features/sprints/CapacityPreflight';
@@ -48,6 +50,16 @@ function task(kind: ResourceKind, over: Partial<Task> = {}): Task {
     notes: '',
     ...over,
   };
+}
+
+function printData(kind: ResourceKind) {
+  return buildSchedulePrintData({
+    projectName: 'Apollo',
+    tasks: [task(kind)],
+    links: [],
+    userName: null,
+    generatedAtLabel: 'now',
+  });
 }
 
 const SURFACES: [string, (kind: ResourceKind) => ReactElement][] = [
@@ -170,6 +182,11 @@ const SURFACES: [string, (kind: ResourceKind) => ReactElement][] = [
         } as unknown as Parameters<typeof buildBoardPrintData>[0])}
       />
     ),
+  ],
+  ['schedule print sheet', (kind) => <SchedulePrintLayout data={printData(kind)} />],
+  [
+    'schedule report sheet',
+    (kind) => <SchedulePrintLayout data={printData(kind)} layoutChoice="report" />,
   ],
 ];
 

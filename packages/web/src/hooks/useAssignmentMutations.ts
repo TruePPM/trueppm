@@ -151,6 +151,8 @@ export interface UpdateAssignmentPayload {
   units: number;
   /** Set to hand the assignment to `resourceId`, who is called this (#5513). */
   replacementName?: string;
+  /** The new resource's kind. The old row's kind is never carried over to them. */
+  replacementKind?: TaskAssignment['resourceKind'];
   /** Why this may go over the person's ceiling. Without it, such a save is refused. */
   overageReason?: string;
 }
@@ -180,11 +182,13 @@ export function useUpdateAssignment(taskId: string, projectId: string) {
       });
       return mapAssignment(res.data);
     },
-    onMutate: async ({ id, resourceId, units, replacementName }) => {
+    onMutate: async ({ id, resourceId, units, replacementName, replacementKind }) => {
       await queryClient.cancelQueries({ queryKey: ['task-assignments', taskId] });
       const snapshot = queryClient.getQueryData<TaskAssignment[]>(['task-assignments', taskId]);
       const person =
-        replacementName === undefined ? {} : { resourceId, resourceName: replacementName };
+        replacementName === undefined
+          ? {}
+          : { resourceId, resourceName: replacementName, resourceKind: replacementKind };
       queryClient.setQueryData<TaskAssignment[]>(['task-assignments', taskId], (prev) =>
         prev?.map((a) => (a.id === id ? { ...a, ...person, units } : a)),
       );
