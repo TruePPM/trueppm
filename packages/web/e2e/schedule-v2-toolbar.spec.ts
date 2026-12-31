@@ -442,17 +442,20 @@ test.describe('shell v2 Schedule toolbar (#4796)', () => {
     await expect(outline(page).getByText('Migration tooling')).toHaveCount(0);
   });
 
-  test('chips fold to "+N more" before the ladder spends a rung', async ({ page }) => {
+  test('chips fold to "+N more" before any control changes shape', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await goto(page);
     await expect(toolbar(page)).toBeVisible({ timeout: 10_000 });
-    const atRest = await step(page);
     await page.goto(
       `${new URL(page.url()).pathname}?critical=1&blocked=1&due=overdue&status=NOT_STARTED,IN_PROGRESS,REVIEW,COMPLETE`,
     );
     await expect(toolbar(page).getByRole('button', { name: 'Filter, 7 active' })).toBeVisible();
     await expect(toolbar(page).getByRole('button', { name: /^\+\d more/ })).toBeVisible();
-    expect(await step(page)).toBe(atRest);
+    // The folded chips still need room, so the bar may spend the two rungs that only shorten
+    // the Add item sentence (rule 343). No control changes shape or leaves the bar.
+    expect(await step(page)).toBeLessThanOrEqual(2);
+    await expect(toolbar(page).getByRole('group', { name: 'Timeline zoom' })).toBeVisible();
+    await expect(toolbar(page).getByRole('button', { name: 'Today' })).toBeVisible();
     for (const width of [1440, 1280, 1024, 768]) {
       await page.setViewportSize({ width, height: 900 });
       await expect.poll(() => clipped(page), { message: `nothing clips at ${width}` }).toEqual([]);
