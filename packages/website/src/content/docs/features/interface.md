@@ -595,6 +595,18 @@ Shell v2 separates two questions the previous layout answers in one place:
   that includes you. It says who is online, never who is editing what. A project
   that is still a draft will show a **Draft** chip in the header on every view.
 
+  When a project's health cannot be worked out, the header chip will read **Not
+  computable** and say why. Hover it or focus it with the keyboard to see what is
+  missing: health compares the P80 forecast with a commitment date, so it needs
+  both. Click it, press Enter or tap it to open a short panel with the next step:
+
+  - **No commitment date.** A Project Manager or Project Admin gets **Set
+    commitment**. A committed baseline, or the program's target date, will also
+    supply the date. Other roles are told who can set it.
+  - **No forecast yet.** A Resource Manager or above gets **Run the forecast**,
+    which opens the Forecast page. The forecast needs tasks in the schedule. Other
+    roles are told who can run it.
+
 Other changes you will notice:
 
 - **A home for your role.** Signing in, opening `/`, and the

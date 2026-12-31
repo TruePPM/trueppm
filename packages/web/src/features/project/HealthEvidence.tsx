@@ -1,3 +1,5 @@
+import { Link } from 'react-router';
+import { useCanRunMonteCarlo } from '@/hooks/useCanRunMonteCarlo';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useReconfirmHealth } from '@/hooks/useReconfirmHealth';
 import { HEALTH_BAND_LABEL } from '@/lib/healthBand';
@@ -22,6 +24,18 @@ export const HEALTH_REASON_TEXT: Record<HealthReason, string> = {
   no_forecast: 'No forecast to measure yet.',
 };
 
+/**
+ * The same reasons for someone meeting health for the first time: what it compares, what
+ * is missing and how to supply it. `no_commitment` is reported ahead of a missing
+ * forecast, so its copy says both are needed without claiming whether one exists.
+ */
+export const HEALTH_REASON_HELP: Record<HealthReason, string> = {
+  no_commitment:
+    'Health compares the P80 forecast with a commitment date, and this project has none. Set a commitment date, commit a baseline, or give its program a target date. Health also needs a forecast.',
+  no_forecast:
+    'Health compares the P80 forecast with a commitment date, and there is no P80 forecast yet. Run the forecast once the schedule has tasks.',
+};
+
 /** A server delta in words. The number is the server's; only the wording is ours. */
 export function commitmentDeltaText(days: number): string {
   if (days === 0) return 'on the commitment';
@@ -41,10 +55,16 @@ export function HealthEvidence({
   projectId,
   stats,
   onSetCommitment,
+  help,
 }: {
   projectId: string;
   stats: ShellStats;
   onSetCommitment: () => void;
+  /**
+   * The fuller form, for a reader who asked why there is no band: the long reason, one
+   * action for whoever can take it, and who that is for whoever cannot.
+   */
+  help?: { forecastTo: string; onRunForecast: () => void };
 }) {
   const { engineBand, healthReason, derivation, healthReportedAt, healthReportNote } = stats;
   if (stats.bandBasis === undefined || engineBand === undefined) return null;
@@ -65,7 +85,7 @@ export function HealthEvidence({
         <p className="whitespace-pre-line break-words">Note: {healthReportNote}</p>
       )}
       {healthReason ? (
-        <p>{HEALTH_REASON_TEXT[healthReason]}</p>
+        <p>{(help ? HEALTH_REASON_HELP : HEALTH_REASON_TEXT)[healthReason]}</p>
       ) : (
         derivation?.p80 &&
         derivation.commitment_date &&
@@ -78,13 +98,18 @@ export function HealthEvidence({
           </p>
         )
       )}
-      {(healthReason === 'no_commitment' || derivation?.commitment_source === 'project_target') && (
+      {help && healthReason === 'no_forecast' && (
+        <RunForecastAction projectId={projectId} {...help} />
+      )}
+      {(healthReason === 'no_commitment' ||
+        (!help && derivation?.commitment_source === 'project_target')) && (
         <SetCommitmentAction
           projectId={projectId}
           onSetCommitment={onSetCommitment}
           // Only the project's own date is edited here: a baseline or a program target
           // is changed where it lives.
           label={healthReason === 'no_commitment' ? 'Set commitment' : 'Change commitment'}
+          explainRefusal={help !== undefined}
         />
       )}
       {reported && healthReportedAt !== undefined && (
@@ -104,17 +129,45 @@ function SetCommitmentAction({
   projectId,
   onSetCommitment,
   label,
+  explainRefusal,
 }: {
   projectId: string;
   onSetCommitment: () => void;
   label: string;
+  /** Say who can, instead of rendering nothing. */
+  explainRefusal: boolean;
 }) {
   const { role } = useCurrentUserRole(projectId);
-  if (role === null || role < ROLE_ADMIN) return null;
+  if (role === null) return null;
+  if (role < ROLE_ADMIN) {
+    return explainRefusal ? (
+      <p>A Project Manager or Project Admin can set the commitment date.</p>
+    ) : null;
+  }
   return (
     <button type="button" onClick={onSetCommitment} className={`${ACTION} -mx-2 self-start`}>
       {label}
     </button>
+  );
+}
+
+/** A lower role's run is never stored, so it would not give the project a band. */
+function RunForecastAction({
+  projectId,
+  forecastTo,
+  onRunForecast,
+}: {
+  projectId: string;
+  forecastTo: string;
+  onRunForecast: () => void;
+}) {
+  if (!useCanRunMonteCarlo(projectId)) {
+    return <p>A Resource Manager, Project Manager or Project Admin can run it.</p>;
+  }
+  return (
+    <Link to={forecastTo} onClick={onRunForecast} className={`${ACTION} -mx-2 self-start`}>
+      Run the forecast
+    </Link>
   );
 }
 

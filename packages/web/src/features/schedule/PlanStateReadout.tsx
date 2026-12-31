@@ -12,6 +12,7 @@ import { Tooltip } from '@/components/Tooltip';
 import { DRAFT_EXCLUSION_SENTENCE } from '@/features/project/draftExclusion';
 import { useShellStats } from '@/hooks/useShellStats';
 import { HEALTH_BAND_LABEL } from '@/lib/healthBand';
+import { HEALTH_REASON_HELP } from '@/features/project/HealthEvidence';
 
 export interface PlanStateReadoutProps {
   projectId: string;
@@ -77,6 +78,12 @@ function CommittedHealth(props: PlanStateReadoutProps) {
       lead="Health"
       value={HEALTH_BAND_LABEL[data.healthBand]}
       basis={basis}
+      tooltip={
+        // No band: the hover says what is missing, not the readout's own words again.
+        data.healthBand === 'not_computable' && data.healthReason
+          ? HEALTH_REASON_HELP[data.healthReason]
+          : undefined
+      }
     />
   );
 }
