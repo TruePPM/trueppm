@@ -292,3 +292,19 @@ test.describe('Grid view responsive layout (#1701)', () => {
     await expect(page.getByRole('dialog')).toBeVisible();
   });
 });
+
+test.describe('Grid toolbar in grouped mode on a tablet (#5657)', () => {
+  // The group-by select is wider at 14px: the toolbar wraps rather than clip the
+  // mode toggle beside it (web-rules 366, 516).
+  test('the mode toggle keeps its three buttons whole at 768px', async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 800 });
+    await setup(page);
+    await page.goto(`${BASE_URL}/grid`);
+    await page.getByRole('button', { name: 'Grouped' }).click();
+    await expect(page.getByLabel('Group by dimension')).toBeVisible();
+    const clipped = await page
+      .getByRole('group', { name: 'Display mode' })
+      .evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(clipped).toBeLessThanOrEqual(0);
+  });
+});

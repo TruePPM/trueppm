@@ -282,22 +282,26 @@ test.describe('Dependency picker — direction is a field (#3113)', () => {
     expect(posted[0]).toMatchObject({ successor: 'bm1' });
   });
 
-  // The wider 14px text must not be cut off: the row wraps instead (web-rules 366, 516).
+  // The wider 14px text must not be cut off: each row wraps instead (web-rules 366, 516).
   for (const width of [390, 1280]) {
-    test(`every relationship fits its closed control at ${width}px`, async ({ page }) => {
+    test(`both selects fit their longest option at ${width}px`, async ({ page }) => {
       const dialog = await openPredecessorPicker(page);
       // Resize after opening: the row menu that opens the picker is a desktop gesture.
       await page.setViewportSize({ width, height: 900 });
-      const select = dialog.getByLabel('Relationship', { exact: true });
-      const spare = await select.evaluate((el: HTMLSelectElement) => {
-        const cs = getComputedStyle(el);
-        const ctx = document.createElement('canvas').getContext('2d')!;
-        ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-        const need = Math.max(...[...el.options].map((o) => ctx.measureText(o.text).width));
-        return el.clientWidth - Number.parseFloat(cs.paddingLeft) - Number.parseFloat(cs.paddingRight) - need;
-      });
-      // What is left over has to hold the native chevron, about 20px in Chromium.
-      expect(spare).toBeGreaterThanOrEqual(20);
+      for (const label of ['Dependency type', 'Relationship']) {
+        const spare = await dialog
+          .getByLabel(label, { exact: true })
+          .evaluate((el: HTMLSelectElement) => {
+            const cs = getComputedStyle(el);
+            const ctx = document.createElement('canvas').getContext('2d')!;
+            ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+            const need = Math.max(...[...el.options].map((o) => ctx.measureText(o.text).width));
+            const padding = Number.parseFloat(cs.paddingLeft) + Number.parseFloat(cs.paddingRight);
+            return el.clientWidth - padding - need;
+          });
+        // What is left over has to hold the native chevron, about 20px in Chromium.
+        expect(spare, label).toBeGreaterThanOrEqual(20);
+      }
 
       // The ? stays with its select: its popover is right-aligned to it, so a ?
       // wrapped to the left edge on its own opens off the screen.

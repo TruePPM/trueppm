@@ -142,4 +142,29 @@ test.describe('Task drawer dependency writes are role-gated (#3143)', () => {
     await expect(region.getByRole('button', { name: 'Add successor' })).toBeVisible();
     await expect(region.getByRole('button', { name: /Remove dependency on/ })).toBeVisible();
   });
+
+  // The type select and lag move under the related task on a phone instead of
+  // squeezing its name to a few letters (web-rules 366, 516).
+  test('an existing link keeps the related task name readable on a phone', async ({ page }) => {
+    await gotoScheduleAs(page, ROLE_SCHEDULER);
+    await openDependencies(page, 'Build Phase');
+    // The drawer renders twice (slide-in and bottom sheet): read the visible copy.
+    const name = page.getByTitle('1 — Design Phase').filter({ visible: true });
+    const type = page
+      .getByRole('combobox', { name: 'Dependency type for 1 — Design Phase' })
+      .filter({ visible: true });
+
+    // In the desktop drawer the row is still one line.
+    const wide = { name: (await name.boundingBox())!, type: (await type.boundingBox())! };
+    expect(wide.type.y).toBeLessThan(wide.name.y + wide.name.height);
+
+    // Resize after opening: the row's open button is a desktop gesture.
+    await page.setViewportSize({ width: 390, height: 900 });
+    await expect(name).toBeVisible();
+    await expect(type).toBeVisible();
+    expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    const box = (await type.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+  });
 });

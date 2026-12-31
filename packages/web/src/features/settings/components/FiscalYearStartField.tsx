@@ -117,7 +117,8 @@ export function FiscalYearStartField({ month, day, onChange }: FiscalYearStartFi
       </div>
 
       {showPicker && (
-        <div className="flex items-center gap-2">
+        // Wraps: the two selects do not both fit a tablet-width column (rule 366, #5657).
+        <div className="flex flex-wrap items-center gap-2">
           <label htmlFor={monthId} className="sr-only">
             Fiscal year start month
           </label>

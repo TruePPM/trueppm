@@ -575,7 +575,11 @@ function Toolbar({
     // row while the wrapped lines overflow visibly and land on top of the task list
     // below (the #1708 overlap).
     // Desktop (md:+) is one nowrap row, tall enough for the 36px Filter button.
-    <div className="flex items-center gap-2 px-3 py-1 min-h-11 border-b border-neutral-border flex-shrink-0 flex-wrap md:flex-nowrap">
+    // Grouped mode wraps at every width: with "Group by" in the row there is no
+    // room on a tablet, and the mode toggle was clipped to a sliver (#5657).
+    <div
+      className={`flex items-center gap-2 px-3 py-1 min-h-11 border-b border-neutral-border flex-shrink-0 flex-wrap ${mode === 'grouped' ? '' : 'md:flex-nowrap'}`}
+    >
       <ModeToggle mode={mode} onChange={onModeChange} />
 
       {mode === 'grouped' && (

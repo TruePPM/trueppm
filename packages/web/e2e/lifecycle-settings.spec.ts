@@ -543,4 +543,44 @@ test.describe('Program lifecycle settings (#530)', () => {
     // The dialog stays open so the user can correct the input.
     await expect(dialog).toBeVisible();
   });
+
+  // The default option names the program. A long name moves the select to its own
+  // line rather than cut it or the project beside it (web-rules 366, 516).
+  for (const width of [390, 768, 1280]) {
+    test(`split: the assignment select shows its default option at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await setupAuth(page);
+      await setupProgramRoutes(page, {});
+      await page.route(`**/api/v1/programs/${PROGRAM_ID}/`, async (route: Route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: pj({ ...FIXTURE_PROGRAM, name: 'Artemis Launch Systems' }),
+        });
+      });
+      await page.goto(`/programs/${PROGRAM_ID}/settings/lifecycle`);
+      await page.getByRole('button', { name: 'Split program…' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Split into sub-programs' });
+      const select = dialog.getByLabel('Assign project Apollo to');
+      await expect(select.locator('option').first()).toHaveText(
+        'Stays on Artemis Launch Systems (closed)',
+      );
+      const spare = await select.evaluate((el: HTMLSelectElement) => {
+        const cs = getComputedStyle(el);
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const need = ctx.measureText(el.options[0].text).width;
+        const padding = Number.parseFloat(cs.paddingLeft) + Number.parseFloat(cs.paddingRight);
+        return el.clientWidth - padding - need;
+      });
+      // What is left over has to hold the native chevron, about 20px in Chromium.
+      expect(spare).toBeGreaterThanOrEqual(20);
+      const cut = await dialog
+        .getByText('Apollo', { exact: true })
+        .evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(cut).toBeLessThanOrEqual(0);
+    });
+  }
 });

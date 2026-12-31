@@ -292,8 +292,13 @@ function DepRow({ link, relatedTask, onUpdate, onDelete, canWrite }: DepRowProps
 
   return (
     <div className="border-b border-neutral-border/40 last:border-b-0">
-      <div className="flex items-center gap-2 py-1.5">
-        <span className="flex-1 min-w-0 text-sm text-neutral-text-primary truncate" title={label}>
+      {/* Wraps so the related task's name is readable on a phone: the controls
+          move to their own line, as one group (rule 366, #5657). */}
+      <div className="flex flex-wrap items-center gap-2 py-1.5">
+        <span
+          className="grow basis-[9rem] min-w-0 text-sm text-neutral-text-primary truncate"
+          title={label}
+        >
           {label}
         </span>
         {!canWrite ? (
@@ -305,7 +310,7 @@ function DepRow({ link, relatedTask, onUpdate, onDelete, canWrite }: DepRowProps
             {link.lag !== 0 && ` · ${link.lag}${LAG_UNIT_SUFFIX}`}
           </span>
         ) : (
-          <>
+          <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
             <select
               value={link.type}
               onChange={(e) => {
@@ -362,7 +367,7 @@ function DepRow({ link, relatedTask, onUpdate, onDelete, canWrite }: DepRowProps
             >
               ×
             </button>
-          </>
+          </span>
         )}
       </div>
       {rowError && (
