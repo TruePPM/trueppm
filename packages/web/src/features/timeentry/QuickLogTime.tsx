@@ -29,6 +29,7 @@
  * shell so it works under either surface.
  */
 import {
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -107,8 +108,34 @@ function candidateLabel(c: LogCandidate): string {
   return c.shortId ? `${c.shortId} · ${c.name}` : c.name;
 }
 
-export function QuickLogTime() {
-  const [open, setOpen] = useState(false);
+interface QuickLogTimeProps {
+  /**
+   * Render only the form, open from mount, inside a surface that owns focus and
+   * dismissal (the ⌘K palette in shell v2, which has no top-bar Log time button).
+   */
+  inline?: boolean;
+  /** The inline form was canceled or submitted. */
+  onDone?: () => void;
+}
+
+export function QuickLogTime({ inline = false, onDone }: QuickLogTimeProps = {}) {
+  const [open, setOpenState] = useState(inline);
+  // An inline form has no popover to close: closing it tells the host surface instead.
+  const setOpen = useCallback(
+    (next: boolean) => {
+      if (!inline) setOpenState(next);
+      else if (!next) onDone?.();
+    },
+    [inline, onDone],
+  );
+  const searchRef = useRef<HTMLInputElement>(null);
+  // Deferred a tick: the host's focus trap records where to return on close in its own
+  // mount effect, which runs after this child's, and must see the control that opened it.
+  useEffect(() => {
+    if (!inline) return undefined;
+    const id = window.setTimeout(() => searchRef.current?.focus(), 0);
+    return () => window.clearTimeout(id);
+  }, [inline]);
   const isMobile = useBreakpoint() === 'sm';
   const headingId = useId();
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -124,7 +151,7 @@ export function QuickLogTime() {
   // `createEntry.isPending` is the focusKey (web-rule 362): `canLog` folds it in
   // and disables the Log button, so the pressed control is blurred to <body>.
   const popoverRef = useFocusTrap<HTMLDivElement>(
-    open && !isMobile,
+    open && !isMobile && !inline,
     () => setOpen(false),
     createEntry.isPending,
   );
@@ -168,8 +195,7 @@ export function QuickLogTime() {
     const q = trimmedQuery.toLowerCase();
     if (!q) return tasks;
     return tasks.filter(
-      (t) =>
-        t.name.toLowerCase().includes(q) || (t.shortId ?? '').toLowerCase().includes(q),
+      (t) => t.name.toLowerCase().includes(q) || (t.shortId ?? '').toLowerCase().includes(q),
     );
   }, [tasks, trimmedQuery]);
 
@@ -215,13 +241,13 @@ export function QuickLogTime() {
   // Close on an outside click (the focus trap already handles Escape). Desktop
   // popover only — on mobile the BottomSheet's scrim owns dismissal.
   useEffect(() => {
-    if (!open || isMobile) return undefined;
+    if (!open || isMobile || inline) return undefined;
     function onMouseDown(e: MouseEvent) {
       if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) setOpen(false);
     }
     document.addEventListener('mousedown', onMouseDown);
     return () => document.removeEventListener('mousedown', onMouseDown);
-  }, [open, isMobile]);
+  }, [open, isMobile, inline, setOpen]);
 
   // Restore focus to the trigger when the mobile sheet closes (WCAG 2.4.3). The
   // desktop popover gets this from `useFocusTrap`; the shared BottomSheet leaves
@@ -311,6 +337,7 @@ export function QuickLogTime() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search your tasks or projects"
             aria-label="Search your tasks or projects"
+            ref={searchRef}
             className={INPUT}
           />
         </label>
@@ -464,13 +491,15 @@ export function QuickLogTime() {
     </form>
   );
 
+  if (inline) return formBody;
+
   return (
     <>
       <div ref={wrapperRef} className="relative shrink-0">
         <button
           ref={triggerRef}
           type="button"
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => setOpen(!open)}
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-label="Log time"

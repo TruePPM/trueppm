@@ -12,6 +12,7 @@
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { paletteSearch, setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 const PROJECT_ID = 'e2e-cs-00000000-0000-0000-0000-000000001594';
 const SPRINT_ID = 'sprint-atlas-4';
@@ -70,11 +71,17 @@ async function setup(
   // Land on a non-board project route so a jump is a real navigation to the board.
   await page.goto(`/projects/${PROJECT_ID}/schedule`);
   // Shell mounted (⌘K listener attached, TopBar rendered).
-  await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: /^Search tasks, people, epics, projects and settings/ }),
+  ).toBeVisible();
 }
 
 test.describe('jump to current sprint (#1594, #1680)', () => {
-  test('the health popover sprint row lands on the active sprint board', async ({ page }) => {
+  test('previous layout: the health popover sprint row lands on the active sprint board', async ({
+    page,
+  }) => {
+    // Only the previous layout has the health popover. In shell v2 ⌘K is the jump.
+    await pinShellV1(page);
     await setup(page, { sprints: [sprintFixture(SPRINT_ID, 'Atlas 4', 'ACTIVE')] });
 
     // The jump folded into the health popover's sprint row (#1680).
@@ -104,18 +111,9 @@ test.describe('jump to current sprint (#1594, #1680)', () => {
     await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/board\\?sprint=${SPRINT_ID}`));
   });
 
-  test('no active sprint → popover reads "No active sprint", no board jump, no ⌘K entry', async ({
-    page,
-  }) => {
+  test('no active sprint → no ⌘K entry', async ({ page }) => {
     // Only a PLANNED sprint (no ACTIVE) and the cross-team lens defaults to empty.
     await setup(page, { sprints: [sprintFixture('sprint-atlas-5', 'Atlas 5', 'PLANNED')] });
-
-    await page.getByTestId('health-cluster').click();
-    const dialog = page.getByRole('dialog', { name: 'Project health' });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByText(/no active sprint/i)).toBeVisible();
-    await expect(dialog.getByRole('button', { name: /go to sprint board/i })).toHaveCount(0);
-    await page.keyboard.press('Escape'); // close popover before opening the palette
 
     await page.keyboard.press('Control+k');
     const palette = page.getByRole('dialog', { name: 'Command palette' });

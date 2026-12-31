@@ -6,7 +6,8 @@
 # from it. This gate fails on the v1 identifiers anywhere an author or agent looks
 # for design guidance. ZERO TOLERANCE, no baseline: the tree holds none.
 #
-# The authoritative description is docs/design/v2-golden-standard.md.
+# The current system is shell v2's p1 token family (ADR-1298): start from the `brand`
+# skill. docs/design/v2-golden-standard.md describes the v1 shell only.
 #
 # Exempt: ADRs (any `adr/` directory, including the website's mirrored copy), which
 # are dated decision records and stay as written. `SFMono-Regular` in a CSS system
@@ -96,7 +97,7 @@ done <<<"$files"
 if [ -n "$hits" ]; then
   echo "retired-ds-v1: retired Design System v1 identifiers found:" >&2
   printf '%s' "$hits" | cut -c1-160 >&2
-  echo "Use the v2 sources instead: docs/design/v2-golden-standard.md (ADR-0126)." >&2
+  echo "Use the current sources instead: the brand skill and ADR-1298 (docs/design/v2-golden-standard.md covers the v1 shell only)." >&2
   exit 1
 fi
 echo "retired-ds-v1: OK"

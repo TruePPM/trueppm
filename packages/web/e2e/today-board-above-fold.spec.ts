@@ -1,4 +1,6 @@
 import { test, expect, type Page } from './fixtures/coverage';
+import { boardColumn } from './fixtures/shell2';
+import { pinShellV1 } from './fixtures/shell-pin';
 import { setupAuth, setupApiMocks, setupCatchAll, type UserFixture } from './fixtures';
 
 /**
@@ -208,10 +210,34 @@ async function expectCardsAboveFold(page: Page) {
   }
 }
 
+/** Shell v2: one row of column names over the lanes, and the first N cards of To Do on screen. */
+async function expectBoard2CardsAboveFold(page: Page) {
+  await expect(boardColumn(page, 'To Do')).toBeVisible();
+  const cards = page.getByRole('list', { name: /^To Do in / }).locator('[data-board2-card]');
+  await expect(cards.nth(MIN_VISIBLE_ROWS - 1)).toBeVisible();
+  for (let i = 0; i < MIN_VISIBLE_ROWS; i++) {
+    const box = (await cards.nth(i).boundingBox())!;
+    expect(box.y, `card ${i} top`).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height, `card ${i} bottom within ${VIEWPORT.height}px`).toBeLessThanOrEqual(
+      VIEWPORT.height,
+    );
+  }
+}
+
 test.describe('Board above the fold with an active sprint (#4181)', () => {
-  test('/today — first-column cards are within the viewport; sprint panel body starts collapsed', async ({
-    page,
-  }) => {
+  test('/today — first-column cards are within the viewport', async ({ page }) => {
+    await setup(page);
+    await page.goto(`/projects/${PROJECT_ID}/today`);
+    await expect(page.getByTestId('schedule-pulse')).toBeVisible();
+    // The sprint is one item on the toolbar row, not a panel above the columns.
+    await expect(page.getByTestId('board2-sprint-line')).toBeVisible();
+
+    await expectBoard2CardsAboveFold(page);
+  });
+
+  test('/today in the previous layout — sprint panel body starts collapsed', async ({ page }) => {
+    // v1 only: shell v2 has no sprint panel to collapse; its Today test is the one above.
+    await pinShellV1(page);
     await setup(page);
     await page.goto(`/projects/${PROJECT_ID}/today`);
     await expect(page.getByTestId('schedule-pulse')).toBeVisible();
@@ -236,6 +262,9 @@ test.describe('Board above the fold with an active sprint (#4181)', () => {
   test('Board route — sprint header starts as a strip and the columns stay above the fold', async ({
     page,
   }) => {
+    // v1 only: the collapsible sprint strip is the v1 Board header. Shell v2 puts the sprint
+    // on the toolbar row, covered by board-v2.spec.ts ("first card starts above the fold").
+    await pinShellV1(page);
     await setup(page);
     await page.goto(`/projects/${PROJECT_ID}/board`);
 

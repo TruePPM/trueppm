@@ -135,8 +135,13 @@ function ExploreDemoButton({
       <Button
         variant={variant}
         size="lg"
-        onClick={explore}
-        disabled={disabled === true || loadSample.isPending || cooldown.active}
+        onClick={() => {
+          // aria-disabled, not disabled, while it waits: a disabled button drops focus.
+          if (!loadSample.isPending && !cooldown.active) explore();
+        }}
+        disabled={disabled === true}
+        aria-disabled={loadSample.isPending || cooldown.active || undefined}
+        className="aria-disabled:cursor-not-allowed aria-disabled:border-neutral-border/55 aria-disabled:bg-neutral-surface-sunken aria-disabled:text-neutral-text-secondary"
         title={disabled === true ? "You're offline — reconnect to load the demo" : undefined}
       >
         {loadSample.isPending ? 'Loading demo…' : 'Explore a demo project'}

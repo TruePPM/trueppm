@@ -147,6 +147,8 @@ export interface UpdateAssignmentPayload {
   id: string;
   resourceId: string;
   units: number;
+  /** Set to hand the assignment to `resourceId`, who is called this (#5513). */
+  replacementName?: string;
   /** Why this may go over the person's ceiling. Without it, such a save is refused. */
   overageReason?: string;
 }
@@ -160,30 +162,44 @@ export function useUpdateAssignment(taskId: string, projectId: string) {
   const showRefusal = useCeilingRefusal();
 
   return useMutation({
-    mutationFn: async ({ id, units, overageReason }: UpdateAssignmentPayload) => {
+    mutationFn: async ({
+      id,
+      resourceId,
+      units,
+      replacementName,
+      overageReason,
+    }: UpdateAssignmentPayload) => {
       const res = await apiClient.patch<ApiTaskResource>(`/task-resources/${id}/`, {
         units,
+        // Only a replacement re-points the row. One write, so the task is never left with
+        // both people or with neither, and the server records it as one unassign + assign.
+        ...(replacementName !== undefined && { resource: resourceId }),
         ...ceilingFields(overageReason),
       });
       return mapAssignment(res.data);
     },
-    onMutate: async ({ id, units }) => {
+    onMutate: async ({ id, resourceId, units, replacementName }) => {
       await queryClient.cancelQueries({ queryKey: ['task-assignments', taskId] });
       const snapshot = queryClient.getQueryData<TaskAssignment[]>(['task-assignments', taskId]);
-      queryClient.setQueryData<TaskAssignment[]>(
-        ['task-assignments', taskId],
-        (prev) => prev?.map((a) => (a.id === id ? { ...a, units } : a)),
+      const person =
+        replacementName === undefined ? {} : { resourceId, resourceName: replacementName };
+      queryClient.setQueryData<TaskAssignment[]>(['task-assignments', taskId], (prev) =>
+        prev?.map((a) => (a.id === id ? { ...a, ...person, units } : a)),
       );
       return { snapshot };
     },
-    onError: (error, { resourceId, units }, context) => {
+    onError: (error, { resourceId, units, replacementName }, context) => {
       if (context?.snapshot !== undefined) {
         queryClient.setQueryData(['task-assignments', taskId], context.snapshot);
       }
       if (showRefusal(error, { project: projectId, task: taskId, resource: resourceId, units })) {
         return;
       }
-      toast.error("Couldn't update the allocation — try again.");
+      toast.error(
+        replacementName === undefined
+          ? "Couldn't update the allocation — try again."
+          : "Couldn't replace the resource — try again.",
+      );
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['task-assignments', taskId] });
@@ -210,9 +226,8 @@ export function useRemoveAssignment(taskId: string, projectId: string) {
     onMutate: async (assignmentId) => {
       await queryClient.cancelQueries({ queryKey: ['task-assignments', taskId] });
       const snapshot = queryClient.getQueryData<TaskAssignment[]>(['task-assignments', taskId]);
-      queryClient.setQueryData<TaskAssignment[]>(
-        ['task-assignments', taskId],
-        (prev) => prev?.filter((a) => a.id !== assignmentId),
+      queryClient.setQueryData<TaskAssignment[]>(['task-assignments', taskId], (prev) =>
+        prev?.filter((a) => a.id !== assignmentId),
       );
       return { snapshot };
     },

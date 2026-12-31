@@ -313,6 +313,12 @@ emoji picker landed in 0.3.
 
 ### The bell
 
+:::note[Ships in 0.5]
+The [new layout](/features/interface/#the-new-layout-shell-v2) has no TopBar bell: mentions
+are reached from **Inbox** in the left rail. The bell and its panel described here are in 0.4
+and the previous layout.
+:::
+
 The TopBar bell tracks your unread mention count. The bell keeps the **same
 active shape in every state** — unread is signalled by a brand-colored count
 badge and accent, never by swapping to a muted or "off"-looking glyph, so the
@@ -329,9 +335,10 @@ foreground. Background tabs pause the poll to save battery and API calls.
 ### Do Not Disturb
 
 Do Not Disturb is a personal, account-wide quiet switch. Turn it on from
-**Settings → Notifications** (or the quick toggle in the bell panel) to pause
+**Settings → Notifications** (or, in 0.4 and the previous layout, the quick toggle in the
+bell panel) to pause
 notification **emails and push** — your in-app inbox and unread count keep
-receiving everything, so nothing is lost. While it is on, the bell shows a small
+receiving everything, so nothing is lost. While it is on, that bell shows a small
 crescent-moon indicator; because it is driven by a real setting, that indicator
 means *you chose quiet*, not *notifications are broken*.
 

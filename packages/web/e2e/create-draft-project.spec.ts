@@ -1,6 +1,8 @@
 import type { Page, Route, Request } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
+import { openWorkDialog } from './fixtures/shell2';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * Create-as-draft, and the Draft -> Commit round trip it makes reachable (#3233).
@@ -71,7 +73,7 @@ async function setupRoutes(page: Page): Promise<State> {
   // DOM assertion can see on a forgiving mock.
   //
   // A REGEX, not a glob. `setupApiMocks` registers the glob `**/api/v1/projects/`,
-  // which does not match the query-string form (`/projects/?page_size=200`) the rail
+  // which does not match the query-string form (`/projects/?page_size=200`) the shell
   // actually requests — so the list fell through to the catch-all and the Projects
   // section rendered its error "Retry" instead of any rows. This matches both the bare
   // and the query form, and serves the list itself rather than falling back.
@@ -137,14 +139,10 @@ async function setupRoutes(page: Page): Promise<State> {
   return state;
 }
 
-/**
- * The rail's project rows and its "+ New project" control both live inside the Tier-3
- * "Browse" disclosure, which is closed by default off a project (`switchOpen`). Opening
- * it is part of reaching either, not incidental setup.
- */
-async function openBrowse(page: Page) {
+/** New project lives on the Work page, one click from the rail. */
+async function openNewProjectSheet(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Browse projects and programs' }).click();
+  await openWorkDialog(page, 'project');
 }
 
 test.describe('Create as draft (#3233)', () => {
@@ -152,8 +150,7 @@ test.describe('Create as draft (#3233)', () => {
     page,
   }) => {
     const state = await setupRoutes(page);
-    await openBrowse(page);
-    await page.getByRole('button', { name: '+ New project' }).click();
+    await openNewProjectSheet(page);
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
 
@@ -172,8 +169,7 @@ test.describe('Create as draft (#3233)', () => {
 
   test('ticking the box sends start_as_draft and states the consequence', async ({ page }) => {
     const state = await setupRoutes(page);
-    await openBrowse(page);
-    await page.getByRole('button', { name: '+ New project' }).click();
+    await openNewProjectSheet(page);
     const dialog = page.getByRole('dialog');
     const box = dialog.getByRole('checkbox', { name: /create as a draft/i });
 
@@ -195,8 +191,11 @@ test.describe('Create as draft (#3233)', () => {
   });
 
   test('a draft is legible in the sidebar, not only on the Overview header', async ({ page }) => {
+    // Only the previous layout has a Draft marker in the project list (#5638).
+    await pinShellV1(page);
     await setupRoutes(page);
-    await openBrowse(page);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Browse projects and programs' }).click();
 
     // `mapProject` dropped `lifecycle` before #3233, so a draft rendered here
     // identically to a committed project. The accessible name is the assertion that
@@ -207,24 +206,27 @@ test.describe('Create as draft (#3233)', () => {
     ).toBeVisible();
   });
 
-  test('draft → commit is reachable end to end, and the anchor does not move', async ({
-    page,
-  }) => {
+  test('draft → commit is reachable end to end, and the anchor does not move', async ({ page }) => {
     await setupRoutes(page);
     await page.goto(`/projects/${PROJECT_ID}/overview`);
 
-    await expect(page.getByLabel(/Project lifecycle: Draft/i)).toBeVisible();
+    // The header's Draft chip: a decorative glyph and the word.
+    const draft = page.getByText(/^\W*Draft$/);
+    await expect(draft.first()).toBeVisible();
 
     const commit = page.getByRole('button', { name: /commit plan/i });
     await expect(commit).toBeVisible();
     await commit.click();
 
     const confirm = page.getByRole('dialog');
-    await confirm.getByRole('button', { name: /commit/i }).last().click();
+    await confirm
+      .getByRole('button', { name: /commit/i })
+      .last()
+      .click();
 
     // The detail refetch echoes the write, so the Draft pill and the Commit button
     // both go — the state the product actually reaches, not a pre-refetch flash.
-    await expect(page.getByLabel(/Project lifecycle: Draft/i)).toHaveCount(0);
+    await expect(draft).toHaveCount(0);
     await expect(page.getByRole('button', { name: /commit plan/i })).toHaveCount(0);
   });
 });

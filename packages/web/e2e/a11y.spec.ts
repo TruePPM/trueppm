@@ -8,6 +8,8 @@ import {
   type ProjectFixture,
 } from './fixtures';
 import { A11Y_ROUTE_MANIFEST, isWaiver, type ScanEntry } from './fixtures/a11y-route-manifest';
+import { boardColumn, searchButton } from './fixtures/shell2';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * Accessibility gate (#1685, expanded #2202).
@@ -519,6 +521,11 @@ test.describe('accessibility @a11y — TopBar popovers', () => {
   test('NotificationBell popover has no critical/serious WCAG violations', async ({
     page,
   }, testInfo) => {
+    // v1 only: shell v2 has no bell popover. Its Inbox is a page, whose axe scan is waived in
+    // the route manifest (#5415).
+    await pinShellV1(page);
+    await page.reload();
+    await expectShellReady(page);
     await page.getByRole('button', { name: /^Notifications/ }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
 
@@ -552,7 +559,7 @@ test.describe('accessibility @a11y — routes', () => {
     // branch — the "add your first task" card was deleted rather than restyled, and
     // a zero-task project renders the ordinary Overview body. The sr-only page
     // landmark (#2200) is the h1 either way.
-    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible({
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible({
       timeout: 10_000,
     });
 
@@ -564,6 +571,8 @@ test.describe('accessibility @a11y — routes', () => {
   test('HealthCluster popover has no critical/serious WCAG violations', async ({
     page,
   }, testInfo) => {
+    // v1 only: shell v2 draws the health band as a plain chip with no popover.
+    await pinShellV1(page);
     await page.goto(`/projects/${PROJECT_ID}/overview`);
     await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible({
       timeout: 10_000,
@@ -602,8 +611,8 @@ test.describe('accessibility @a11y — routes', () => {
   // controls with the dark palette applied. The Settings pages are scanned in
   // dark by their own light/dark loops (Workspace and project General).
   for (const [name, path, ready] of [
-    ['Schedule', 'schedule', { role: 'treegrid', name: 'Item list' }],
-    ['Board', 'board', { role: 'button', name: /^Technical Design, \d/ }],
+    ['Schedule', 'schedule', 'role=treegrid[name="Item list"]'],
+    ['Board', 'board', '[data-board2-card="a3"]'],
   ] as const) {
     test(`project ${name} in dark mode has no critical/serious WCAG violations`, async ({
       page,
@@ -611,7 +620,7 @@ test.describe('accessibility @a11y — routes', () => {
       await page.addInitScript(() => localStorage.setItem('trueppm.theme', 'dark'));
       await page.emulateMedia({ colorScheme: 'dark' });
       await page.goto(`/projects/${PROJECT_ID}/${path}`);
-      await expect(page.getByRole(ready.role, { name: ready.name }).first()).toBeVisible({
+      await expect(page.locator(ready).first()).toBeVisible({
         timeout: 10_000,
       });
       await expect(page.locator('html')).toHaveClass(/dark/);
@@ -638,10 +647,9 @@ test.describe('accessibility @a11y — routes', () => {
 
   test('project Board has no critical/serious WCAG violations', async ({ page }, testInfo) => {
     await page.goto(`/projects/${PROJECT_ID}/board`);
-    // A column heading only renders once board-config + tasks resolve.
-    await expect(page.getByRole('heading', { name: /^In Progress,/ })).toBeVisible({
-      timeout: 10_000,
-    });
+    // A column name only renders once board-config + tasks resolve.
+    await expect(boardColumn(page, 'In Progress')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('[data-board2-card="a3"]')).toBeVisible();
 
     // No exclusions. `aria-required-attr` was fixed by #2635 (both resize
     // handles now declare `aria-valuenow`/`aria-valuemax`/`aria-valuetext`),
@@ -788,7 +796,7 @@ test.describe('accessibility @a11y — routes', () => {
     page,
   }, testInfo) => {
     await page.goto('/me/work');
-    await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
     await page.keyboard.press('Control+k');
     await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible();
 
@@ -1170,12 +1178,8 @@ test.describe('accessibility @a11y — expanded route coverage (#3482)', () => {
       if (theme === 'dark') {
         await expect(page.locator('html')).toHaveClass(/dark/);
         // #4669: axe skips disabled controls, so arm Delete workspace first.
-        const confirm = page.getByPlaceholder(/^Type .+ to confirm$/);
-        const phrase = (await confirm.getAttribute('placeholder'))!.replace(
-          /^Type (.+) to confirm$/,
-          '$1',
-        );
-        await confirm.fill(phrase);
+        const confirm = page.getByLabel(/to delete this workspace/);
+        await confirm.fill('Accessibility Audit Workspace');
         const del = page.getByRole('button', { name: 'Delete workspace permanently' });
         await expect(del).toBeEnabled();
         await del.scrollIntoViewIfNeeded();
@@ -1344,6 +1348,37 @@ test.describe('accessibility @a11y — route manifest coverage (#4396)', () => {
 
   /** Per-route reads beyond `setupShell`, each with its REAL response shape. */
   const EXTRA_MOCKS: Record<string, (page: import('@playwright/test').Page) => Promise<void>> = {
+    // These pages draw their h1 only once their main read succeeds. Without the mock the
+    // scan audits the error state, which has no heading (the v1 rail used to supply one).
+    '/me/settings/notifications': async (page) => {
+      await page.route('**/api/v1/me/notification-preferences/**', (route) =>
+        route.fulfill({ json: { count: 0, next: null, previous: null, results: [] } }),
+      );
+    },
+    '/me/settings/connected-accounts': async (page) => {
+      await page.route('**/api/v1/me/credentials/', (route) => route.fulfill({ json: [] }));
+    },
+    '/projects/:projectId/product-backlog': async (page) => {
+      await page.route(`**/api/v1/projects/${PROJECT_ID}/product-backlog/`, (route) =>
+        route.fulfill({
+          json: {
+            epics: [],
+            ungrouped: [],
+            health: {
+              dor_pct: 0,
+              ready_count: 0,
+              ready_points: 0,
+              capacity_points: null,
+              unestimated: 0,
+              ac_met: 0,
+              ac_total: 0,
+              story_count: 0,
+            },
+            scoring: { model: 'none' },
+          },
+        }),
+      );
+    },
     // The setup rail renders only for a workspace still `pending` onboarding; any
     // other state redirects to `/` (LeaveSetup), which would scan the wrong page.
     '/onboarding': async (page) => {

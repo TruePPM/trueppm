@@ -1,12 +1,15 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { createContext, use, useEffect, useId, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { Button } from '@/components/Button';
+import { Tooltip } from '@/components/Tooltip';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { FOCUS_RING, PAGE_BUTTON } from '@/components/page2/classes';
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
+import { ABBREVIATIONS } from '@/lib/abbreviations';
 import { inboxCopyFor, type InboxCopy } from '../inboxCopy';
 import { GROUP_LABEL, type BoardGroup } from './board2Model';
+import { SORT_LABEL, type BoardSort } from './boardSort';
 
 export type BoardDensity = 'comfortable' | 'compact';
 export const DENSITY_LABEL: Record<BoardDensity, string> = {
@@ -15,6 +18,10 @@ export const DENSITY_LABEL: Record<BoardDensity, string> = {
 };
 const GROUPS: BoardGroup[] = ['phase', 'person', 'epic', 'none'];
 const DENSITIES: BoardDensity[] = ['comfortable', 'compact'];
+const SORTS: BoardSort[] = ['priority', 'start_date', 'percent_complete'];
+
+/** Closes the toolbar menu an item sits in, returning focus to its button. */
+export const MenuCloseContext = createContext<() => void>(() => undefined);
 
 /** Radio items for a toolbar menu. Picking one closes the menu. */
 function MenuRadios<T extends string>({
@@ -51,6 +58,72 @@ export function GroupItems(props: { value: BoardGroup; onPick: (v: BoardGroup) =
 
 export function DensityItems(props: { value: BoardDensity; onPick: (v: BoardDensity) => void }) {
   return <MenuRadios options={DENSITIES} labels={DENSITY_LABEL} {...props} />;
+}
+
+export interface BoardViewOptions {
+  sort: BoardSort;
+  onSort: (s: BoardSort) => void;
+  showSpi: boolean;
+  onShowSpi: () => void;
+  /** Opens the column settings: names, colors, WIP limits and which columns show. */
+  onOpenColumns: () => void;
+}
+
+const MENU_ITEM = `flex h-11 w-full items-center gap-2 rounded px-3 text-left text-sm text-p1-text-1 hover:bg-p1-surface-2 md:h-9 ${FOCUS_RING}`;
+
+/** The ⋯ menu's column settings, SPI toggle and card order. */
+export function BoardViewItems({
+  sort,
+  onSort,
+  showSpi,
+  onShowSpi,
+  onOpenColumns,
+}: BoardViewOptions) {
+  const close = use(MenuCloseContext);
+  return (
+    <>
+      <button
+        type="button"
+        role="menuitem"
+        className={MENU_ITEM}
+        onClick={() => {
+          // Close first: the settings dialog returns focus to whatever holds it now.
+          close();
+          onOpenColumns();
+        }}
+      >
+        <span aria-hidden="true" className="w-4" />
+        Columns &amp; WIP limits…
+      </button>
+      <Tooltip content={ABBREVIATIONS.SPI}>
+        <button
+          type="button"
+          role="menuitemcheckbox"
+          aria-checked={showSpi}
+          className={MENU_ITEM}
+          onClick={onShowSpi}
+        >
+          <span aria-hidden="true" className="w-4">
+            {showSpi ? '✓' : ''}
+          </span>
+          SPI on cards
+        </button>
+      </Tooltip>
+      <div
+        role="group"
+        aria-label="Sort cards by"
+        className="my-1 border-y border-p1-hairline py-1"
+      >
+        <div
+          aria-hidden="true"
+          className="px-3 py-1 text-xs font-semibold uppercase tracking-[.06em] text-p1-text-2"
+        >
+          Sort cards by
+        </div>
+        <MenuRadios options={SORTS} labels={SORT_LABEL} value={sort} onPick={onSort} />
+      </div>
+    </>
+  );
 }
 
 /**
@@ -258,6 +331,7 @@ export interface PhoneSheetProps {
   onCollapseAll: () => void;
   onAdd?: () => void;
   onOpenTrash?: () => void;
+  view: BoardViewOptions;
 }
 
 /** The phone's ⋯ sheet: everything the desktop toolbar carries beside Filter. */
@@ -310,12 +384,25 @@ export function BoardPhoneSheet(p: PhoneSheetProps) {
           value={p.density}
           onPick={p.onDensity}
         />
+        <SheetChoice
+          name="Sort"
+          options={SORTS}
+          labels={SORT_LABEL}
+          value={p.view.sort}
+          onPick={p.view.onSort}
+        />
         <SheetToggle checked={p.doneCollapsed} onChange={p.onDoneCollapsed}>
           Collapse Done
         </SheetToggle>
         <SheetToggle checked={p.showFields} onChange={p.onShowFields}>
           Card fields
         </SheetToggle>
+        <SheetToggle checked={p.view.showSpi} onChange={p.view.onShowSpi}>
+          Schedule Performance Index (SPI)
+        </SheetToggle>
+        <button type="button" className={ROW} onClick={then(p.view.onOpenColumns)}>
+          Columns &amp; WIP limits…
+        </button>
         {p.collapseLabel && (
           <button type="button" className={ROW} onClick={then(p.onCollapseAll)}>
             {p.collapseLabel}

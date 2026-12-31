@@ -24,7 +24,8 @@ async function setup(page: Page, home: Home, opts: { flag: boolean }): Promise<v
         version: 0,
       }),
     );
-    if (flag) localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: true }));
+    // Shell v2 is the default (ADR-1774), so "off" has to be stored, not omitted.
+    localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: flag }));
   }, opts.flag);
   await setupCatchAll(page);
   await page.route('**/api/v1/auth/me/', (r) =>

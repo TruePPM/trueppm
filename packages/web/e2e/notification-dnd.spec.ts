@@ -1,12 +1,14 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { railNav } from './fixtures/shell2';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * Account-wide Do-Not-Disturb E2E (#1707, ADR-0292).
  *
  * Golden path: toggling DND on the /me/settings/notifications card PATCHes
- * /me/notification-settings/ and the TopBar bell reflects the real muted state
- * (its aria-label gains the DND phrase — web-rule 240). Error path: a failed
+ * /me/notification-settings/ and the rail's Inbox link reflects the real muted
+ * state (its name gains the DND phrase — web-rule 240). Error path: a failed
  * PATCH rolls the switch back (optimistic).
  */
 
@@ -51,6 +53,9 @@ const PREFS = {
 };
 
 type Page = import('@playwright/test').Page;
+
+/** The rail's Inbox link, whose name starts with "Inbox" and carries any state. */
+const inboxLink = (page: Page) => railNav(page).getByRole('link', { name: /^Inbox/ });
 
 interface State {
   dnd: boolean;
@@ -124,9 +129,37 @@ async function setup(page: Page, state: State) {
 }
 
 test.describe('Account-wide Do Not Disturb (#1707)', () => {
-  test('toggling DND PATCHes the setting and the bell reflects the muted state', async ({
-    page,
-  }) => {
+  test('toggling DND PATCHes the setting', async ({ page }) => {
+    const state: State = { dnd: false, patches: [], failPatch: false };
+    await setup(page, state);
+    await page.goto('/me/settings/notifications');
+
+    // Gate on the page having rendered before touching shell chrome.
+    const dndSwitch = page.getByRole('switch', { name: 'Do Not Disturb' });
+    await expect(dndSwitch).toBeVisible();
+    await expect(dndSwitch).toHaveAttribute('aria-checked', 'false');
+
+    // The Inbox link starts in the plain (non-DND) state.
+    await expect(inboxLink(page)).toHaveAccessibleName('Inbox');
+
+    await dndSwitch.click();
+
+    // The setting is PATCHed with dnd_enabled: true.
+    await expect.poll(() => state.patches.length).toBeGreaterThan(0);
+    expect(state.patches[0]).toEqual({ dnd_enabled: true });
+    await expect(dndSwitch).toHaveAttribute('aria-checked', 'true');
+
+    // Toggling back off reverts the switch and leaves the link plain.
+    await dndSwitch.click();
+    await expect.poll(() => state.patches.length).toBe(2);
+    expect(state.patches[1]).toEqual({ dnd_enabled: false });
+    await expect(dndSwitch).toHaveAttribute('aria-checked', 'false');
+    await expect(inboxLink(page)).toHaveAccessibleName('Inbox');
+  });
+
+  test('the bell reflects the muted state', async ({ page }) => {
+    // Only the previous layout has a Do Not Disturb mark in the chrome (#5638).
+    await pinShellV1(page);
     const state: State = { dnd: false, patches: [], failPatch: false };
     await setup(page, state);
     await page.goto('/me/settings/notifications');
@@ -168,9 +201,8 @@ test.describe('Account-wide Do Not Disturb (#1707)', () => {
     await dndSwitch.click();
 
     // Optimistic flip reverts once the PATCH 500s — the switch ends back at off
-    // and the bell never enters the DND state.
+    // and the Inbox link never enters the DND state.
     await expect(dndSwitch).toHaveAttribute('aria-checked', 'false');
-    await expect(page.getByRole('button', { name: 'Notifications' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Do Not Disturb on/ })).toHaveCount(0);
+    await expect(inboxLink(page)).toHaveAccessibleName('Inbox');
   });
 });

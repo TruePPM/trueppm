@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/Button';
 import { LogoMark } from '@/components/Icons';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { recordDismissal, shouldShowInstallNudge } from './installNudgePolicy';
 
 /** iOS's Share glyph (a square with an arrow out of the top), as Safari draws it. */
@@ -31,15 +32,19 @@ function IosShareGlyph({ className }: { className?: string }) {
  * Safari, outside the installed app, until dismissed (see installNudgePolicy).
  *
  * Non-modal on purpose: a `region` that takes no focus and blocks nothing, floated
- * above the page (fixed, so the shell layout is untouched) and kept above the
- * home indicator with the safe-area inset. Buttons are 44px tall (WCAG 2.5.8 and
- * Apple's touch-target guidance).
+ * above the page (fixed, so the shell layout is untouched), above the phone's
+ * bottom bar (`--bottom-bar-height`) and the home indicator, and below sheets,
+ * scrims and dialogs (`z-30` vs their `z-40`/`z-50`) so it never covers their
+ * buttons. Hidden while offline: the card would sit over My Work's offline log
+ * button, and installing is not the thing to do then. Buttons are 44px tall
+ * (WCAG 2.5.8 and Apple's touch-target guidance).
  */
 export function PwaInstallPrompt({ eligible }: { eligible?: boolean }) {
   const [visible, setVisible] = useState(() => eligible ?? shouldShowInstallNudge());
   const [expanded, setExpanded] = useState(false);
   const titleId = useId();
   const stepsRef = useRef<HTMLOListElement>(null);
+  const online = useOnlineStatus();
 
   // "Show me how" unmounts itself, so move focus to the steps it revealed rather
   // than letting it fall to <body> (WCAG 2.4.3).
@@ -47,7 +52,7 @@ export function PwaInstallPrompt({ eligible }: { eligible?: boolean }) {
     if (expanded) stepsRef.current?.focus();
   }, [expanded]);
 
-  if (!visible) return null;
+  if (!visible || !online) return null;
 
   const dismiss = () => {
     recordDismissal();
@@ -57,7 +62,7 @@ export function PwaInstallPrompt({ eligible }: { eligible?: boolean }) {
   return (
     <section
       aria-labelledby={titleId}
-      className="fixed inset-x-4 bottom-[max(calc(1rem+env(safe-area-inset-bottom)),calc(var(--offline-banner-top,0px)+8px))] z-[60] mx-auto max-w-md rounded-card border border-neutral-border bg-neutral-surface-raised p-4 text-neutral-text-primary shadow-pop"
+      className="fixed inset-x-4 bottom-[max(calc(1rem+env(safe-area-inset-bottom)),calc(var(--offline-banner-top,0px)+8px),calc(var(--bottom-bar-height,0px)+8px))] z-30 mx-auto max-w-md rounded-card border border-neutral-border bg-neutral-surface-raised p-4 text-neutral-text-primary shadow-pop"
       data-testid="pwa-install-prompt"
     >
       <div className="flex items-start gap-3">
@@ -104,7 +109,8 @@ export function PwaInstallPrompt({ eligible }: { eligible?: boolean }) {
             <span className="font-mono">3.</span>
             <span>
               Open TruePPM from your Home Screen. It runs full-screen and opens without a signal.
-              Changes made offline are kept only while the app stays open.
+              Time you log and task status changes you make offline are saved and sent when you
+              reconnect.
             </span>
           </li>
         </ol>

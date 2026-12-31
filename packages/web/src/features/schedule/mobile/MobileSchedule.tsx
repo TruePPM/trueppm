@@ -92,7 +92,7 @@ export interface MobileScheduleProps {
    * Schedule's own two toggles narrow the list (summaries stay so each row keeps
    * its phase), Today scrolls to and
    * focuses the first row still running on or after today, and the legend is
-   * drawn above the list. The toolbar carries Add task, so the header's own
+   * drawn above the list. The toolbar carries Add item, so the header's own
    * "+ Task" steps aside.
    */
   /** Each row's delivery mode, rolled up, and the mode a row without a chip is in. */

@@ -1,11 +1,10 @@
-import axios from 'axios';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { SeedUnconfirmedNote } from './SeedUnconfirmedNote';
 import { useFeatureFlag } from '@/lib/featureFlags';
 import { SHELL_V2_FLAG } from '@/features/shell2/ShellGate';
 import { ProjectOverview2 } from '@/features/project/ProjectOverview2';
 import { fmtUtcMedium, fmtUtcShort } from '@/lib/formatUtcDate';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useProject } from '@/hooks/useProject';
@@ -14,13 +13,18 @@ import { isTabVisibleForMethodology } from '@/features/shell/methodologyTabs';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useCanRunMonteCarlo, MC_RUN_ROLE_NOTE } from '@/hooks/useCanRunMonteCarlo';
-import { ROLE_ADMIN, ROLE_SCHEDULER, canCommitPlan } from '@/lib/roles';
-import { useCommitProject } from '@/hooks/useProjectMutations';
-import { commitRefusalMessage } from '@/hooks/commitRefusal';
+import { ROLE_ADMIN, ROLE_SCHEDULER } from '@/lib/roles';
 import { CommitPlanConfirmDialog } from '@/features/project/CommitPlanConfirmDialog';
+import { useCommitPlan } from '@/features/project/useCommitPlan';
+import {
+  AttentionPanel,
+  TASK_ROW_LINK_CLASS,
+  taskDetailPath,
+  useProjectAttention,
+  type AttentionItem,
+} from '@/features/project/AttentionPanel';
 import { ChangesetIndicator } from '@/features/schedule/ChangesetIndicator';
 import { DRAFT_EXCLUSION_SENTENCE } from '@/features/project/draftExclusion';
-import { toast } from '@/components/Toast/toast';
 import { apiClient } from '@/api/client';
 import { fetchAllPages } from '@/api/pagination';
 import { QueryErrorState } from '@/components/QueryErrorState';
@@ -44,7 +48,6 @@ import { MonteCarloHistogram } from '@/features/schedule/MonteCarloHistogram';
 import { ImportProvenanceSection } from '@/features/project/ImportProvenanceSection';
 import { SprintForecastWidget } from '@/features/project/SprintForecastWidget';
 import { BlockedRollupPanel } from '@/features/blocker/BlockedRollupPanel';
-import { CheckIcon } from '@/components/Icons';
 import {
   rankOverviewMetrics,
   focusHeading,
@@ -52,7 +55,6 @@ import {
   type OverviewMetric,
 } from '@/features/project/overviewMetrics';
 import { AddedTimeCard } from '@/features/project/AddedTimeCard';
-import type { CapacitySource } from '@/features/resource/resourceUtils';
 import { BaselineDriftSummary } from '@/features/project/BaselineDriftSummary';
 import {
   addedTimePresentation,
@@ -103,22 +105,6 @@ const SCHEDULE_HEALTH_LABEL: Record<OverviewData['schedule_health'], string> = {
   ...HEALTH_BAND_LABEL,
   unknown: 'Unknown',
 };
-
-interface AttentionItem {
-  severity: 'critical' | 'warning' | 'info';
-  type: 'critical_task_late' | 'unassigned_approaching' | 'baseline_drift' | 'overallocation';
-  task_id: string | null;
-  task_name: string;
-  assignee_name: string | null;
-  date: string | null;
-  detail: string;
-  link_target: unknown;
-  /** `overallocation` items only, null on the rest: the load, its day, and the capacity it exceeds. */
-  peak_units?: string | null;
-  peak_date?: string | null;
-  max_units?: string | null;
-  max_units_source?: CapacitySource | null;
-}
 
 interface MyTask {
   id: string;
@@ -210,19 +196,6 @@ function useProjectOverview(projectId: string | undefined) {
   });
 }
 
-function useProjectAttention(projectId: string | undefined) {
-  return useQuery<AttentionItem[]>({
-    queryKey: ['project-attention', projectId],
-    queryFn: async () => {
-      const res = await apiClient.get<{ items: AttentionItem[] }>(
-        `/projects/${projectId}/attention/`,
-      );
-      return res.data.items;
-    },
-    enabled: !!projectId,
-  });
-}
-
 function useMyTasks(projectId: string | undefined) {
   return useQuery<MyTask[]>({
     queryKey: ['project-my-tasks', projectId],
@@ -260,82 +233,13 @@ interface ProjectHeaderProps {
 
 function ProjectHeader({ overview, projectId, showCriticalPath }: ProjectHeaderProps) {
   const [statusDialogOpen, setStatusDialogOpen] = useState(false);
-  const [commitDialogOpen, setCommitDialogOpen] = useState(false);
   const { data: project } = useProject(projectId);
   const { role } = useCurrentUserRole(projectId);
-  const commitProject = useCommitProject(projectId);
-  const queryClient = useQueryClient();
-  // Where focus goes once the Commit trigger stops existing. `useFocusTrap` restores
-  // the element that opened it, but a *successful* commit unmounts that element in the
-  // same beat the sheet closes, so the restore lands on a detached node and focus falls
-  // to <body> — the top of the document, right after the one action the user came for
-  // (web-rule 206's unmounting-trigger clause, WCAG 2.4.3). Update Status is the
-  // neighbour that survives the lifecycle flip and becomes the cluster's last control.
+  // Update Status is the neighbour that survives the lifecycle flip and becomes the
+  // cluster's last control, so it takes focus once Commit unmounts.
   const statusButtonRef = useRef<HTMLButtonElement>(null);
-  const restoreFocusAfterCommit = useRef(false);
-
-  // The draft lifecycle (#2962, #3129). Strict equality against 'draft', never a
-  // falsy check: `lifecycle` is absent on a response cached before #3129, and
-  // treating absent as draft would offer Commit on an already-committed plan.
-  const isDraft = project?.lifecycle === 'draft';
-  // Admin+ per ADR-0773's matrix row, which the endpoint now enforces (#3129).
-  // Everyone sees the Draft pill; only Admin+ gets the button — a Team Member
-  // needs to know the plan has not been agreed to, not to be offered the act.
-  const canCommit = canCommitPlan(role);
-
-  function handleCommit() {
-    if (!navigator.onLine) {
-      // Never queue this optimistically. Commit is one-way and server-authoritative:
-      // an offline "success" the server later refuses would tell the PM the anchor
-      // is laid down when it is not. Same guard as BaselineTab's capture.
-      toast.error("You're offline — committing needs a connection.");
-      return;
-    }
-    commitProject.mutate(undefined, {
-      onSuccess: (result) => {
-        restoreFocusAfterCommit.current = true;
-        setCommitDialogOpen(false);
-        toast.success(
-          `Plan committed — ${result.baseline_name} captured from ${result.task_count} ` +
-            `task${result.task_count === 1 ? '' : 's'} across ${result.assigned_resource_count} ` +
-            `assigned ${result.assigned_resource_count === 1 ? 'resource' : 'resources'}.`,
-        );
-      },
-      onError: (error) => {
-        // A 409 means someone else committed while this sheet was open; a 422 means the
-        // program's schedule cannot be computed, so v1 has no dates. Retrying clears
-        // neither, so say what happened and close — the `onSuccess` cache
-        // invalidation does not run on an error path, so refetch the project
-        // explicitly or the button keeps offering an act the server will refuse.
-        const refusal = commitRefusalMessage(error);
-        if (refusal !== null) {
-          // Only a 409 makes the button disappear. After a 422 the project is still a
-          // draft, so the effect would return early and leave the flag armed for a later
-          // commit by someone else to move focus onto the status button.
-          if (axios.isAxiosError(error) && error.response?.status === 409) {
-            restoreFocusAfterCommit.current = true;
-          }
-          setCommitDialogOpen(false);
-          toast.error(refusal);
-          void queryClient.invalidateQueries({ queryKey: ['project', projectId] });
-          return;
-        }
-        toast.error("Couldn't commit the plan — try again.");
-      },
-    });
-  }
-  // Deliberately keyed on the trigger being *gone* rather than on the sheet closing:
-  // Cancel and Escape leave the Commit button mounted, and the trap has already put
-  // focus back on it — stealing that would be the same bug pointed the other way. The
-  // lifecycle refetch lands a render or two after the sheet closes, so this waits for
-  // it rather than firing on the close alone.
-  useEffect(() => {
-    if (!restoreFocusAfterCommit.current || commitDialogOpen) return;
-    if (isDraft && canCommit) return;
-    restoreFocusAfterCommit.current = false;
-    statusButtonRef.current?.focus();
-  }, [commitDialogOpen, isDraft, canCommit]);
-
+  const commit = useCommitPlan(projectId, statusButtonRef);
+  const { isDraft, canCommit } = commit;
   // Server gates the `health` field to Admin+ (ProjectSerializer.validate); role
   // is null while the membership query loads, so gate pessimistically to avoid a
   // flash of an editable Save action.
@@ -442,8 +346,8 @@ function ProjectHeader({ overview, projectId, showCriticalPath }: ProjectHeaderP
           {isDraft && canCommit && (
             <button
               type="button"
-              onClick={() => setCommitDialogOpen(true)}
-              disabled={commitProject.isPending}
+              onClick={commit.open}
+              disabled={commit.isPending}
               /* `focus:`, not `focus-visible:` — rule 4's standalone-trigger carve-out.
                  Firefox and desktop Safari do not match :focus-visible on pointer-driven
                  focus of a button, and this trigger is specifically one the focus trap
@@ -467,13 +371,11 @@ function ProjectHeader({ overview, projectId, showCriticalPath }: ProjectHeaderP
       <p className="text-xs text-neutral-text-secondary">{subtitle}</p>
       {isDraft && <p className="text-xs text-neutral-text-secondary">{DRAFT_EXCLUSION_SENTENCE}</p>}
 
-      {commitDialogOpen && (
+      {commit.dialogOpen && (
         <CommitPlanConfirmDialog
-          isPending={commitProject.isPending}
-          onCancel={() => {
-            if (!commitProject.isPending) setCommitDialogOpen(false);
-          }}
-          onConfirm={handleCommit}
+          isPending={commit.isPending}
+          onCancel={commit.cancel}
+          onConfirm={commit.confirm}
         />
       )}
 
@@ -636,118 +538,6 @@ function KpiSkeleton() {
 // ---------------------------------------------------------------------------
 // Shared task-row link
 // ---------------------------------------------------------------------------
-
-// The Overview task-list panels (Attention, My tasks, Critical path) each render
-// task rows that must drill into the task's full-page detail view — the same
-// `/projects/:id/tasks/:taskId` route the KPI "Next milestone" card already links
-// to via `KpiCard`. The affordance mirrors that card: rule-4 focus ring, rule-181
-// hover-lift via border + translate (never a shadow, rule 1), and a rule-5 44px
-// touch-target floor. A row whose task id is unknown (e.g. an overallocation
-// attention item spanning no single task) stays a non-interactive static read.
-const TASK_ROW_LINK_CLASS =
-  'transition-[transform,border-color] motion-safe:hover:-translate-y-px ' +
-  'hover:border-brand-primary/60 focus-visible:outline-none focus-visible:ring-2 ' +
-  'focus-visible:ring-brand-primary focus-visible:ring-offset-1';
-
-function taskDetailPath(projectId: string, taskId: string): string {
-  return `/projects/${projectId}/tasks/${taskId}`;
-}
-
-// ---------------------------------------------------------------------------
-// Attention panel
-// ---------------------------------------------------------------------------
-
-const ATTENTION_ICONS: Record<AttentionItem['type'], string> = {
-  critical_task_late: '🔴',
-  unassigned_approaching: '🟡',
-  baseline_drift: '🟠',
-  overallocation: '🟡',
-};
-
-interface AttentionPanelProps {
-  items: AttentionItem[];
-  projectId: string;
-}
-
-// Severity dot colors mirror the design mockup (mockups-pages.jsx OverviewBody
-// attention rows). The icon glyph remains as a screen-reader-friendly fallback
-// when the severity color alone could fail WCAG 1.4.1.
-const SEVERITY_DOT_CLASS: Record<AttentionItem['severity'], string> = {
-  critical: 'bg-semantic-critical',
-  warning: 'bg-semantic-at-risk',
-  info: 'bg-brand-primary',
-};
-
-function AttentionPanel({ items, projectId }: AttentionPanelProps) {
-  if (items.length === 0) {
-    return (
-      <div
-        className="flex items-center gap-2 px-4 py-3 rounded-card border border-semantic-on-track/30
-          bg-semantic-on-track-bg text-sm text-semantic-on-track"
-        role="status"
-      >
-        <CheckIcon className="inline-block h-3 w-3 align-[-0.125em]" aria-hidden="true" />
-        No items need attention right now.
-      </div>
-    );
-  }
-
-  // Grid card styling is shared by the interactive (linked) and static (no
-  // task_id) forms so the two read identically apart from the link affordance.
-  const cardClass =
-    'grid grid-cols-[10px_1fr_auto] gap-3 items-start px-4 py-3 rounded-card ' +
-    'border border-neutral-border bg-neutral-surface-raised text-sm min-h-[44px]';
-
-  return (
-    <ul className="flex flex-col gap-2" aria-label="Items needing attention">
-      {items.map((item, i) => {
-        const body = (
-          <>
-            {/* Severity dot — colour conveys severity, aria-label conveys severity in words */}
-            <span
-              className={`mt-1.5 w-2.5 h-2.5 rounded-full ${SEVERITY_DOT_CLASS[item.severity]}`}
-              role="img"
-              aria-label={`${item.severity} severity`}
-            />
-            <span className="flex flex-col min-w-0">
-              <span className="text-neutral-text-primary truncate flex items-center gap-1.5">
-                <span aria-hidden="true" className="text-xs">
-                  {ATTENTION_ICONS[item.type]}
-                </span>
-                {item.task_name}
-              </span>
-              <span className="text-xs text-neutral-text-secondary">{item.detail}</span>
-            </span>
-            {item.date && (
-              <span className="text-xs text-neutral-text-secondary tppm-mono whitespace-nowrap pt-0.5">
-                {fmtUtcShort(item.date)}
-              </span>
-            )}
-          </>
-        );
-
-        // A single task can surface under more than one attention type
-        // (e.g. critical_task_late AND baseline_drift), so task_id alone is
-        // not unique — compose type + index in so keys never collide.
-        return (
-          <li key={`${item.task_id ?? 'none'}-${item.type}-${i}`}>
-            {item.task_id ? (
-              <Link
-                to={taskDetailPath(projectId, item.task_id)}
-                aria-label={`${item.task_name}: ${item.detail}. View task.`}
-                className={`${cardClass} ${TASK_ROW_LINK_CLASS}`}
-              >
-                {body}
-              </Link>
-            ) : (
-              <div className={cardClass}>{body}</div>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // My tasks panel

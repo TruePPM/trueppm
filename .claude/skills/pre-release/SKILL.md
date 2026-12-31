@@ -289,7 +289,7 @@ Run in parallel:
 
 ### `frontend`
 Run in parallel:
-1. **ux-review** *(Sonnet)* — Full frontend codebase review against the TruePPM design system in `docs/design/v2-golden-standard.md` and `packages/web/CLAUDE.md` (the `brand` skill points to both). Check all components, layouts, modals, pages, and the schedule canvas for design system compliance, mobile-first behaviour, and offline-state handling. Owns design-system/token compliance and interaction-state consistency; defer WCAG SC findings (ARIA semantics, contrast ratios) to `accessibility`.
+1. **ux-review** *(Sonnet)* — Full frontend codebase review against the TruePPM design system in the `brand` skill, ADR-1298 and `packages/web/CLAUDE.md`. The v1 shell is a frozen opt-out (ADR-1774); do not review it for design. Check all components, layouts, modals, pages, and the schedule canvas for design system compliance, mobile-first behaviour, and offline-state handling. Owns design-system/token compliance and interaction-state consistency; defer WCAG SC findings (ARIA semantics, contrast ratios) to `accessibility`.
 2. **broadcast-check** *(Sonnet)* — Full audit of all write operations (create, update, delete, move, schedule recalculation) on board-scoped and project-scoped resources. Verify `broadcast_board_event()` is correctly wired, deferred with `transaction.on_commit()`, and that the frontend socket handler exists for every event type.
 
 ### `accessibility`

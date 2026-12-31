@@ -4,6 +4,7 @@ import { renderWithRouter } from '@/test/utils';
 import { setFeatureFlag } from '@/lib/featureFlags';
 import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
 import { areaForPath } from '@/lib/capabilities';
+import { registry } from '@/lib/widget-registry';
 import { PeoplePage } from './PeoplePage';
 
 const areas = vi.hoisted(() => ({ off: [] as string[] }));
@@ -203,5 +204,19 @@ describe('PeoplePage', () => {
     renderWithRouter(<PeoplePage />, { initialEntries: ['/people?view=grants'] });
     expect(screen.queryByText('grants-surface')).toBeNull();
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Only workspace admins');
+  });
+
+  it('hosts the nav.portfolio_section slot: nothing until something registers (ADR-1298)', () => {
+    const bare = renderWithRouter(<PeoplePage />, { initialEntries: ['/people'] });
+    expect(screen.queryByText('ee-portfolio-slot')).toBeNull();
+    bare.unmount();
+
+    registry.register('nav.portfolio_section', {
+      id: 'test-portfolio-slot',
+      priority: 10,
+      component: () => <a href="/portfolio">ee-portfolio-slot</a>,
+    });
+    renderWithRouter(<PeoplePage />, { initialEntries: ['/people'] });
+    expect(screen.getByRole('link', { name: 'ee-portfolio-slot' })).toBeInTheDocument();
   });
 });

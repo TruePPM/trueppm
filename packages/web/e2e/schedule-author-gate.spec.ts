@@ -16,7 +16,9 @@
  * re-derived the gate from the ordinal, which is the exact regression to catch.
  */
 import { test, expect } from './fixtures/coverage';
-import { setupAuth, setupApiMocks, setupCatchAll, useFullToolbar } from './fixtures';
+import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { openScheduleMore, scheduleToolbar } from './fixtures/shell2';
+import { expectScheduleMode } from './fixtures/schedule-mode';
 
 const FIXTURE_PROJECT_ID = 'e2e-authgate-0000-0000-0000-000000003034';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}/schedule`;
@@ -58,16 +60,6 @@ const FIXTURE_TASKS = [
 ];
 
 test.describe('Schedule authoring gate — can_author (#3034)', () => {
-  // Both tests below reason about the mode pills, and since #3076 the fit
-  // ladder collapses those into a single chip at Playwright's 1280 default.
-  // That matters in BOTH directions: the allowed reader stops finding the pill
-  // it asserts is visible, and — worse — the refused reader's
-  // `toHaveCount(0)` starts passing because the pill was rationed rather than
-  // withheld, which is the one thing this spec exists to tell apart.
-  test.beforeEach(async ({ page }) => {
-    await useFullToolbar(page);
-  });
-
   test('a reader the server refuses gets the View only badge, not the apparatus', async ({
     page,
   }) => {
@@ -83,15 +75,20 @@ test.describe('Schedule authoring gate — can_author (#3034)', () => {
 
     // Gate on a "the page rendered" signal before asserting on absence: an
     // absence assertion passes trivially against a page that has not painted.
-    await expect(page.getByTestId('schedule-view-only')).toBeVisible();
-
-    // Nothing that would let this reader start authoring.
-    // One control since #3263 — so one absence to assert, not two.
-    await expect(page.getByTestId('schedule-mode-chip')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: '+ Milestone' })).toHaveCount(0);
-
-    // …but the schedule itself still reads. This hides authoring, not data.
     await expect(page.getByText('Foundation').first()).toBeVisible();
+    await expect(scheduleToolbar(page)).toBeVisible();
+
+    // Nothing that would let this reader start authoring: no Add task button, and
+    // no authoring row in the More menu. Read acts may stay.
+    await expect(page.getByRole('button', { name: /^Add item/ })).toHaveCount(0);
+    const menu = await openScheduleMore(page);
+    await expect(menu.getByRole('menuitem', { name: /^Switch to .* mode$/ })).toHaveCount(0);
+    await expect(menu.getByRole('menuitem', { name: 'Add milestone' })).toHaveCount(0);
+    await expect(menu.getByRole('menuitem', { name: 'Add phase' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    // …and the reader is told why.
+    await expect(page.getByTestId('schedule-view-only')).toBeVisible();
   });
 
   test('a reader the server allows keeps the full authoring apparatus', async ({ page }) => {
@@ -105,7 +102,8 @@ test.describe('Schedule authoring gate — can_author (#3034)', () => {
 
     await page.goto(BASE_URL);
 
-    await expect(page.getByTestId('schedule-mode-chip')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Add item/ })).toBeVisible();
+    await expectScheduleMode(page, 'author');
     await expect(page.getByTestId('schedule-view-only')).toHaveCount(0);
   });
 });

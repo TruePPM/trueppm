@@ -59,7 +59,7 @@ export function OfflineChangesPanel() {
                   type="button"
                   onClick={() => void retryOutboxEntry(e.id)}
                   className="h-11 rounded-control border border-neutral-border bg-neutral-surface px-3 text-sm
-                    text-neutral-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary md:h-8"
+                    text-neutral-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary [@media(pointer:fine)]:md:h-8"
                 >
                   {e.state === 'expired' ? 'Send anyway' : 'Try again'}
                 </button>
@@ -68,7 +68,7 @@ export function OfflineChangesPanel() {
                 type="button"
                 onClick={() => void discardOutboxEntry(e.id)}
                 className="h-11 rounded-control px-3 text-sm text-neutral-text-secondary
-                  focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary md:h-8"
+                  focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary [@media(pointer:fine)]:md:h-8"
               >
                 Discard
               </button>

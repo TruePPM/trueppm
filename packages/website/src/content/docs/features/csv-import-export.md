@@ -397,12 +397,14 @@ already exists.
 **Starting from a spreadsheet.** Choose **Create & import spreadsheet** in the
 new-project flow. TruePPM creates the project and opens the wizard on arrival, so
 you go from "I have a plan in Excel" to mapping columns without stopping at an
-empty project in between. The same option is offered as **Import a spreadsheet**
-on the sidebar and the My Work screen when you have no projects yet — the two
-places you land as a brand-new user.
+empty project in between. When you have no projects yet, the **My Work** screen
+offers the same thing as **Import from a spreadsheet**, and the previous layout's sidebar
+does too. In the new layout that ships in 0.5, a brand-new user lands on **Home**, which
+will offer it as well.
 
 **Importing into a project you already have.** Open its **Schedule**, then
-**Actions → Import from spreadsheet (CSV/Excel)…**.
+**More → Import from spreadsheet (CSV/Excel)…** (**Actions** in 0.4 and the previous
+layout).
 
 Both routes open the same wizard. The import always needs a project to import
 *into*, which is why the first route creates one for you rather than deferring it

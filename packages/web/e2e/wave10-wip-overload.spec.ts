@@ -7,6 +7,7 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { boardColumn, openBoardOptions } from './fixtures/shell2';
 
 const PROJECT_ID = 'e2e-wip-00000000-0000-0000-0000-000000000070';
 const BASE_URL = `/projects/${PROJECT_ID}/board`;
@@ -146,23 +147,28 @@ async function setupCommon(page: import('@playwright/test').Page) {
   });
 }
 
+/** Shell v2 has no "Move to…" card menu on a desktop: Space picks the card up, an arrow picks the column. */
+async function moveDraftIntoInProgress(page: import('@playwright/test').Page) {
+  const card = page.locator('[data-board2-card="task-c"]');
+  await expect(card).toBeVisible({ timeout: 15_000 });
+  await card.focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+}
+
 test.describe('Wave 10 — WIP-limit overload detection', () => {
   test('renders the over-limit chip on a column whose count exceeds its WIP limit', async ({
     page,
   }) => {
     await setupCommon(page);
     await page.goto(BASE_URL);
-    // Wait for the board to leave its loading state — TanStack Query needs
-    // a tick after the route mocks resolve before the columns paint. The
-    // loading skeleton is a role="status" node named "Loading board…" with no
-    // visible text, so gate on that node detaching (getByText would read
-    // count-0 before the board even mounts and resolve vacuously).
-    await expect(page.getByRole('status', { name: /Loading board/i })).toHaveCount(0, {
-      timeout: 15_000,
-    });
-    // IN_PROGRESS has 2 leaves and wip_limit=1 → over-limit chip.
-    await expect(page.getByLabel(/2 of 1 WIP limit, over limit/i)).toBeVisible();
-    await expect(page.getByText(/2\/1 — over WIP limit/i)).toBeVisible();
+    // A column name is drawn once the board's reads resolve.
+    await expect(boardColumn(page, 'In Progress')).toBeVisible({ timeout: 15_000 });
+    // IN_PROGRESS has 2 leaves and wip_limit=1: the column head says so in words.
+    const head = page.getByTestId('board2-colhead-IN_PROGRESS');
+    await expect(head.getByRole('img', { name: '2 cards' })).toBeVisible();
+    await expect(head).toContainText('▲ WIP 2/1 over limit');
   });
 
   test('move-to a WIP-breached column shows a styled confirm; declining cancels the move (#2050)', async ({
@@ -191,11 +197,8 @@ test.describe('Wave 10 — WIP-limit overload detection', () => {
 
     await page.goto(BASE_URL);
 
-    // Open the TO DO card's overflow menu and try to move it to IN PROGRESS.
-    const trigger = page.getByLabel(/Actions for Draft FAT plan/i);
-    await trigger.click();
-    await page.getByRole('menuitem', { name: /^Move to/i }).click();
-    await page.getByRole('menuitem', { name: /In Progress/i }).click();
+    // Try to move the TO DO card into IN PROGRESS.
+    await moveDraftIntoInProgress(page);
 
     // The styled alertdialog names the column and its breached limit.
     const dialog = page.getByRole('alertdialog');
@@ -232,20 +235,19 @@ test.describe('Wave 10 — WIP-limit overload detection', () => {
     });
 
     await page.goto(BASE_URL);
-    await expect(page.getByRole('status', { name: /Loading board/i })).toHaveCount(0, {
-      timeout: 15_000,
-    });
+    await expect(boardColumn(page, 'In Progress')).toBeVisible({ timeout: 15_000 });
 
-    // Turn OFF "Show WIP limits" in the More menu.
-    await page.getByRole('button', { name: 'More board controls' }).click();
-    await page.getByLabel('Show WIP limits').uncheck();
+    // Turn OFF the "WIP limits" display toggle in the board options menu.
+    const menu = await openBoardOptions(page);
+    const toggle = menu.getByRole('menuitemcheckbox', { name: 'WIP limits' });
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
     await page.keyboard.press('Escape');
+    await expect(page.getByTestId('board2-colhead-IN_PROGRESS')).not.toContainText('WIP 2/1');
 
-    // Move-to the breached column — the styled confirm must still appear.
-    const trigger = page.getByLabel(/Actions for Draft FAT plan/i);
-    await trigger.click();
-    await page.getByRole('menuitem', { name: /^Move to/i }).click();
-    await page.getByRole('menuitem', { name: /In Progress/i }).click();
+    // Move into the breached column: the styled confirm must still appear.
+    await moveDraftIntoInProgress(page);
 
     const dialog = page.getByRole('alertdialog');
     await expect(dialog).toBeVisible();
@@ -276,11 +278,7 @@ test.describe('Wave 10 — WIP-limit overload detection', () => {
     });
 
     await page.goto(BASE_URL);
-
-    const trigger = page.getByLabel(/Actions for Draft FAT plan/i);
-    await trigger.click();
-    await page.getByRole('menuitem', { name: /^Move to/i }).click();
-    await page.getByRole('menuitem', { name: /In Progress/i }).click();
+    await moveDraftIntoInProgress(page);
 
     const dialog = page.getByRole('alertdialog');
     await expect(dialog).toBeVisible();

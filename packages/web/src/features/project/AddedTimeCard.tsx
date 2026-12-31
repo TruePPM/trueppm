@@ -1,6 +1,8 @@
 import { Link } from 'react-router';
 
 import { ForecastBasisHelp } from '@/features/schedule/ForecastBasisHelp';
+import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
+import { useFeatureFlag } from '@/lib/featureFlags';
 import {
   ADDED_TIME_LABEL,
   ADDED_TIME_LABEL_QUALIFIED,
@@ -69,6 +71,14 @@ interface AddedTimeCardProps {
 
 const CARD_BASE =
   'flex flex-col gap-2 p-5 rounded-card border bg-neutral-surface-raised min-w-0 overflow-hidden';
+
+/**
+ * The view a forecast link opens. Shell v2 moved the Run action off the
+ * Schedule onto its own Forecast page (#4758).
+ */
+function useForecastView(): 'forecast' | 'schedule' {
+  return useFeatureFlag(SHELL_V2_FLAG) ? 'forecast' : 'schedule';
+}
 
 /**
  * Label + the contextual-help trigger. The card never explains itself inline; the
@@ -185,9 +195,10 @@ function AddedTimeEmptyCard({
   canRun: boolean;
 }) {
   const isUnmeasurable = presentation.state === 'unmeasurable';
+  const forecastView = useForecastView();
   const action = isUnmeasurable
     ? { label: 'Add estimates', to: base ? `${base}/grid` : undefined }
-    : { label: 'Run forecast', to: base && canRun ? `${base}/schedule` : undefined };
+    : { label: 'Run forecast', to: base && canRun ? `${base}/${forecastView}` : undefined };
 
   return (
     <section
@@ -229,6 +240,7 @@ export function AddedTimeCard({
   planChanged,
   canRun = true,
 }: AddedTimeCardProps) {
+  const forecastView = useForecastView();
   // Empty states are structurally distinct from a measured zero, not just worded
   // differently: no digit, no track, no as-of stamp, and a dashed frame. That is what
   // stops "we have not measured this" from reading as "we measured no risk".
@@ -310,7 +322,7 @@ export function AddedTimeCard({
         )}
         {base && (
           <Link
-            to={`${base}/schedule`}
+            to={`${base}/${forecastView}`}
             className="ml-auto inline-flex items-center min-h-[44px] text-xs font-medium text-brand-primary
               underline-offset-2 hover:underline rounded-control
               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"

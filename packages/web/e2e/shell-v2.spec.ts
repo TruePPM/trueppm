@@ -150,6 +150,24 @@ test.describe('shell v2 (shell_v2 flag)', () => {
       );
     });
 
+    test('the account menu reaches the Timesheet, which the rail does not list', async ({
+      page,
+    }) => {
+      await setup(page);
+      await page.goto(`/projects/${PROJECT_ID}/overview`);
+      await expect(page.getByTestId('shell2')).toBeVisible({ timeout: 10_000 });
+      await expect(rail(page).getByRole('link', { name: 'Timesheet' })).toHaveCount(0);
+
+      await rail(page)
+        .getByRole('button', { name: /Account/ })
+        .click();
+      await page
+        .getByRole('dialog', { name: 'User menu' })
+        .getByRole('link', { name: 'Timesheet' })
+        .click();
+      await expect(page).toHaveURL(/\/me\/timesheet$/);
+    });
+
     for (const shellV2 of [true, false]) {
       test(`Export downloads the project summary${shellV2 ? '' : ' in the default shell'} (#1200)`, async ({
         page,
@@ -300,6 +318,54 @@ test.describe('shell v2 (shell_v2 flag)', () => {
       await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/today$`));
     });
 
+    test('creates a program, and opens the v1 new-project and import dialogs', async ({
+      page,
+    }, testInfo) => {
+      await setup(page);
+      await mockPins(page);
+      let posted: Record<string, unknown> | null = null;
+      await page.route('**/api/v1/programs/', (route) => {
+        if (route.request().method() === 'POST') {
+          posted = route.request().postDataJSON() as Record<string, unknown>;
+          return route.fulfill({
+            status: 201,
+            contentType: 'application/json',
+            body: JSON.stringify(PROGRAM),
+          });
+        }
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ count: 1, next: null, previous: null, results: [PROGRAM] }),
+        });
+      });
+      await page.goto('/work');
+      await expect(page.getByRole('link', { name: 'Programs', exact: true })).toHaveAttribute(
+        'href',
+        '/programs',
+      );
+      await expectNoA11yViolations(page, testInfo);
+
+      await page.getByRole('button', { name: '+ New project' }).click();
+      const newProject = page.getByRole('dialog', { name: 'New project' });
+      await expect(newProject).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(newProject).toBeHidden();
+
+      await page.getByRole('button', { name: 'Import a project from a file' }).click();
+      const importDialog = page.getByRole('dialog', { name: /import/i });
+      await expect(importDialog).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(importDialog).toBeHidden();
+
+      await page.getByRole('button', { name: '+ New program' }).click();
+      const newProgram = page.getByRole('dialog', { name: /program/i });
+      await newProgram.getByRole('textbox', { name: /^name/i }).fill('Field Operations');
+      await newProgram.getByRole('button', { name: 'Create program' }).click();
+      await expect(page).toHaveURL(new RegExp(`/programs/${PROGRAM.id}/projects$`));
+      expect(posted).toMatchObject({ name: 'Field Operations' });
+    });
+
     test('search narrows the tree without losing focus in the box', async ({ page }) => {
       await setup(page);
       await mockPins(page);
@@ -334,6 +400,11 @@ test.describe('shell v2 (shell_v2 flag)', () => {
         page.getByRole('heading', { name: 'No programs or projects yet' }),
       ).toBeVisible();
       await expect(page.getByRole('tree')).toHaveCount(0);
+      for (const name of ['+ New project', '+ New program', 'Import a project from a file']) {
+        await expect(page.getByRole('button', { name })).toBeVisible();
+      }
+      // The rail holds People at this width, so the page does not repeat it.
+      await expect(page.getByRole('main').getByRole('link', { name: /^People/ })).toHaveCount(0);
     });
   });
 
@@ -402,6 +473,45 @@ test.describe('shell v2 (shell_v2 flag)', () => {
       await expect(bar.getByRole('button', { name: 'Search' })).toBeVisible();
       // No rail on a phone, so the account menu rides in the top bar.
       await expect(page.getByRole('button', { name: /Account/ })).toBeVisible();
+    });
+
+    test('Work gives a phone its way to People, which the bottom bar does not hold', async ({
+      page,
+    }) => {
+      await setup(page);
+      await page.route('**/api/v1/me/people-load/**', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            as_of: '2026-03-02T09:00:00Z',
+            window: { start: '2026-03-02', end: '2026-03-15' },
+            weeks: ['2026-03-02', '2026-03-09'],
+            scope: {
+              project_count: 0,
+              withheld_project_count: 0,
+              capacity_withheld_project_count: 0,
+              program_id: null,
+            },
+            people: [],
+            over_allocated_count: 0,
+            reason: 'no_projects',
+            definitions: { load_pct: 'Load', over_allocated_count: 'People over 100%.' },
+          }),
+        }),
+      );
+      await page.goto('/work');
+      const bar = page.getByRole('navigation', { name: 'Primary navigation' });
+      await expect(bar).toBeVisible({ timeout: 10_000 });
+      await expect(bar.getByRole('link', { name: /People/ })).toHaveCount(0);
+
+      const people = page.getByRole('main').getByRole('link', { name: /^People/ });
+      const box = await people.boundingBox();
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+      await people.click();
+      await expect(page).toHaveURL(/\/people$/);
+      await expect(page.getByRole('heading', { name: 'People', level: 1 })).toBeVisible();
+      await expect(page.getByRole('tab', { name: 'Directory' })).toBeVisible();
     });
 
     test('inside a project the tab row is the lens switcher and scrolls rather than wrapping', async ({

@@ -1,5 +1,11 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 Display menu. v2: schedule-v2-toolbar.spec.ts (More).
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 /**
  * Schedule "Display" menu — WBS/Owner column toggles + the Chart section

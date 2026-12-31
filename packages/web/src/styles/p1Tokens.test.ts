@@ -122,6 +122,16 @@ describe.each([
   ['light', light],
   ['dark', dark],
 ] as const)('shell v2 tokens — %s theme', (theme, tokens) => {
+  it('--app-canvas-sheet is surface-1 as an RGB triple, so shared pages match the sheet', () => {
+    const body = scope(theme === 'light' ? /:root,\s*\.theme-light\s*\{/ : /\n\s*\.dark\s*\{/);
+    const triple = /--app-canvas-sheet:\s*(\d+) (\d+) (\d+);/.exec(body);
+    const srgb = oklchToLinearSrgb(tokens['surface-1'])
+      .map(clamp01)
+      .map((v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055))
+      .map((v) => Math.round(v * 255));
+    expect(triple?.slice(1).map(Number)).toEqual(srgb);
+  });
+
   it('defines the full family', () => {
     for (const name of [
       ...SURFACES,

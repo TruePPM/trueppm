@@ -169,6 +169,15 @@ async function setup(page: import('@playwright/test').Page) {
   );
 }
 
+/**
+ * The program Overview draws its lead card only once /programs/:id/rollup/ has answered,
+ * so it is the "page loaded without crashing" signal. Clicking before that races the
+ * bootstrap and was the #1190 detach flake.
+ */
+async function programOverviewLoaded(page: import('@playwright/test').Page) {
+  await expect(page.getByTestId('program-overview2-lead')).toBeVisible();
+}
+
 test.describe('#1179 context-aware "+ New" (desktop)', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -187,12 +196,8 @@ test.describe('#1179 context-aware "+ New" (desktop)', () => {
 
   test('Program context → a single "New project" button opens the project create modal', async ({ page }) => {
     await page.goto(`/programs/${GID}/overview`);
-    // Wait for the overview to finish rendering before clicking the shell-bar control.
-    // The program <h1> renders only after /programs/:id/ (+ its rollup) resolve, so it is a
-    // reliable "page loaded without crashing" signal — clicking before then races the
-    // bootstrap and was the #1190 detach flake.
-    await expect(page.getByRole('heading', { name: 'Delivery Program' })).toBeVisible();
-    // exact:true so this matches the shell-bar control, not the Sidebar's "+ New project".
+    await programOverviewLoaded(page);
+    // exact:true so this matches the top bar's control.
     await page.getByRole('button', { name: 'New project', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: /new project/i });
     await expect(dialog).toBeVisible();
@@ -210,7 +215,7 @@ test.describe('#1179 context-aware "+ New" (desktop)', () => {
     page,
   }) => {
     await page.goto(`/programs/${GID}/overview`);
-    await expect(page.getByRole('heading', { name: 'Delivery Program' })).toBeVisible();
+    await programOverviewLoaded(page);
     await page.getByRole('button', { name: 'New project', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: /new project/i });
     await expect(dialog).toBeVisible();
@@ -276,7 +281,7 @@ test.describe('#1179 context-aware "+ New" (desktop)', () => {
     });
 
     await page.goto(`/programs/${GID}/overview`);
-    await expect(page.getByRole('heading', { name: 'Delivery Program' })).toBeVisible();
+    await programOverviewLoaded(page);
     await page.getByRole('button', { name: 'New project', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: /new project/i });
     await expect(dialog).toBeVisible();
@@ -356,7 +361,7 @@ test.describe('#1179 context-aware "+ New" (desktop)', () => {
     );
 
     await page.goto(`/programs/${GID}/overview`);
-    await expect(page.getByRole('heading', { name: 'Delivery Program' })).toBeVisible();
+    await programOverviewLoaded(page);
     await page.getByRole('button', { name: 'New project', exact: true }).click();
 
     const dialog = page.getByRole('dialog', { name: /new project/i });
@@ -396,7 +401,7 @@ test.describe('#1179 context-aware "+ New" (desktop)', () => {
     });
 
     await page.goto(`/programs/${GID}/overview`);
-    await expect(page.getByRole('heading', { name: 'Delivery Program' })).toBeVisible();
+    await programOverviewLoaded(page);
     await page.getByRole('button', { name: 'New project', exact: true }).click();
 
     const dialog = page.getByRole('dialog', { name: /new project/i });

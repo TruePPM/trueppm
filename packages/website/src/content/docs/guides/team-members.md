@@ -1,16 +1,21 @@
 ---
 title: For Team Members
 description: How TruePPM keeps you focused on your work — board, sprints, tasks, and updates — without PM overhead.
+documentedFor: "0.5"
 ---
 
 You want to know what you're working on, move things forward, and stay in sync with your team. TruePPM is designed to minimize the overhead of project management for people doing the actual work.
 
 ## Already have a login?
 
+:::note[Ships in 0.5]
+The account menu, **Home** and the project header tabs ship in 0.5. In the current release **My Work** is pinned at the top of the left sidebar, and a project's views are in the left rail.
+:::
+
 If your team already runs an instance, you don't need to install or configure
 anything. Get your URL and credentials from your project admin, sign in, and
-go straight to **My Work** (pinned at the top of the left sidebar) or your
-project's **Board** — everything below this section still applies to what you
+go straight to **My Work** (in your account menu; **Home** shows your assigned
+work too) or your project's **Board** (**Deliver → Board**) — everything below this section still applies to what you
 see once you're in, none of it is about setup. The rest of this guide,
 including [evaluating it yourself](#evaluate-it-yourself-5-minutes), is for
 someone standing up their own instance to try TruePPM out — skip it.
@@ -111,9 +116,9 @@ The only question that matters: does this remove a click, or add one? Run these 
 
 2. **Sign in as a team member.** *(local install)* Open `http://localhost:5173` and sign in as **`atlas-tom`** — Tom Becker, Engineer, a **Team Member** on Platform Core and Migration Tooling, carrying work in the active sprint.
 
-3. **Open My Work.** *(local install)* Click **My Work**, pinned at the top of the left sidebar (`/me/work`). Everything assigned to you, across every project, active-sprint tasks first. Update status right here — you never have to open the full project.
+3. **Open My Work.** *(local install)* Open your account menu at the bottom of the left rail and choose **My Work** (`/me/work`). Everything assigned to you, across every project, active-sprint tasks first. Update status right here — you never have to open the full project.
 
-4. **Move a card on the board.** *(local install)* Open a project, then **Deliver → Board** in the left rail, and drag one of your cards to the next column. That one action updates the burndown, the work package, the schedule, and every other open browser. Check it: open **Deliver → Sprints** and the burndown has already redrawn.
+4. **Move a card on the board.** *(local install)* Open a project, then **Deliver → Board** in its header, and drag one of your cards to the next column. That one action updates the burndown, the work package, the schedule, and every other open browser. Check it: open **Deliver → Sprints** and the burndown has already redrawn.
 
 5. **Notice what you don't have to do.** No status report and no project-management vocabulary to learn. Logging time is separate: if your team tracks hours, there is a [weekly timesheet](/features/timesheet/) with a **Submit week** button.
 

@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures/coverage';
+import { pinShellV1 } from './fixtures/shell-pin';
 import { setupCatchAll } from './fixtures/api-mocks';
 
 /**
@@ -100,6 +101,8 @@ async function setup(
 
 test.describe('Program Overview rollup empty state (#4506)', () => {
   test('no KPIs enabled: one configure link, no Enterprise pitch', async ({ page }) => {
+    // Only the previous layout has the Configure rollup link and the no-KPIs message (#5638).
+    await pinShellV1(page);
     await setup(page, {});
     await expect(
       page.getByRole('status').getByText('No KPIs are enabled for this rollup.'),
@@ -112,27 +115,29 @@ test.describe('Program Overview rollup empty state (#4506)', () => {
     page,
   }) => {
     await setup(page, {});
-    const status = page.getByRole('status');
-    await expect(status.getByRole('term').filter({ hasText: 'Lowest health' })).toBeVisible();
-    await expect(status.getByRole('link', { name: 'Atlas Ground Segment' })).toHaveAttribute(
+    const facts = page.getByTestId('program-overview2-pointers');
+    await expect(facts).toContainText('Lowest health');
+    await expect(facts.getByRole('link', { name: 'Atlas Ground Segment' })).toHaveAttribute(
       'href',
       '/projects/e2e-project-00000000-0000-0000-0000-000000000002/overview',
     );
-    await expect(status.getByText('Design freeze')).toBeVisible();
-    await expect(status.getByRole('link', { name: 'Atlas Flight Software' })).toBeVisible();
-    await expect(status.getByRole('link', { name: 'Configure rollup' })).toBeVisible();
+    await expect(facts.getByText('Design freeze')).toBeVisible();
+    await expect(facts.getByRole('link', { name: 'Atlas Flight Software' })).toBeVisible();
+    // Shell v2 has no Configure rollup link yet (#5638); the pinned test above holds it.
   });
 
   test('no KPIs enabled, nothing to name: says so instead of inventing a fact (#4855)', async ({
     page,
   }) => {
     await setup(page, {}, { critical_project: null, next_milestone: null });
-    const status = page.getByRole('status');
-    await expect(status.getByText('No health band yet on your projects')).toBeVisible();
-    await expect(status.getByText('None due on your projects')).toBeVisible();
+    const facts = page.getByTestId('program-overview2-pointers');
+    await expect(facts.getByText('No health band yet on your projects')).toBeVisible();
+    await expect(facts.getByText('None due on your projects')).toBeVisible();
   });
 
   test('KPIs enabled: renders the KPI strip and no Enterprise pitch', async ({ page }) => {
+    // Only the previous layout has the Configure rollup link (#5638).
+    await pinShellV1(page);
     await setup(page, { critical_tasks: { available: true, value: 4 } });
     await expect(page.getByRole('region', { name: 'Program KPIs' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Configure rollup' })).toBeVisible();
@@ -140,6 +145,9 @@ test.describe('Program Overview rollup empty state (#4506)', () => {
   });
 
   test('P80 completion renders as a date that says what it excludes (#4779)', async ({ page }) => {
+    // The v1 KPI card. v2 states the program P80 and what it leaves out in its lead card:
+    // program-overview-v2.spec.ts ("partial rollup names the project the program P80 excludes").
+    await pinShellV1(page);
     await setup(page, {
       p80_completion: {
         available: true,

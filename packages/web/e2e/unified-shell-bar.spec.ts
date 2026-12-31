@@ -8,6 +8,12 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 top bar. v2: shell-v2.spec.ts, shell-v2-status.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const PROJECT_ID = 'e2e-shellbar-0000-0000-0000-000000001204';
 

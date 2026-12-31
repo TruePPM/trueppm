@@ -3815,7 +3815,7 @@ describe('useProjectWebSocket — presence and CPM handlers', () => {
     act(() => {
       useAuthStore.setState({ accessToken: 'tok', isAuthenticated: true });
       useSchedulerStore.setState({ isRecalculating: true, cpmError: null, recalcSeq: 0 });
-      usePresenceStore.setState({ users: {} });
+      usePresenceStore.getState().reset();
     });
     qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   });
@@ -3825,7 +3825,7 @@ describe('useProjectWebSocket — presence and CPM handlers', () => {
     act(() => {
       useAuthStore.setState({ accessToken: null, isAuthenticated: false });
       useSchedulerStore.setState({ isRecalculating: false, cpmError: null, recalcSeq: 0 });
-      usePresenceStore.setState({ users: {} });
+      usePresenceStore.getState().reset();
     });
   });
 

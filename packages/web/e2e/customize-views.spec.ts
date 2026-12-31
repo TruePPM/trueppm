@@ -1,5 +1,11 @@
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll, type UserFixture } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 Views menu. v2's dialog: project-views-seed.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 /**
  * Customize views — per-user nav visibility (issue #220, ADR-0139). Since #1680 the

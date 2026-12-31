@@ -11,6 +11,12 @@
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { setupTaskStore } from './fixtures/task-store';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 card windowing. v2 folds Done instead (board-v2.spec.ts).
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const FIXTURE_PROJECT_ID = 'e2e-ceil-00000000-0000-0000-0000-000000001538';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}`;

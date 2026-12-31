@@ -19,7 +19,7 @@ appear for the view you are on, for a view you have hidden, or (for the Board) o
 summary, an epic, an on-hold task or a backlog task. A filter, a hidden column, or the Queue layout (which lists only recently finished work)
 can still leave the card off the page; clear the filter or change the layout to see it. Unsaved edits will be kept until you save or discard
 them. The Board opens scoped to the task's sprint. A task in no sprint opens it with every
-task on the classic Board, and on the shell v2 Board with a "Sprint: none" filter chip.
+task on the previous layout's Board, and on the shell v2 Board with a "Sprint: none" filter chip.
 Removing the chip will show every task, not only the active sprint's.
 :::
 
@@ -271,15 +271,16 @@ The board also renders from its last successful fetch when you reopen it offline
 ## The redesigned board
 
 :::note[Ships in 0.5]
-The redesigned board below ships in 0.5, with the new shell. In 0.4 the board is the
-one described in the rest of this page.
+The redesigned board below ships in 0.5 as the default. In 0.4, and in the
+previous layout, the board is the one described in the rest of this page.
 :::
 
-With the new shell on, the Board page is rebuilt so the work is on screen first:
+The redesigned Board page is rebuilt so the work is on screen first:
 
 - **One toolbar row**: the **sprint line**, **Filter**, **Group**, **Density**, the **⋯**
   menu, **Backlog** with its count, and **+** to add a card. The **⋯** menu will hold **Card
-  fields**, **WIP limits**, **Collapse Done**, **Collapse all phases**
+  fields**, **WIP limits** (shows or hides them), **Columns & WIP limits…**, **SPI on cards**,
+  **Sort cards by**, **Collapse Done**, **Collapse all phases**
   (<kbd>Shift</kbd>+<kbd>[</kbd>), **Export PDF**, which produces the same PDF as the board
   above from the lanes and filters you are looking at, **Print board**, which sends that
   PDF to your print dialog, and **Recently deleted…**, which opens the project's deleted tasks.
@@ -294,6 +295,8 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   Owner will be able to accept or reject a pending addition there. Removals are a record, with
   nothing to decide. A decided addition will say who decided it, and
   [whether that was the team or an admin](/features/board-sprint-panel/#team-decisions-and-admin-overrides).
+  A date change waiting on a decision will be its own chip, "1 date change waiting". It will open
+  the list of changes, where whoever may decide accepts or declines each one.
 - **The sprint card** will show the goal, the committed and done work, the end date and the
   scope changes, over the board rather than above it. It will open by itself once for each
   person in each sprint, then only when you choose the sprint name. Escape closes it.
@@ -302,6 +305,20 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   the lanes to **Person** (one lane per first assignee, with unowned cards under
   **Unassigned**) or **None**. Work outside every phase goes in a **No phase** lane, and a
   project with no phases opens ungrouped.
+- **Adding a card to a phase**: each phase header will have a **+** that names the card inside
+  that phase. The **+** in the toolbar will ask which **Phase**, with **No phase** as the
+  default, and lists phases that have no cards yet. On a phone, **Add card** in the **⋯** sheet
+  asks the same question.
+- **Named lanes** will split a status column into side-by-side lanes under one column heading,
+  each with its own name, card count and WIP limit. A lane over its limit shows
+  "▲ WIP 3/2". A lane is never drawn narrower than a column may be: a board with more lanes
+  than fit scrolls sideways. See [Named lanes inside a column](#named-lanes-inside-a-column).
+- **Columns & WIP limits…** will open the column settings: each column's name, color, WIP limit
+  and whether it shows. Schedulers and above can change them for everyone; other roles can read
+  them. The same panel will turn custom fields on cards off for you alone.
+- **Sort cards by** will order the cards in each column and in the backlog by **Priority** (the
+  default), **Start date** or **% complete**. Cards without the value come last. The choice lasts
+  until you leave the page.
 - **Density** will be **Comfortable** or **Compact**. A compact card is one line: title, ID and
   avatar, with a glyph for critical and blocked.
 - **The board will remember how you left it.** Group, Density, collapsed lanes and whether the
@@ -313,7 +330,8 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   joins it. A move into a column that
   is already at its WIP limit asks first, with **Keep it here** as the default.
 - **Moving a card by touch on a phone.** Every card on the phone layout has a
-  **Move to…** button, 44 pixels tall, that lists the other columns. Choosing one
+  **Move to…** button, 44 pixels tall, that lists the other columns, and each lane of a
+  column split into [named lanes](#named-lanes-inside-a-column). Choosing one
   makes the same write as a drag. A move made while offline is queued and syncs when
   you reconnect. Viewers do not see the button.
 - **Filter** will be the same control on the Grid and on this board, and will follow you
@@ -332,9 +350,10 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   Schedule, and turning it on or off there is remembered too.
 - **A filter this board can't apply stays visible.** With one sprint selected, a **Status:
   Backlog** filter shows as a dashed chip, "not in a sprint", and hides nothing.
-- **Priority**, **Due this week** and **Unassigned** are the board's own filters, listed under
-  **This view only**. They are remembered per project in this browser and don't follow you to
-  the Grid. They don't narrow the backlog pane.
+- **Priority**, **Due this week**, **Unassigned** and **Tech debt only** are the board's own
+  filters, listed under **This view only**. They don't follow you to the Grid and don't narrow
+  the backlog pane. All but **Tech debt only**, which lasts until you leave the page, are
+  remembered per project in this browser.
 - **Two pairs can't be combined.** Choosing people in **Owner** clears **Unassigned only**,
   and **Overdue** clears **Due this week**, and the other way round. The older board could
   show both of a pair together; this one can't.
@@ -350,8 +369,25 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   then "N more done".
 - **Cards** mark a critical-path task with a red edge and a **▲ Critical** chip, a
   blocked task with a **■ Blocked** chip that names the blocker, and a near-critical
-  task with a **◆** chip that states its float. Assignees show a 22px avatar; an
-  unassigned card shows a dashed one.
+  task with a **◆** chip that states its float. Assignees show a 22px avatar, up to three
+  and then a count; an unassigned card shows a dashed one.
+- **Card fields**: under its title a Comfortable card will show what the task has, and leave out
+  what it doesn't:
+  - its ID, points, priority rank, epic and labels, and whether it is **Tech debt**
+  - its due date, percent done, float in working days, and how far it has moved from the baseline
+    in calendar days
+  - how many dependencies and linked risks it has, with the highest severity
+  - its readiness, when the cards on the board differ, and the age of its latest note
+  - up to three custom fields marked **Show on card**
+
+  A **◆** marks what to watch: overdue, later than the baseline, a high risk, or a card that has
+  stalled or sat in its column past the age limit. Time in the column shows only then. A card
+  added mid-sprint reads **Pending acceptance**, and a move made offline reads **Waiting to
+  sync**. Schedulers and above also see **▲ Booked 1.4× capacity** when an assignee is
+  over-allocated. A done card drops the fields about work left to do. Turning **Card fields**
+  off leaves the title.
+- **SPI on cards** will add each task's Schedule Performance Index and what it means, such as
+  "SPI 0.82, behind schedule". It is off until you turn it on, and needs a baseline.
 - **Keyboard**: Tab to a card, use the arrow keys to move between cards, press
   Space to pick one up, the left and right arrows to choose a column (the backlog
   is the first target), and Space again to drop it.
@@ -363,15 +399,25 @@ With the new shell on, the Board page is rebuilt so the work is on screen first:
   open it, and opens again on your next visit if you left it open. An empty backlog has no
   pane: the toggle says so and offers **Add to backlog** and, for Admins and above, **Import
   tasks**, which opens the schedule's spreadsheet import. Drop a card on the toggle or the
-  open pane to unplan it.
+  open pane to unplan it. **Capture an idea** sits at the top of the pane, and of the phone's
+  backlog column: type a title, press <kbd>Enter</kbd>, and type the next one.
+- **Promote a backlog card**: its **⋯** menu will offer **File under…**, which moves it into a
+  phase, or to the project itself, and into To Do, and **Schedule…**, which asks for a start
+  date and adds it to To Do, and to the sprint you are viewing when that sprint is active or
+  planned. **Delete** is in the same menu. Viewers and closed sprints offer neither move.
 - **Group** will offer phase, person, epic or none. Phase is the default when the
   project has phases. Grouped by epic, each epic heads a lane, cards without one sit
   in **(No epic)**, and dragging a card never changes its epic. Epic grouping ships in 0.5.
 - **Phone**: the sprint line, Filter and a **⋯** button share one row, over a lane picker and
   the status pills, one column at a time. The **⋯** sheet will hold Backlog, Group, Density,
-  Collapse Done, Card fields, Collapse all phases, Add card and Recently deleted.
+  Sort, Collapse Done, Card fields, Schedule Performance Index (SPI), Columns & WIP limits,
+  Collapse all phases, Add card and Recently deleted.
 - **An empty board keeps its columns** and offers **+ Add task**. A filter that matches nothing
   will say so by name: "0 of 31 cards match Owner: Ana T. · Overdue", with a link that clears it.
+  When only the selected sprint is empty, the board will say so, using your project's iteration
+  label, and offer **Show all tasks**. It will do the same, without the sprint's name, while the
+  sprint list is loading, when that list can't be read, and when the link names a deleted sprint.
+  A project whose cards are all in the backlog will say how many are waiting there.
 - **Offline or stale**: the board says "Board is showing your 09:12 copy" and queues
   moves, which sync when you reconnect. Moves keep the optimistic update and roll
   back on failure, exactly as above.
@@ -388,7 +434,11 @@ have no replacement. The board above still has them.
 - **The At risk toggle** for cards linked to a risk.
 - The **Detailed** card density. **Density** offers Comfortable or Compact.
 - The **standup** and **activity** panels.
-- The **card popover**. A card opens in the task drawer instead.
+- The **card popover**. A card opens in the task drawer instead. The dependency and risk counts
+  on a card are text, and the drawer lists what they count.
+- The **Cost** toggle and the **CPI** indicator. The board above has both, but no task carries
+  the cost figures they would show, so they never displayed anything. Project cost is on the
+  [Overview](/features/project-overview/).
 
 Search, sprint scoping and the WIP-limit confirmation are kept, and a card opens
 in the task drawer.
@@ -412,7 +462,7 @@ The board toolbar (top of the board) groups its controls into these clusters:
 
 **An empty board will say why it is empty.** When filters hide every card, the board, the queue and the phone columns will say that no tasks match and offer **Clear filters**. A filter will be named only when clearing it would bring a card back. When every card is still in the backlog, a board grouped by sprint, epic or assignee will say so instead of "No tasks yet"; a board grouped by phase will keep its empty lane, so you can drop a backlog card there, and will say so once a filter or My tasks is on. If some of those cards are on hold or in a hidden column, the message will say that too. When the project has tasks but all of them are on hold or were completed more than 2 weeks ago, the queue will say it leaves those out. A queue group that a filter or My tasks emptied will say how many tasks are hidden instead of saying the group is empty. On a phone, a status column that is empty only because the selected sprint leaves its cards out will say so and offer **Show all tasks**; a column that is empty either way keeps the plain "Nothing here yet". In 0.4 these cases read as if the project had no tasks.
 
-These additions are on the classic board described on this page. The redesigned board (see below) has no card popover, offers **Mine** in its Filter in place of the My tasks lens, and its cards open the task detail drawer, where a **Log time** section will offer **Log hours** to anyone who can log time on the task. In 0.4 the My tasks banner has no My Work link, and the card popover offers only **Open detail** and **Edit**.
+These additions are on the previous layout's board, described on this page. The redesigned board (see below) has no card popover, offers **Mine** in its Filter in place of the My tasks lens, and its cards open the task detail drawer, where a **Log time** section will offer **Log hours** to anyone who can log time on the task. In 0.4 the My tasks banner has no My Work link, and the card popover offers only **Open detail** and **Edit**.
 :::
 
 ## Search
@@ -494,7 +544,7 @@ the what-if in the task drawer on the Schedule for the amount. The count will fo
 recalculation.
 
 Schedulers, Project Managers and Project Admins will see the badge. Team Members and Viewers
-will not. The two boards will differ on compact cards: the current board will still show the
+will not. The two boards will differ on compact cards: the previous layout's board will still show the
 badge there, and the redesigned board will hide it, both in compact cards and when card
 fields are off.
 
@@ -548,6 +598,23 @@ Practical notes:
 - **Collapsing a column** folds all of its lanes into one stub, and the stub's WIP
   band reads against the *column* limit, not any one lane's.
 - **On a phone** the board still pages by status — lanes are a desktop grid feature.
+
+:::note[Ships in 0.5]
+On [the redesigned board](#the-redesigned-board), lanes will follow the same rules, with
+these differences:
+
+- The column keeps its own heading, card count and WIP limit above its lanes. Each lane shows
+  its own count and limit below that.
+- You will move a card between lanes by dragging it, or from the keyboard: Space picks it up,
+  the arrow keys step through every column and lane, and Space drops it.
+- Moving a card between two lanes of one column asks for no confirmation. Only the column's
+  own WIP limit does, when a card comes in from another column. A lane's limit is a flag.
+- On a phone, the status you are viewing will list its lanes with their counts and limits, each
+  card will say which lane it is in, and **Move to…** will offer every lane.
+- Only **Done** collapses, and its lanes fold with it. With seven or more columns and lanes in
+  total, Done will start collapsed.
+- **Export PDF** and **Print board** will group cards by status, without the lanes.
+:::
 
 ## WIP overload
 

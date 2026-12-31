@@ -3,15 +3,17 @@ import { SeedUnconfirmedNote } from './SeedUnconfirmedNote';
 import { apiClient } from '@/api/client';
 import { useQuery } from '@tanstack/react-query';
 import { QueryErrorState } from '@/components/QueryErrorState';
+import { FOCUS_RING, HIT_44 } from '@/components/page2/classes';
 import { DefinitionTip } from '@/components/page2/DefinitionTip';
 import { PageFrame } from '@/components/page2/PageFrame';
 import { PageTitle, SectionHeading } from '@/components/page2/PageTitle';
 import { StatusChip, type StatusTone } from '@/components/page2/StatusChip';
 import { TYPE } from '@/components/page2/typeScale';
 import { SCurveChart, forecastToSCurveProps } from '@/features/charts';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { ScheduleDrivingChain } from '@/api/types';
 import { BaselineDriftSummary } from '@/features/project/BaselineDriftSummary';
+import { BlockedRollupPanel } from '@/features/blocker/BlockedRollupPanel';
 import { isTabVisibleForMethodology } from '@/features/shell/methodologyTabs';
 import type { ChangelogEntry, ChangeType } from '@/features/project/activity/useProjectChangelog';
 import {
@@ -21,6 +23,9 @@ import {
 } from '@/features/schedule/whyCritical/whyCriticalModel';
 import type { SnapshotRow } from '@/components/page2/SnapshotPanel';
 import { StatusUpdatesSection } from '@/features/project/statusUpdates/StatusUpdatesSection';
+import { AttentionPanel, useProjectAttention } from '@/features/project/AttentionPanel';
+import { ImportProvenanceSection } from '@/features/project/ImportProvenanceSection';
+import { OverviewStatus2 } from '@/features/project/OverviewStatus2';
 import { useAfterRecalculation } from '@/hooks/useAfterRecalculation';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { refusedPollInterval, useWsConnectionStore } from '@/stores/wsConnectionStore';
@@ -45,7 +50,7 @@ import type { AddedTimeFacts, MetricDefinitions, MonteCarloResult } from '@/type
 import { AddedTimeCard } from '@/features/project/AddedTimeCard';
 import { addedTimePresentation } from '@/features/project/addedTime';
 import { useDemoMode } from '@/hooks/useDemoMode';
-import { useCanRunMonteCarlo } from '@/hooks/useCanRunMonteCarlo';
+import { useCanRunMonteCarlo, MC_RUN_ROLE_NOTE } from '@/hooks/useCanRunMonteCarlo';
 
 /** The slice of `GET /projects/:id/overview/` this page reads. Every figure is the server's. */
 export interface Overview2Data extends AddedTimeFacts {
@@ -53,6 +58,8 @@ export interface Overview2Data extends AddedTimeFacts {
   seed_unowned_task_count?: number;
   seed_unconfirmed_milestone_count?: number;
   critical_task_count: number;
+  /** Committed leaf tasks past their finish date and not done. */
+  tasks_late_count?: number;
   total_tasks: number;
   complete_tasks: number;
   /** Leaf tasks with a planned duration above zero (#5103). */
@@ -104,6 +111,77 @@ export function commitmentChip(
   if (delta > 0) return { tone: 'risk', label: `+${delta}d past commitment` };
   if (delta < 0) return { tone: 'ok', label: `${Math.abs(delta)}d ahead of commitment` };
   return { tone: 'ok', label: 'on commitment' };
+}
+
+/**
+ * What needs attention, stated on landing (#5512). Both counts are the server's:
+ * overdue from the overview read, blocked from the status summary, which owns
+ * that figure (ADR-1314). A count that has not arrived is left out, never shown
+ * as zero (rule 364), and a zero is neutral, not on-track (rule 416).
+ *
+ * Each count opens the tasks it counted. Overdue links to the Grid's
+ * `due=overdue&leaf=1`. Blocked discloses the server's flagged-blocked roll-up
+ * here instead, because the Grid's `blocked=1` also lists tasks waiting on a
+ * predecessor and so would not match the count beside it (#4758).
+ */
+function AttentionCounts({
+  projectId,
+  overdue,
+  blocked,
+}: {
+  projectId: string;
+  overdue: number | undefined;
+  blocked: number | undefined;
+}) {
+  const [showBlocked, setShowBlocked] = useState(false);
+  const listId = useId();
+  if (overdue == null && blocked == null) return null;
+  const tasks = (n: number) => (n === 1 ? 'task' : 'tasks');
+  const action = `${HIT_44} ${FOCUS_RING} rounded text-xs text-p1-brand underline`;
+  const listOpen = showBlocked && blocked != null && blocked > 0;
+  return (
+    <div className="flex flex-col gap-3" data-testid="overview2-attention">
+      <ul aria-label="Needs attention" className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {overdue != null && (
+          <li className="flex items-center gap-x-2">
+            <StatusChip
+              tone={overdue > 0 ? 'risk' : 'neutral'}
+              label={`${overdue} overdue ${tasks(overdue)}`}
+            />
+            {overdue > 0 && (
+              <Link className={action} to={`/projects/${projectId}/grid?due=overdue&leaf=1`}>
+                View overdue {tasks(overdue)}
+              </Link>
+            )}
+          </li>
+        )}
+        {blocked != null && (
+          <li className="flex items-center gap-x-2">
+            <StatusChip
+              tone={blocked > 0 ? 'blocked' : 'neutral'}
+              label={`${blocked} blocked ${tasks(blocked)}`}
+            />
+            {blocked > 0 && (
+              <button
+                type="button"
+                className={action}
+                aria-expanded={listOpen}
+                aria-controls={listOpen ? listId : undefined}
+                onClick={() => setShowBlocked((open) => !open)}
+              >
+                View blocked {tasks(blocked)}
+              </button>
+            )}
+          </li>
+        )}
+      </ul>
+      {listOpen && (
+        <div id={listId}>
+          <BlockedRollupPanel scope="project" projectId={projectId} listOnly />
+        </div>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -494,10 +572,13 @@ function ChangesSince({
   projectId,
   since,
   definition,
+  hideWhenEmpty,
 }: {
   projectId: string;
   since: string;
   definition?: string;
+  /** Render nothing, not "No changes", when the week is quiet (the read-only demo, #4505). */
+  hideWhenEmpty?: boolean;
 }) {
   const { formatInstantDate: day } = useUserDateFormat();
   const q = useQuery<ChangesPage>({
@@ -509,6 +590,7 @@ function ChangesSince({
         })
       ).data,
   });
+  if (hideWhenEmpty && q.data?.results.length === 0) return null;
   return (
     <section
       aria-labelledby="ov2-changes-h"
@@ -555,6 +637,33 @@ function ChangesSince({
       <Link className="text-xs text-p1-brand underline" to={`/projects/${projectId}/activity`}>
         All changes in Activity
       </Link>
+    </section>
+  );
+}
+
+/**
+ * The server's attention rows: late critical tasks, unassigned work coming due,
+ * baseline drift and over-allocation. The counts above state how many tasks are
+ * overdue or blocked; this names the items (#4758).
+ */
+function AttentionList({ projectId }: { projectId: string }) {
+  const q = useProjectAttention(projectId);
+  return (
+    <section aria-labelledby="ov2-attention-h" className="flex flex-col gap-2">
+      <SectionHeading id="ov2-attention-h">Items needing attention</SectionHeading>
+      {q.isLoading ? (
+        <p role="status" className="text-xs text-p1-text-2">
+          Loading attention items…
+        </p>
+      ) : q.isError ? (
+        <QueryErrorState
+          variant="inline"
+          message="Couldn’t load attention items."
+          onRetry={() => void q.refetch()}
+        />
+      ) : (
+        <AttentionPanel items={q.data ?? []} projectId={projectId} />
+      )}
     </section>
   );
 }
@@ -676,6 +785,14 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
   ) : null;
   return (
     <PageFrame width="contained" header={<PageTitle visuallyHidden>Overview</PageTitle>}>
+      <div className="flex flex-col gap-3">
+        <OverviewStatus2 projectId={projectId} />
+        <AttentionCounts
+          projectId={projectId}
+          overdue={overview.isError ? undefined : o?.tasks_late_count}
+          blocked={shellStats?.blockedCount}
+        />
+      </div>
       <div className="flex flex-col gap-6 py-4" data-testid="overview2">
         <SeedUnconfirmedNote
           projectId={projectId}
@@ -707,13 +824,17 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
                 {o.tasks_with_duration_count} of {o.total_tasks} tasks have durations
               </p>
             )}
-            <p className="text-xs text-p1-text-2">
-              Run the forecast from the{' '}
-              <Link className="text-p1-brand underline" to={`${base}/schedule`}>
-                schedule
-              </Link>
-              .
-            </p>
+            {canRun ? (
+              <p className="text-xs text-p1-text-2">
+                Run the forecast from the{' '}
+                <Link className="text-p1-brand underline" to={`${base}/forecast`}>
+                  Forecast page
+                </Link>
+                .
+              </p>
+            ) : (
+              <p className="text-xs text-p1-text-2">{MC_RUN_ROLE_NOTE}</p>
+            )}
           </div>
         )}
 
@@ -743,6 +864,7 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
             <>
               {tiles}
               {cost && <CostVariance projectId={projectId} cost={cost} ratesStated={!!mc?.p80} />}
+              <AttentionList projectId={projectId} />
               {o.next_milestone && (
                 <section aria-labelledby="ov2-ms-h" className="flex flex-col gap-2">
                   <SectionHeading id="ov2-ms-h">Milestones</SectionHeading>
@@ -786,6 +908,7 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
                   projectId={projectId}
                   since={o.changes_since}
                   definition={o.definitions?.changes_since}
+                  hideWhenEmpty={isDemoReadOnly}
                 />
               )}
             </>
@@ -814,7 +937,11 @@ export function ProjectOverview2({ projectId }: { projectId: string }) {
             (shellStats?.healthBandSource === 'derived' ? (shellStats.healthBand ?? null) : null)
           }
           liveRows={liveSnapshotRows(mc ?? undefined)}
+          hideWhenEmpty={isDemoReadOnly}
         />
+
+        {/* Import provenance (#799); renders nothing for a project with no imports. */}
+        <ImportProvenanceSection projectId={projectId} />
       </div>
     </PageFrame>
   );

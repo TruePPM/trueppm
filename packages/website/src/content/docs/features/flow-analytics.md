@@ -63,8 +63,9 @@ what they're looking at is aggregate-only.
 - The throughput-forecast card appears only when the project's [board cadence](/features/board/#board-cadence) is **Continuous flow (Kanban)**.
 
 :::note[Ships in 0.5]
-The redesigned board behind the `shell_v2` flag arrives in 0.5 and will not have this
-panel. It will stay on the current board.
+The redesigned board, the default from 0.5, will not have this panel. It will stay on the
+board of the [previous layout](/features/interface/#switch-back-to-the-previous-layout),
+which 0.6 will remove.
 :::
 
 ## For developers and integrators

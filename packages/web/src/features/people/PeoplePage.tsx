@@ -5,6 +5,7 @@ import { isFeatureFlagEnabled, useFeatureFlag } from '@/lib/featureFlags';
 import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
 import { usePeopleLoad } from '@/hooks/usePeopleLoad';
 import { OverallocBanner } from '@/components/Overalloc';
+import { registry } from '@/lib/widget-registry';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useUpdateHomeOverride } from '@/hooks/useHomeOverride';
@@ -113,6 +114,11 @@ function PeoplePageBody() {
         <h1 className="text-lg font-semibold text-p1-text-1">People</h1>
         {!resourcesOff && <MakeHomeControl />}
       </div>
+      {/* The shell v2 rail has no portfolio row, so this slot renders here, where
+          cross-program reach applies (ADR-1298). Empty in the community edition. */}
+      {registry.get('nav.portfolio_section').map(({ id, component: Component }) => (
+        <Component key={id} />
+      ))}
       <div
         role="tablist"
         aria-label="People views"

@@ -425,7 +425,10 @@ export function MyWorkTaskRow({ task }: Props) {
           disabled={updateStatus.isPending}
           // not a placeholder (rule 122 scope): disabled while the request is pending
           className={[
-            'inline-flex h-7 min-w-[7rem] items-center justify-center gap-1 rounded-control',
+            // 44px on a phone like the row's other controls (rule 5): checking a task
+            // off or changing its status is one of the two offline writes. A real
+            // height, not a padded hit area, so it cannot sit over the links above.
+            'inline-flex h-11 min-w-[7rem] items-center justify-center gap-1 rounded-control md:h-7',
             'border px-2 py-0.5 text-xs font-medium',
             'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1',
             'disabled:opacity-60 disabled:cursor-progress',
@@ -452,8 +455,8 @@ export function MyWorkTaskRow({ task }: Props) {
             className="tppm-mono text-xs text-neutral-text-secondary"
             aria-label={
               task.remaining_points != null && task.remaining_points !== task.story_points
-                  ? `${task.story_points} story points, ${task.remaining_points} remaining`
-                  : `${task.story_points} story points`
+                ? `${task.story_points} story points, ${task.remaining_points} remaining`
+                : `${task.story_points} story points`
             }
           >
             {pointsText}

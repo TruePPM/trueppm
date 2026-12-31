@@ -304,36 +304,112 @@ test.describe('My Work: waiting on your decision (#5250)', () => {
   });
 });
 
-test.describe('Sprint band: pending date slips (#5250)', () => {
-  test('Review → Decline POSTs reject and the count drains', async ({ page }) => {
+// The shell v2 Board reports the sprint's waiting date changes on its sprint line, and the
+// scope drawer it opens is where one is decided (#4758). The counts and rows come from the
+// sprint's scope changes, not from the sprint row the previous layout's band read.
+function slipChange(id: string, name: string, status: 'pending' | 'rejected') {
+  return {
+    id,
+    item_name: name,
+    story_points: null,
+    added_by_name: 'Sam',
+    added_at: '2026-04-08T09:00:00Z',
+    goal_impact: false,
+    status,
+    kind: 'slip',
+    proposed_start: '2026-04-06',
+    proposed_finish: '2026-04-17',
+    batch_id: null,
+    task_id: `task-${id}`,
+    sprint_finish_date: '2026-04-14',
+    current_start: '2026-04-06',
+    current_finish: '2026-04-10',
+    reason: 'Crane is late',
+    decided_by_name: null,
+    decided_at: null,
+    decision_reason: '',
+  };
+}
+
+async function mockScopeChanges(page: Page, ids: string[]) {
+  const names: Record<string, string> = { r1: 'Wire payments', r2: 'Cut login' };
+  const state = { rejected: new Set<string>(), decisions: [] as string[] };
+  await page.route(`**/api/v1/sprints/${SPRINT_ID}/scope-changes/`, (route) => {
+    const pending = ids.filter((id) => !state.rejected.has(id)).length;
+    return route.fulfill(
+      json({
+        summary: {
+          points_added: 0,
+          points_removed: 0,
+          added_mid_sprint_count: 0,
+          pending_slip_count: pending,
+          total: ids.length,
+        },
+        events: ids.map((id) =>
+          slipChange(id, names[id], state.rejected.has(id) ? 'rejected' : 'pending'),
+        ),
+      }),
+    );
+  });
+  await page.route(/\/api\/v1\/scope-changes\/([^/]+)\/reject\/$/, (route) => {
+    const id = /scope-changes\/([^/]+)\/reject/.exec(route.request().url())![1];
+    state.rejected.add(id);
+    state.decisions.push(`reject:${id}`);
+    return route.fulfill(
+      json({
+        id,
+        task: `task-${id}`,
+        sprint: SPRINT_ID,
+        item_name: names[id],
+        status: 'rejected',
+        goal_impact: false,
+        added_at: '2026-04-08T09:00:00Z',
+        kind: 'slip',
+        proposed_start: '2026-04-06',
+        proposed_finish: '2026-04-17',
+        batch_id: null,
+        reason: 'Crane is late',
+        decision_reason: '',
+        pending_count: 0,
+      }),
+    );
+  });
+  return state;
+}
+
+test.describe('Sprint line: pending date slips (#5250)', () => {
+  test('the chip opens the drawer, Reject POSTs and the count drains', async ({ page }) => {
     await setupBoard(page, 1);
-    const state = await mockRequests(page, [slipRow('r1', 'Wire payments', 4)]);
+    const state = await mockScopeChanges(page, ['r1']);
     await page.goto(BOARD_URL);
 
-    await expect(page.getByTestId('sprint-slip-count')).toHaveText(
-      '1 date slip pending a decision',
-    );
-    await page.getByRole('button', { name: 'Review pending date slips' }).click();
-    await page.getByRole('button', { name: 'Decline date change for Wire payments' }).click();
+    const chip = page.getByRole('button', { name: '1 date change waiting' });
+    await chip.click();
+    const drawer = page.getByRole('dialog', { name: 'Scope changes' });
+    await drawer.getByRole('button', { name: 'Reject the date change for Wire payments' }).click();
     await expect.poll(() => state.decisions).toEqual(['reject:r1']);
-    await expect(page.getByText('Wire payments')).toHaveCount(0);
+    await expect(
+      drawer.getByRole('button', { name: 'Reject the date change for Wire payments' }),
+    ).toHaveCount(0);
+    await expect(chip).toHaveCount(0);
   });
 
-  test('a Member sees the count but no Review control', async ({ page }) => {
+  test('a Member sees the count but no control to decide it', async ({ page }) => {
     await setupBoard(page, 2, 100);
-    await mockRequests(page, []);
+    await mockScopeChanges(page, ['r1', 'r2']);
     await page.goto(BOARD_URL);
-    await expect(page.getByTestId('sprint-slip-count')).toHaveText(
-      '2 date slips pending a decision',
-    );
-    await expect(page.getByRole('button', { name: 'Review pending date slips' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: '2 date changes waiting' }).click();
+    const drawer = page.getByRole('dialog', { name: 'Scope changes' });
+    await expect(drawer.getByTestId('slip-row')).toHaveCount(2);
+    await expect(drawer.getByRole('button', { name: /the date change for/ })).toHaveCount(0);
   });
 
-  test('no slips: the line is absent', async ({ page }) => {
+  test('no slips: there is no chip', async ({ page }) => {
     await setupBoard(page, 0);
-    await mockRequests(page, []);
+    await mockScopeChanges(page, []);
     await page.goto(BOARD_URL);
     await expect(page.getByText('Iteration 9').first()).toBeVisible();
-    await expect(page.getByTestId('sprint-slip-count')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /date changes? waiting/ })).toHaveCount(0);
   });
 });

@@ -145,6 +145,14 @@ async function connectedSocket(page: import('@playwright/test').Page) {
   };
 }
 
+/**
+ * The toolbar's create button, drawn only once the project detail has answered
+ * `can_author` — so it proves the page read the detail the banner comes from, and
+ * a banner's absence beside it is a real absence.
+ */
+const detailLoaded = (page: import('@playwright/test').Page) =>
+  page.getByTestId('schedule-v2-add-task');
+
 test.describe('Schedule stale-dates banner (#4831, #5186)', () => {
   test('an Admin sees the persisted failure and its reason after a reload, and it clears on success', async ({
     page,
@@ -161,7 +169,6 @@ test.describe('Schedule stale-dates banner (#4831, #5186)', () => {
     await expect(page.getByTestId('schedule-stale-banner-detail')).toHaveText(
       `Reason: ${ENGINE_MESSAGE}`,
     );
-    await expect(page.getByLabel(/^Project status: .*CPM error$/)).toBeVisible();
 
     // No failure frame was ever sent: the reload has only the server's fact to go on.
     await page.reload();
@@ -187,7 +194,7 @@ test.describe('Schedule stale-dates banner (#4831, #5186)', () => {
       );
     }
     await expect(banner).toHaveCount(0);
-    await expect(page.getByLabel(/^Project status: .*CPM healthy$/)).toBeVisible();
+    await expect(detailLoaded(page)).toBeVisible();
   });
 
   test('a Member is told the dates are stale but is never sent for the reason', async ({
@@ -214,7 +221,7 @@ test.describe('Schedule stale-dates banner (#4831, #5186)', () => {
     const getSocket = await connectedSocket(page);
     await page.goto(BASE_URL);
     const banner = page.getByRole('status', { name: 'Schedule dates are out of date.' });
-    await expect(page.getByLabel(/^Project status: .*CPM healthy$/)).toBeVisible();
+    await expect(detailLoaded(page)).toBeVisible();
     await expect(banner).toHaveCount(0);
 
     const socket = await getSocket();
@@ -250,7 +257,7 @@ test.describe('Schedule stale-dates banner (#4831, #5186)', () => {
       ['task_run_completed', { task_run_id: 'run-ok', result_summary: null }],
     ]);
     await expect(banner).toHaveCount(0);
-    await expect(page.getByLabel(/^Project status: .*CPM healthy$/)).toBeVisible();
+    await expect(detailLoaded(page)).toBeVisible();
     expect(state.detailReads - readsBefore).toBeGreaterThanOrEqual(2);
   });
 });

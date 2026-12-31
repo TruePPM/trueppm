@@ -1,5 +1,12 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupApiMocks, setupCatchAll, type ProjectFixture } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 top bar's switcher. v2 switches with ⌘K or Work: command-palette.spec.ts,
+// shell-v2.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 /**
  * Top-bar location switcher E2E (#1643, ADR-0203).

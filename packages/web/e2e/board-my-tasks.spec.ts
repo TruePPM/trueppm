@@ -14,6 +14,12 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1, pinShellV2 } from './fixtures/shell-pin';
+
+// The v1 My tasks pill. v2's Mine filter: board-v2.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const FIXTURE_PROJECT_ID = 'e2e-board-my-tasks-00000000-0000-0000-0000-0001';
 const ROUTE = `/projects/${FIXTURE_PROJECT_ID}/board`;
@@ -354,6 +360,8 @@ test.describe('Board My tasks filter (#198)', () => {
   test('read-only demo carve-out: a Member visitor does not default into the My tasks lens (#4052)', async ({
     page,
   }) => {
+    // This one is a shell v2 test: it overrides the file-level pin.
+    await pinShellV2(page);
     // Member role would normally default the filter ON (see the ADMIN-default
     // test above) — the demo carve-out suppresses that because the shared
     // demo account owns no work of its own.

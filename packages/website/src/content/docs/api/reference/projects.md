@@ -216,7 +216,7 @@ band and `derived` when the engine did. `AUTO` *is* the derived case.
 
 A client can't work this out for itself: a report that agrees with the engine looks
 exactly like no report. Show the source, and beside a report show `engine_band` and the
-report's age, so a reader sees both opinions. TruePPM's own health badge does that.
+report's age, so a reader sees both opinions. TruePPM's own web app does that.
 
 For **who** filed a reported band and **when**, read `GET
 /api/v1/projects/{id}/history/` — `Project.health` is a tracked field. This field says

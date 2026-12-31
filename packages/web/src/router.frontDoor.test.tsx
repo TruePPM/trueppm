@@ -66,15 +66,13 @@ beforeEach(() => {
 describe('RootRedirect — shell v2 front door (#5326)', () => {
   const me = { id: 'u1', landing: { path: '/projects/p1/overview' } };
 
-  it('goes to /home on a normal install under shell v2', () => {
-    setFeatureFlag(SHELL_V2_FLAG, true);
+  it('goes to /home on a normal install, with nothing stored', () => {
     mockUseCurrentUser.mockReturnValue({ user: me, isLoading: false, isError: false, refetch });
     renderRoot();
     expect(mockNavigate).toHaveBeenCalledWith('/home', { replace: true });
   });
 
   it("keeps the read-only demo's curated landing under shell v2", () => {
-    setFeatureFlag(SHELL_V2_FLAG, true);
     mockUseDemoMode.mockReturnValue({ isDemoReadOnly: true, isLoading: false });
     mockUseCurrentUser.mockReturnValue({ user: me, isLoading: false, isError: false, refetch });
     renderRoot();
@@ -83,7 +81,6 @@ describe('RootRedirect — shell v2 front door (#5326)', () => {
   });
 
   it('does not navigate until the demo mode is known, so it never navigates twice', () => {
-    setFeatureFlag(SHELL_V2_FLAG, true);
     mockUseDemoMode.mockReturnValue({ isDemoReadOnly: false, isLoading: true });
     mockUseCurrentUser.mockReturnValue({ user: me, isLoading: false, isError: false, refetch });
     renderRoot();
@@ -125,7 +122,8 @@ describe('RootRedirect — failed /auth/me/ (#3542)', () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
-  it('still navigates to the resolved landing path on success', () => {
+  it('still navigates to the resolved landing path on success in the v1 shell', () => {
+    setFeatureFlag(SHELL_V2_FLAG, false);
     mockUseCurrentUser.mockReturnValue({
       user: { landing: { path: '/me/work' } },
       isLoading: false,

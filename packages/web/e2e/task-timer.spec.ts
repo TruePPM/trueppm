@@ -133,26 +133,41 @@ async function setupWithTask(page: Page): Promise<void> {
   );
   // No timer running on first load.
   await page.route('**/api/v1/me/timer/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ active: false }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ active: false }),
+    }),
   );
 }
 
 test.describe('Live running timer (#1415, ADR-0185 §C)', () => {
-  test('start from a My Work row → header chip runs → stop → logged with Undo', async ({ page }) => {
+  test('start from a My Work row → header chip runs → stop → logged with Undo', async ({
+    page,
+  }) => {
     await setupCatchAll(page);
     await setupWithTask(page);
 
+    // Stateful, like the server: shell v2 mounts the header chip only once a timer exists, so
+    // the chip's own first read follows the start. A mock still saying "none" would erase it.
+    let running = false;
+    await page.route('**/api/v1/me/timer/', (route) =>
+      route.fulfill({ json: running ? { active: true, ...ACTIVE_TIMER } : { active: false } }),
+    );
+
     // Start writes the active timer; the chip + row read it from the cache.
-    await page.route('**/api/v1/me/timer/start/', (route) =>
-      route.fulfill({
+    await page.route('**/api/v1/me/timer/start/', (route) => {
+      running = true;
+      return route.fulfill({
         status: 201,
         contentType: 'application/json',
         body: JSON.stringify({ active_timer: ACTIVE_TIMER, finalized_entry: null }),
-      }),
-    );
+      });
+    });
     // Stop logs a 24-minute entry.
-    await page.route('**/api/v1/me/timer/stop/', (route) =>
-      route.fulfill({
+    await page.route('**/api/v1/me/timer/stop/', (route) => {
+      running = false;
+      return route.fulfill({
         status: 201,
         contentType: 'application/json',
         body: JSON.stringify({
@@ -165,8 +180,8 @@ test.describe('Live running timer (#1415, ADR-0185 §C)', () => {
           server_version: 1,
           created_at: new Date().toISOString(),
         }),
-      }),
-    );
+      });
+    });
 
     await page.goto('/me/work');
 

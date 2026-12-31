@@ -35,7 +35,8 @@ class HomeOverride(models.TextChoices):
 
     Null (the default) means "derive the home from ``default_landing`` and the role
     policy". Only ``RM`` exists because the Resource Manager home has no v1 landing
-    counterpart; #4758 reconciles this with ``default_landing`` into one setting.
+    counterpart. It stays apart from ``default_landing`` until the v1 shell, which
+    reads that field for its front door, is removed (ADR-1774 §4).
     The v1 shell never reads it.
     """
 
@@ -100,7 +101,7 @@ class UserProfile(models.Model):
         default=DefaultLanding.AUTO,
         help_text="Which screen the app opens on. 'auto' uses the role-based policy.",
     )
-    # Shell-v2 home override (shell v2, behind the shell_v2 web flag). Written independently of
+    # Shell-v2 home override. Written independently of
     # default_landing, but a write to default_landing clears it (the serializer
     # enforces that), so the newer of the two choices always wins. Null, not "",
     # is the "derive it" state on purpose: the API surfaces it as JSON null, and

@@ -23,6 +23,17 @@ vi.mock('@/features/charts', () => ({
   forecastToSCurveProps: () => ({}),
 }));
 
+const names = vi.hoisted(() => ({
+  current: {} as Record<string, unknown>,
+}));
+vi.mock('@/hooks/useScheduleTasks', () => ({ useScheduleTasks: () => names.current }));
+vi.mock('@/hooks/useIterationLabel', () => ({ useIterationLabel: () => ({ lower: 'sprint' }) }));
+vi.mock('@/features/schedule/ForecastHistorySection', () => ({
+  ForecastHistorySection: ({ projectId }: { projectId: string }) => (
+    <div data-testid="history">{projectId}</div>
+  ),
+}));
+
 const roleState = vi.hoisted(() => ({ role: 200 as number | null }));
 vi.mock('@/hooks/useCurrentUserRole', () => ({
   useCurrentUserRole: () => ({
@@ -39,6 +50,7 @@ const result = {
   p95: '2026-06-09',
   lastRunAt: '2026-06-01T00:00:00Z',
   forecastStaleness: 'current',
+  sensitivity: [{ taskId: 't1', index: 0.8 }],
 } as Partial<MonteCarloResult>;
 
 function set(partial: Record<string, unknown>) {
@@ -51,6 +63,10 @@ describe('ForecastPage', () => {
     setFeatureFlag(SHELL_V2_FLAG, true);
     q.run = { mutate: vi.fn(), isPending: false, isError: false, error: null };
     roleState.role = 200;
+    names.current = {
+      tasks: [{ id: 't1', name: 'Pour the slab', isCritical: true }],
+      error: null,
+    };
     set({ data: result });
   });
 
@@ -139,6 +155,34 @@ describe('ForecastPage', () => {
         screen.getByText(/Only Schedulers and above can update the shared forecast\./),
       ).toBeInTheDocument();
     });
+  });
+
+  it('names what holds the date and offers the run history', () => {
+    renderWithRouter(<ForecastPage />, { initialEntries: ['/projects/proj/forecast'] });
+    expect(screen.getByRole('heading', { name: "What's holding the date" })).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: 'Pour the slab: 80% sensitivity, on the critical path' }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('history')).toHaveTextContent('p1');
+  });
+
+  it('waits for the task names instead of drawing an empty ranking', () => {
+    names.current = { tasks: undefined, error: null };
+    renderWithRouter(<ForecastPage />, { initialEntries: ['/projects/proj/forecast'] });
+    expect(screen.getByRole('status', { name: 'Loading tasks…' })).toBeInTheDocument();
+    expect(screen.queryByText(/No task moved the finish/)).toBeNull();
+  });
+
+  it('says so when the task names cannot be read', () => {
+    names.current = { tasks: undefined, error: new Error('boom') };
+    renderWithRouter(<ForecastPage />, { initialEntries: ['/projects/proj/forecast'] });
+    expect(screen.getByText("Couldn't load the task names.")).toBeInTheDocument();
+  });
+
+  it('calls P80 and P95 lower bounds when runs hit the sprint horizon', () => {
+    set({ data: { ...result, velocitySaturatedRuns: 5, runs: 100 } });
+    renderWithRouter(<ForecastPage />, { initialEntries: ['/projects/proj/forecast'] });
+    expect(screen.getByTestId('velocity-saturation-note')).toHaveTextContent('lower bounds');
   });
 
   it('shows a not-stored run as a refusal', () => {

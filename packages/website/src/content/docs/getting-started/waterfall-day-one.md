@@ -1,6 +1,7 @@
 ---
 title: Waterfall day one — build your own plan
 description: Create a real waterfall project from scratch in the UI — WBS, milestones, dependencies, a baseline, a status date, and a PDF handoff — no curl required.
+documentedFor: "0.5"
 ---
 
 [Quickstart](/getting-started/quickstart/) gets you a **seeded** program in five
@@ -21,8 +22,14 @@ its Owner.
 
 ## 1. Create the project
 
-Open the sidebar and click **New project** (or **+ New project** from the
-Projects directory). The Start sheet is one screen, no step navigation:
+:::note[Ships in 0.5]
+0.5 opens in a [new layout](/features/interface/#the-new-layout-shell-v2) with a **Work**
+page. In 0.4, instead of the first sentence below, open the sidebar and click **New
+project** (or **+ New project** from the Projects directory).
+:::
+
+Open **Work** in the rail and click **+ New project**. The Start sheet is one screen,
+no step navigation:
 
 1. Choose **Blank** — the other two options, **Template** and **Import**, are for
    starting from a preset or an existing file; a from-scratch plan wants Blank.
@@ -98,8 +105,8 @@ the **critical path** automatically — no separate "recalculate" step.
 A baseline freezes today's planned dates so you can measure drift later — the
 snapshot you show a stakeholder alongside "here is where we actually are."
 
-Open the Schedule toolbar's **Actions** menu and choose **Capture
-baseline**. A short confirmation explains what a baseline is; confirm it. The
+Open the Schedule toolbar's **More** menu and choose **Capture
+baseline** (in 0.4 and the previous layout the menu is **Actions**). A short confirmation explains what a baseline is; confirm it. The
 snapshot is named automatically (`Baseline 1`) and becomes the active baseline.
 See [Baselines](/features/baselines/) for what gets captured, and for capturing
 a second baseline later without losing the first (every baseline stays in the
@@ -124,17 +131,21 @@ its drawer's **Details** tab, and fill in the **Estimates** section for at least
 your critical-path tasks — a task with no three-point estimate falls back to its
 single duration.
 
-Then expand the **Forecast** bar docked at the bottom of the
-Schedule view and run a simulation from the **Monte Carlo** row. Read the P50 /
-P80 / P95 chips, and press **Details ›** for the full distribution and the
-sensitivity tornado — which tasks are actually driving the finish date, not
-just which ones look uncertain. See [Monte Carlo](/features/monte-carlo/) for
-the full mechanics.
+Then select **Forecast** in the project header and press **Run forecast**. Read
+the P50, P80 and P95 dates, the distribution of finish dates, and **What's holding
+the date**: which tasks are actually driving the finish, not just which ones look
+uncertain. See [Monte Carlo](/features/monte-carlo/) for the full mechanics.
+
+In 0.4, and in the [previous layout](/features/interface/#switch-back-to-the-previous-layout), expand
+the **Forecast** bar docked at the bottom of the Schedule view instead, run a
+simulation from the **Monte Carlo** row, and press **Details ›** for the full
+distribution and the sensitivity tornado.
 
 ## 7. Export a PDF
 
-From the Schedule toolbar, choose **Export PDF** (in the toolbar by default; if
-the window is narrow it moves into the **Actions** menu — see [Schedule
+Open the Schedule toolbar's **More** menu and choose **Export PDF…**. In 0.4 and
+the previous layout, **Export PDF** is a toolbar button that moves into the
+**Actions** menu on a narrow window (see [Schedule
 Toolbar](/features/schedule-toolbar/)). The export matches what you currently
 see: hide the dependency lines first if you want a cleaner handoff copy.
 

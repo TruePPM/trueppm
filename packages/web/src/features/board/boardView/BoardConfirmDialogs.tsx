@@ -2,6 +2,7 @@ import type { Task, ApiSprint } from '@/types';
 import { BacklogDemoteConfirmDialog } from '../BacklogDemoteConfirmDialog';
 import { WipLimitConfirmDialog } from '../WipLimitConfirmDialog';
 import { ScheduleTaskDialog } from '@/features/schedule/ScheduleTaskDialog';
+import { promoteSprintTarget } from '../sprintAssign';
 import type { WipBreach } from '../wipBreach';
 
 export interface PendingWipMove {
@@ -23,20 +24,6 @@ interface BoardConfirmDialogsProps {
   onWipMoveConfirm: (perform: () => void) => void;
   scheduleDialogTask: Task | null;
   onScheduleDialogClose: () => void;
-}
-
-/**
- * Sprint assignment for a keyboard promote (#2170). Keyboard parity with
- * drag-to-assign: when the board is scoped to a PLANNED/ACTIVE sprint, promoting
- * a backlog card also pulls it into that sprint — otherwise the promoted card is
- * committed-but-unscoped and hidden from the sprint board. Mirrors
- * `handleDragEnd`'s assignSprintId gate (#429); a COMPLETED sprint is read-only.
- */
-function promoteSprintTarget(sprint: ApiSprint | null, task: Task) {
-  if (!sprint) return null;
-  if (sprint.state !== 'ACTIVE' && sprint.state !== 'PLANNED') return null;
-  if (task.sprintId === sprint.id) return null;
-  return { id: sprint.id, name: sprint.name, pending: sprint.state === 'ACTIVE' };
 }
 
 /**
@@ -93,8 +80,6 @@ export function BoardConfirmDialogs({
           onClose={onScheduleDialogClose}
         />
       )}
-
-
     </>
   );
 }

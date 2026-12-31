@@ -28,6 +28,12 @@ import {
   pinsFromDisplayOptions,
 } from '../src/features/schedule/toolbar/toolbarLadder';
 import { DEFAULT_DISPLAY_OPTIONS } from '../src/hooks/useScheduleDisplayOptions';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 Schedule toolbar. v2: schedule-v2-toolbar.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const PROJECT_ID = 'e2e-tb-00000000-0000-0000-0000-000000003076';
 const BASE_URL = `/projects/${PROJECT_ID}/schedule`;

@@ -19,6 +19,7 @@ import { Button } from '@/components/Button';
 import { useBoardConfig } from '@/hooks/useBoardConfig';
 import { useUpdateTaskStatus } from '@/hooks/useBoardTasks';
 import { useProject } from '@/hooks/useProject';
+import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { FilterBar } from '@/components/filters/shared/FilterBar';
 import { boardFilters } from '@/components/filters/shared/sharedFilters';
 import { useViewFilters } from '@/components/filters/shared/useViewFilters';
@@ -33,8 +34,19 @@ import { wipBreachInfo, type WipBreach } from '../wipBreach';
 import { sprintAssignTarget } from '../sprintAssign';
 import { useBoardSprintScope } from '../boardView/useBoardSprintScope';
 import { ROLE_ADMIN, ROLE_SCHEDULER } from '@/lib/roles';
+import { BoardDropNotice } from '../BoardDropNotice';
 import { useBoardOffline } from '../offline/useBoardOffline';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useBoardToolbarPrefs } from '@/hooks/useBoardToolbarPrefs';
+import { BoardSettingsPanel } from '../BoardSettingsPanel';
+import { buildLaneIndex, collectLaneHeads, ROOT_LANE_ID } from '../laneAssignment';
+import { BacklogCapture } from './BacklogCapture';
+import { BacklogScheduleDialog, type ScheduleRequest } from './BacklogScheduleDialog';
+import { expandColumnTracks, parseTrackKey, type BoardTrack } from '../statusLanes';
+import { AddCardForm, type NewCard } from './AddCardForm';
+import { AddedOutsideNotice, type AddedOutside } from './AddedOutsideNotice';
+import { BoardCardContextProvider } from './BoardCardContextProvider';
+import { sortCards, type BoardSort } from './boardSort';
 import { BoardLocalFilterRows, dropLocalKeys, useBoardLocalFilters } from './boardLocalFilters';
 import { toast } from '@/components/Toast/toast';
 import { fmtUtcLong } from '@/lib/formatUtcDate';
@@ -58,9 +70,20 @@ import { useDeleteSession } from '@/features/taskDelete/deleteSession';
 import { useDeleteUndoKey, useTaskDelete } from '@/features/taskDelete/useTaskDelete';
 import { useMinWidth } from '@/features/shell2/useMinWidth';
 import type { Task, TaskStatus } from '@/types';
-import { boardReadOnly, useBoardIdentity } from '../boardView/useBoardIdentity';
+import { boardCanCompose, boardReadOnly, useBoardIdentity } from '../boardView/useBoardIdentity';
+import { useDemoMode } from '@/hooks/useDemoMode';
 import { Board2Card } from './Board2Card';
-import { BacklogToggle, BoardPhoneSheet, DensityItems, GroupItems } from './BoardControls';
+import {
+  BacklogToggle,
+  BoardPhoneSheet,
+  BoardViewItems,
+  DensityItems,
+  GroupItems,
+  MenuCloseContext,
+  type BoardViewOptions,
+} from './BoardControls';
+import { BoardLaneHeadRow, BoardPhoneLanes } from './BoardLaneHeads';
+import { boardLanes, laneHeads } from './boardLanes';
 import { BoardSprintLine } from './BoardSprintLine';
 import { useBoardPrefs } from './useBoardPrefs';
 import {
@@ -68,7 +91,6 @@ import {
   STATUS_COLUMN_GLYPH,
   boardGroup,
   columnHeads,
-  columnTemplate,
   groupIntoEpicLanes,
   groupIntoLanes,
   groupIntoPersonLanes,
@@ -101,6 +123,10 @@ function Popover({
   align?: 'left' | 'right';
 }) {
   const [open, setOpen] = useState(false);
+  const close = () => {
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
   const root = useRef<HTMLDivElement>(null);
   const { triggerRef, popoverRef, popoverStyle } = useAnchoredPopover<
     HTMLButtonElement,
@@ -157,12 +183,9 @@ function Popover({
             style={popoverStyle}
             className="z-30 overflow-y-auto rounded-md border font-display border-p1-hairline bg-p1-surface-1 p-1 shadow-pop"
           >
-            {typeof children === 'function'
-              ? children(() => {
-                  setOpen(false);
-                  triggerRef.current?.focus();
-                })
-              : children}
+            <MenuCloseContext value={close}>
+              {typeof children === 'function' ? children(close) : children}
+            </MenuCloseContext>
           </div>,
           document.body,
         )}
@@ -199,9 +222,15 @@ function ColumnHeader({
   head,
   showWip,
   folded = false,
+  span = 1,
+  tiered = false,
 }: {
   head: ColumnHead;
   showWip: boolean;
+  /** Tracks the column covers: more than one when it is split into named lanes. */
+  span?: number;
+  /** A lane tier sits beneath, so on touch the row takes the full height of its target. */
+  tiered?: boolean;
   /** A folded Done has room for its word only; its cells carry the counts. */
   folded?: boolean;
 }) {
@@ -210,7 +239,10 @@ function ColumnHeader({
     <div
       data-testid={`board2-colhead-${head.status}`}
       data-wip={head.wip}
-      className="flex h-[22px] min-w-0 items-center gap-1.5 px-1 text-xs font-medium text-p1-text-2"
+      style={span > 1 ? { gridColumn: `span ${span}` } : undefined}
+      className={`flex h-[22px] min-w-0 items-center gap-1.5 px-1 text-xs font-medium text-p1-text-2 ${
+        tiered ? '[@media(pointer:coarse)]:h-11' : ''
+      }`}
     >
       <span aria-hidden="true">{STATUS_COLUMN_GLYPH[head.status]}</span>
       <span className="truncate text-p1-text-1">{head.label}</span>
@@ -241,8 +273,10 @@ function ColumnHeader({
  * `broadcast_board_event` fan-out. Nothing about the server changed.
  */
 export function Board2Page() {
-  const { projectId, projectIdOrNull, currentRole } = useBoardIdentity(useProjectId());
-  const { columns: rawColumns } = useBoardConfig(projectIdOrNull);
+  const { projectId, projectIdOrNull, currentRole, canConfigureBoard } =
+    useBoardIdentity(useProjectId());
+  const boardConfig = useBoardConfig(projectIdOrNull);
+  const { columns: rawColumns } = boardConfig;
   // Owns the offline wiring: hydrates the durable move queue, seeds a cold offline open
   // from the last snapshot and flushes queued moves on reconnect. Without it the banner's
   // "moves you make now are queued and sync when you reconnect" would be a promise only
@@ -251,7 +285,14 @@ export function Board2Page() {
   const { tasks, isLoading, error, dataUpdatedAt } = useScheduleTasks();
   const [selectedTaskId, setSelectedTaskId] = useUrlSelectedId('task');
   useScrollLinkedCardIntoView();
-  const updateStatus = useUpdateTaskStatus();
+  // What a move did that the card alone cannot say (web rule 183): the read-only demo kept
+  // the card but saved nothing (ADR-1198), or an active sprint took it as pending scope.
+  const [dropNotice, setDropNotice] = useState<{ key: number; text: string } | null>(null);
+  const showDropNotice = useCallback((text: string) => {
+    // A fresh key, so the same sentence twice shows twice.
+    setDropNotice({ key: Date.now(), text });
+  }, []);
+  const updateStatus = useUpdateTaskStatus({ onDemoRefusal: showDropNotice });
   const createTask = useCreateTask(projectIdOrNull);
   const online = useOnlineStatus();
   const { formatInstantTime } = useUserDateFormat();
@@ -276,6 +317,9 @@ export function Board2Page() {
     sprintStateUnknown,
   } = useBoardSprintScope(projectId, searchParams, setSearchParams, { defaultInUrl: false });
   const readOnly = boardReadOnly(currentRole, sprintClosed, sprintStateUnknown);
+  // Create is withheld in the read-only demo; drag is not, as on the v1 board.
+  const { isDemoReadOnly } = useDemoMode();
+  const itl = useIterationLabel(projectIdOrNull);
   const canImport = currentRole !== null && currentRole >= ROLE_ADMIN;
 
   // A move into a column at its WIP limit waits behind the v1 confirm dialog.
@@ -292,6 +336,11 @@ export function Board2Page() {
   const printRef = useRef<HTMLDivElement>(null);
   const [showWip, setShowWip] = useState(true);
   const [showFields, setShowFields] = useState(true);
+  // Per visit, as on the v1 board: a sort or an index is a question asked of the board now.
+  const [sort, setSort] = useState<BoardSort>('priority');
+  const [showSpi, setShowSpi] = useState(false);
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const { showCustomFieldsOnCards, setShowCustomFieldsOnCards } = useBoardToolbarPrefs();
   const [doneChoice, setDoneChoice] = useState<boolean | null>(null);
   const [phoneMenuOpen, setPhoneMenuOpen] = useState(false);
   const collapsedLanes: ReadonlySet<string> = new Set(prefs.collapsed_lanes);
@@ -299,15 +348,26 @@ export function Board2Page() {
   const [phoneStatus, setPhoneStatus] = useState<TaskStatus | null>(null);
   const [phoneLane, setPhoneLane] = useState('all');
   const [adding, setAdding] = useState<null | 'NOT_STARTED' | 'BACKLOG'>(null);
-  const [newName, setNewName] = useState('');
+  // The lane whose + opened the form; null when a page-level control did.
+  const [addLane, setAddLane] = useState<string | null>(null);
+  // What a failed add had typed, as the props of the form that reopens with it.
+  const [unsaved, setUnsaved] = useState<{
+    initialPhaseId: string | null;
+    initialName: string;
+    takeFocus: boolean;
+  } | null>(null);
+  // A card added while a sprint is selected is created outside it, so the view hides it.
+  const [addedOutside, setAddedOutside] = useState<AddedOutside | null>(null);
+  // A failed add answers late, so it reads what is on screen then.
+  const latestAdd = useRef({ adding, projectId });
+  latestAdd.current = { adding, projectId };
+  // The control that opened the add form, which the closing form hands focus back to.
+  const addOpener = useRef<Element | null>(null);
+  const [scheduling, setScheduling] = useState<ScheduleRequest | null>(null);
   const [held, setHeld] = useState<{ id: string; target: number } | null>(null);
   const [announce, setAnnounce] = useState('');
   const dragged = useRef<Task | null>(null);
   const board = useRef<HTMLDivElement>(null);
-  const newInput = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (adding) newInput.current?.focus();
-  }, [adding]);
 
   // The copy the board falls back to when the network is gone. Stamped on every
   // successful read, so "showing your 09:12 copy" names when it was last true.
@@ -320,7 +380,9 @@ export function Board2Page() {
     () => rawColumns.filter((c) => c.visible && c.status !== 'BACKLOG'),
     [rawColumns],
   );
-  const doneCollapsed = isDoneCollapsed(doneChoice, columns.length);
+  // Named lanes subdivide a status column. With none, a track is a status column.
+  const doneCollapsed = isDoneCollapsed(doneChoice, expandColumnTracks(columns).length);
+  const split = useMemo(() => boardLanes(columns, doneCollapsed), [columns, doneCollapsed]);
   const toggleDone = () => setDoneChoice(!doneCollapsed);
   // Sprint view (#429): a committed card outside the selected sprint is hidden; backlog
   // cards and summary tasks stay so the lanes and the backlog pane still render.
@@ -397,8 +459,8 @@ export function Board2Page() {
     return () => window.removeEventListener('keydown', onKey);
   }, [setPanelOpen]);
   const shownBacklog = useMemo(
-    () => (matchIds ? backlog.filter((t) => matchIds.has(t.id)) : backlog),
-    [backlog, matchIds],
+    () => sortCards(matchIds ? backlog.filter((t) => matchIds.has(t.id)) : backlog, sort),
+    [backlog, matchIds, sort],
   );
   const heads = useMemo(
     () =>
@@ -408,7 +470,7 @@ export function Board2Page() {
       ),
     [columns, all, group],
   );
-  const lanes = useMemo(() => {
+  const unsortedLanes = useMemo(() => {
     const now = new Date();
     const shown = new Set(
       committed
@@ -431,14 +493,20 @@ export function Board2Page() {
     const loose = group === 'phase' ? 'No phase' : undefined;
     return groupIntoLanes(all, loose, group === 'phase', (t) => shown.has(t.id));
   }, [all, committed, matchIds, matchesLocal, group, epicNames]);
+  const lanes = useMemo(
+    () => unsortedLanes.map((l) => ({ ...l, tasks: sortCards(l.tasks, sort) })),
+    [unsortedLanes, sort],
+  );
 
-  const targets: TaskStatus[] = useMemo(
+  const laneHeadings = useMemo(() => laneHeads(split, committed), [split, committed]);
+
+  const targets: string[] = useMemo(
     () => [
       // Always a target, pane open or not: its toggle stays on screen and shows the count.
-      ...(isDesktop ? (['BACKLOG'] as TaskStatus[]) : []),
-      ...columns.map((c) => c.status),
+      ...(isDesktop ? ['BACKLOG'] : []),
+      ...split.tracks.map((t) => t.key),
     ],
-    [isDesktop, columns],
+    [isDesktop, split],
   );
 
   // Export PDF reuses the v1 print surface (ADR-0159): it mounts off-screen only while
@@ -448,6 +516,7 @@ export function Board2Page() {
   const copy = inboxCopyFor(projectDetail?.effective_methodology ?? projectDetail?.methodology);
   const labelOf = (s: TaskStatus) =>
     s === 'BACKLOG' ? copy.listName : (columns.find((c) => c.status === s)?.label ?? s);
+  const placeOf = (key: string) => split.labelOf(key) ?? labelOf(parseTrackKey(key).status);
   const { user: currentUser } = useCurrentUser();
   // The PDF carries only the filtered cards, so its footer has to say what narrowed them.
   const facetSummary = [
@@ -514,25 +583,56 @@ export function Board2Page() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exportRequested]);
 
+  // What takes focus when a card leaves its list: its neighbor, else any other card, else
+  // the capture field of an emptied backlog.
+  const neighborOf = (task: Task) => {
+    const cards = [...(board.current?.querySelectorAll<HTMLElement>('[data-board2-card]') ?? [])];
+    const i = cards.findIndex((c) => c.dataset['board2Card'] === task.id);
+    const col = cards[i]?.dataset['col'];
+    const next = [cards[i + 1], cards[i - 1]].find((c) => c?.dataset['col'] === col);
+    return (
+      next ??
+      cards.find((_, n) => n !== i) ??
+      board.current?.querySelector<HTMLElement>('[data-board2-capture]')
+    );
+  };
   const move = useCallback(
-    (task: Task, status: TaskStatus) => {
-      if (readOnly || task.status === status) return;
+    // `into` is "File under…": the container picked, and its id when that moves the card.
+    (task: Task, key: string, into?: { name: string; parentId?: string }) => {
+      const { status } = parseTrackKey(key);
+      const boardLane = split.laneValue(key);
+      if (readOnly || split.trackOf(task) === key) return;
       // Under a PLANNED/ACTIVE sprint view a card pulled in is assigned to that sprint,
       // exactly as on the v1 board (#429); a closed sprint assigns nothing.
       const assignSprintId = sprintAssignTarget(selectedSprint, task);
       const perform = () => {
+        // Filed from the backlog, the card and its ··· leave the list (rule 368).
+        if (into) neighborOf(task)?.focus();
         updateStatus.mutate({
           projectId,
           taskId: task.id,
           status,
+          ...(into?.parentId === undefined ? {} : { parentId: into.parentId }),
           ...(assignSprintId ? { sprintId: assignSprintId } : {}),
+          ...(boardLane === undefined ? {} : { boardLane }),
         });
-        setAnnounce(`Moved ${task.name} to ${labelOf(status)}`);
+        // Only an active sprint holds a new card for review; a planned one just takes it.
+        if (assignSprintId && selectedSprint?.state === 'ACTIVE') {
+          showDropNotice(
+            `Added to ${itl.lower} ${selectedSprint.name} as pending scope — awaiting acceptance.`,
+          );
+        }
+        setAnnounce(
+          into
+            ? `${task.name} filed under ${into.name} and moved to ${placeOf(key)}`
+            : `Moved ${task.name} to ${placeOf(key)}`,
+        );
       };
       // The WIP limit is advisory but the move is deliberate: confirm, cancel-first.
       const counts: Record<string, number> = {};
       for (const h of heads) counts[h.status] = h.count;
-      const breach = wipBreachInfo(columns, counts, status);
+      // Another lane of the same column adds nothing to it, so there is nothing to confirm.
+      const breach = task.status === status ? null : wipBreachInfo(columns, counts, status);
       if (breach) {
         setWipPending({ breach, taskName: task.name, perform });
         return;
@@ -540,18 +640,14 @@ export function Board2Page() {
       perform();
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [readOnly, updateStatus, columns, heads, projectId, selectedSprint],
+    [readOnly, updateStatus, columns, split, heads, projectId, selectedSprint],
   );
 
   const { deleteTasks, undo: undoDelete } = useTaskDelete(projectIdOrNull ?? null);
   useDeleteUndoKey(projectIdOrNull ?? null, undoDelete);
   const deleteCard = (task: Task) => {
     // The card goes at once, so focus moves to a neighbor before it does (rule 368).
-    const cards = [...(board.current?.querySelectorAll<HTMLElement>('[data-board2-card]') ?? [])];
-    const i = cards.findIndex((c) => c.dataset['board2Card'] === task.id);
-    const col = cards[i]?.dataset['col'];
-    const next = [cards[i + 1], cards[i - 1]].find((c) => c?.dataset['col'] === col);
-    (next ?? cards.find((_, n) => n !== i))?.focus();
+    neighborOf(task)?.focus();
     deleteTasks([task]);
   };
   const cardDelete = (task: Task) =>
@@ -566,7 +662,7 @@ export function Board2Page() {
           Math.min(targets.length - 1, held.target + (e.key === 'ArrowRight' ? 1 : -1)),
         );
         setHeld({ id: task.id, target: next });
-        setAnnounce(`Over ${labelOf(targets[next])}`);
+        setAnnounce(`Over ${placeOf(targets[next])}`);
       } else if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault();
         const dest = targets[held.target];
@@ -587,7 +683,7 @@ export function Board2Page() {
     if (e.key === ' ') {
       e.preventDefault();
       if (readOnly) return;
-      setHeld({ id: task.id, target: Math.max(0, targets.indexOf(task.status)) });
+      setHeld({ id: task.id, target: Math.max(0, targets.indexOf(split.trackOf(task))) });
       setAnnounce(
         `Picked up ${task.name}. Arrow keys choose a column, Space drops, Escape cancels.`,
       );
@@ -605,7 +701,7 @@ export function Board2Page() {
     } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
       const step = e.key === 'ArrowRight' ? 1 : -1;
-      for (let c = col + step; c >= 0 && c < columns.length; c += step) {
+      for (let c = col + step; c >= 0 && c < split.tracks.length; c += step) {
         const inCol = cards.filter((x) => x.dataset['col'] === String(c));
         const target = inCol.find((x) => x.dataset['lane'] === cur.dataset['lane']) ?? inCol[0];
         if (target) {
@@ -616,12 +712,131 @@ export function Board2Page() {
     }
   };
 
-  const submitNew = () => {
-    const name = newName.trim();
-    if (!name || !adding) return;
-    createTask.mutate({ name, duration: 1, status: adding });
-    setNewName('');
+  // Every phase, not only those with a lane: an empty phase draws none.
+  const phases = useMemo(
+    () => collectLaneHeads(tasks ?? []).map(({ id, name }) => ({ id, name })),
+    [tasks],
+  );
+  // "File under…" offers every phase and the project itself. A backlog card is re-parented
+  // only out of its own lane, as on the v1 board, so a nested container keeps it.
+  const fileUnderTargets = () => [
+    ...phases,
+    { id: ROOT_LANE_ID, name: projectDetail?.name ?? 'Project' },
+  ];
+  const fileUnder = (task: Task, targetId: string) => {
+    const lane = buildLaneIndex(tasks ?? []).get(task.id)?.laneId ?? ROOT_LANE_ID;
+    const todo = split.tracks.find((t) => t.status === 'NOT_STARTED')?.key ?? 'NOT_STARTED';
+    move(task, todo, {
+      name: fileUnderTargets().find((p) => p.id === targetId)?.name ?? 'the project',
+      ...(targetId === lane ? {} : { parentId: targetId }),
+    });
+  };
+  const backlogActions = (task: Task) => {
+    const may = !readOnly && task.canEdit !== false;
+    return {
+      fileUnderTargets: fileUnderTargets(),
+      onFileUnder: may ? fileUnder : undefined,
+      onSchedule: may
+        ? (t: Task, trigger: HTMLElement) =>
+            setScheduling({ task: t, trigger, next: neighborOf(t) })
+        : undefined,
+    };
+  };
+  const captureBacklog = (name: string, restore: () => void) => {
+    // `mutateAsync`: the pane can close before the create answers (rule 469).
+    createTask.mutateAsync({ name, duration: 0, status: 'BACKLOG', parent_id: null }).then(
+      () => setAnnounce(`${name} added to ${copy.listName}`),
+      () => {
+        toast.error(`Couldn't add "${name}" — try again.`);
+        restore();
+      },
+    );
+  };
+
+  const startAdd = (status: 'NOT_STARTED' | 'BACKLOG', laneId: string | null = null) => {
+    addOpener.current = document.activeElement;
+    setAdding(status);
+    setAddLane(laneId);
+    setUnsaved(null);
+    // A phone shows one status at a time: show the one the card will land in.
+    if (!isDesktop) setPhoneStatus(status);
+  };
+  const submitNew = ({ name, phaseId }: NewCard) => {
+    if (!adding) return;
+    const status = adding;
+    const into = phases.find((p) => p.id === phaseId)?.name ?? labelOf(status);
+    // Named outright, so reordering the lanes later does not move the card.
+    const firstLane = split.tracks.find((t) => t.status === status)?.laneKey;
+    // The add names no sprint, and a sprint view hides committed cards outside its sprint.
+    const hiddenBy = status === 'BACKLOG' ? null : selectedSprintId;
+    // `mutateAsync`, not `mutate` callbacks: a second add would drop the first one's outcome.
+    createTask
+      .mutateAsync({
+        name,
+        duration: 1,
+        status,
+        ...(phaseId ? { parent_id: phaseId } : {}),
+        ...(firstLane ? { board_lane: firstLane } : {}),
+      })
+      .then(
+        (created) => {
+          const outside = `, outside ${selectedSprint?.name ?? `the selected ${itl.lower}`}`;
+          setAnnounce(`${name} added to ${into}${hiddenBy ? outside : ''}`);
+          if (hiddenBy) setAddedOutside({ id: created.id, name, sprintId: hiddenBy });
+        },
+        () => {
+          toast.error(`Couldn't add "${name}" — try again.`);
+          // Give the typed card back, unless another is being typed or the project changed.
+          const latest = latestAdd.current;
+          if (latest.adding !== null || latest.projectId !== projectId) return;
+          // Take focus only if it has not moved on since the form closed.
+          const at = document.activeElement;
+          const takeFocus = at === null || at === document.body || at === addOpener.current;
+          setUnsaved({ initialPhaseId: phaseId, initialName: name, takeFocus });
+          setAddLane(addLane);
+          setAdding(status);
+        },
+      );
     setAdding(null);
+    setUnsaved(null);
+  };
+  // The notice says the view does not show the card: withdraw it once that stops being true,
+  // because the card came into the sprint after all, or was deleted after the list held it.
+  const addedSeen = useRef<string | null>(null);
+  useEffect(() => {
+    if (!addedOutside || addedOutside.sprintId !== selectedSprintId) return;
+    const listed = (tasks ?? []).some((t) => t.id === addedOutside.id);
+    if (listed) addedSeen.current = addedOutside.id;
+    const shown = committed.some((t) => t.id === addedOutside.id);
+    if (shown || (!listed && addedSeen.current === addedOutside.id)) setAddedOutside(null);
+  }, [addedOutside, selectedSprintId, tasks, committed]);
+  const showAddedCard = (id: string) => {
+    setSelectedSprintId(null);
+    setAddedOutside(null);
+    // The button leaves with the notice, so land on the card it was about.
+    setTimeout(() =>
+      board.current?.querySelector<HTMLElement>(`[data-board2-card="${id}"]`)?.focus(),
+    );
+  };
+
+  const viewOptions: BoardViewOptions = {
+    sort,
+    onSort: setSort,
+    showSpi,
+    onShowSpi: () => setShowSpi((v) => !v),
+    onOpenColumns: () => {
+      // Saving writes every column, so the panel must never open on the stand-in defaults.
+      if (boardConfig.isLoading) {
+        toast.info("Still loading this board's columns — try again in a moment.");
+        return;
+      }
+      if (boardConfig.loadFailed) {
+        boardConfig.retry();
+        toast.error("Couldn't load this board's columns — try again.");
+        return;
+      }
+      setColumnsOpen(true);
+    },
   };
 
   const toggleSet = (set: ReadonlySet<string>, id: string) => {
@@ -631,7 +846,7 @@ export function Board2Page() {
     return n;
   };
 
-  const canCompose = !readOnly;
+  const canCompose = boardCanCompose(readOnly, isDemoReadOnly);
   const setGroup = (g: typeof group) => setPrefs({ group: g });
   const toggleLane = (id: string) =>
     setPrefs({ collapsed_lanes: [...toggleSet(collapsedLanes, id)].slice(-200) });
@@ -660,12 +875,13 @@ export function Board2Page() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  const importTo = canImport ? `/projects/${projectId}/schedule?import=csv` : undefined;
+  const importTo =
+    canImport && !isDemoReadOnly ? `/projects/${projectId}/schedule?import=csv` : undefined;
 
   const toolbar = (
     <div
       // One row on a desktop. On a phone the filter shares it until it has chips to show.
-      className={`flex w-full flex-wrap items-center gap-2 md:flex-nowrap ${
+      className={`flex w-full flex-wrap items-center gap-2 max-md:gap-1.5 md:flex-nowrap ${
         activeFilters === 0
           ? '[&>[data-testid=filter-bar]]:min-w-0 max-md:[&>[data-testid=filter-bar]]:basis-auto'
           : ''
@@ -734,7 +950,7 @@ export function Board2Page() {
       {!isDesktop && (
         <button
           type="button"
-          className={TOOL}
+          className={`${TOOL} min-w-11 justify-center`}
           aria-haspopup="dialog"
           aria-expanded={phoneMenuOpen}
           aria-label="Board options"
@@ -746,7 +962,7 @@ export function Board2Page() {
       {isDesktop && (
         <Popover
           align="right"
-          ariaLabel="More board options: card fields, WIP limits, collapse, export"
+          ariaLabel="More board options: card fields, WIP limits, sort, collapse, export"
           label={<span aria-hidden="true">⋯</span>}
         >
           <MenuCheck checked={showFields} onChange={() => setShowFields((v) => !v)}>
@@ -755,6 +971,7 @@ export function Board2Page() {
           <MenuCheck checked={showWip} onChange={() => setShowWip((v) => !v)}>
             WIP limits
           </MenuCheck>
+          <BoardViewItems {...viewOptions} />
           <MenuCheck checked={doneCollapsed} onChange={toggleDone}>
             Collapse Done
           </MenuCheck>
@@ -822,9 +1039,9 @@ export function Board2Page() {
           open={backlogOpen}
           onToggle={() => setPrefs({ backlog_open: !backlogOpen })}
           onDropCard={
-            canCompose ? () => dragged.current && move(dragged.current, 'BACKLOG') : undefined
+            readOnly ? undefined : () => dragged.current && move(dragged.current, 'BACKLOG')
           }
-          onAdd={canCompose ? () => setAdding('BACKLOG') : undefined}
+          onAdd={canCompose ? () => startAdd('BACKLOG') : undefined}
           importTo={importTo}
         />
       )}
@@ -834,7 +1051,7 @@ export function Board2Page() {
           className={`${PAGE_BUTTON} shrink-0`}
           aria-label="Add card"
           title="Add card"
-          onClick={() => setAdding('NOT_STARTED')}
+          onClick={() => startAdd('NOT_STARTED')}
         >
           <span aria-hidden="true" className="text-lg leading-none">
             +
@@ -856,9 +1073,10 @@ export function Board2Page() {
           onDoneCollapsed={toggleDone}
           showFields={showFields}
           onShowFields={() => setShowFields((v) => !v)}
+          view={viewOptions}
           collapseLabel={collapseLabel}
           onCollapseAll={toggleAllLanes}
-          onAdd={canCompose ? () => setAdding('NOT_STARTED') : undefined}
+          onAdd={canCompose ? () => startAdd('NOT_STARTED') : undefined}
           onOpenTrash={
             projectIdOrNull
               ? () => useDeleteSession.getState().openTrash(projectIdOrNull)
@@ -881,8 +1099,7 @@ export function Board2Page() {
   );
 
   const header = <PageTitle visuallyHidden>Board</PageTitle>;
-  const statuses = columns.map((c) => c.status);
-  const gridStyle = { gridTemplateColumns: columnTemplate(statuses, doneCollapsed) };
+  const gridStyle = { gridTemplateColumns: split.template };
 
   // A filter that arrived with the page has no answer yet; cards drawn now would be a guess.
   if ((isLoading && !tasks) || (tasks && !error && (view.status === 'first-load' || seedingMine))) {
@@ -895,7 +1112,11 @@ export function Board2Page() {
           style={gridStyle}
         >
           {heads.map((h) => (
-            <div key={h.status} className="flex flex-col gap-2">
+            <div
+              key={h.status}
+              className="flex flex-col gap-2"
+              style={{ gridColumn: `span ${split.span(h.status)}` }}
+            >
               <ColumnHeader head={h} showWip={false} />
               <div className="h-16 animate-pulse rounded-md bg-p1-surface-2" />
               <div className="h-16 animate-pulse rounded-md bg-p1-surface-2" />
@@ -923,23 +1144,23 @@ export function Board2Page() {
 
   const renderCell = (
     lane: { id: string; name: string; tasks: Task[] },
-    status: TaskStatus,
+    track: BoardTrack,
     ci: number,
   ) => {
-    const cards = lane.tasks.filter((t) => t.status === status);
-    const isDone = status === 'COMPLETE';
-    const key = `${lane.id}:${status}`;
+    const cards = lane.tasks.filter((t) => split.trackOf(t) === track.key);
+    const isDone = track.status === 'COMPLETE';
+    const key = `${lane.id}:${track.key}`;
     const { shown, hidden } =
       isDone && !doneCollapsed ? splitDone(cards, doneOpen.has(key)) : { shown: cards, hidden: 0 };
     const hideAll = isDone && doneCollapsed;
     return (
       <ul
-        key={status}
-        aria-label={`${labelOf(status)} in ${lane.name}`}
+        key={track.key}
+        aria-label={`${placeOf(track.key)} in ${lane.name}`}
         className="flex min-h-10 min-w-0 flex-col gap-2 rounded-md bg-p1-surface-2/40 p-1.5"
-        onDragOver={(e) => canCompose && e.preventDefault()}
-        onDrop={() => dragged.current && move(dragged.current, status)}
-        data-testid={`board2-cell-${status}`}
+        onDragOver={(e) => !readOnly && e.preventDefault()}
+        onDrop={() => dragged.current && move(dragged.current, track.key)}
+        data-testid={`board2-cell-${track.key}`}
       >
         {hideAll
           ? cards.length > 0 && (
@@ -986,38 +1207,45 @@ export function Board2Page() {
     );
   };
 
+  // In the lane whose + opened it, so the card is named where it will land. A filter can
+  // take that lane away, and then the form moves up rather than vanishing half typed.
+  const formLane = lanes.some((l) => l.id === addLane) ? addLane : null;
+  const phonePhase = !isDesktop && phases.some((p) => p.id === phoneLane) ? phoneLane : null;
+  const addForm = adding && (
+    <AddCardForm
+      key={`${adding}:${addLane}`}
+      nameLabel={adding === 'BACKLOG' ? copy.newCardLabel : 'New card name'}
+      submitLabel={adding === 'BACKLOG' ? copy.addTo : 'Add'}
+      phases={adding === 'BACKLOG' ? [] : phases}
+      initialPhaseId={addLane ?? phonePhase}
+      {...unsaved}
+      onSubmit={submitNew}
+      onCancel={() => {
+        setAdding(null);
+        setUnsaved(null);
+      }}
+    />
+  );
+
   // Under the column headers, never above them: chrome over the board is three rows at
   // most, and these are states of the cards below rather than controls.
   const notices = (
     <>
       {staleBanner}
       {sprintClosed && projectIdOrNull && <ClosedSprintBanner projectId={projectIdOrNull} />}
-      {adding && (
-        <form
-          aria-label="Add card"
-          className="flex items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submitNew();
-          }}
-        >
-          <input
-            ref={newInput}
-            aria-label={adding === 'BACKLOG' ? copy.newCardLabel : 'New card name'}
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== 'Escape') return;
-              e.preventDefault();
-              setAdding(null);
-            }}
-            className={`h-9 min-w-0 flex-1 rounded-md border border-p1-hairline bg-p1-surface-1 px-2 text-sm text-p1-text-1 max-md:h-11 ${FOCUS_RING}`}
-          />
-          <Button size="sm" type="submit" className={PAGE_BUTTON}>
-            {adding === 'BACKLOG' ? copy.addTo : 'Add'}
-          </Button>
-        </form>
-      )}
+      <AddedOutsideNotice
+        added={addedOutside}
+        selectedSprintId={selectedSprintId}
+        sprint={selectedSprint}
+        iteration={itl.lower}
+        onShowAll={showAddedCard}
+        onDismiss={() => {
+          // Rule 368: the button leaves with the notice, so focus goes back to what added.
+          (addOpener.current as HTMLElement | null)?.focus();
+          setAddedOutside(null);
+        }}
+      />
+      {formLane === null && addForm}
     </>
   );
 
@@ -1030,7 +1258,15 @@ export function Board2Page() {
       Clear {activeFilters} {activeFilters === 1 ? 'filter' : 'filters'}
     </button>
   );
-  // Blames the filter only when there are cards it is hiding (rule 495).
+  // Blames the filter or the sprint scope only when there are cards it is hiding
+  // (rule 495): `committed` is the scoped set, so "outside the sprint" reads all tasks.
+  // Keyed on the id, which is what the cards are scoped by: the sprint itself is unresolved
+  // while its list loads, after that read fails, and for a sprint since deleted.
+  const sprintHidesCards =
+    selectedSprintId !== null &&
+    groupIntoLanes(tasks ?? [], undefined, false)
+      .flatMap((l) => l.tasks)
+      .some((t) => t.status !== 'BACKLOG' && (group !== 'epic' || t.taskType !== 'epic'));
   const nothingShown = lanes.length === 0 && (
     <p className="m-0 py-6 text-sm text-p1-text-2">
       {committed.length > 0 ? (
@@ -1039,13 +1275,31 @@ export function Board2Page() {
         </>
       ) : (
         <>
-          {selectedSprint ? `No cards in ${selectedSprint.name} yet` : 'No tasks yet'}
+          {sprintHidesCards ? (
+            <>
+              {selectedSprint
+                ? `This ${itl.lower} (${selectedSprint.name})`
+                : `The selected ${itl.lower}`}{' '}
+              has no cards yet ·{' '}
+              <button
+                type="button"
+                onClick={() => setSelectedSprintId(null)}
+                className={`h-9 rounded-md text-p1-text-1 underline max-md:h-11 ${FOCUS_RING}`}
+              >
+                Show all tasks
+              </button>
+            </>
+          ) : backlog.length > 0 ? (
+            `Nothing committed yet: ${backlog.length} in ${copy.listName}`
+          ) : (
+            'No tasks yet'
+          )}
           {canCompose && (
             <>
               {' · '}
               <button
                 type="button"
-                onClick={() => setAdding('NOT_STARTED')}
+                onClick={() => startAdd('NOT_STARTED')}
                 className={`h-9 rounded-md text-p1-text-1 underline max-md:h-11 ${FOCUS_RING}`}
               >
                 + Add task
@@ -1059,11 +1313,17 @@ export function Board2Page() {
 
   const desktopBoard = (
     <div className="flex min-w-0 gap-3">
-      <div className="min-w-0 flex-1" role="group" aria-label="Board">
+      <div
+        className="min-w-0 flex-1"
+        role="group"
+        aria-label="Board"
+        // A split board scrolls sideways rather than crushing its lanes below the floor.
+        style={{ minWidth: split.minWidth }}
+      >
         <div
           role="group"
           aria-label="Columns"
-          className="sticky top-0 z-10 grid gap-2 bg-p1-surface-1 py-1.5"
+          className="sticky top-0 z-10 grid gap-x-2 gap-y-1 bg-p1-surface-1 py-1.5"
           style={gridStyle}
         >
           {heads.map((h) => (
@@ -1072,8 +1332,11 @@ export function Board2Page() {
               head={h}
               folded={h.status === 'COMPLETE' && doneCollapsed}
               showWip={showWip}
+              span={split.span(h.status)}
+              tiered={laneHeadings.length > 0}
             />
           ))}
+          <BoardLaneHeadRow tracks={split.tracks} heads={laneHeadings} showWip={showWip} />
         </div>
         <div className="flex flex-col gap-2 pb-1.5 empty:hidden">{notices}</div>
         {nothingShown}
@@ -1089,28 +1352,48 @@ export function Board2Page() {
               className="mb-2"
             >
               {lanesOn && (
-                <h2 className="m-0">
-                  <button
-                    type="button"
-                    aria-expanded={!collapsed}
-                    onClick={() => toggleLane(lane.id)}
-                    className={`flex h-11 w-full items-center gap-3 rounded-md bg-p1-surface-2 px-3 text-left text-sm font-semibold text-p1-text-1 ${FOCUS_RING}`}
-                  >
-                    <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span>
-                    <span className="truncate">{lane.name}</span>
-                    {span && <span className="font-normal text-p1-text-2">{span}</span>}
-                    <span className="font-normal text-p1-text-2">
-                      {s.count} {s.count === 1 ? 'card' : 'cards'}
-                    </span>
-                    {s.critical > 0 && (
-                      <span className="font-medium text-p1-critical">▲ {s.critical} critical</span>
-                    )}
-                  </button>
-                </h2>
+                <div className="flex items-center rounded-md bg-p1-surface-2">
+                  <h2 className="m-0 min-w-0 flex-1">
+                    <button
+                      type="button"
+                      aria-expanded={!collapsed}
+                      onClick={() => toggleLane(lane.id)}
+                      className={`flex h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm font-semibold text-p1-text-1 ${FOCUS_RING}`}
+                    >
+                      <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span>
+                      <span className="truncate">{lane.name}</span>
+                      {span && <span className="font-normal text-p1-text-2">{span}</span>}
+                      <span className="font-normal text-p1-text-2">
+                        {s.count} {s.count === 1 ? 'card' : 'cards'}
+                      </span>
+                      {s.critical > 0 && (
+                        <span className="font-medium text-p1-critical">
+                          ▲ {s.critical} critical
+                        </span>
+                      )}
+                    </button>
+                  </h2>
+                  {canCompose && phases.some((p) => p.id === lane.id) && (
+                    <Tooltip content={`Add a card to ${lane.name}`} describe={false}>
+                      <button
+                        type="button"
+                        aria-label={`Add a card to ${lane.name}`}
+                        onClick={() => {
+                          if (collapsed) toggleLane(lane.id);
+                          startAdd('NOT_STARTED', lane.id);
+                        }}
+                        className={`h-11 w-11 shrink-0 rounded-md text-lg leading-none text-p1-text-2 hover:bg-p1-surface-3 hover:text-p1-text-1 ${FOCUS_RING}`}
+                      >
+                        <span aria-hidden="true">+</span>
+                      </button>
+                    </Tooltip>
+                  )}
+                </div>
               )}
+              {formLane === lane.id && <div className="mt-1.5">{addForm}</div>}
               {!collapsed && (
                 <div className="mt-1.5 grid gap-2" style={gridStyle}>
-                  {columns.map((c, ci) => renderCell(lane, c.status, ci))}
+                  {split.tracks.map((track, ci) => renderCell(lane, track, ci))}
                 </div>
               )}
             </section>
@@ -1122,7 +1405,7 @@ export function Board2Page() {
           aria-label={copy.listName}
           data-testid="board2-backlog"
           className="w-[248px] shrink-0 rounded-md border border-p1-hairline p-2"
-          onDragOver={(e) => canCompose && e.preventDefault()}
+          onDragOver={(e) => !readOnly && e.preventDefault()}
           onDrop={() => dragged.current && move(dragged.current, 'BACKLOG')}
         >
           <h2 className="m-0 mb-1 text-xs font-semibold text-p1-text-2">{copy.eyebrow}</h2>
@@ -1131,6 +1414,13 @@ export function Board2Page() {
               <span>{copy.countSentence(shownBacklog.length)}</span>
             </Tooltip>
           </p>
+          <BacklogCapture
+            enabled={canCompose}
+            className="mb-2"
+            copy={copy}
+            pending={createTask.isPending}
+            onCapture={captureBacklog}
+          />
           {shownBacklog.length === 0 ? (
             <p className="m-0 text-sm text-p1-text-2">{copy.paneNoMatch}</p>
           ) : (
@@ -1149,6 +1439,7 @@ export function Board2Page() {
                   onDragStart={(task) => (dragged.current = task)}
                   onOpen={(task) => setSelectedTaskId(task.id)}
                   onDelete={cardDelete(t)}
+                  backlogActions={backlogActions(t)}
                 />
               ))}
             </ul>
@@ -1181,10 +1472,18 @@ export function Board2Page() {
       onDragStart={() => undefined}
       onOpen={(task) => setSelectedTaskId(task.id)}
       moveTargets={
-        readOnly ? undefined : columns.map((c) => ({ status: c.status, label: c.label }))
+        readOnly
+          ? undefined
+          : split.tracks
+              .filter((x) => x.key !== split.trackOf(t))
+              .map((x) => ({ key: x.key, label: placeOf(x.key) }))
+      }
+      laneLabel={
+        laneHeadings.some((l) => l.key === split.trackOf(t)) ? placeOf(split.trackOf(t)) : undefined
       }
       onMoveTo={readOnly ? undefined : move}
       onDelete={cardDelete(t)}
+      backlogActions={t.status === 'BACKLOG' ? backlogActions(t) : undefined}
     />
   );
   const phoneBoard = (
@@ -1227,9 +1526,17 @@ export function Board2Page() {
       {notices}
       <div role="tabpanel" aria-label={labelOf(phoneActive)} className="flex flex-col gap-2">
         {onBacklog && (
-          <p className="m-0 text-xs text-p1-text-2">
-            {STATUS_COLUMN_GLYPH.BACKLOG} {copy.listName} · {shownBacklog.length}
-          </p>
+          <>
+            <p className="m-0 text-xs text-p1-text-2">
+              {STATUS_COLUMN_GLYPH.BACKLOG} {copy.listName} · {shownBacklog.length}
+            </p>
+            <BacklogCapture
+              enabled={canCompose}
+              copy={copy}
+              pending={createTask.isPending}
+              onCapture={captureBacklog}
+            />
+          </>
         )}
         {phoneHead && (
           <p className="m-0 text-xs text-p1-text-2">
@@ -1238,6 +1545,10 @@ export function Board2Page() {
             {` · ▲ ${phoneCards.filter((t) => t.isCritical).length} critical`}
           </p>
         )}
+        <BoardPhoneLanes
+          heads={laneHeadings.filter((l) => l.status === phoneActive)}
+          showWip={showWip}
+        />
         {!onBacklog && nothingShown}
         {onBacklog || !lanesOn ? (
           <ul className="m-0 flex flex-col gap-2 p-0">
@@ -1285,7 +1596,17 @@ export function Board2Page() {
   return (
     <PageFrame width="bleed" header={header} toolbar={toolbar} titleHidden>
       <div ref={board} data-testid="board2">
-        {isDesktop ? desktopBoard : phoneBoard}
+        <BoardCardContextProvider
+          projectId={projectId}
+          tasks={committed}
+          columns={rawColumns}
+          epicNames={epicNames}
+          epicLanes={group === 'epic'}
+          showSpi={showSpi}
+          showCustomFields={showCustomFieldsOnCards}
+        >
+          {isDesktop ? desktopBoard : phoneBoard}
+        </BoardCardContextProvider>
         <div role="status" aria-live="polite" className="sr-only">
           {announce}
         </div>
@@ -1294,6 +1615,10 @@ export function Board2Page() {
             <BoardPrintLayout ref={printRef} data={printData} />
           </div>
         )}
+      </div>
+      {/* Fixed, so the notice is on screen however far the board has scrolled. */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 h-0 max-md:bottom-16">
+        <BoardDropNotice notice={dropNotice} />
       </div>
       {wipPending && (
         <WipLimitConfirmDialog
@@ -1307,6 +1632,22 @@ export function Board2Page() {
             setWipPending(null);
             perform();
           }}
+        />
+      )}
+      <BacklogScheduleDialog
+        request={scheduling}
+        projectId={projectIdOrNull}
+        sprint={selectedSprint}
+        onClose={() => setScheduling(null)}
+      />
+      {columnsOpen && (
+        <BoardSettingsPanel
+          columns={rawColumns}
+          onSave={boardConfig.save}
+          onClose={() => setColumnsOpen(false)}
+          readOnly={!canConfigureBoard}
+          showCustomFieldsOnCards={showCustomFieldsOnCards}
+          onToggleCustomFieldsOnCards={setShowCustomFieldsOnCards}
         />
       )}
       {projectIdOrNull && selectedTaskId && (

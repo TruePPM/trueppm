@@ -7,9 +7,9 @@ documentedFor: "0.5"
 :::note[Ships in 0.5]
 The program decision log ships in **0.5**. The current release has no program-level
 decision log; the closest thing is the project [Decisions](/features/decisions/) view,
-which collects decision-flagged task notes. In the 0.5 preview, the **Decisions** tab
-is reached from **More** in the redesigned shell (`?ff=shell_v2`), or directly at
-`/programs/<key>/decisions` in either shell.
+which collects decision-flagged task notes. In 0.5 the **Decisions** tab will be
+reached from **More** in the new layout, the default, or directly at
+`/programs/<key>/decisions` in either layout.
 :::
 
 A program waits on decisions: a vendor go/no-go, a scope cut, a release date. The

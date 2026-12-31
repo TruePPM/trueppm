@@ -206,10 +206,18 @@ export type CardChip =
   | { kind: 'blocked'; reason: string }
   | { kind: 'near'; floatDays: number };
 
+/**
+ * Critical and float are CPM outputs, and CPM leaves backlog rows out, so a card moved
+ * back to the backlog still carries its last values. Nothing may show them (#332, #381).
+ */
+export function isCpmCritical(t: Task): boolean {
+  return t.isCritical && t.status !== 'BACKLOG';
+}
+
 /** The status chips a card wears, in priority order. Blocked and critical can both show. */
 export function cardChips(t: Task): CardChip[] {
   const chips: CardChip[] = [];
-  if (t.isCritical) chips.push({ kind: 'critical' });
+  if (isCpmCritical(t)) chips.push({ kind: 'critical' });
   const reason = (t.blockedReason ?? '').trim();
   // `blockedReason` is withheld from some readers, but `blockedSince` is not, so a flagged
   // card reads as blocked for everyone (and matches the Blocked filter they can apply).
@@ -218,7 +226,13 @@ export function cardChips(t: Task): CardChip[] {
     chips.push({ kind: 'blocked', reason: reason || fallback });
   }
   const f = t.totalFloat;
-  if (!t.isCritical && f != null && f > 0 && f <= NEAR_CRITICAL_FLOAT_DAYS) {
+  if (
+    t.status !== 'BACKLOG' &&
+    !t.isCritical &&
+    f != null &&
+    f > 0 &&
+    f <= NEAR_CRITICAL_FLOAT_DAYS
+  ) {
     chips.push({ kind: 'near', floatDays: f });
   }
   return chips;

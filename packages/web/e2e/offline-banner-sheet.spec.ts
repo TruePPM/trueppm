@@ -4,14 +4,13 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+import { statusSlot } from './fixtures/shell2';
 
 const PROJECT_ID = 'e2e-offsheet-0000-0000-0000-000000005246';
 
 test.describe('offline banner bottom sheet', () => {
-  test('sits above the bottom nav on a phone, and takes no space online', async ({
-    page,
-    context,
-  }) => {
+  test('is said in the top bar on a phone, clear of the bottom bar', async ({ page, context }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await setupAuth(page);
     await setupCatchAll(page);
@@ -29,21 +28,26 @@ test.describe('offline banner bottom sheet', () => {
       tasks: [],
     });
     await page.goto(`/projects/${PROJECT_ID}/grid`);
-    const nav = page.getByRole('navigation', { name: 'View' });
+    // Shell v2 has no offline sheet: the top bar's status pill says it (shell-v2-status.spec.ts).
+    const nav = page.getByRole('navigation', { name: 'Primary navigation' });
     await expect(nav).toBeVisible({ timeout: 10_000 });
-    const banner = page.getByRole('status').filter({ hasText: /You’re offline/ });
-    await expect(banner).toHaveCount(0);
+    const slot = statusSlot(page);
+    await expect(slot).toBeVisible();
+    await expect(slot).not.toHaveAttribute('data-kind', 'offline');
+    const resting = (await nav.boundingBox())!;
 
     await context.setOffline(true);
-    await expect(banner).toBeVisible();
-    const sheet = (await banner.boundingBox())!;
-    const bar = (await nav.boundingBox())!;
-    expect(sheet.y).toBeGreaterThan(400);
-    expect(sheet.height).toBeGreaterThanOrEqual(44);
-    expect(sheet.y + sheet.height).toBeLessThanOrEqual(bar.y + 1);
+    await expect(slot).toHaveAttribute('data-kind', 'offline');
+    await expect(slot).toBeInViewport({ ratio: 1 });
+    // The warning takes none of the bottom bar's room.
+    expect((await nav.boundingBox())!.y).toBe(resting.y);
+    const pill = (await slot.boundingBox())!;
+    expect(pill.y + pill.height).toBeLessThanOrEqual(resting.y);
   });
 
   test('the board FAB and compose bar move above the sheet', async ({ page, context }) => {
+    // v1 only: shell v2 has neither the offline sheet nor the board's add-task button.
+    await pinShellV1(page);
     await page.setViewportSize({ width: 390, height: 800 });
     await setupAuth(page);
     await setupCatchAll(page);

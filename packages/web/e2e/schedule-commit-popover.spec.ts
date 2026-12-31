@@ -21,6 +21,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { settledBarBox } from './fixtures/shell2';
 
 const FIXTURE_PROJECT_ID = 'e2e-commit-00000000-0000-0000-0000-000000000492';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}/schedule`;
@@ -148,13 +149,7 @@ test.describe('Schedule bar drag below lg (#5496)', () => {
     const cell = page.locator(
       '[role="listbox"][aria-label="Schedule chart"] [role="option"][aria-label^="Foundation,"]',
     );
-    await expect(cell).toBeVisible();
-    // The opening scroll moves the canvas a moment before this overlay follows it, and
-    // until then the cell is off screen at its unscrolled position.
-    await expect(cell).toBeInViewport({ ratio: 1 });
-    const box = await cell.boundingBox();
-    if (!box) throw new Error('no bounding box for the Foundation bar');
-    return box;
+    return settledBarBox(page, cell);
   }
 
   /** Press on the bar, drag right, release; returns the cursor seen mid-drag. */

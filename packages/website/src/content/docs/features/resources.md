@@ -22,7 +22,7 @@ Four names, four different things:
 
 | Name | What it is |
 |---|---|
-| **People** | The workspace destination for capacity, the Directory and rates. It arrives with the [shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag). |
+| **People** | The workspace destination for capacity, the Directory and rates. It arrives in 0.5 with the [new layout](/features/interface/#the-new-layout-shell-v2). |
 | **Directory** | The catalog of everyone, and of anything else you can assign: one record per resource, workspace-wide. |
 | **Team** | The people booked on one project, also called its roster. |
 | **Members** / **Access** | Login accounts and the role each one holds. Workspace accounts are under **Settings → Members**; who can open a project or program is under its **Settings → Access**. |
@@ -182,6 +182,9 @@ results.
 - **Task assignment** — assign a resource to a task at a fractional **units** value (e.g.
   `0.5` for half their capacity). Assigning someone who isn't yet on the roster adds them
   automatically.
+- **Handing a task over** — from 0.5 you will select **Replace** beside a person in the task
+  panel and pick someone else. The new person takes over the same units in one step, and the
+  [load check](#checking-load-as-you-assign) applies to them as it does to any assignment.
 
 ![The Team roster tab in 0.4, listing each person with role and availability](../../../assets/screenshots/resources-roster.webp)
 
@@ -344,6 +347,12 @@ load as a percentage of the team's working capacity. It is computed from the sam
 calendar-aware engine as the resource heatmap — hours per day × units × working
 days, with a resource's own calendar winning over the project's — so the Overview
 card and the heatmap cannot disagree about how loaded a team is.
+
+:::note[Ships in 0.5]
+The new layout's Overview will not carry this card. It stays on the previous layout's
+Overview, and `team_utilization_pct` stays in the overview API.
+[#5638](https://gitlab.com/trueppm/trueppm/-/issues/5638) tracks whether it returns.
+:::
 
 Three details are worth knowing:
 
@@ -525,13 +534,12 @@ means not complete, not in the backlog, not an epic and not a recurring task.
 ## Load across your projects (People)
 
 :::note[Ships in 0.5]
-The cross-project load view and `GET /api/v1/me/people-load/` ship in 0.5, behind
-the shell v2 preview flag (`?ff=shell_v2`; see
-[Shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag)). In 0.4
+The cross-project load view and `GET /api/v1/me/people-load/` ship in 0.5, in
+the [new layout](/features/interface/#the-new-layout-shell-v2). In 0.4
 you read load one project at a time, on that project's resource heatmap.
 :::
 
-With shell v2 on, the rail's **People** item opens `/people` on the **Capacity**
+In the new layout, the rail's **People** item opens `/people` on the **Capacity**
 tab: a heat map with one row per person and one column per week, eight weeks from
 the current one. The [Directory](#the-directory) is the second tab,
 labelled **Directory**. Workspace admins and Rate editors also get a
@@ -571,7 +579,7 @@ hold Scheduler or above but every such project's team has not shared its capacit
 signal with your role band, it says **Load is withheld for your projects** and
 counts them. A count of projects withheld for that reason also shows under the grid
 whenever it is above zero; projects you hold below Scheduler on are not counted in it. The resource manager home shows the same grid (see
-[Shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag)).
+[The new layout](/features/interface/#the-new-layout-shell-v2)).
 
 The week behind a cell is `GET /api/v1/me/people-load/{resource_id}/`
 ([reference](/api/reference/resources/#one-persons-week)).
@@ -584,9 +592,8 @@ which covers one sprint on one project; the
 ## What if we hire one more
 
 :::note[Ships in 0.5]
-The capacity model and `GET /api/v1/me/capacity-what-if/` ship in 0.5, behind the
-shell v2 preview flag (`?ff=shell_v2`; see
-[Shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag)). In 0.4 there
+The capacity model and `GET /api/v1/me/capacity-what-if/` ship in 0.5, in the
+[new layout](/features/interface/#the-new-layout-shell-v2). In 0.4 there
 is no such model.
 :::
 

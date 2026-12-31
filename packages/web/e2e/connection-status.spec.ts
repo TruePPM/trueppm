@@ -1,15 +1,16 @@
 /**
- * E2E: StatusBar WebSocket connection pill (#643).
+ * E2E: the project WebSocket's state in the shell's status slot (#643).
  *
  * Intercepts the project WebSocket with page.routeWebSocket so the connection
- * lifecycle is deterministic: the first connection is accepted (→ "Live"), then
- * the server side is closed and reconnects are refused, so the pill must change
- * to a degraded state ("Reconnecting…" → "Connection lost"). This proves the
- * hook → wsConnectionStore → StatusBar wiring in a real browser; the exact
+ * lifecycle is deterministic: the first connection is accepted (→ "Synced"), then
+ * the server side is closed and reconnects are refused, so the slot must change
+ * to "Live updates paused". This proves the hook → wsConnectionStore →
+ * StatusSlot wiring in a real browser; the exact
  * state transitions are unit-tested in wsConnectionStore.test.ts.
  */
 import { test, expect, type WebSocketRoute } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { statusSlot } from './fixtures/shell2';
 
 const FIXTURE_PROJECT_ID = 'e2e-ws-00000000-0000-0000-0000-000000000643';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}`;
@@ -54,7 +55,7 @@ async function setup(
   });
 }
 
-test.describe('StatusBar connection pill (#643)', () => {
+test.describe('connection state in the status slot (#643)', () => {
   test('goes Live on connect, then degrades when the socket drops', async ({ page }) => {
     let firstSocket: WebSocketRoute | undefined;
     let connectCount = 0;
@@ -73,17 +74,18 @@ test.describe('StatusBar connection pill (#643)', () => {
     await setup(page);
     await page.goto(`${BASE_URL}/board`);
 
-    const statusBar = page.getByRole('contentinfo', { name: 'Application status' });
-    await expect(statusBar).toContainText('Live', { timeout: 10_000 });
+    const status = statusSlot(page);
+    // A live connection is the resting state: the slot says "Synced" and nothing else.
+    await expect.poll(() => connectCount, { timeout: 10_000 }).toBe(1);
+    await expect(status).toHaveAttribute('data-kind', 'synced', { timeout: 10_000 });
 
     // Simulate the server dropping the live connection.
     const socket = firstSocket;
     if (!socket) throw new Error('expected the project WebSocket to have connected');
     await socket.close();
 
-    // The pill must stop claiming "Live" and surface a degraded state.
-    await expect(statusBar).toContainText(/Reconnecting…|Connection lost/, { timeout: 12_000 });
-    await expect(statusBar).not.toContainText('Live');
+    // The slot must stop claiming "Synced": what is on screen may now be out of date.
+    await expect(status).toHaveText('Live updates paused', { timeout: 30_000 });
   });
 
   // #4375 — the server refuses below-Member roles. Before the fix the client did
@@ -109,9 +111,9 @@ test.describe('StatusBar connection pill (#643)', () => {
     await setup(page, { can_subscribe_live: false, my_role: 1 });
     await page.goto(`${BASE_URL}/schedule`);
 
-    const statusBar = page.getByRole('contentinfo', { name: 'Application status' });
+    const status = statusSlot(page);
     await expect(page.getByText('Alpha Phase').first()).toBeVisible({ timeout: 10_000 });
-    await expect(statusBar).toContainText('No live updates');
+    await expect(status).toHaveText('No live updates');
     const readsAfterLoad = taskReads;
     // Guard against a vacuous count: the pattern must have matched the initial load.
     expect(readsAfterLoad).toBeGreaterThan(0);
@@ -120,8 +122,7 @@ test.describe('StatusBar connection pill (#643)', () => {
     await page.clock.runFor(60_000);
 
     await expect(page.getByText('Alpha Phase').first()).toBeVisible();
-    await expect(statusBar).toContainText('No live updates');
-    await expect(statusBar).not.toContainText(/Connection lost|Reconnecting|Disconnected/);
+    await expect(status).toHaveText('No live updates');
     expect(ticketPosts).toBe(0);
     expect(socketAttempts).toBe(0);
     expect(taskReads).toBe(readsAfterLoad);
@@ -144,8 +145,8 @@ test.describe('StatusBar connection pill (#643)', () => {
     await setup(page);
     await page.goto(`${BASE_URL}/board`);
 
-    const statusBar = page.getByRole('contentinfo', { name: 'Application status' });
-    await expect(statusBar).toContainText('No live updates', { timeout: 10_000 });
+    const status = statusSlot(page);
+    await expect(status).toHaveText('No live updates', { timeout: 10_000 });
     const attemptsAfterRefusal = socketAttempts;
     const ticketsAfterRefusal = ticketPosts;
     expect(attemptsAfterRefusal).toBeGreaterThanOrEqual(1);
@@ -154,6 +155,6 @@ test.describe('StatusBar connection pill (#643)', () => {
 
     expect(socketAttempts).toBe(attemptsAfterRefusal);
     expect(ticketPosts).toBe(ticketsAfterRefusal);
-    await expect(statusBar).toContainText('No live updates');
+    await expect(status).toHaveText('No live updates');
   });
 });

@@ -28,8 +28,8 @@ test.describe('Integration — Auth flow', () => {
 
     await expect(page).not.toHaveURL(/\/login/, { timeout: 15_000 });
     // App shell navigation is present — confirms we are past the auth gate.
-    // The v2 left rail (ADR-0126) renamed this landmark from "Project list".
-    await expect(page.getByRole('navigation', { name: 'Workspace navigation' })).toBeVisible({
+    // The shell v2 desktop rail is an <aside>, so its role is complementary (ADR-1774).
+    await expect(page.getByRole('complementary', { name: 'Primary navigation' })).toBeVisible({
       timeout: 10_000,
     });
   });

@@ -53,15 +53,20 @@ yet can be pulled into a sprint first and estimated with poker (step 4).
 3. Click **Activate →** on the sprint's card in the timeline strip. The button replaces
    **Edit** on the latest planned sprint from three days before its start date, so for
    a first try give the sprint a start date of today.
-4. Optionally set a points ceiling: on the **Board**, in the sprint panel's **Capacity**
-   card, edit **Planned story-point capacity** (this needs the Resource Manager (Scheduler) role
-   or higher). The Plan Sprint dialog has no points field.
+4. Optionally set a points ceiling (this needs the Resource Manager (Scheduler) role or
+   higher). Only the previous layout has the field: choose **Switch to previous layout**
+   from your account menu, open the **Board**, and in the sprint panel's **Capacity** card
+   edit **Planned story-point capacity**. The Plan Sprint dialog has no points field, and
+   neither does the redesigned board that 0.5 opens by default. In 0.4 there is nothing to
+   switch: the Board already has the panel.
 
 ## 5. Run the sprint
 
 1. Open the **Board** and move cards as work progresses.
-2. Click **Standup** in the sprint header to walk the board one person at a time
-   ([Daily standup](/features/daily-standup/)).
+2. To walk the board one person at a time, choose **Switch to previous layout** from
+   your account menu, then click **Standup** in the sprint header
+   ([Daily standup](/features/daily-standup/)). The redesigned board that 0.5 opens by
+   default will not have the walkthrough.
 3. **A mid-sprint scope change:** work added to an active sprint is marked as a scope
    change and can wait for acceptance. See [Sprints](/features/sprints/).
 
@@ -69,10 +74,11 @@ yet can be pulled into a sprint first and estimated with poker (step 4).
 
 You need a milestone on the project's schedule
 ([Waterfall day one](/getting-started/waterfall-day-one/#2-build-the-wbs-phases-tasks-milestones)
-shows how to add one). Do this while the sprint is active, because the Board's sprint
-panel is hidden once it closes. With the Resource Manager (Scheduler) role or higher,
-click **Link to milestone** in that panel. In **Promote to milestone**, either **Create new** and click
-**Create & bind**, or **Bind existing** and click **Bind & reforecast**.
+shows how to add one). Do this while the sprint is active. With the Resource Manager
+(Scheduler) role or higher, open the **Sprints** view, select the sprint, and in the
+**Advancing to Milestone** card click **Promote to milestone**. In the dialog, either
+**Create new** and click **Create & bind**, or **Bind existing** and click
+**Bind & reforecast**.
 
 ## 7. Close the sprint
 

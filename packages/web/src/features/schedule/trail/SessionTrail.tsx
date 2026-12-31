@@ -43,6 +43,8 @@ export interface SessionTrailProps {
    * composition while commands around it move out.
    */
   compact?: boolean;
+  /** Extra classes for the trigger (the host toolbar's hit-target cushion). */
+  className?: string;
 }
 
 export function SessionTrail({
@@ -50,6 +52,7 @@ export function SessionTrail({
   onUndo,
   undoPending = false,
   compact = false,
+  className = '',
 }: SessionTrailProps) {
   const entries = useTrailStore((s) => entriesForProject(s, projectId));
   const [open, setOpen] = useState(false);
@@ -125,11 +128,11 @@ export function SessionTrail({
         // 40px-tall strip — the visible artifact #3076 was filed for. It is
         // also what makes the bar's overflow *measurable*: a child that
         // squeezes hides the very condition the fit ladder reads.
-        className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 h-7 px-2.5
+        className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 h-7 px-2.5
           rounded-control border border-neutral-border
           bg-neutral-surface-raised text-xs font-medium text-neutral-text-secondary
           hover:text-neutral-text-primary hover:border-brand-primary
-          focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
+          focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 ${className}`}
       >
         {/* The count is the part that cannot go: it is the whole signal that
             the plan moved. The label is the part that can. Both forms are

@@ -92,8 +92,8 @@ unsent edits do not survive a reload) or WebSocket messages, and after a proven
 mismatch has cleared the cache the tab carries on as the new user, just as it
 does when it adopts a sibling's sign-in. Where `BroadcastChannel` is missing, a tab finds out on
 its next request instead. A tab that waits more than a second on a sibling's
-refresh lock shows "Signing in…" in the status bar, and stops waiting after six
-seconds and refreshes on its own.
+refresh lock shows "Signing in…" in the status bar (the status pill in the new layout
+that ships in 0.5), and stops waiting after six seconds and refreshes on its own.
 
 ### When the session has ended
 

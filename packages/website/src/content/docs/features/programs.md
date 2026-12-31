@@ -76,8 +76,9 @@ are fully functional standalone.
 
 ## Creating a program
 
-Open the sidebar PROGRAMS section and select **+ New program**, or navigate to
-**/programs** and select **+ New program**. Fill in:
+In the current release, open the sidebar PROGRAMS section and select **+ New program**.
+In the new navigation that ships in 0.5, select **+ New program** on the **Work** page.
+In both, you can also navigate to **/programs** and select **+ New program**. Fill in:
 
 - **Name** — display name, e.g. "Phase 2 Modernization".
 - **Key** — the program's name in its link, e.g. `/programs/phase-2-modernization/`.
@@ -163,9 +164,15 @@ would be rejected when you submit.
 
 ## The program shell
 
-`/programs/:id` is a ten-tab shell, in rail order: **Overview**, **Backlog**,
-**Labels**, **Projects**, **Schedule**, **Resources**, **Agents**, **Members**,
-**Assets**, and **Settings**:
+`/programs/:id` has a header with the tabs **Overview**, **Plan** (the program
+schedule), **Deliver** (the program backlog) and **People** (resources), and a
+**More** menu holding **Projects**, **Decisions**, **Labels**, **Agents**,
+**Members**, **Assets** and **Settings**:
+
+:::note[Ships in 0.5]
+The program header ships in 0.5. In the current release the program's views are a ten-tab shell in the left rail: **Overview**, **Backlog**, **Labels**, **Projects**, **Schedule**, **Resources**, **Agents**, **Members**, **Assets** and **Settings**.
+:::
+
 
 ![The Atlas Platform Launch program overview: schedule health, baseline variance, critical tasks, milestone health, and risk score tiles](../../../assets/screenshots/program-overview.webp)
 
@@ -245,15 +252,16 @@ would be rejected when you submit.
   projects, unified into one program-level view (see [Assets](/features/assets/)).
 - **Settings** — deeper program configuration (see below).
 
-In the sidebar, a searchable **program picker** scopes the project list to one
-program (or "All programs"). In the all-programs scope, projects are grouped
-under collapsible program headers, with a "No program" group for standalone
-projects.
+In the current release's sidebar, a searchable **program picker** scopes the project
+list to one program (or "All programs"). In the all-programs scope, projects are
+grouped under collapsible program headers, with a "No program" group for standalone
+projects. In the new navigation that ships in 0.5, the **Work** page will list each
+program with its projects instead.
 
 ### Program overview in the new interface
 
 :::note[Ships in 0.5]
-This overview ships in 0.5 in the new interface (turned on with `?ff=shell_v2`).
+This overview ships in 0.5 in the new interface (the default layout from 0.5).
 In 0.4 the program overview is the KPI tiles described above.
 :::
 
@@ -383,8 +391,8 @@ lifecycle actions map to `POST /api/v1/programs/{id}/close/`, `/reopen/`,
 ## Program identity square
 
 Each program carries a small colored **identity square** — its accent color with
-the program's short **code** — that marks it in the sidebar Programs tree and
-other program-scoped surfaces, so related programs are recognizable at a glance.
+the program's short **code** — that marks it on program-scoped surfaces (in the
+current release, the sidebar Programs tree among them), so related programs are recognizable at a glance.
 
 Both are set under **General** settings (`/programs/:id/settings`):
 

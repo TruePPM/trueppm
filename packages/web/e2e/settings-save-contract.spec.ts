@@ -160,7 +160,7 @@ test.describe('Settings save contract (#536)', () => {
     await page.goto(`/projects/${PROJECT_ID}/settings/general`);
     const nameInput = page.getByRole('textbox', { name: /project name/i });
     await expect(nameInput).toHaveValue(ORIGINAL_NAME);
-    await expect(page.getByText('You have unsaved changes')).toBeHidden();
+    await expect(page.getByText(/^Unsaved changes in /)).toBeHidden();
   });
 
   test('save bar appears within 1 tick of the first input change', async ({ page }) => {
@@ -168,7 +168,7 @@ test.describe('Settings save contract (#536)', () => {
     await page.goto(`/projects/${PROJECT_ID}/settings/general`);
     const nameInput = page.getByRole('textbox', { name: /project name/i });
     await nameInput.fill(EDITED_NAME);
-    await expect(page.getByText('You have unsaved changes')).toBeVisible();
+    await expect(page.getByText(/^Unsaved changes in /)).toBeVisible();
     await expect(page.getByRole('button', { name: /save changes/i })).toBeEnabled();
   });
 
@@ -179,7 +179,7 @@ test.describe('Settings save contract (#536)', () => {
     await nameInput.fill(EDITED_NAME);
     await page.getByRole('button', { name: /^discard$/i }).click();
     await expect(nameInput).toHaveValue(ORIGINAL_NAME);
-    await expect(page.getByText('You have unsaved changes')).toBeHidden();
+    await expect(page.getByText(/^Unsaved changes in /)).toBeHidden();
   });
 
   test('Save dispatches PATCH /projects/:id and collapses the bar', async ({ page }) => {
@@ -219,7 +219,7 @@ test.describe('Settings save contract (#536)', () => {
         name: EDITED_NAME,
         description: FIXTURE_PROJECT.description,
       });
-    await expect(page.getByText('You have unsaved changes')).toBeHidden();
+    await expect(page.getByText(/^Unsaved changes in /)).toBeHidden();
   });
 
   test('a rejected save names the failing section in its card and in the save bar (#2658)', async ({
@@ -268,7 +268,7 @@ test.describe('Settings save contract (#536)', () => {
     // Same mounted page — no confirm dialog, edit preserved, bar still armed.
     await expect(page.getByRole('alertdialog')).toBeHidden();
     await expect(nameInput).toHaveValue(EDITED_NAME);
-    await expect(page.getByText('You have unsaved changes')).toBeVisible();
+    await expect(page.getByText(/^Unsaved changes in /)).toBeVisible();
   });
 
   test('leaving settings (scope switch) while dirty opens the confirm-discard dialog', async ({

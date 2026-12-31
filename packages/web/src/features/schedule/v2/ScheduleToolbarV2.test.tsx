@@ -4,6 +4,8 @@ import { parseSharedFilters, SCHEDULE_FILTERS } from '@/components/filters/share
 import type { ViewFilters } from '@/components/filters/shared/useViewFilters';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { TOOLBAR_FLEX_ATTR } from '../toolbar/toolbarLadder';
+import { DEFAULT_DISPLAY_OPTIONS } from '@/hooks/useScheduleDisplayOptions';
+import { useScheduleStore } from '@/stores/scheduleStore';
 import {
   HIT_TARGET,
   ladderSignature,
@@ -57,6 +59,12 @@ vi.mock('../ZoomControl', () => ({
   ),
 }));
 
+// The quarter-mode control reads the workspace fiscal year; these renders have no query client.
+const fiscal = vi.hoisted(() => ({ month: 1 }));
+vi.mock('@/hooks/useFiscalYearStartMonth', () => ({
+  useFiscalYearStartMonth: () => fiscal.month,
+}));
+
 function props(over: Partial<ScheduleToolbarV2Props> = {}): ScheduleToolbarV2Props {
   return {
     onFit: vi.fn(),
@@ -89,7 +97,7 @@ describe('ScheduleToolbarV2 (#4796)', () => {
   it('renders the primary and inline controls and an overflow named with its count', () => {
     render(<ScheduleToolbarV2 {...props()} />);
     expect(screen.getByRole('button', { name: 'Filter' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Add task/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add item/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Today' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Baseline' })).toHaveAttribute(
       'aria-pressed',
@@ -103,10 +111,10 @@ describe('ScheduleToolbarV2 (#4796)', () => {
     );
   });
 
-  it('omits Baseline and Add task when they have nothing to act on', () => {
+  it('omits Baseline and Add item when they have nothing to act on', () => {
     render(<ScheduleToolbarV2 {...props({ baselineAvailable: false, canAddTask: false })} />);
     expect(screen.queryByRole('button', { name: 'Baseline' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Add task/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Add item/ })).toBeNull();
   });
 
   it('is a single tab stop with roving focus', () => {
@@ -194,7 +202,7 @@ describe('ScheduleToolbarV2 (#4796)', () => {
     expect(HIT_TARGET).toContain('before:w-[max(100%,2.75rem)]');
     expect(HIT_TARGET).not.toMatch(/before:-?inset/);
     render(<ScheduleToolbarV2 {...props()} />);
-    for (const name of ['Filter', 'Add task', 'Today', 'Baseline']) {
+    for (const name of ['Filter', 'Add item', 'Today', 'Baseline']) {
       const btn = screen.getByRole('button', { name: new RegExp(`^${name}`) });
       expect(btn.className, name).toContain('before:h-11');
       expect(btn.className, name).toContain('h-8');
@@ -328,5 +336,112 @@ describe('ScheduleToolbarV2 v1 action parity and phone (#5106)', () => {
     expect(screen.queryByRole('button', { name: 'Baseline' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Today' })).toBeInTheDocument();
     expect(screen.getByRole('toolbar')).toHaveAttribute('data-phone', 'true');
+  });
+});
+
+describe('ScheduleToolbarV2 view settings (#4758)', () => {
+  const view = () =>
+    props({ displayOptions: DEFAULT_DISPLAY_OPTIONS, onToggleDisplayOption: vi.fn() });
+  const openMore = () => fireEvent.click(screen.getByTestId('schedule-v2-overflow'));
+
+  it('offers the layout switch and applies it to the stored layout', () => {
+    useScheduleStore.getState().setViewMode('timeline');
+    render(<ScheduleToolbarV2 {...view()} />);
+    openMore();
+    expect(screen.getByRole('menuitemradio', { name: 'Timeline' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Grid' }));
+    expect(useScheduleStore.getState().viewMode).toBe('grid');
+  });
+
+  it('toggles the outline settings the v1 Display menu held, the how-to bar included', () => {
+    const p = view();
+    render(<ScheduleToolbarV2 {...p} />);
+    const rows: [string, string, string][] = [
+      ['Comfortable rows', 'comfortableRows', 'false'],
+      ['Enter creates a new row', 'enterCreatesRow', 'true'],
+      ['How-to bar', 'coach', 'true'],
+    ];
+    for (const [name, key, checked] of rows) {
+      openMore();
+      const row = screen.getByRole('menuitemcheckbox', { name });
+      expect(row).toHaveAttribute('aria-checked', checked);
+      fireEvent.click(row);
+      expect(p.onToggleDisplayOption).toHaveBeenLastCalledWith(key);
+    }
+  });
+
+  it('offers none of them on a phone, whose list draws no layout or outline rows', () => {
+    render(<ScheduleToolbarV2 {...view()} phone />);
+    openMore();
+    expect(screen.queryByRole('menuitemradio')).toBeNull();
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'How-to bar' })).toBeNull();
+  });
+
+  it('offers the fiscal/calendar quarter switch at quarter zoom for an off-January year', () => {
+    fiscal.month = 4;
+    useScheduleStore.setState({ zoomLevel: 'quarter' });
+    const { unmount } = render(<ScheduleToolbarV2 {...view()} />);
+    // The same sized 44px box as the other bar controls (rules 5, 330).
+    expect(screen.getByRole('button', { name: /quarter/i }).className).toContain(HIT_TARGET);
+    unmount();
+    fiscal.month = 1;
+    useScheduleStore.setState({ zoomLevel: 'week' });
+  });
+});
+
+describe('what the bar states beside its controls (#4758)', () => {
+  const after = { kind: 'after', taskId: 't1', wbs: '1.1', landsAfterWbs: '1.1' } as const;
+  const unnamed = { kind: 'unnamed', taskId: 't1', wbs: '1.2' } as const;
+
+  it('describes Add item with where the row will go', () => {
+    render(<ScheduleToolbarV2 {...props({ insertTarget: after })} />);
+    expect(screen.getByRole('button', { name: /Add item/ })).toHaveAccessibleDescription(
+      /adds a row after 1\.1/,
+    );
+  });
+
+  it('blocks Add item while the new row has no name, and stays a tab stop', () => {
+    const onAddTask = vi.fn();
+    render(<ScheduleToolbarV2 {...props({ insertTarget: unnamed, onAddTask })} />);
+    const add = screen.getByRole('button', { name: /Add item/ });
+    expect(add).toHaveAttribute('aria-disabled', 'true');
+    expect(add).toBeEnabled();
+    fireEvent.click(add);
+    expect(onAddTask).not.toHaveBeenCalled();
+  });
+
+  it('draws the access and trail readouts, and hands out the More button', () => {
+    const moreButtonRef = createRef<HTMLButtonElement>();
+    render(
+      <ScheduleToolbarV2
+        {...props({ moreButtonRef, readouts: (part, compact) => <i>{`${part}:${compact}`}</i> })}
+      />,
+    );
+    expect(screen.getByText('access:false')).toBeInTheDocument();
+    expect(screen.getByText('trail:false')).toBeInTheDocument();
+    expect(moreButtonRef.current).toBe(screen.getByRole('button', { name: /^More schedule/ }));
+  });
+
+  it('switches sprint windows from View, only when there are some', () => {
+    const onToggle = vi.fn();
+    const view = { displayOptions: DEFAULT_DISPLAY_OPTIONS, onToggleDisplayOption: vi.fn() };
+    const { rerender } = render(<ScheduleToolbarV2 {...props(view)} />);
+    const more = () => screen.getByRole('button', { name: /^More schedule/ });
+    fireEvent.click(more());
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Sprint windows' })).toBeNull();
+    fireEvent.click(more());
+    rerender(
+      <ScheduleToolbarV2
+        {...props({ ...view, sprintWindows: { label: 'Sprint windows', shown: false, onToggle } })}
+      />,
+    );
+    fireEvent.click(more());
+    const item = screen.getByRole('menuitemcheckbox', { name: 'Sprint windows' });
+    expect(item).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(item);
+    expect(onToggle).toHaveBeenCalledOnce();
   });
 });

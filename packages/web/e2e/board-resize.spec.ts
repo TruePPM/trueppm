@@ -7,6 +7,12 @@
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// Resizing the v1 grid. v2 columns fit the screen (board-v2.spec.ts).
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const FIXTURE_PROJECT_ID = 'e2e-resize0-0000-0000-0000-000000000285';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}`;

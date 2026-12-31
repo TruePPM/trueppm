@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { runScheduleAction } from './fixtures/shell2';
 
 /**
  * CSV / Excel import wizard E2E (#746, ADR-0632).
@@ -284,8 +285,7 @@ async function routeImport(
 async function openWizard(page: Page) {
   // Gate on the schedule having painted before touching toolbar chrome.
   await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({ timeout: 10_000 });
-  await page.getByRole('button', { name: 'Project actions' }).click();
-  await page.getByRole('menuitem', { name: /Import from spreadsheet/ }).click();
+  await runScheduleAction(page, /^Import from spreadsheet/);
   await expect(page.getByRole('dialog', { name: 'Import from a spreadsheet' })).toBeVisible();
 }
 

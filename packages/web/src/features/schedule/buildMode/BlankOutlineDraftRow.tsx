@@ -53,16 +53,21 @@ export function BlankOutlineDraftRow({
   // committing clears the field and re-focuses it, and the intervening blur would
   // otherwise fire a second create with the stale value.
   const committingRef = useRef(false);
+  // The row takes the caret once, when it first becomes editable.
+  const tookFocusRef = useRef(false);
 
   useEffect(() => {
     // This effect can run well after navigation (the row mounts when the task
-    // read lands, and re-runs when `onCommit` changes identity). By then the user
-    // may be typing in a modal such as the command palette; taking focus would
-    // send their query, or their Enter, into this field instead.
+    // read lands). By then the user may be typing in a modal such as the command
+    // palette; taking focus would send their query, or their Enter, into this
+    // field instead. It also re-runs when `onCommit` changes identity, and taking
+    // focus again then would pull it out of whatever menu or control holds it.
     // Both modal gates match the selector text; this row is not a modal.
     // focus-trap: no modal here, the selector only asks whether focus is in one.
     // focus-trap-ok: no modal here, the selector only asks whether focus is in one.
-    if (!onCommit || document.activeElement?.closest('[aria-modal="true"]')) return;
+    if (!onCommit || tookFocusRef.current) return;
+    if (document.activeElement?.closest('[aria-modal="true"]')) return;
+    tookFocusRef.current = true;
     inputRef.current?.focus();
   }, [onCommit]);
 

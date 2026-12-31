@@ -1,0 +1,1 @@
+Shell v2: the Work page has New project, New program and Import a project from a file, which only the old sidebar offered, and its Programs heading links to the programs page. On a phone it also links to People (capacity and the resource directory), which the bottom bar does not hold.

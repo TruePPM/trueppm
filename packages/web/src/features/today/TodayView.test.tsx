@@ -7,10 +7,11 @@ const useProjectId = vi.fn();
 vi.mock('@/hooks/useProjectId', () => ({
   useProjectId: () => useProjectId() as string | undefined,
 }));
-// BoardView is heavy + route-coupled; stub it. The contract under test is that
-// TodayView embeds it unchanged below the schedule strip.
-vi.mock('@/features/board/BoardView', () => ({
-  BoardView: () => <div data-testid="board-view-embed" />,
+// The boards are heavy + route-coupled; stub the element the `board` route uses, which
+// chooses between them. The contract under test is that TodayView embeds that same
+// element below the schedule strip.
+vi.mock('@/features/board/v2/BoardRoute', () => ({
+  BoardRoute: () => <div data-testid="board-view-embed" />,
 }));
 vi.mock('./SchedulePulse', () => ({
   SchedulePulse: ({ projectId }: { projectId: string }) => (

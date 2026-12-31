@@ -3,6 +3,7 @@ import { Tooltip } from '@/components/Tooltip';
 import type { DeliveryMode } from '@/types';
 import { deliveryModeLabel, modePresentation, type RowMode } from '../deliveryModePresentation';
 import { COLOR, COLOR_DARK } from '../engine/GanttRenderer';
+import { SprintBandSwatch } from '../ScheduleLegend';
 
 /**
  * The shell v2 Schedule legend (#4796): persistent, never folded, never behind a
@@ -86,6 +87,8 @@ export interface ScheduleLegendV2Props {
   baselineLabel?: string;
   /** A summary row or milestone is drawing a slip mark (#5065). */
   baselineSlipShown?: boolean;
+  /** The project's word for a sprint ("Sprint"), while its windows are painted behind the bars. */
+  sprintWindowWord?: string | null;
   /** What a blank Mode cell stands for, and the other modes this plan contains. */
   modes?: {
     defaultMode: DeliveryMode;
@@ -142,6 +145,7 @@ export function ScheduleLegendV2({
   baselineShown,
   baselineLabel,
   baselineSlipShown = false,
+  sprintWindowWord,
   modes,
 }: ScheduleLegendV2Props) {
   const entries = LEGEND_ENTRIES.filter(
@@ -177,6 +181,14 @@ export function ScheduleLegendV2({
           )}
         </li>
       ))}
+      {sprintWindowWord && (
+        <li data-legend="sprint-window" className="flex shrink-0 items-center gap-1.5">
+          <span aria-hidden="true" data-swatch className="inline-block w-5">
+            <SprintBandSwatch />
+          </span>
+          <span>{sprintWindowWord} window</span>
+        </li>
+      )}
       {modes && <ModeEntries {...modes} />}
     </ul>
   );

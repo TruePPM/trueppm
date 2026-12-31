@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ProjectArchivePage } from './ProjectArchivePage';
 import { setFeatureFlag } from '@/lib/featureFlags';
 import { auditDialogsAfterEach } from '@/test/a11y';
+import { pinShellV1 } from '@/test/pinShellV1';
 
 auditDialogsAfterEach();
 
@@ -87,6 +88,8 @@ function renderPage() {
     </MemoryRouter>,
   );
 }
+
+pinShellV1();
 
 beforeEach(() => {
   vi.clearAllMocks();

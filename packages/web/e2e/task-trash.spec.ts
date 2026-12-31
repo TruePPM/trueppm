@@ -10,6 +10,7 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { openBoardOptions, runScheduleAction, scheduleToolbar } from './fixtures/shell2';
 
 const FIXTURE_PROJECT_ID = 'e2e-trash00-0000-0000-0000-000000002494';
 const SCHEDULE_URL = `/projects/${FIXTURE_PROJECT_ID}/schedule`;
@@ -132,13 +133,8 @@ async function setup(
 }
 
 async function openFromSchedule(page: import('@playwright/test').Page) {
-  const toolbar = page.getByRole('toolbar', { name: 'Schedule toolbar' });
-  await expect(toolbar).toBeVisible({ timeout: 10_000 });
-  await toolbar.getByRole('button', { name: 'Project actions' }).click();
-  await page
-    .getByRole('menu', { name: 'Project actions' })
-    .getByRole('menuitem', { name: 'Recently deleted…' })
-    .click();
+  await expect(scheduleToolbar(page)).toBeVisible({ timeout: 10_000 });
+  await runScheduleAction(page, 'Recently deleted…');
   return page.getByRole('dialog', { name: 'Recently deleted' });
 }
 
@@ -168,8 +164,8 @@ test.describe('Recently deleted tasks (#2494)', () => {
     await setup(page, [[trashRow()]]);
     await page.goto(BOARD_URL);
 
-    await page.getByRole('button', { name: 'More board controls' }).click();
-    await page.getByRole('button', { name: /Recently deleted tasks/ }).click();
+    await openBoardOptions(page);
+    await page.getByRole('menuitem', { name: 'Recently deleted…' }).click();
 
     const dialog = page.getByRole('dialog', { name: 'Recently deleted' });
     await expect(dialog).toBeVisible();

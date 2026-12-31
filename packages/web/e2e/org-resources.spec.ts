@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures/coverage';
+import { railNav } from './fixtures/shell2';
 import { setupCatchAll } from './fixtures/api-mocks';
 
 /**
@@ -212,14 +213,14 @@ test('resources page shows resource list', async ({ page }) => {
   await expect(page.getByRole('button', { name: /bob carter/i })).toBeVisible();
 });
 
-test('sidebar has Resources link', async ({ page }) => {
+test('the rail leads to the resource directory', async ({ page }) => {
   await mockResourceRoutes(page);
-  await seedAuthAndNavigate(page);
+  await seedAuthAndNavigate(page, '/');
 
-  // Resources now lives in the rail's Tier-3 "Browse projects and programs"
-  // switcher (#1642) — open it before asserting the link.
-  await page.getByRole('button', { name: 'Browse projects and programs' }).click();
-  await expect(page.getByRole('link', { name: /resources catalog/i })).toBeVisible();
+  await railNav(page).getByRole('link', { name: 'People' }).click();
+  await page.getByRole('tab', { name: 'Directory' }).click();
+  await expect(page).toHaveURL(/\/people\?view=directory$/);
+  await expect(page.getByRole('list', { name: 'Directory' }).first()).toBeVisible();
 });
 
 // ---------------------------------------------------------------------------

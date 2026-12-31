@@ -1,6 +1,8 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll, useFullToolbar } from './fixtures';
 import { pinFixtureClock } from './fixtures/fixture-clock';
+import { layoutLinks, openView, setupScheduleColumns, statusSlot } from './fixtures/shell2';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * Schedule view E2E tests — toolbar, task list panel, and accessibility basics.
@@ -14,42 +16,88 @@ const FIXTURE_PROJECT_ID = 'e2e-fixture-00000000-0000-0000-0000-000000000001';
 
 /** Minimal API-format projects matching what useProjects expects. */
 const FIXTURE_API_PROJECTS = [
-  { id: FIXTURE_PROJECT_ID, name: 'Alpha Platform Upgrade', description: '', start_date: '2026-01-01', calendar: 'default' },
+  {
+    id: FIXTURE_PROJECT_ID,
+    name: 'Alpha Platform Upgrade',
+    description: '',
+    start_date: '2026-01-01',
+    calendar: 'default',
+  },
 ];
 
 /** Minimal API-format tasks (snake_case) matching TaskSerializer output. */
 const FIXTURE_API_TASKS = [
   {
-    id: 't1', wbs_path: '1', name: 'Alpha Platform Upgrade',
-    early_start: '2026-10-05', early_finish: '2026-11-14',
-    duration: 30, percent_complete: 40, is_critical: false, is_milestone: false,
-    status: 'IN_PROGRESS', is_summary: false, parent_id: null,
+    id: 't1',
+    wbs_path: '1',
+    name: 'Alpha Platform Upgrade',
+    early_start: '2026-10-05',
+    early_finish: '2026-11-14',
+    duration: 30,
+    percent_complete: 40,
+    is_critical: false,
+    is_milestone: false,
+    status: 'IN_PROGRESS',
+    is_summary: false,
+    parent_id: null,
   },
   {
-    id: 't2', wbs_path: '1.1', name: 'Discovery & Design',
-    early_start: '2026-10-05', early_finish: '2026-10-16',
+    id: 't2',
+    wbs_path: '1.1',
+    name: 'Discovery & Design',
+    early_start: '2026-10-05',
+    early_finish: '2026-10-16',
     // A completed task is never on the critical path (#1863): it is done and
     // cannot drive the finish, so the engine reports is_critical=false for it.
-    duration: 10, percent_complete: 100, is_critical: false, is_milestone: false,
-    status: 'COMPLETE', is_summary: false, parent_id: null,
+    duration: 10,
+    percent_complete: 100,
+    is_critical: false,
+    is_milestone: false,
+    status: 'COMPLETE',
+    is_summary: false,
+    parent_id: null,
   },
   {
-    id: 't3', wbs_path: '1.2', name: 'Backend Implementation',
-    early_start: '2026-10-19', early_finish: '2026-10-30',
-    duration: 10, percent_complete: 60, is_critical: true, is_milestone: false,
-    status: 'IN_PROGRESS', is_summary: false, parent_id: null,
+    id: 't3',
+    wbs_path: '1.2',
+    name: 'Backend Implementation',
+    early_start: '2026-10-19',
+    early_finish: '2026-10-30',
+    duration: 10,
+    percent_complete: 60,
+    is_critical: true,
+    is_milestone: false,
+    status: 'IN_PROGRESS',
+    is_summary: false,
+    parent_id: null,
   },
   {
-    id: 't4', wbs_path: '1.3', name: 'Frontend Implementation',
-    early_start: '2026-10-19', early_finish: '2026-11-06',
-    duration: 15, percent_complete: 30, is_critical: false, is_milestone: false,
-    status: 'IN_PROGRESS', is_summary: false, parent_id: null,
+    id: 't4',
+    wbs_path: '1.3',
+    name: 'Frontend Implementation',
+    early_start: '2026-10-19',
+    early_finish: '2026-11-06',
+    duration: 15,
+    percent_complete: 30,
+    is_critical: false,
+    is_milestone: false,
+    status: 'IN_PROGRESS',
+    is_summary: false,
+    parent_id: null,
   },
   {
-    id: 't5', wbs_path: '1.4', name: 'Go-Live Milestone',
-    early_start: '2026-11-14', early_finish: '2026-11-14',
-    duration: 0, percent_complete: 0, is_critical: true, is_milestone: true,
-    status: 'NOT_STARTED', is_summary: false, parent_id: null,
+    id: 't5',
+    wbs_path: '1.4',
+    name: 'Go-Live Milestone',
+    early_start: '2026-11-14',
+    early_finish: '2026-11-14',
+    duration: 0,
+    percent_complete: 0,
+    is_critical: true,
+    is_milestone: true,
+    status: 'NOT_STARTED',
+    is_summary: false,
+    parent_id: null,
   },
 ];
 
@@ -77,13 +125,50 @@ async function gotoSchedule(page: import('@playwright/test').Page) {
   await setupCatchAll(page);
 
   await page.route('**/api/v1/projects/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: FIXTURE_API_PROJECTS.length, next: null, previous: null, results: FIXTURE_API_PROJECTS }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        count: FIXTURE_API_PROJECTS.length,
+        next: null,
+        previous: null,
+        results: FIXTURE_API_PROJECTS,
+      }),
+    }),
   );
   // Project detail — ProjectShell now gates every project route on this query
   // (#1111). A 200 keeps the shell mounted; an unmocked 404 would render
   // ProjectNotFound instead of the schedule.
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: FIXTURE_PROJECT_ID, name: 'Alpha Platform Upgrade', description: '', start_date: '2026-01-01', calendar: 'default', estimation_mode: 'open', agile_features: false, methodology: 'HYBRID', code: '', health: 'AUTO', visibility: 'WORKSPACE', timezone: '', default_view: 'SCHEDULE', lead: null, lead_detail: null, iteration_label: 'Sprint', is_archived: false, archived_at: null, archived_by: null, recalculated_at: null, is_sample: false, program_detail: null, server_version: 1 }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        id: FIXTURE_PROJECT_ID,
+        name: 'Alpha Platform Upgrade',
+        description: '',
+        start_date: '2026-01-01',
+        calendar: 'default',
+        estimation_mode: 'open',
+        agile_features: false,
+        methodology: 'HYBRID',
+        code: '',
+        health: 'AUTO',
+        visibility: 'WORKSPACE',
+        timezone: '',
+        default_view: 'SCHEDULE',
+        lead: null,
+        lead_detail: null,
+        iteration_label: 'Sprint',
+        is_archived: false,
+        archived_at: null,
+        archived_by: null,
+        recalculated_at: null,
+        is_sample: false,
+        program_detail: null,
+        server_version: 1,
+      }),
+    }),
   );
   await page.route('**/api/v1/projects/*/presence/', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) }),
@@ -107,24 +192,64 @@ async function gotoSchedule(page: import('@playwright/test').Page) {
   );
   // Stub overview endpoints so ProjectOverviewPage doesn't error on navigation
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/overview/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ schedule_health: 'unknown', spi: null, tasks_late_count: 0, critical_task_count: 0, total_tasks: 0, complete_tasks: 0, next_milestone: null, team_utilization_pct: null, owner_name: null, start_date: '2026-01-01' }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        schedule_health: 'unknown',
+        spi: null,
+        tasks_late_count: 0,
+        critical_task_count: 0,
+        total_tasks: 0,
+        complete_tasks: 0,
+        next_milestone: null,
+        team_utilization_pct: null,
+        owner_name: null,
+        start_date: '2026-01-01',
+      }),
+    }),
   );
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/attention/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: [] }),
+    }),
   );
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/my-tasks/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tasks: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ tasks: [] }),
+    }),
   );
   await page.route('**/api/v1/tasks/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: FIXTURE_API_TASKS.length, next: null, previous: null, results: FIXTURE_API_TASKS }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        count: FIXTURE_API_TASKS.length,
+        next: null,
+        previous: null,
+        results: FIXTURE_API_TASKS,
+      }),
+    }),
   );
   await page.route('**/api/v1/dependencies/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+    }),
   );
   // The socket mints a single-use ticket first (ADR-0141, #818); mock it so the
   // handshake proceeds instead of 404ing through the catch-all.
   await page.route('**/api/v1/ws/ticket/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ticket: 'e2e-ticket', expires_in: 30 }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ticket: 'e2e-ticket', expires_in: 30 }),
+    }),
   );
   // Keep the session-expired banner (SessionExpiredBanner, `fixed inset-0
   // z-[100]`) from ever mounting over the canvas (issue 805). The banner is a
@@ -135,31 +260,59 @@ async function gotoSchedule(page: import('@playwright/test').Page) {
   // secondary endpoints the shell/toolbar read on a project route — and making
   // refresh succeed — removes that trigger so the canvas stays hit-testable.
   await page.route('**/api/v1/auth/token/refresh/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ access: 'e2e-token' }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ access: 'e2e-token' }),
+    }),
   );
   await page.route('**/api/v1/auth/me/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'e2e@example.com'}) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 'u1', email: 'e2e@example.com' }),
+    }),
   );
   await page.route('**/api/v1/workspace/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ name: 'E2E', }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ name: 'E2E' }),
+    }),
   );
   await page.route('**/api/v1/programs/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+    }),
   );
   await page.route('**/api/v1/projects/*/members/**', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) }),
   );
   await page.route('**/api/v1/projects/*/sprints/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+    }),
   );
   await page.route('**/api/v1/projects/*/velocity/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sprints: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ sprints: [] }),
+    }),
   );
   await page.route('**/api/v1/projects/*/monte-carlo/latest/**', (route) =>
     route.fulfill({ status: 204, contentType: 'application/json', body: '' }),
   );
   await page.route('**/api/v1/projects/*/visit/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ recorded: true }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ recorded: true }),
+    }),
   );
   await page.route('**/api/v1/me/work/**', (route) =>
     route.fulfill({
@@ -177,7 +330,11 @@ async function gotoSchedule(page: import('@playwright/test').Page) {
     }),
   );
   await page.route('**/api/v1/me/notifications/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+    }),
   );
   // Accept the project WebSocket so the StatusBar connection pill (#643) reaches
   // "Live" instead of stalling on "Connecting…". Leaving the socket open (never
@@ -193,20 +350,17 @@ test.describe('Schedule toolbar', () => {
   test.beforeEach(async ({ page }) => {
     await gotoSchedule(page);
     // Wait for the Schedule view to finish loading (task list should be visible)
-    await expect(
-      page.getByRole('treegrid', { name: 'Item list' }),
-    ).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({
+      timeout: 10_000,
+    });
   });
 
   test('view-mode switcher has Schedule active; Grid is present', async ({ page }) => {
-    // ViewTabs renders as <nav aria-label="View"> with <Link> children (role="link").
-    // Active state is indicated by aria-current="page" (not aria-pressed).
+    // Shell v2: the Plan tab's layout links, with aria-current="page" on the one in view.
     // Grid replaces WBS + Table (issue #334, ADR-0053).
-    const nav = page.getByRole('navigation', { name: 'View' });
-    await expect(nav).toBeVisible();
-
-    const scheduleLink = nav.getByRole('link', { name: 'Schedule' });
-    const gridLink = nav.getByRole('link', { name: 'Grid' });
+    const layouts = layoutLinks(page, 'Plan');
+    const scheduleLink = layouts.getByRole('link', { name: 'Schedule' });
+    const gridLink = layouts.getByRole('link', { name: 'Grid' });
 
     await expect(scheduleLink).toBeVisible();
     await expect(scheduleLink).toHaveAttribute('aria-current', 'page');
@@ -214,13 +368,12 @@ test.describe('Schedule toolbar', () => {
     await expect(gridLink).toBeVisible();
     await expect(gridLink).not.toHaveAttribute('aria-current', 'page');
 
-    await expect(nav.getByRole('link', { name: 'WBS' })).toHaveCount(0);
-    await expect(nav.getByRole('link', { name: 'Table' })).toHaveCount(0);
+    await expect(layouts.getByRole('link', { name: 'WBS' })).toHaveCount(0);
+    await expect(layouts.getByRole('link', { name: 'Table' })).toHaveCount(0);
   });
 
   test('switching to Grid view shows the unified Grid surface', async ({ page }) => {
-    const nav = page.getByRole('navigation', { name: 'View' });
-    await nav.getByRole('link', { name: 'Grid' }).click();
+    await openView(page, 'Grid');
     await expect(page).toHaveURL(/\/grid$/);
     // HYBRID methodology defaults to Outline mode → role="treegrid".
     await expect(page.getByRole('treegrid', { name: 'Outline task tree' })).toBeVisible();
@@ -233,9 +386,7 @@ test.describe('Schedule toolbar', () => {
 
 test.describe('Schedule toolbar — Today & Fit interactions (#1512)', () => {
   const readScrollLeft = (page: import('@playwright/test').Page) =>
-    page
-      .getByTestId('schedule-canvas-scroll')
-      .evaluate((el) => (el as HTMLElement).scrollLeft);
+    page.getByTestId('schedule-canvas-scroll').evaluate((el) => (el as HTMLElement).scrollLeft);
 
   /**
    * Park the viewport at the far right and return that starting scrollLeft. Both
@@ -248,18 +399,25 @@ test.describe('Schedule toolbar — Today & Fit interactions (#1512)', () => {
   async function parkFarRight(page: import('@playwright/test').Page): Promise<number> {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await gotoSchedule(page);
-    await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({
+      timeout: 10_000,
+    });
     const scroll = page.getByTestId('schedule-canvas-scroll');
     await expect(scroll).toBeVisible();
     // Wait until the canvas is actually wider than its viewport, then scroll to
     // the far right so a leftward move is observable.
     await expect
       .poll(() =>
-        scroll.evaluate(
-          (el) => (el as HTMLElement).scrollWidth - (el as HTMLElement).clientWidth,
-        ),
+        scroll.evaluate((el) => (el as HTMLElement).scrollWidth - (el as HTMLElement).clientWidth),
       )
       .toBeGreaterThan(400);
+    // Shell v2 makes its own opening scroll up to a second after the first paint. Parking
+    // before it lands reads the position it scrolls back to.
+    await expect(async () => {
+      const before = await readScrollLeft(page);
+      await page.waitForTimeout(1_500);
+      expect(await readScrollLeft(page)).toBe(before);
+    }).toPass();
     await scroll.evaluate((el) => {
       (el as HTMLElement).scrollLeft = (el as HTMLElement).scrollWidth;
     });
@@ -287,10 +445,12 @@ test.describe('Schedule toolbar — Today & Fit interactions (#1512)', () => {
 
 test.describe('Schedule task list', () => {
   test.beforeEach(async ({ page }) => {
+    // Shell v2 opens without these; a planner turns them on from More.
+    await setupScheduleColumns(page, ['dur', 'start', 'finish', 'progress']);
     await gotoSchedule(page);
-    await expect(
-      page.getByRole('treegrid', { name: 'Item list' }),
-    ).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({
+      timeout: 10_000,
+    });
   });
 
   test('task list header shows Dur, Start, Finish, and % columns', async ({ page }) => {
@@ -320,19 +480,22 @@ test.describe('Accessibility basics', () => {
   });
 
   test('status bar is a contentinfo landmark', async ({ page }) => {
+    // The footer status bar is the previous layout's. Shell v2's status pill is in the
+    // top bar (connection-status.spec.ts); the next test asks it for presence and build.
+    await pinShellV1(page);
+    await page.reload();
     // StatusBar redesigned in #201 — aria-label is now "Application status"
-    await expect(
-      page.getByRole('contentinfo', { name: 'Application status' }),
-    ).toBeVisible();
+    await expect(page.getByRole('contentinfo', { name: 'Application status' })).toBeVisible();
+    // Shell v2 shows no build hash (#5638).
+    await expect(page.getByText(/build /)).toBeVisible();
   });
 
-  test('status bar shows live presence and build hash', async ({ page }) => {
+  test('status pill shows live presence', async ({ page }) => {
     // On a project page the connection pill (#643) goes Live once the WebSocket
     // opens (routed in gotoSchedule), then appends the viewing count (#1560).
-    const footer = page.getByRole('contentinfo', { name: 'Application status' });
-    await expect(footer).toBeVisible();
-    await expect(footer.getByText(/Live · \d+ viewing/)).toBeVisible({ timeout: 10_000 });
-    await expect(footer.getByText(/build /)).toBeVisible();
+    const status = statusSlot(page);
+    await expect(status).toBeVisible();
+    await expect(page.getByText(/\d+ viewing/)).toBeVisible({ timeout: 10_000 });
   });
 });
 
@@ -355,7 +518,9 @@ test.describe('Schedule zoom & pan (#351 / #491)', () => {
     await expect(group.getByRole('status')).toHaveText('Day'); // settled tier after debounce
 
     // Fit-to-project control exists (⌘0).
-    await expect(page.getByRole('button', { name: 'Fit schedule to window' }).first()).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Fit schedule to window' }).first(),
+    ).toBeVisible();
   });
 
   // Real-mouse middle-button drag pans the timeline end-to-end (#491, #805).
@@ -528,22 +693,47 @@ test.describe('Schedule task edit — failed rename rolls back (#1518)', () => {
     // than absent.
     await page.route('**/api/v1/me/active-sprints/', (route) => route.fulfill(json([])));
     await page.route('**/api/v1/auth/me/', (route) =>
-      route.fulfill(json({ id: 'u1', email: 'pm@example.com'})),
+      route.fulfill(json({ id: 'u1', email: 'pm@example.com' })),
     );
-    await page.route('**/api/v1/edition/', (route) => route.fulfill(json({ edition: 'community' })));
+    await page.route('**/api/v1/edition/', (route) =>
+      route.fulfill(json({ edition: 'community' })),
+    );
     await page.route('**/api/v1/projects/', (route) =>
       route.fulfill(
-        json({ count: FIXTURE_API_PROJECTS.length, next: null, previous: null, results: FIXTURE_API_PROJECTS }),
+        json({
+          count: FIXTURE_API_PROJECTS.length,
+          next: null,
+          previous: null,
+          results: FIXTURE_API_PROJECTS,
+        }),
       ),
     );
     await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/`, (route) =>
       route.fulfill(
         json({
-          id: FIXTURE_PROJECT_ID, name: 'Alpha Platform Upgrade', description: '', start_date: '2026-01-01',
-          calendar: 'default', estimation_mode: 'open', agile_features: false, methodology: 'HYBRID', code: '',
-          health: 'AUTO', visibility: 'WORKSPACE', timezone: '', default_view: 'SCHEDULE', lead: null,
-          lead_detail: null, iteration_label: 'Sprint', is_archived: false, archived_at: null, archived_by: null,
-          recalculated_at: null, is_sample: false, program_detail: null, server_version: 1,
+          id: FIXTURE_PROJECT_ID,
+          name: 'Alpha Platform Upgrade',
+          description: '',
+          start_date: '2026-01-01',
+          calendar: 'default',
+          estimation_mode: 'open',
+          agile_features: false,
+          methodology: 'HYBRID',
+          code: '',
+          health: 'AUTO',
+          visibility: 'WORKSPACE',
+          timezone: '',
+          default_view: 'SCHEDULE',
+          lead: null,
+          lead_detail: null,
+          iteration_label: 'Sprint',
+          is_archived: false,
+          archived_at: null,
+          archived_by: null,
+          recalculated_at: null,
+          is_sample: false,
+          program_detail: null,
+          server_version: 1,
           // `can_author` is the project-level authoring gate (#3034, ADR-0773
           // §(d)) — since #3812 it also drives ScheduleView's `readOnly`,
           // which now reaches TaskDetailDrawer's Save gate. Without it the
@@ -557,17 +747,31 @@ test.describe('Schedule task edit — failed rename rolls back (#1518)', () => {
     await page.route('**/api/v1/projects/*/status-summary/', (route) =>
       route.fulfill(
         json({
-          task_count: 0, health_band: 'on_track', monte_carlo_p80: null, at_risk_count: 0,
-          critical_count: 0, at_risk_tasks: [], critical_tasks: [], last_saved: null, recalculated_at: null,
+          task_count: 0,
+          health_band: 'on_track',
+          monte_carlo_p80: null,
+          at_risk_count: 0,
+          critical_count: 0,
+          at_risk_tasks: [],
+          critical_tasks: [],
+          last_saved: null,
+          recalculated_at: null,
         }),
       ),
     );
     await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/overview/`, (route) =>
       route.fulfill(
         json({
-          schedule_health: 'unknown', spi: null, tasks_late_count: 0, critical_task_count: 0,
-          total_tasks: 0, complete_tasks: 0, next_milestone: null, team_utilization_pct: null,
-          owner_name: null, start_date: '2026-01-01',
+          schedule_health: 'unknown',
+          spi: null,
+          tasks_late_count: 0,
+          critical_task_count: 0,
+          total_tasks: 0,
+          complete_tasks: 0,
+          next_milestone: null,
+          team_utilization_pct: null,
+          owner_name: null,
+          start_date: '2026-01-01',
         }),
       ),
     );
@@ -590,14 +794,21 @@ test.describe('Schedule task edit — failed rename rolls back (#1518)', () => {
     // Task list — the GET the grid reads. Registered before the PATCH override.
     await page.route('**/api/v1/tasks/**', (route) =>
       route.fulfill(
-        json({ count: FIXTURE_API_TASKS.length, next: null, previous: null, results: FIXTURE_API_TASKS }),
+        json({
+          count: FIXTURE_API_TASKS.length,
+          next: null,
+          previous: null,
+          results: FIXTURE_API_TASKS,
+        }),
       ),
     );
 
     await page.goto(`/projects/${FIXTURE_PROJECT_ID}/schedule`);
   }
 
-  test('a failed task rename keeps the typed name, marked not saved, until it is reverted', async ({ page }) => {
+  test('a failed task rename keeps the typed name, marked not saved, until it is reverted', async ({
+    page,
+  }) => {
     await setupForEdit(page);
     // The task-update PATCH 500s; the GET list falls through to the handler above,
     // so the grid keeps rendering.

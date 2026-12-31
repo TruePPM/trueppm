@@ -6,6 +6,7 @@ import {
   setupCatchAll,
   type UserFixture,
 } from './fixtures';
+import { boardColumn, searchButton } from './fixtures/shell2';
 
 /**
  * Role-context lens — "View focus" (issue 1263, ADR-0162).
@@ -70,8 +71,14 @@ test.describe('Role-context lens (ADR-0162)', () => {
     await expect(group.getByRole('radio', { name: /Unified Today/ })).toHaveAttribute('aria-checked', 'true');
 
     // Switch to PM — optimistic + persisted (the PATCH updates the stateful mock).
+    const saved = page.waitForResponse(
+      (res) => res.url().includes('/auth/me/profile/') && res.request().method() === 'PATCH',
+    );
     await group.getByRole('radio', { name: /^PM/ }).click();
     await expect(group.getByRole('radio', { name: /^PM/ })).toHaveAttribute('aria-checked', 'true');
+
+    // The radio is optimistic: reloading before the PATCH answers would cancel the save.
+    await saved;
 
     // Reload — the lens is re-read from /auth/me/ and stays PM.
     await page.reload();
@@ -86,7 +93,7 @@ test.describe('Role-context lens (ADR-0162)', () => {
   // URL and then error the view out).
   for (const { lens, view, rendered } of [
     { lens: 'pm', view: 'schedule', rendered: (p: Page) => p.getByRole('treegrid', { name: 'Item list' }) },
-    { lens: 'scrum_master', view: 'board', rendered: (p: Page) => p.getByRole('heading', { name: /To Do/ }) },
+    { lens: 'scrum_master', view: 'board', rendered: (p: Page) => boardColumn(p, 'To Do') },
     { lens: 'unified', view: 'today', rendered: (p: Page) => p.getByRole('heading', { level: 1, name: 'Today' }) },
   ]) {
     test(`the ${lens} lens lands the project index on ${view}`, async ({ page }) => {
@@ -131,7 +138,7 @@ test.describe('Role-context lens (ADR-0162)', () => {
     );
 
     await page.goto('/me/work');
-    await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
     await page.keyboard.press('Control+k');
     const dialog = page.getByRole('dialog', { name: 'Command palette' });
     await expect(dialog).toBeVisible();
@@ -143,6 +150,6 @@ test.describe('Role-context lens (ADR-0162)', () => {
 
     // Board, not schedule — and the drawer parameter survives the jump.
     await page.waitForURL(`**/projects/${PROJECT_ID}/board?task=story-login`);
-    await expect(page.getByRole('heading', { name: /To Do/ })).toBeVisible({ timeout: 10_000 });
+    await expect(boardColumn(page, 'To Do')).toBeVisible({ timeout: 10_000 });
   });
 });

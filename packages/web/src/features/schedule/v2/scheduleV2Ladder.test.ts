@@ -22,8 +22,19 @@ describe('shell v2 Schedule toolbar ladder (#4796, rule 343)', () => {
     const firstDemote = kinds.indexOf('demote');
     const lastDemote = kinds.lastIndexOf('demote');
     expect(kinds.slice(0, firstDemote).every((k) => k === 'collapse')).toBe(true);
-    // Only tier A (Add task) may collapse after the demotions — it concedes last.
+    // Only tier A (Add item) may collapse after the demotions — it concedes last.
     expect(SCHEDULE_V2_LADDER.slice(lastDemote + 1).map((r) => r.id)).toEqual(['add-task-icon']);
+  });
+
+  it('shortens the readouts before any control changes shape', () => {
+    expect(SCHEDULE_V2_LADDER.slice(0, 3).map((r) => r.id)).toEqual([
+      'insert-short',
+      'insert-none',
+      'readouts-short',
+    ]);
+    const { insertTarget, readouts, ...controls } = resolveV2Composition(3);
+    expect([insertTarget, readouts]).toEqual(['none', 'short']);
+    expect({ ...SCHEDULE_V2_BASE, ...controls }).toEqual(SCHEDULE_V2_BASE);
   });
 
   it('demotes Baseline, then Today — the design relative order', () => {
@@ -40,6 +51,8 @@ describe('shell v2 Schedule toolbar ladder (#4796, rule 343)', () => {
     }
     const narrowest = resolveV2Composition(SCHEDULE_V2_MAX_STEP);
     expect(narrowest).toEqual({
+      insertTarget: 'none',
+      readouts: 'short',
       zoom: 'select',
       legend: 'timeline-header',
       baseline: 'overflow',
@@ -79,13 +92,13 @@ describe('shell v2 Schedule toolbar ladder (#4796, rule 343)', () => {
         ladder,
       }),
     ).toBe(ladder.length);
-    // Rung 0 (zoom-select) is estimated at 96px: 100px of slack is inside the
-    // 24px hysteresis, so the bar holds; 130px gives it back.
+    // Rung 0 (insert-short) is estimated at 110px: 100px of slack is less than that
+    // plus the 24px hysteresis, so the bar holds; 140px gives it back.
     expect(
       nextFitStep({ step: 1, contentWidth: 700, availableWidth: 800, costs: [], ladder }),
     ).toBe(1);
     expect(
-      nextFitStep({ step: 1, contentWidth: 670, availableWidth: 800, costs: [], ladder }),
+      nextFitStep({ step: 1, contentWidth: 660, availableWidth: 800, costs: [], ladder }),
     ).toBe(0);
     // An unmeasurable bar is not a cramped bar.
     expect(nextFitStep({ step: 2, contentWidth: 900, availableWidth: 0, costs: [], ladder })).toBe(

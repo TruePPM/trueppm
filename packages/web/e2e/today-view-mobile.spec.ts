@@ -1,5 +1,6 @@
 import { test, expect, type Page, type TestInfo } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll, type UserFixture } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * The Today view at phone width (#4238).
@@ -67,6 +68,9 @@ const TASKS = [
     name: 'Cutover',
     status: 'NOT_STARTED',
     wbs_path: '3',
+    // The API sends `parent_id` on every task, null at the root. Without the key the
+    // shell v2 Board finds no lane for this phase and draws none of its children.
+    parent_id: null,
     is_summary: true,
     is_phase: true,
   },
@@ -214,6 +218,11 @@ function overlaps(a: Box, b: Box): boolean {
 for (const width of [375, 430]) {
   test.describe(`Today view at ${width}px (#4238)`, () => {
     test.use({ viewport: { width, height: 844 } });
+    // The previous layout's Today queue (the Queue layout in shell v2 is #5638); shell v2 draws
+    // the Board at /today.
+    test.beforeEach(async ({ page }) => {
+      await pinShellV1(page);
+    });
 
     test('the page never scrolls sideways', async ({ page }, testInfo) => {
       await setup(page);
@@ -322,6 +331,11 @@ for (const width of [375, 430]) {
 }
 
 test.describe('Today view in the read-only demo (#4238)', () => {
+  // The previous layout's Today queue (the Queue layout in shell v2 is #5638); shell v2 draws
+  // the Board at /today.
+  test.beforeEach(async ({ page }) => {
+    await pinShellV1(page);
+  });
   test.use({ viewport: { width: 375, height: 844 } });
 
   test('offers no Add task button — create is withheld up front, not refused after', async ({
@@ -334,3 +348,22 @@ test.describe('Today view in the read-only demo (#4238)', () => {
     await expect(page.getByTestId('mobile-compose-bar')).toHaveCount(0);
   });
 });
+
+for (const width of [375, 430]) {
+  test.describe(`Today in shell v2 at ${width}px`, () => {
+    test.use({ viewport: { width, height: 844 } });
+
+    test('draws the Board with its cards, and the page never scrolls sideways', async ({
+      page,
+    }) => {
+      await setup(page);
+      await page.goto(`/projects/${PROJECT_ID}/today`);
+      await expect(page.getByTestId('board2')).toBeVisible();
+      await expect(page.locator('[data-board2-card]').first()).toBeVisible();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+    });
+  });
+}

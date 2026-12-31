@@ -1,6 +1,7 @@
 ---
 title: For Agile Coaches
 description: How to evaluate TruePPM the way a coach does — for team autonomy, low ceremony, and voluntary adoption, not a feature checklist.
+documentedFor: "0.5"
 ---
 
 You don't evaluate tools by feature count. You evaluate them by what they do to a team. Every "hybrid" tool you've tried is really waterfall with a board bolted on, where the PM still controls the sprint and the PMO turns velocity into a pressure gauge — and within a quarter the team fills in the minimum, data quality rots, and the dashboards become fiction.
@@ -39,6 +40,10 @@ The fastest way to kill adoption is to add "fill this in for the PMO" steps. The
 
 ## Evaluate it yourself (~10 minutes): the autonomy test
 
+:::note[Ships in 0.5]
+The directions below follow the 0.5 project header, where a project's views will be tabs (**Overview**, **Plan**, **Deliver**, **Risks**, **People**) with **More** for the rest. In the current release they are in the left rail, under the **Plan**, **Deliver** and **Track** groups.
+:::
+
 **Start on the hosted demo, with nothing to install:** open [try.trueppm.com](https://try.trueppm.com) and click **Explore the demo**. You get the Atlas sample as a shared, read-only **Team Member**, with no account to create. There you can read the retrospective and the board (steps 2 and 3, on **Platform Core**). The role contrast needs two persona sign-ins. Steps marked *(local install)* need your own stack, because they sign in as a named persona or change data.
 
 
@@ -55,9 +60,9 @@ The real test isn't what a feature does — it's what *each role can see and do*
 
 **First, as the team.** *(local install)* Sign in at `http://localhost:5173` as **`atlas-mei`** — Mei Tanaka, Senior Engineer, a **Team Member** on Platform Core and working the active sprint:
 
-2. Open **Deliver → Sprints** in the left navigation rail (`/projects/:id/sprints`), select **Sprint 3** — the closed sprint whose retro the sample seeds — and scroll to the **retrospective** panel below the timeline. "Split stories larger than 8 points" was promoted to the backlog; follow its task chip and confirm the pipeline actually carried it forward into a real task.
-3. Open **Deliver → Board** and walk to the WIP-overload column (amber or red). The team sees its own pressure without anyone reporting it.
-4. Open **Settings → Signal privacy** *(local install)* and note that velocity's audience is the team's own choice — it is not published upward by default.
+2. In the project header, open **Deliver → Sprints** (`/projects/:id/sprints`), select **Sprint 3** — the closed sprint whose retro the sample seeds — and scroll to the **retrospective** panel below the timeline. "Split stories larger than 8 points" was promoted to the backlog; follow its task chip and confirm the pipeline actually carried it forward into a real task.
+3. Open **Deliver → Board**, press <kbd>M</kbd> to turn off the **Mine** filter a Team Member starts with, and walk to the WIP-overload column (amber or red). The team sees its own pressure without anyone reporting it.
+4. Open **More → Settings → Signal privacy** *(local install)* and note that velocity's audience is the team's own choice — it is not published upward by default.
 
 **Then, as management.** *(local install)* Sign out and sign back in as **`atlas-priya`** (Priya Nair, Engineering Lead, **Project Manager** on Platform Core) or **`atlas-ada`** (Ada Boyega, Executive Sponsor, **Viewer**):
 

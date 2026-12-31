@@ -1,5 +1,11 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 health popover and BottomNav. v2: shell-v2.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 /**
  * Wave 1 — TopBar health cluster (issue #205, updated for the v2 methodology-adaptive

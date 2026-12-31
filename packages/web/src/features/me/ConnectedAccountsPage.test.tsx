@@ -239,6 +239,9 @@ describe('ConnectedAccountsPage', () => {
     });
     renderPage();
     expect(screen.getByLabelText(/Loading connected accounts/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Connected accounts' }),
+    ).toBeInTheDocument();
   });
 
   it('renders an error state with retry', () => {
@@ -251,6 +254,9 @@ describe('ConnectedAccountsPage', () => {
     });
     renderPage();
     expect(screen.getByText(/Couldn't load connected accounts/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Connected accounts' }),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
     expect(refetch).toHaveBeenCalled();
   });

@@ -20,6 +20,8 @@
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { openScheduleMore, runScheduleAction, setupScheduleColumns } from './fixtures/shell2';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 const WATERFALL_ID = 'e2e-ff-00000000-0000-0000-0000-000000003344';
 const AGILE_ID = 'e2e-fa-00000000-0000-0000-0000-000000003344';
@@ -101,7 +103,12 @@ async function goto(page: Page, id: string, methodology: 'WATERFALL' | 'AGILE') 
 }
 
 test.describe('Schedule float columns — Waterfall (#3344)', () => {
-  test.beforeEach(({ page }) => goto(page, WATERFALL_ID, 'WATERFALL'));
+  test.beforeEach(async ({ page }) => {
+    // Shell v2 opens without Free float and drops Total float in a narrow window, so
+    // ask for both, as a planner does from More.
+    await setupScheduleColumns(page, ['totalFloat', 'freeFloat']);
+    await goto(page, WATERFALL_ID, 'WATERFALL');
+  });
 
   test('shows both headings, abbreviated but fully named to assistive tech', async ({ page }) => {
     const header = page.getByRole('row').first();
@@ -134,7 +141,8 @@ test.describe('Schedule float columns — Waterfall (#3344)', () => {
     const cell = row(page, 'late').getByRole('gridcell', {
       name: 'Total float: 3 working days late',
     });
-    await expect(cell).toHaveText('-3d');
+    // Shell v2 prints ▲ beside a critical float, matching the frame on its bar.
+    await expect(cell).toHaveText('▲ -3d');
     await expect(cell).toHaveCSS('font-weight', '600');
   });
 
@@ -193,14 +201,14 @@ test.describe('Schedule float columns — Waterfall (#3344)', () => {
     });
   });
 
-  test('Display ▸ Columns offers both, and turning one off removes its cells', async ({ page }) => {
+  test('More offers both columns, and turning one off removes its cells', async ({ page }) => {
     // Rule 316 applied to a column: the menu that offers it and the panel that
     // draws it resolve through one predicate, so the toggle cannot lie.
-    await page.getByRole('button', { name: 'Display', exact: true }).click();
-    const totalFloat = page.getByRole('menuitemcheckbox', { name: 'Total float', exact: true });
+    const menu = await openScheduleMore(page);
+    const totalFloat = menu.getByRole('menuitemcheckbox', { name: 'Total float', exact: true });
     await expect(totalFloat).toBeVisible();
     await expect(
-      page.getByRole('menuitemcheckbox', { name: 'Free float', exact: true }),
+      menu.getByRole('menuitemcheckbox', { name: 'Free float', exact: true }),
     ).toBeVisible();
 
     await totalFloat.click();
@@ -211,7 +219,13 @@ test.describe('Schedule float columns — Waterfall (#3344)', () => {
 });
 
 test.describe('Schedule float columns — Agile default (#3344)', () => {
-  test('hides both by default, and honours an explicit opt-in', async ({ page }) => {
+  test('hides both by default in the previous layout, and honours an explicit opt-in', async ({
+    page,
+  }) => {
+    // The default that depends on the methodology belongs to the previous layout.
+    // Shell v2 picks its opening columns by the room, the same on every methodology
+    // (#5106); its opt-in is the next test.
+    await pinShellV1(page);
     await goto(page, AGILE_ID, 'AGILE');
     // Float is a waterfall instrument, and an Agile project's Schedule tab is not
     // even in the nav by default (#2619). Hidden is a DEFAULT, though — the
@@ -224,5 +238,13 @@ test.describe('Schedule float columns — Agile default (#3344)', () => {
     await expect(page.getByRole('gridcell', { name: /^Total float/ })).toHaveCount(TASKS.length);
     // The opt-in was for one column, not for the pair.
     await expect(page.getByRole('gridcell', { name: /^Free float/ })).toHaveCount(0);
+  });
+
+  test('Free float stays off until it is asked for from More', async ({ page }) => {
+    await goto(page, AGILE_ID, 'AGILE');
+    await expect(page.getByRole('gridcell', { name: /^Free float/ })).toHaveCount(0);
+
+    await runScheduleAction(page, 'Free float');
+    await expect(page.getByRole('gridcell', { name: /^Free float/ })).toHaveCount(TASKS.length);
   });
 });

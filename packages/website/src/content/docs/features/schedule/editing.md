@@ -82,7 +82,7 @@ with two choices:
 - **Revert** puts back the last saved value.
 
 A refused change will stay counted in the top bar after you close the drawer. In the
-new shell, select **Review** there to see every refused change in one list, with
+new layout, the default from 0.5, select **Review** there to see every refused change in one list, with
 **Retry all** and **Revert all**.
 
 If you are offline, the change will wait in the browser tab and be sent when the

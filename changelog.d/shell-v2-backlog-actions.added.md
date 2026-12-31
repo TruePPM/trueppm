@@ -1,0 +1,1 @@
+**Board:** the redesigned board now has the backlog actions the older one had (#4758): **File under…** and **Schedule…** in a backlog card's menu, beside **Delete**, and a capture field at the top of the backlog for adding ideas one after another.

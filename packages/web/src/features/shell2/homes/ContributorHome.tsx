@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMyWork } from '@/hooks/useMyWork';
+import { OfflineChangesPanel } from '@/features/pwa/OfflineChangesPanel';
+import { useSaveMyWorkSnapshot } from '@/features/pwa/useMyWorkWithOfflineSnapshot';
 import { useTimeRollup } from '@/hooks/useTimeEntry';
 import { useHasAnyProjects } from '@/hooks/useHasAnyProjects';
 import { useProjects } from '@/hooks/useProjects';
@@ -31,6 +33,9 @@ const CHIP =
 export function ContributorHome() {
   const { data, isLoading, error, fetchNextPage, hasNextPage, isFetchingNextPage, refetch } =
     useMyWork();
+  // This home is where a shell v2 contributor's work is read, so it keeps the
+  // offline copy that a cold launch without a connection shows (ADR-1523 §4).
+  useSaveMyWorkSnapshot(data);
   const { user } = useCurrentUser();
   const hasAnyProjects = useHasAnyProjects();
   const { data: listedProjects } = useProjects();
@@ -128,6 +133,10 @@ export function ContributorHome() {
           className="mx-4 mb-3 md:mx-6"
         />
       )}
+
+      {/* Offline changes the server refused (ADR-1523 §6): the list the status
+          slot points at, here because this home is the person's My Work. */}
+      <OfflineChangesPanel />
 
       {state.kind === 'empty' ? (
         <MyWorkEmptyState

@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { inbox, railNav } from './fixtures/shell2';
 
 /**
  * Config-change notice, as the RECIPIENT sees it (#2972).
@@ -171,17 +172,14 @@ test.describe('Config-change notice (#2972)', () => {
     await expect(body).toContainText('what changed is where you find them');
   });
 
-  test('the notice is reachable from the bell and filed under the Project category', async ({
+  test('the notice is in the Inbox and filed under the Project category', async ({
     page,
   }) => {
     await setup(page, [LANE_NOTICE, PRESET_NOTICE]);
     await page.goto('/me/work');
 
-    const bell = page.getByRole('button', { name: /Notifications/ });
-    await expect(bell).toBeVisible();
-    await bell.click();
-
-    const panel = page.getByRole('dialog', { name: /Notifications/ });
+    await railNav(page).getByRole('link', { name: 'Inbox' }).click();
+    const panel = inbox(page);
     await expect(panel).toBeVisible();
     await expect(panel.getByText('A board lane was removed — 3 items moved')).toBeVisible();
 

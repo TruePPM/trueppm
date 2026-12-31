@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { setFeatureFlag } from '@/lib/featureFlags';
 import { WorkspaceDangerPage } from './WorkspaceDangerPage';
+import { pinShellV1 } from '@/test/pinShellV1';
 
 const startExportMutate = vi.fn();
 const transferMutate = vi.fn();
@@ -47,6 +48,8 @@ function renderPage() {
     </MemoryRouter>,
   );
 }
+
+pinShellV1();
 
 describe('WorkspaceDangerPage (#641 wired)', () => {
   beforeEach(() => {

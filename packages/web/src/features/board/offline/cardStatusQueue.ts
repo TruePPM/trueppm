@@ -165,6 +165,23 @@ export function collapseLatestPerTask(ops: QueuedCardStatusOp[]): QueuedCardStat
   return [...byTask.values()];
 }
 
+/**
+ * The request that moves a card into another phase. A task PATCH ignores `parent_id`
+ * (200 with a `dropped_fields` warning), so only the reparent action can do it; both the
+ * online move and the offline flush send it before the status PATCH, so a refused move
+ * changes nothing. `'root'` is the board's sentinel for the project node.
+ */
+export function reparentRequest(
+  projectId: string,
+  taskId: string,
+  parentId: string | null,
+): [string, { new_parent_id: string | null }] {
+  return [
+    `/projects/${projectId}/tasks/${taskId}/reparent/`,
+    { new_parent_id: parentId === 'root' ? null : parentId },
+  ];
+}
+
 /** The optimistic partial applied to the cached `Task` while a move is queued. */
 export function optimisticStatusPatch(vars: CardStatusVars): Partial<Task> {
   const patch: Partial<Task> = { status: vars.status };
@@ -175,11 +192,15 @@ export function optimisticStatusPatch(vars: CardStatusVars): Partial<Task> {
   return patch;
 }
 
-/** The PATCH body replayed to `/tasks/{id}/` on flush — identical to the online path. */
+/**
+ * The PATCH body replayed to `/tasks/{id}/` on flush — identical to the online path.
+ * Queued rows store `sprintId`, not a wire key, so the body is built here and a row
+ * queued by an earlier build replays with the current field name. A phase move is not
+ * part of it: see {@link reparentRequest}.
+ */
 export function buildStatusPatchBody(op: QueuedCardStatusOp): Record<string, unknown> {
   const body: Record<string, unknown> = { status: op.status };
-  if (op.parentId !== undefined) body['parent_id'] = op.parentId === 'root' ? null : op.parentId;
-  if (op.sprintId !== undefined) body['sprint_id'] = op.sprintId;
+  if (op.sprintId !== undefined) body['sprint'] = op.sprintId;
   if (op.boardLane !== undefined) body['board_lane'] = op.boardLane;
   return body;
 }

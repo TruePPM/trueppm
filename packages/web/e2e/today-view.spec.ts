@@ -1,4 +1,6 @@
 import { test, expect, type Page } from './fixtures/coverage';
+import { boardColumn } from './fixtures/shell2';
+import { pinShellV1 } from './fixtures/shell-pin';
 import { setupAuth, setupApiMocks, setupCatchAll, type UserFixture } from './fixtures';
 
 /**
@@ -303,6 +305,20 @@ test.describe('Unified Today view (ADR-0180)', () => {
     await routeActiveSprint(page);
     await mockBoardReads(page);
 
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/views/`, (route) =>
+      route.fulfill({
+        json: {
+          views: [],
+          lens: 'unified',
+          seeded_lens: null,
+          seed_line: null,
+          lens_offer: null,
+          landing: null,
+          last_layouts: {},
+        },
+      }),
+    );
+
     const unmocked: string[] = [];
     page.on('response', (res) => {
       if (res.url().includes('/api/v1/') && res.status() === 404) unmocked.push(res.url());
@@ -310,15 +326,16 @@ test.describe('Unified Today view (ADR-0180)', () => {
 
     await page.goto(`/projects/${PROJECT_ID}/today`);
 
-    // The board seeds its sprint scope from the single ACTIVE sprint.
-    await expect(page).toHaveURL(/[?&]sprint=sp-1\b/);
+    // The board scopes itself to the single ACTIVE sprint and names it on the toolbar row
+    // (the previous Board said so in the URL instead).
     const board = page.getByRole('region', { name: 'Sprint board' });
-    // Anchored: the column <h2>'s accessible name is "<label>, <n> task(s)".
-    await expect(board.getByRole('heading', { name: /^To Do, / })).toBeVisible();
+    await expect(board.getByRole('button', { name: 'Sprint 14', exact: true })).toBeVisible();
+    // A column name only renders once board-config + tasks resolve.
+    await expect(boardColumn(page, 'To Do')).toBeVisible();
     await expect(page.getByTestId('schedule-pulse')).toBeVisible();
     // Neither the route placeholder nor the board's own skeleton is left up.
     await expect(page.getByRole('status', { name: 'Loading…', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('status', { name: 'Loading board…' })).toHaveCount(0);
+    await expect(page.getByTestId('board2-skeleton')).toHaveCount(0);
     expect(unmocked, 'reads that fell through to the catch-all 404').toEqual([]);
   });
 
@@ -332,6 +349,9 @@ test.describe('Unified Today view (ADR-0180)', () => {
     // mounted. A chart container that measured 0 would make Recharts warn with
     // width(0)/height(0); its width(-1)/height(-1) warning is only the
     // pre-measure first render and fires on /board too, so it is not asserted.
+    // v1 only: the Flow analytics panel is removed from the shell v2 Board on purpose
+    // (features/interface.md, "What moved and what was removed"), and /today mounts that Board.
+    await pinShellV1(page);
     const tasks = [
       { id: 't1', name: 'Cart', status: 'COMPLETE', sprint: 'sp-1', wbs_path: '1' },
       { id: 't2', name: 'Checkout', status: 'NOT_STARTED', sprint: 'sp-1', wbs_path: '2' },

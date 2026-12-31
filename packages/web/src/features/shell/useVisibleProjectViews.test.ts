@@ -29,10 +29,10 @@ describe('useVisibleProjectViews role read', () => {
     expect(result.current.roleLoading).toBe(true);
   });
 
-  it('stops waiting when the role read failed and keeps the default views', () => {
+  it('stops waiting when the role read failed and keeps the default views plus Schedule', () => {
     role.mockReturnValue({ role: null, isLoading: true, isError: true });
     const { result } = renderHook(() => useVisibleProjectViews('p1'));
     expect(result.current.roleLoading).toBe(false);
-    expect([...result.current.visibleViews]).toEqual(['overview', 'board']);
+    expect([...result.current.visibleViews]).toEqual(['overview', 'board', 'schedule']);
   });
 });

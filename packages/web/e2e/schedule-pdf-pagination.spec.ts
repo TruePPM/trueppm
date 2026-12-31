@@ -11,6 +11,7 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { runScheduleAction } from './fixtures/shell2';
 
 const FIXTURE_PROJECT_ID = 'e2e-schedpag-0000-0000-0000-000000001694';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}/schedule`;
@@ -123,7 +124,7 @@ test('a tall schedule exports as a multi-page PDF with repeated headers', async 
   const toolbar = page.getByRole('toolbar', { name: 'Schedule toolbar' });
   await expect(toolbar).toBeVisible({ timeout: 10_000 });
   // #2703: Export is a dedicated, primary toolbar button, not an Actions (⋯) menu item.
-  await toolbar.getByRole('button', { name: 'Export schedule as PDF' }).click();
+  await runScheduleAction(page, 'Export PDF…');
 
   const dialog = page.getByRole('dialog', { name: 'Export schedule' });
   await expect(dialog).toBeVisible();

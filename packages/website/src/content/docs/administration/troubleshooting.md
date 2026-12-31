@@ -283,7 +283,8 @@ reading `ok`, and `kubectl get pods` returns to `READY 1/1`.
 ## WebSockets do not connect (no live updates)
 
 **What you see.** The app works, but nothing updates until you refresh, and the
-status bar reports the connection as lost. The browser console shows the socket
+status bar reports the connection as lost (in the new layout that ships in 0.5, the status
+pill will read **Live updates paused**). The browser console shows the socket
 closing shortly after opening.
 
 **Likely causes, in order.**
@@ -300,7 +301,7 @@ closing shortly after opening.
 3. **The close code says it is not a network problem at all.** `4001` is "no valid
    credential", `4003` is "role below Team Member, or membership removed", `4404` is
    "no consumer at that path". The web app stops on a `4003` and shows **No live
-   updates** in the status bar — that is a Viewer (or a just-demoted member), not
+   updates** in the status bar (the status pill in the new layout) — that is a Viewer (or a just-demoted member), not
    an outage; grant Team Member if they need live updates. `4404` is rejected
    before the handshake is accepted, so a browser reports it as `1006` — test an
    unrouted path with a non-browser client if you need the code.

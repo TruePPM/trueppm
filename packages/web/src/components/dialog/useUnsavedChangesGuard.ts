@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import { useLeaveGuard } from '@/features/schedule/leaveGuard';
+
 export interface UnsavedChangesGuard {
   /**
    * Attempt to dismiss the surface. If the form is dirty this opens the guard
@@ -26,6 +28,14 @@ export interface UseUnsavedChangesGuardOptions {
    * false when a parent already owns Escape (e.g. a wrapping modal's trap).
    */
   escapeToClose?: boolean;
+  /**
+   * Also answer `requestLeave` (web-rule 479), so a control that leaves without a
+   * router navigation (the layout switch, a toast action) asks this surface first;
+   * its Discard runs `onClose`, then leaves. Defaults to true. Set false only for
+   * a surface that registers its own `useLeaveGuard`, which would otherwise ask
+   * twice.
+   */
+  guardLeave?: boolean;
 }
 
 /**
@@ -48,26 +58,37 @@ export function useUnsavedChangesGuard({
   dirty,
   onClose,
   escapeToClose = true,
+  guardLeave = true,
 }: UseUnsavedChangesGuardOptions): UnsavedChangesGuard {
-  const [guardOpen, setGuardOpen] = useState(false);
+  const [closeAsked, setCloseAsked] = useState(false);
+  const leave = useLeaveGuard({ dirty: guardLeave && dirty });
+  const { keepEditing: keepLeaving, discard: finishLeaving } = leave;
+  const guardOpen = closeAsked || leave.guardOpen;
 
   const requestClose = useCallback(() => {
     if (dirty) {
-      setGuardOpen(true);
+      setCloseAsked(true);
       return;
     }
     onClose();
   }, [dirty, onClose]);
 
-  const keepEditing = useCallback(() => setGuardOpen(false), []);
+  const keepEditing = useCallback(() => {
+    setCloseAsked(false);
+    keepLeaving();
+  }, [keepLeaving]);
 
   const discard = useCallback(() => {
-    setGuardOpen(false);
+    setCloseAsked(false);
     onClose();
-  }, [onClose]);
+    // Runs the parked leave, if this prompt was raised by one.
+    finishLeaving();
+  }, [onClose, finishLeaving]);
 
   useEffect(() => {
-    if (!escapeToClose) return undefined;
+    // The open prompt owns Escape ("keep editing"). A second listener here would
+    // re-open it in the same keystroke.
+    if (!escapeToClose || guardOpen) return undefined;
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         // Stop the canvas / list behind the surface from also acting on Esc.
@@ -77,7 +98,7 @@ export function useUnsavedChangesGuard({
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [escapeToClose, requestClose]);
+  }, [escapeToClose, guardOpen, requestClose]);
 
   return { requestClose, guardOpen, keepEditing, discard };
 }

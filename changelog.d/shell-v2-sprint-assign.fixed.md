@@ -1,0 +1,1 @@
+- **Board:** moving or scheduling a backlog card on a sprint board now puts it in that sprint. The board sent a field the server ignores, so the card stayed outside the sprint, including moves queued offline.

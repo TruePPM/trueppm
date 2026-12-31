@@ -5,7 +5,8 @@
  * content: no focus trap, no auto-focus). Contributor-first: it mounts only on
  * My Work; PMs discover the same control in Settings. It shows once, gated on
  * `me.default_landing === 'auto'` AND an unset `localStorage` flag, and lets the
- * user pin a home screen or defer.
+ * user pin a home screen or defer. v1 only: its choices name v1 pages, and shell v2
+ * opens Home for everyone (ADR-1774 §4).
  *
  * Saving PATCHes the preference (applies to *future* logins — we do NOT navigate)
  * and animates the card out (motion-safe only). Skip / ✕ just set the seen flag.
@@ -29,6 +30,8 @@ import {
   LandingChoiceRadioGroup,
   type AutoOptionProps,
 } from '@/features/me/LandingChoiceRadioGroup';
+import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
+import { useFeatureFlag } from '@/lib/featureFlags';
 
 /** True only when the prompt has never been seen AND no preference is set yet. */
 export function shouldShowLandingPrompt(defaultLanding: DefaultLanding | undefined): boolean {
@@ -54,6 +57,7 @@ function markPromptSeen() {
 const CONCRETE_CHOICES = LANDING_CHOICES.filter((c) => c.value !== 'auto');
 
 export function LandingPrimaryUsePrompt() {
+  const v2 = useFeatureFlag(SHELL_V2_FLAG);
   const { user } = useCurrentUser();
   const updateLanding = useUpdateDefaultLanding();
   // My Work is the contributor-first default selection.
@@ -69,7 +73,7 @@ export function LandingPrimaryUsePrompt() {
     eligibleRef.current = true;
   }
 
-  if (!user || !eligibleRef.current) return null;
+  if (v2 || !user || !eligibleRef.current) return null;
   if (dismissed) return null;
 
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;

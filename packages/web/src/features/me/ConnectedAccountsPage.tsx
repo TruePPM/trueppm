@@ -76,11 +76,13 @@ export function ConnectedAccountsPage() {
 
   if (isLoading) {
     return (
-      <section role="status"
+      <section
+        role="status"
         aria-busy="true"
         aria-label="Loading connected accounts"
         className="p-6 max-w-3xl mx-auto"
       >
+        <h1 className="sr-only">Connected accounts</h1>
         <div className="h-8 w-64 rounded-card bg-neutral-surface-raised motion-safe:animate-pulse mb-4" />
         <div className="space-y-3">
           <div className="h-24 rounded-card border border-neutral-border bg-neutral-surface-raised motion-safe:animate-pulse" />
@@ -93,8 +95,9 @@ export function ConnectedAccountsPage() {
 
   if (error) {
     return (
-      <div role="alert" className="p-6 max-w-3xl mx-auto">
-        <p className="text-sm text-semantic-critical">
+      <div className="p-6 max-w-3xl mx-auto">
+        <h1 className="mb-2 text-lg font-semibold text-neutral-text-primary">Connected accounts</h1>
+        <p role="alert" className="text-sm text-semantic-critical">
           Couldn&apos;t load connected accounts.{' '}
           <button
             type="button"
@@ -122,7 +125,7 @@ export function ConnectedAccountsPage() {
             stored encrypted and never returned to your browser.{' '}
             <a
               href={docsUrl('features/connected-accounts')}
-              className="text-brand-primary underline-offset-2 hover:underline"
+              className="text-brand-primary underline underline-offset-2"
             >
               Learn more
             </a>
@@ -153,7 +156,7 @@ export function ConnectedAccountsPage() {
         tokens) live under{' '}
         <a
           href="/settings/integrations"
-          className="text-brand-primary underline-offset-2 hover:underline"
+          className="text-brand-primary underline underline-offset-2"
         >
           Project → Settings → Integrations
         </a>
@@ -189,7 +192,9 @@ interface ProviderCardProps {
 
 function ProviderCard({ credential, onConnect, onRotate, onRevoke }: ProviderCardProps) {
   const { formatInstantDate } = useUserDateFormat();
-  const expiresLabel = formatExpiresLabel(credential.expires_at, (iso) => formatInstantDate(iso, 'medium'));
+  const expiresLabel = formatExpiresLabel(credential.expires_at, (iso) =>
+    formatInstantDate(iso, 'medium'),
+  );
   return (
     <li
       id={`provider-${credential.provider}`}

@@ -1,10 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import {
   applyFeatureFlagsFromUrl,
   coerceFlagMap,
   isFeatureFlagEnabled,
-  setDeploymentFlagDefaults,
   setFeatureFlag,
   useFeatureFlag,
 } from './featureFlags';
@@ -41,10 +40,7 @@ describe('useFeatureFlag', () => {
   });
 
   it('reads pre-existing localStorage values on first render', () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ example_flag: true }),
-    );
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ example_flag: true }));
     const { result } = renderHook(() => useFeatureFlag('example_flag'));
     expect(result.current).toBe(true);
   });
@@ -56,10 +52,7 @@ describe('useFeatureFlag', () => {
   });
 
   it('ignores non-boolean values in localStorage', () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ example_flag: 'yes' }),
-    );
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ example_flag: 'yes' }));
     const { result } = renderHook(() => useFeatureFlag('example_flag'));
     expect(result.current).toBe(false);
   });
@@ -73,29 +66,54 @@ describe('useFeatureFlag', () => {
   });
 });
 
-describe('setDeploymentFlagDefaults', () => {
-  afterEach(() => {
-    setDeploymentFlagDefaults({});
-  });
-
-  it('turns a flag on without writing localStorage', () => {
-    const { result } = renderHook(() => useFeatureFlag('deploy_flag'));
-    expect(result.current).toBe(false);
-    act(() => setDeploymentFlagDefaults({ deploy_flag: true }));
+describe('product defaults (ADR-1774)', () => {
+  it('shell_v2 is on with nothing stored, and reading it stores nothing', () => {
+    const { result } = renderHook(() => useFeatureFlag('shell_v2'));
     expect(result.current).toBe(true);
+    expect(isFeatureFlagEnabled('shell_v2')).toBe(true);
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 
-  it('loses to a localStorage override', () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ deploy_flag: false }));
-    setDeploymentFlagDefaults({ deploy_flag: true });
-    expect(isFeatureFlagEnabled('deploy_flag')).toBe(false);
+  it('a stored opt-out wins over the default, and other flags do not disturb it', () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ shell_v2: false }));
+    setFeatureFlag('example_flag', true);
+    expect(isFeatureFlagEnabled('shell_v2')).toBe(false);
   });
 
-  it('clears with an empty map', () => {
-    setDeploymentFlagDefaults({ deploy_flag: true });
-    setDeploymentFlagDefaults({});
-    expect(isFeatureFlagEnabled('deploy_flag')).toBe(false);
+  it.each([
+    ['{"shell_v2": false}', null, false],
+    ['{"shell_v2": false}', '{"shell_v2": true}', true],
+    ['{"other": true}', null, true],
+    ['not json', null, true],
+  ])('build default %s with stored %s resolves to %s', async (env, stored, expected) => {
+    vi.stubEnv('VITE_FEATURE_FLAGS', env);
+    vi.resetModules();
+    if (stored) localStorage.setItem(STORAGE_KEY, stored);
+    const fresh = await import('./featureFlags');
+    expect(fresh.isFeatureFlagEnabled('shell_v2')).toBe(expected);
+    vi.unstubAllEnvs();
+  });
+});
+
+describe("another tab's change", () => {
+  it('does not remount this tab: its layout holds until it changes the flag itself', () => {
+    const { result, rerender } = renderHook(() => useFeatureFlag('shell_v2'));
+    expect(result.current).toBe(true);
+
+    const next = JSON.stringify({ shell_v2: false });
+    act(() => {
+      localStorage.setItem(STORAGE_KEY, next);
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: STORAGE_KEY, oldValue: null, newValue: next }),
+      );
+    });
+    rerender();
+    expect(result.current).toBe(true);
+    expect(isFeatureFlagEnabled('shell_v2')).toBe(true);
+
+    // This tab's own change releases the hold.
+    act(() => setFeatureFlag('example_flag', true));
+    expect(result.current).toBe(false);
   });
 });
 
@@ -164,6 +182,18 @@ describe('applyFeatureFlagsFromUrl', () => {
     applyFeatureFlagsFromUrl();
     expect(isFeatureFlagEnabled('flag_a')).toBe(true);
     expect(isFeatureFlagEnabled('flag_b')).toBe(true);
+  });
+
+  it('a leading "-" turns a flag off, over a stored true and over the default', () => {
+    setFeatureFlag('flag_a', true);
+    window.history.replaceState(null, '', '/?ff=-flag_a,-shell_v2,flag_b,-');
+    applyFeatureFlagsFromUrl();
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')).toEqual({
+      flag_a: false,
+      shell_v2: false,
+      flag_b: true,
+    });
+    expect(window.location.search).toBe('');
   });
 
   it('is a no-op when ff param is absent', () => {

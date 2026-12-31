@@ -418,7 +418,8 @@ function MixedSwatch() {
   );
 }
 
-function SprintBandSwatch() {
+/** Exported for the shell v2 legend, so both keys draw the band the same way. */
+export function SprintBandSwatch() {
   // Mirrors drawSprintBands in GanttRenderer.ts: a low-alpha violet wash, the
   // same 45° diagonal hatch the scrum bar texture uses (at the band's wider
   // pitch), bounded left and right by the full-strength violet window rules.

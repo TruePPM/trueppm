@@ -12,7 +12,12 @@ function renderInRouter(ui: ReactElement) {
 }
 
 // Keep the real isImpediment (pure); stub only the data hooks.
-let projectResult: { data?: BlockedRollup; isLoading: boolean } = { isLoading: false };
+let projectResult: {
+  data?: BlockedRollup;
+  isLoading: boolean;
+  isError?: boolean;
+  refetch?: () => void;
+} = { isLoading: false };
 let sprintResult: { data?: BlockedRollup; isLoading: boolean } = { isLoading: false };
 vi.mock('@/hooks/useBlockedRollup', async (importActual) => {
   const actual = await importActual<typeof import('@/hooks/useBlockedRollup')>();
@@ -144,5 +149,36 @@ describe('BlockedRollupPanel — sprint scope', () => {
     fireEvent.click(within(section).getByRole('button', { name: 'Impediments' }));
     expect(within(section).getByText('Pour foundation')).toBeInTheDocument();
     expect(within(section).queryByText('Staging deploy')).not.toBeInTheDocument();
+  });
+});
+
+describe('BlockedRollupPanel — list only, and a failed read', () => {
+  it('drops the collapse header and keeps the rows', () => {
+    projectResult = { data: { count: 2, blocked: ROWS, truncated: false }, isLoading: false };
+    renderInRouter(<BlockedRollupPanel scope="project" projectId="p1" listOnly />);
+    expect(screen.getByRole('region', { name: 'Blocked' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /blocked/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Pour foundation/ })).toHaveAttribute(
+      'href',
+      '/projects/p1/tasks/t1',
+    );
+    expect(screen.queryByText(/Showing the oldest/)).not.toBeInTheDocument();
+  });
+
+  it('offers a way past the row cap', () => {
+    projectResult = { data: { count: 2, blocked: ROWS, truncated: true }, isLoading: false };
+    renderInRouter(<BlockedRollupPanel scope="project" projectId="p1" listOnly />);
+    expect(screen.getByRole('link', { name: /Blocked filter/ })).toHaveAttribute(
+      'href',
+      '/projects/p1/grid?blocked=1',
+    );
+  });
+
+  it('says the read failed instead of claiming nothing is blocked', () => {
+    projectResult = { isLoading: false, isError: true, refetch: vi.fn() };
+    renderInRouter(<BlockedRollupPanel scope="project" projectId="p1" />);
+    expect(screen.getByText('Blocked tasks didn’t load.')).toBeInTheDocument();
+    expect(screen.queryByText(/No blocked tasks/)).not.toBeInTheDocument();
+    expect(screen.queryByText('(0)')).not.toBeInTheDocument();
   });
 });

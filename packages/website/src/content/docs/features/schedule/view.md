@@ -30,6 +30,8 @@ Split-pane: a virtualized task list on the left (ten columns — WBS, Task, Link
 
 ![The Schedule view in Timeline layout: a compact task list with the full-width Gantt chart, critical path, summary rollups, and the P50/P80/P95 forecast bar](../../../../assets/screenshots/schedule-timeline.webp)
 
+*The Schedule in 0.4 and the previous layout.*
+
 :::tip[Build the plan from the keyboard]
 The task list is [Schedule build mode](/features/schedule-build-mode/) — a keyboard-first construction surface, on by default: type a task, `Alt + →` to indent, `Space` to complete, `F2` to edit. It builds the schedule; sprint planning still lives on the [Board](/features/board/).
 :::
@@ -129,12 +131,14 @@ In 0.5, people who can edit the plan will see a quick-add row above the phone's 
 ## Redesigned toolbar and legend
 
 :::note[Ships in 0.5]
-This section describes the redesigned Schedule page that ships in 0.5 behind the `shell_v2` preview flag (add `?ff=shell_v2` to the URL). The current release uses the toolbar described in [Schedule toolbar](/features/schedule-toolbar/), with a show/hide **Legend** button and a forecast strip docked under the chart.
+This section describes the redesigned Schedule page, the default from 0.5. You will be able to [switch back](/features/interface/#switch-back-to-the-previous-layout) to the previous one until 0.6. The current release uses the toolbar described in [Schedule toolbar](/features/schedule-toolbar/), with a show/hide **Legend** button and a forecast strip docked under the chart.
 :::
 
 In 0.5 the redesigned Schedule page will put a smaller set of controls in its toolbar, and every action of the current toolbar that does not get a control of its own will move into its **More** menu. A few display options are removed rather than moved; they are listed under [Removed from the redesigned page](#removed-from-the-redesigned-page). The redesigned toolbar will hold:
 
-- **Filter**, **Zoom** and **Add task** will always stay in the bar.
+- **Filter**, **Zoom** and **+ Item** will always stay in the bar. With a row focused, a sentence beside **+ Item** will say where the new row lands, as in the current toolbar. Where there is no room to draw it, it is the button's tooltip, and a screen reader hears it at every width.
+- What you may change will be stated beside **+ Item**. If you can edit, a mode chip reads **Author** (**Amend** once the plan is committed) or **Read only** with the baseline it protects, and its menu switches mode and opens **Keyboard shortcuts…**. If you cannot, a **View only** badge says to ask the project owner for edit rights; **Links only** means you can link tasks but not change them. Where only the badge fits, hover over it or focus it for the sentence.
+- After your first structural change, a count will appear (**3 changes this session**). It opens the list of what you moved, grouped, added or reordered, newest first. **Undo** there reverses the newest change that can be undone; use it again for the one before.
 - **Today** and **Baseline** will sit in the bar when the window has room, and move into the **More** menu as it narrows. **Baseline** will only appear when the project has a baseline to draw.
 - **Group**, **Columns**, **Expand all**, **Dependency links** (show or hide the arrows) and **Export** will live in the **More** menu. Its button will say how many actions it holds, and a control that moved there for lack of room will be listed under **Moved here: no room at this width**.
 - The rest of the current toolbar's actions will be in the **More** menu too, each under the same role as today:
@@ -143,19 +147,20 @@ In 0.5 the redesigned Schedule page will put a smaller set of controls in its to
   - **Export**: **Share this schedule…** beside the exports.
   - **Baselines**: **Capture baseline** and **Baselines…** (the baseline manager).
   - **Bring work in**: **Import from MS Project…** and **Import from spreadsheet (CSV/Excel)…**.
-  - **Project**: **Recently deleted…** and **Switch to Read mode** / **Switch to Author mode** (**Switch to Amend mode** once the plan is committed, see [Plan state and Amend](/features/schedule-build-mode/#plan-state-and-amend)). The redesigned bar has no mode chip, so this row is how you change mode with the preview flag on.
+  - **View**: **Grid** or **Timeline** (the layout), **Comfortable rows**, **Enter creates a new row** and **How-to bar**, which the current toolbar keeps in its layout switch and in **Display → Outline**. **Sprint windows** is there too when the project has sprints, and is the same setting as **Display → Chart → Sprint windows**. The fiscal or calendar quarter button, shown at quarter and year zoom when the fiscal year does not start in January, will sit beside **Zoom**.
+  - **Project**: **Recently deleted…** and **Switch to Read mode** / **Switch to Author mode** (**Switch to Amend mode** once the plan is committed, see [Plan state and Amend](/features/schedule-build-mode/#plan-state-and-amend)). The mode chip in the bar does the same; on a phone, where the chip is not shown, this row is how you change mode.
 
-The toolbar will measure itself rather than switch at fixed screen sizes: it gives up room one step at a time until everything fits, so the exact width at which a control moves depends on your project and on whether the side rail is open. Zoom will first shrink to a single **Month ▾**-style button, then the legend will move into the timeline header, and **Add task** will become a `+` button only when nothing else is left to give up. Nothing in the bar is ever cut off. Filter chips give up room before any control does: they fold to **+N more** first.
+The toolbar will measure itself rather than switch at fixed screen sizes: it gives up room one step at a time until everything fits, so the exact width at which a control moves depends on your project and on whether the side rail is open. The sentences beside the controls will shorten first. Zoom will then shrink to a single **Month ▾**-style button, then the legend will move into the timeline header, and **+ Item** will become a `+` button only when nothing else is left to give up. Nothing in the bar is ever cut off. Filter chips give up room before any control does: they fold to **+N more** first.
 
 The toolbar will be a single stop for the `Tab` key. Use the left and right arrow keys, `Home` and `End` to move between its controls, and `Escape` to close the **More** menu. Inside a menu, the up and down arrow keys move between rows, and every row is 44 pixels tall.
 
 ### On a phone
 
-Below 768 pixels wide the same toolbar will sit above the phone's schedule list, which draws each task as a row with its own bar track. Active filters take a row of their own above the other controls. The legend will sit between the toolbar and the list. The toolbar's controls act on the list: **Filter** opens as a sheet and dims the rows that do not match, and **Today** scrolls to the first task still running on or after today and puts focus on it. **Zoom** and **Baseline** are not offered on a phone, because the list always spans the whole project and draws no baseline bars. For the same reason the phone's **More** menu leaves out **Group**, **Ungroup**, **Expand all**, **Dependency links** and **Columns**, which act on the desktop item list and chart.
+Below 768 pixels wide the same toolbar will sit above the phone's schedule list, which draws each task as a row with its own bar track. Active filters take a row of their own above the other controls. The legend will sit between the toolbar and the list. The toolbar's controls act on the list: **Filter** opens as a sheet and dims the rows that do not match, and **Today** scrolls to the first task still running on or after today and puts focus on it. **Zoom** and **Baseline** are not offered on a phone, because the list always spans the whole project and draws no baseline bars. For the same reason the phone's **More** menu leaves out **Group**, **Ungroup**, **Expand all**, **Dependency links**, **Columns** and the **View** settings, which act on the desktop item list and chart.
 
 ### Legend and the critical path
 
-The legend will always be on screen on the desktop chart. It names up to four marks, each as a swatch drawn the way the chart draws it, plus a word, so that none of them depends on color alone:
+The legend will always be on screen on the desktop chart. It names only the marks that are on the chart, each as a swatch drawn the way the chart draws it, plus a word, so that none of them depends on color alone:
 
 | Mark | Looks like |
 |---|---|
@@ -163,6 +168,7 @@ The legend will always be on screen on the desktop chart. It names up to four ma
 | Near-critical | A dashed orange outline (amber in dark mode) around the bar: its total float is more than zero and at or under the project's near-critical threshold |
 | Baseline | The pale bar behind a task, shown only while baseline bars are on |
 | Today | A vertical line |
+| Sprint window | A violet hatched band behind the bars, shown only while **Sprint windows** is on |
 
 The near-critical threshold is the one set in project settings (10 working days unless changed). Near-critical outlines will appear once the project's settings have loaded, never from a guessed threshold. A selected bar will get a dotted ring, so you can still tell it apart from a critical one.
 
@@ -190,27 +196,30 @@ A project will open in the grid layout with the item list taking 40% of the char
 
 On a window too narrow for even the last set (below about 1060px), the list will take a little more than 40% instead of cutting names short. Turn a hidden column on from **More** → **Columns**; your choice sticks, including through a window resize. Turning a column on or off, or resizing one, never changes which other columns are shown, and resizing a column will change that column's width only, so the list may then take more than 40%. While **Mode** is hidden, rows will not show their delivery-mode chip.
 
+This opening state will be applied once, when the project opens: the phase that holds today is open and the others are folded. After that the folds are yours. Adding or deleting a task, whether you or someone else does it, will leave them alone, and a row you add will stay in view.
+
 The 40% split and the column cut-offs apply to the grid layout only. The timeline layout will keep its fixed-width list of ID, task and delivery mode at every window size.
 
 It will also open on a 12-week window that starts about two weeks before today, so today sits in the left fifth of the chart. Only the phase that contains today will be expanded; the others stay folded one caret away. A phase shows its first ten children and a **N more** button that reveals the rest. Turning a column on or off overrides the column default, dragging the divider overrides the 40% split, and a zoom or divider position you leave on a project [comes back with it](#what-the-schedule-remembers).
 
 The amber "no committed start" chip will no longer repeat on every row. The item list's footer will say how many tasks there are and how many are blocked, and one **N no committed start** button will filter the list to those tasks (select it again to show everything). The one warning a row still carries is a **Blocked** pill on a blocked task. An empty project will offer **Import plan** and **Add phase** next to **Add item**.
 
-The read-only demo will open the same way with the preview flag on: today's phase expanded and the 12-week window, rather than the whole-project **Fit** it opens on without the flag. Selecting a row will not reshuffle the list; only reaching a task that the ten-child cap is hiding (by search, a link or a keyboard jump) reveals it.
+The read-only demo will open the same way: today's phase expanded and the 12-week window, rather than the whole-project **Fit** it opens on in the previous layout. Selecting a row will not reshuffle the list; only reaching a task that the ten-child cap is hiding (by search, a link or a keyboard jump) reveals it.
 
 ### Removed from the redesigned page
 
 These current-toolbar options will not be part of the redesigned page. This is a
 decision, not unfinished work: they will be revisited only if users ask for
-them. Turn the preview flag off to use them:
+them. Until 0.6 you can
+[switch to the previous layout](/features/interface/#switch-back-to-the-previous-layout) to use them:
 
 - **Focus mode** (**Focus chain** in the current toolbar).
 - The critical-path-only view (**CP only**), which collapses the task list to the
   critical path. The nearest view is **Filter** → **Critical only** with **Only
   matching rows** on. **Critical only** is also the current toolbar's **Critical
   path** bar filter, and a link that carries it will still work.
-- Display options for where task names sit on the bar (**name placement**),
-  **progress pills** and **sprint bands**.
+- Display options for where task names sit on the bar (**name placement**)
+  and **progress pills**.
 
 The redesigned toolbar will keep the page's actions, gathered into one overflow
 menu.
@@ -251,6 +260,8 @@ Bar labels use `COLOR.text` (`#1A1917` light / palette swap in dark mode). The c
 
 ### Legend
 
+This is the legend of 0.4 and the [previous layout](/features/interface/#switch-back-to-the-previous-layout). The redesigned page will have a [persistent legend](#legend-and-the-critical-path) instead.
+
 A floating panel over the bottom-left of the timeline (1024px and wider) names every mark the canvas draws, grouped under **Bars** (task, summary, milestone, critical path, delivery-mode and sprint-window marks), **Lines** (today line and dependency arrows), and **Gestures** (pan, open details, drag-to-link). Every swatch keeps a text label. It will be closed by default from 0.5, so it never covers the bars until you ask for it — a toolbar toggle (**Legend**, next to the Grid/Timeline switch) and the panel's own close control both show and hide it, and stay in sync with each other. Whichever state you leave it in persists across reloads; at a narrower toolbar width the toggle moves into the **Actions** menu rather than disappearing. In the read-only demo, where it is the only way to find the legend, it is the last control to move there.
 
 ## Zoom
@@ -278,8 +289,8 @@ you reload the page.
 The Schedule will keep two things for each project, separately for each person: where
 you left the divider between the outline and the chart, and the zoom you chose. Both
 will come back when you reopen the project in the same browser, with the chart placed
-around today. The exception is with the [new shell](/features/interface/#shell-v2-preview-behind-a-flag)
-off: with a remembered zoom and the work mostly behind today, the chart will open at the
+around today. The exception is the [previous layout](/features/interface/#switch-back-to-the-previous-layout):
+with a remembered zoom and the work mostly behind today, the chart will open at the
 project start instead. A project you have not adjusted opens on its default view, whatever
 you did on another one. The other column widths stay the same across projects.
 
@@ -394,7 +405,11 @@ When a confirmed reschedule moves a task's planned start, the people it affects 
 
 ## Forecast
 
-Below the timeline, a collapsible **Forecast** bar surfaces the Monte Carlo result inline. Collapsed, it shows a one-line summary (P50 · P80 · P95 · the top driver). Expanded, it has two columns:
+:::note[Ships in 0.5]
+The redesigned Schedule page will have no forecast bar. You will select **Forecast** in the project header to open the Forecast page, which will show the P50, P80 and P95 dates, the finish-date distribution, **What's holding the date**, **Forecast history** and **Run forecast**. The bar described below is what 0.4 and the [previous layout](/features/interface/#switch-back-to-the-previous-layout) have.
+:::
+
+In 0.4, and in the previous layout, a collapsible **Forecast** bar below the timeline surfaces the Monte Carlo result inline. Collapsed, it shows a one-line summary (P50 · P80 · P95 · the top driver). Expanded, it has two columns:
 
 - **Finish-date forecast** — the simulated finish-date histogram with the P50–P80 band and the P50/P80/P95 commit dates.
 - **What's holding the date** — a sensitivity ranking of the tasks whose duration moves the project finish most, shown as labeled percent bars (critical-path tasks in red). This is a real duration-sensitivity tornado from the simulation, not a guess based on estimate spread — a high-variance task with plenty of float ranks low, while a task on the binding path ranks high. See the [scheduler reference](/features/scheduler/#sensitivity-whats-holding-the-date) for the underlying metric.
@@ -403,9 +418,9 @@ Below the timeline, a collapsible **Forecast** bar surfaces the Monte Carlo resu
 **Rank by** will change what the bars measure: **Duration sensitivity** (the ranking above, and the default), **Criticality index** (how often the task was on the critical path), **Schedule sensitivity index**, or **Cruciality**. A line under the picker says what the chosen measure means, and [the scheduler reference](/features/scheduler/#criticality-ssi-and-cruciality) defines each one. Use the criticality index to check that a task near the top actually drives the date before you spend contingency on it. A forecast saved before 0.5 has no picker until you run a new one.
 :::
 
-Run a simulation from the Monte Carlo row to populate it; the expand/collapse choice is remembered per user.
+Run a simulation from the bar's Monte Carlo row to populate it; the expand/collapse choice is remembered per user.
 
-Until you do, the view shows only the deterministic CPM dates — see
+Until a simulation has run, the Schedule shows only the deterministic CPM dates — see
 [How to read these dates](/features/schedule/#how-to-read-these-dates) for why that is the
 earliest the project can finish, not a date to commit to.
 
@@ -422,7 +437,7 @@ bars will stay and a **Retry** button will appear, on the Schedule and in the Gr
 outline.
 :::
 
-To export the schedule as a PDF, choose **Export PDF** in the Schedule toolbar, or press <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>. On a narrower window the command moves into the toolbar's **Actions** menu. The result is a landscape Gantt of the entire project timeline: a boardroom-clean artifact for a deck, a client, or a stakeholder with no portal access. A short schedule prints on one sheet; a longer one bands across several (see below).
+To export the schedule as a PDF, choose **Export PDF** in the Schedule toolbar, or press <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>. On a narrower window the command moves into the toolbar's **Actions** menu. From 0.5 the redesigned page will keep it in the **More** menu, as **Export PDF…**. The result is a landscape Gantt of the entire project timeline: a boardroom-clean artifact for a deck, a client, or a stakeholder with no portal access. A short schedule prints on one sheet; a longer one bands across several (see below).
 
 In the export dialog you pick a **Destination**: **Download** saves the PDF file, or **Print** sends the *same* rendered pages straight to your browser/OS print dialog — no need to download the file first, open it, and print from there. Both produce byte-identical output, so a printout matches the file exactly. Because we can't tell whether you completed or canceled the system print dialog, the dialog confirms only that it *opened*; if it doesn't appear, an **Open printable PDF** link on the confirmation opens the same document so you can print it manually.
 
@@ -529,9 +544,9 @@ mid-session:
 - **No demo bar.** A marker in the top bar discloses the demo and opens a short
   explainer, so the toolbar stays directly under the project header. See
   [the hosted read-only demo](/getting-started/try-it/#how-the-demo-says-it-is-read-only).
-  The sample-project strip, how-to bar and suggestions strip are not shown. In
-  the [new interface](/features/interface/) the docked forecast bar is not shown
-  either, and the project header carries the P80 finish.
+  The sample-project strip, how-to bar and suggestions strip are not shown. The
+  [redesigned page](#forecast) will have no docked forecast bar for anyone, and
+  the project header will carry the P80 finish.
 - **Read mode, every time.** The demo opens in **Read** even if someone on that
   browser previously chose Author — the demo login is shared, so a stored
   preference is the last visitor's choice, not yours. Switch to Author from the

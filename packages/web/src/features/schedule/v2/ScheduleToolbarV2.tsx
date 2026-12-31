@@ -6,15 +6,28 @@ import {
   useState,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
 import { ZoomControl } from '../ZoomControl';
+import { QuarterModeControl } from '../QuarterModeControl';
+import { useFiscalYearStartMonth } from '@/hooks/useFiscalYearStartMonth';
+import type {
+  ScheduleDisplayOptionKey,
+  ScheduleDisplayOptions,
+} from '@/hooks/useScheduleDisplayOptions';
 import { useScheduleStore } from '@/stores/scheduleStore';
 import { useDemotionAnnounce } from '../toolbar/useDemotionAnnounce';
 import { FilterBar } from '@/components/filters/shared/FilterBar';
 import type { ViewFilters } from '@/components/filters/shared/useViewFilters';
 import { TOOLBAR_FLEX_ATTR } from '../toolbar/toolbarLadder';
+import { ROW_VOCABULARY } from '../rowVocabulary';
+import { describeInsertTarget, type InsertTarget } from '../buildMode/insertTarget';
+import {
+  INSERT_TARGET_STATEMENT_ID,
+  ScheduleInsertTargetStatement,
+} from '../ScheduleInsertTargetStatement';
 import {
   demotedCommands,
   overflowCommandCount,
@@ -29,7 +42,13 @@ import { useLadderFit } from './useLadderFit';
 export type V2MenuItem =
   | { kind: 'heading'; label: string }
   | { kind: 'item'; label: string; onSelect: () => void; disabled?: boolean; shortcut?: string }
-  | { kind: 'checkbox'; label: string; checked: boolean; onSelect: () => void; disabled?: boolean };
+  | {
+      kind: 'checkbox' | 'radio';
+      label: string;
+      checked: boolean;
+      onSelect: () => void;
+      disabled?: boolean;
+    };
 
 /** One v1 action carried into the v2 overflow (#5106's parity decision). */
 export interface V2ActionItem {
@@ -56,7 +75,7 @@ export interface V2ActionSection {
  * inset box resolves against the padding box and comes out `2×border` short).
  * The control keeps its 32px visual height, so the measured ladder's widths
  * are unchanged; the cushion only adds hit area above and below, and to the
- * sides of a control narrower than 44px (the icon-only Add task).
+ * sides of a control narrower than 44px (the icon-only Add item).
  */
 export const HIT_TARGET =
   "relative before:absolute before:left-1/2 before:top-1/2 before:h-11 before:w-[max(100%,2.75rem)] before:-translate-x-1/2 before:-translate-y-1/2 before:content-['']";
@@ -221,8 +240,8 @@ function V2Menu({
               return (
                 <div
                   key={it.label}
-                  role={it.kind === 'checkbox' ? 'menuitemcheckbox' : 'menuitem'}
-                  aria-checked={it.kind === 'checkbox' ? it.checked : undefined}
+                  role={it.kind === 'item' ? 'menuitem' : `menuitem${it.kind}`}
+                  aria-checked={it.kind === 'item' ? undefined : it.checked}
                   aria-disabled={it.disabled ? true : undefined}
                   aria-keyshortcuts={it.kind === 'item' ? it.shortcut : undefined}
                   data-section={section || undefined}
@@ -241,7 +260,7 @@ function V2Menu({
                   // not a placeholder (rule 122 scope): disabled when the toolbar item is unavailable (boundary)
                   className="flex min-h-11 cursor-pointer items-center gap-2 px-3 text-sm text-neutral-text-primary hover:bg-neutral-surface-raised focus:bg-neutral-surface-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                 >
-                  {it.kind === 'checkbox' && (
+                  {it.kind !== 'item' && (
                     <span aria-hidden="true" className="w-3">
                       {it.checked ? '✓' : ''}
                     </span>
@@ -269,6 +288,9 @@ export function ladderSignature(
     | 'baselineLabel'
     | 'filter'
     | 'filterViewOnlyCount'
+    | 'insertTarget'
+    | 'readoutsKey'
+    | 'sprintWindowsDrawn'
   >,
   zoomLevel: string,
 ): string {
@@ -285,6 +307,9 @@ export function ladderSignature(
     p.filter.status,
     `${p.filter.matching}/${p.filter.total}`,
     p.filterViewOnlyCount,
+    p.insertTarget && describeInsertTarget(p.insertTarget),
+    p.readoutsKey,
+    p.sprintWindowsDrawn,
     zoomLevel,
   ].join('|');
 }
@@ -299,6 +324,14 @@ export interface ScheduleToolbarV2Props {
   planState?: (compact: boolean) => ReactNode;
   /** Changes when the readout's own width can change. */
   planStateKey?: string;
+  /** Whether this reader may edit, and in which mode (`access`), and the changes made so far (`trail`). */
+  readouts?: (part: 'access' | 'trail', compact: boolean) => ReactNode;
+  /** Changes when the width of either readout can change. */
+  readoutsKey?: string;
+  /** The row Add item acts after. Absent on a phone, where it opens the form. */
+  insertTarget?: InsertTarget;
+  /** Set to the More button, which outlives everything that hands focus back to it. */
+  moreButtonRef?: RefObject<HTMLButtonElement | null>;
   /** False when there is no baseline to draw: the toggle is then absent. */
   baselineAvailable: boolean;
   baselineShown: boolean;
@@ -340,7 +373,24 @@ export interface ScheduleToolbarV2Props {
    * offered there — a control that does nothing is worse than an absent one.
    */
   phone?: boolean;
+  /**
+   * The Schedule's stored view settings. With both, the overflow gains a View
+   * section: the Grid/Timeline layout and the Display menu's outline rows.
+   */
+  displayOptions?: ScheduleDisplayOptions;
+  onToggleDisplayOption?: (key: ScheduleDisplayOptionKey) => void;
+  /** The sprint window switch. Absent when the project has no window to paint. */
+  sprintWindows?: { label: string; shown: boolean; onToggle: () => void };
+  /** The legend is carrying its Sprint window entry; a width input. */
+  sprintWindowsDrawn?: boolean;
 }
+
+/** v1's Display → Outline rows, under the names it gives them. */
+const OUTLINE_OPTIONS = [
+  ['comfortableRows', 'Comfortable rows'],
+  ['enterCreatesRow', 'Enter creates a new row'],
+  ['coach', 'How-to bar'],
+] as const;
 
 /**
  * The shell v2 Schedule toolbar (#4796): three primary controls that never
@@ -357,13 +407,21 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
   // Everything that changes the bar's CONTENT width without changing its box
   // (rule 343): the legend gains/loses its Baseline entry, the filter gains a
   // count, a result line or its first chip, and the collapsed Zoom trigger shows the tier name.
-  const signature = ladderSignature(props, zoomLevel);
+  // The quarter-mode button appears by zoom and fiscal year, so both are width inputs.
+  const quarterMode = useScheduleStore((s) => s.quarterMode);
+  const fiscalStartMonth = useFiscalYearStartMonth();
+  const viewMode = useScheduleStore((s) => s.viewMode);
+  const setViewMode = useScheduleStore((s) => s.setViewMode);
+  const signature = `${ladderSignature(props, zoomLevel)}|${quarterMode}|${fiscalStartMonth}`;
   const step = useLadderFit(ref, SCHEDULE_V2_LADDER, signature);
   const liveRef = useRef<HTMLSpanElement>(null);
   const overflowTriggerRef = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     overflowTriggerRef.current =
       ref.current?.querySelector<HTMLElement>('[data-testid="schedule-v2-overflow"]') ?? null;
+    if (props.moreButtonRef) {
+      props.moreButtonRef.current = overflowTriggerRef.current as HTMLButtonElement | null;
+    }
   });
   useDemotionAnnounce({
     toolbarRef: ref,
@@ -382,7 +440,8 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
   const rovingItems = useCallback(
     () =>
       Array.from(
-        ref.current?.querySelectorAll<HTMLElement>('a[href], button, select, [role="combobox"]') ?? [],
+        ref.current?.querySelectorAll<HTMLElement>('a[href], button, select, [role="combobox"]') ??
+          [],
       ).filter((el) => !el.closest('[role="menu"], [role="dialog"], [role="listbox"]')),
     [],
   );
@@ -474,6 +533,34 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
     ...(props.structureExtras ?? []).map<V2MenuItem>((x) => ({ kind: 'item', ...x })),
     ...(props.phone ? [] : outlineRows),
   ];
+  const { displayOptions, onToggleDisplayOption } = props;
+  const viewRows: V2MenuItem[] =
+    displayOptions && onToggleDisplayOption && !props.phone
+      ? [
+          ...(['grid', 'timeline'] as const).map<V2MenuItem>((mode) => ({
+            kind: 'radio',
+            label: mode === 'grid' ? 'Grid' : 'Timeline',
+            checked: viewMode === mode,
+            onSelect: () => setViewMode(mode),
+          })),
+          ...OUTLINE_OPTIONS.map<V2MenuItem>(([key, label]) => ({
+            kind: 'checkbox',
+            label,
+            checked: displayOptions[key],
+            onSelect: () => onToggleDisplayOption(key),
+          })),
+          ...(props.sprintWindows
+            ? [
+                {
+                  kind: 'checkbox',
+                  label: props.sprintWindows.label,
+                  checked: props.sprintWindows.shown,
+                  onSelect: props.sprintWindows.onToggle,
+                } as V2MenuItem,
+              ]
+            : []),
+        ]
+      : [];
   const sectionRows = (position: V2ActionSection['position']): V2MenuItem[] =>
     (props.actionSections ?? [])
       .filter((sec) => sec.position === position && sec.items.length > 0)
@@ -500,6 +587,7 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
       checked: col.visible,
       onSelect: () => props.onToggleColumn(col.key),
     })),
+    ...(viewRows.length > 0 ? [{ kind: 'heading', label: 'View' } as V2MenuItem, ...viewRows] : []),
     ...(props.exportItems.length > 0 ? [{ kind: 'heading', label: 'Export' } as V2MenuItem] : []),
     ...props.exportItems.map<V2MenuItem>((x) => ({ kind: 'item', ...x })),
     ...sectionRows('end'),
@@ -514,11 +602,18 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
     exportItems: props.exportItems.length > 0,
     demoted: demoted.length,
     actions:
+      viewRows.length +
       (props.structureExtras?.length ?? 0) +
       (props.actionSections ?? []).reduce((n, sec) => n + sec.items.length, 0),
   });
   // A phone gives active chips a row of their own; there is no room beside the actions.
   const filterOwnRow = props.phone === true && props.filter.entries.length > 0;
+  const { insertTarget } = props;
+  const insertSentence = insertTarget ? describeInsertTarget(insertTarget) : null;
+  // Enter SAVES a row that has no name yet, so Add item has nothing to add after it.
+  // `aria-disabled`, not `disabled`: this bar has one tab stop, and it may be on this button.
+  const addBlocked = insertTarget?.kind === 'unnamed';
+  const shortReadouts = c.readouts === 'short';
 
   return (
     <div
@@ -549,24 +644,37 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
         />
       </div>
       {!props.phone && (
-        <div className="shrink-0">
+        <div className="flex shrink-0 items-center gap-2">
           <ZoomControl onFit={props.onFit} collapsed={c.zoom === 'select'} />
+          <QuarterModeControl className={HIT_TARGET} />
         </div>
       )}
-      {props.planState?.(step > 0 || props.phone === true)}
+      {props.planState?.(shortReadouts || props.phone === true)}
+      {props.readouts?.('access', shortReadouts)}
       {props.canAddTask && (
         <button
           type="button"
-          className={`${BTN} border-brand-primary bg-brand-primary text-white dark:text-navy-900 hover:bg-brand-primary/90`}
-          onClick={props.onAddTask}
+          // not a placeholder (rule 122 scope): blocked while the new row has no name (boundary)
+          className={`${BTN} border-brand-primary bg-brand-primary text-white dark:text-navy-900 hover:bg-brand-primary/90 aria-disabled:cursor-not-allowed aria-disabled:opacity-50`}
+          onClick={addBlocked ? undefined : props.onAddTask}
           disabled={props.createPending}
-          aria-label={c.addTask === 'icon' ? 'Add task' : undefined}
+          aria-disabled={addBlocked || undefined}
+          aria-describedby={insertSentence ? INSERT_TARGET_STATEMENT_ID : undefined}
+          title={insertSentence ?? undefined}
+          aria-label={ROW_VOCABULARY.create.toolbarLabel}
           data-testid="schedule-v2-add-task"
         >
-          <span aria-hidden="true">+</span>
-          {c.addTask === 'labeled' && <span>Add task</span>}
+          {c.addTask === 'labeled' ? ROW_VOCABULARY.create.toolbarButton : '+'}
         </button>
       )}
+      {insertTarget && (
+        <ScheduleInsertTargetStatement
+          target={insertTarget}
+          hasEditRights={props.canAddTask}
+          density={c.insertTarget}
+        />
+      )}
+      {props.readouts?.('trail', shortReadouts)}
       {c.today === 'bar' && (
         <button
           type="button"

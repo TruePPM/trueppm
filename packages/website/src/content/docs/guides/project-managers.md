@@ -55,7 +55,7 @@ TruePPM lets you add three-point estimates (optimistic, most likely, pessimistic
 
 ### Baselines
 
-Capture a baseline to freeze the planned dates at a point in time. **Capture baseline** and **Baselines…** shipped in the Schedule toolbar's **Actions** menu with the 0.4 beta, gated at **Project Manager** or above; the REST API remains available and is the way to script it. Once a baseline is active, the task detail drawer shows a read-only baseline-vs-current comparison so you can see schedule variance. Multiple baselines are supported for rebaseline events. See [Baselines](/features/baselines/) for both the in-app and API workflows.
+Capture a baseline to freeze the planned dates at a point in time. **Capture baseline** and **Baselines…** shipped in the Schedule toolbar's **Actions** menu with the 0.4 beta (on 0.5's redesigned page they will be under **More**), gated at **Project Manager** or above; the REST API remains available and is the way to script it. Once a baseline is active, the task detail drawer shows a read-only baseline-vs-current comparison so you can see schedule variance. Multiple baselines are supported for rebaseline events. See [Baselines](/features/baselines/) for both the in-app and API workflows.
 
 ### Working calendars
 
@@ -125,6 +125,10 @@ When a scheduler or admin changes the plan, all connected browsers update immedi
 
 ## Evaluate it yourself (~10 minutes)
 
+:::note[Ships in 0.5]
+The directions below follow the 0.5 project header. In the current release the views are in the left rail; the forecast is a **Forecast** bar along the bottom of the Schedule, with **Details ›** for the distribution and the tornado of top drivers; and the baseline commands are in the Schedule's **Actions** menu.
+:::
+
 **Start on the hosted demo, with nothing to install:** open [try.trueppm.com](https://try.trueppm.com) and click **Explore the demo**. You get the Atlas sample as a shared, read-only **Team Member**, with no account to create. Open the **Migration Tooling** project for steps 3, 5 and 6. Steps marked *(local install)* need your own stack, because they sign in as a named persona or change data.
 
 The fastest way to judge TruePPM as a PM is to watch the schedule react to a change. Run these steps in order. The local ones start from a machine with nothing running.
@@ -140,16 +144,16 @@ The fastest way to judge TruePPM as a PM is to watch the schedule react to a cha
 
 2. **Sign in as the scheduler who holds the plan.** *(local install)* Open `http://localhost:5173` and sign in as **`atlas-sam`** — Sam Okafor, Project Scheduler, seeded as **Resource Manager** on every Atlas project and holding the Migration Tooling CPM plan.
 
-3. **Open the Schedule.** In the left navigation rail, under **Plan**, click **Schedule** (`/projects/:id/schedule`). The critical path is lit up and milestones are marked. This is the plan TruePPM keeps current for you — no "Update Project" button anywhere.
+3. **Open the Schedule.** In the project header, select the **Plan** tab; on Migration Tooling it opens on **Schedule** (`/projects/:id/schedule`). The critical path is lit up and milestones are marked. This is the plan TruePPM keeps current for you — no "Update Project" button anywhere.
 
 4. **Change something.** *(local install)* Drag a task bar on the timeline, or click a row and edit its duration in the drawer. Downstream tasks shift on their own, and the critical path re-highlights if it moved.
 
-5. **Read the forecast.** Look at the **Forecast** bar docked along the bottom of the Schedule — the chips should climb P50 ≤ P80 ≤ P95. Press **Details ›** for the full distribution and the tornado of top drivers. P80 is the date to commit to a client; the gap between P80 and your CPM date is your schedule risk, measured in days.
+5. **Read the forecast.** Select **Forecast** in the project header — the dates should climb P50 ≤ P80 ≤ P95, above the full distribution. **What's holding the date**, under the charts, ranks the tasks that move the finish. If the list is empty (the forecast a sample is seeded with carries no ranking), press **Run forecast** on a local install, or open an unfinished task on the Schedule and select **What drives the P80 date?**. P80 is the date to commit to a client; the gap between P80 and your CPM date is your schedule risk, measured in days.
 
-6. **Compare against the baseline.** Atlas seeds a **Kickoff baseline** on Migration Tooling, superseded by a **Post-dry-run re-plan** — so there is a real re-baseline to read variance against. Click any completed task's row and read the **Baseline** section in the drawer to see planned-vs-actual variance. To see the baselines themselves, open the Schedule toolbar's **Actions** menu → **Baselines…**.
+6. **Compare against the baseline.** Atlas seeds a **Kickoff baseline** on Migration Tooling, superseded by a **Post-dry-run re-plan** — so there is a real re-baseline to read variance against. Click any completed task's row and read the **Baseline** section in the drawer to see planned-vs-actual variance. To see the baselines themselves, open the Schedule toolbar's **More** menu → **Baselines…**.
 
 :::note[Capturing a baseline needs Admin]
-**Capture baseline** and **Baselines…** live in the Schedule's **Actions** menu and are gated at **Project Manager** or above. `atlas-sam` is a Resource Manager, so Sam reads baseline variance but cannot capture a new one — sign in as `atlas-alex` (Alex Rivera, Program Manager, **Project Admin** on all three Atlas projects) to try the capture flow on the same plan.
+**Capture baseline** and **Baselines…** live in the Schedule toolbar's **More** menu and are gated at **Project Manager** or above. `atlas-sam` is a Resource Manager, so Sam reads baseline variance but cannot capture a new one — sign in as `atlas-alex` (Alex Rivera, Program Manager, **Project Admin** on all three Atlas projects) to try the capture flow on the same plan.
 :::
 
 One honest note against your own test — *"does this work on my phone with no signal?"* — not yet. The installable PWA lands in **0.5** (add to home screen, offline time entry and reads), and a native mobile app is not currently scheduled. Today this is a desktop/web evaluation, and that's the right thing to wait for if mobile is your dealbreaker.

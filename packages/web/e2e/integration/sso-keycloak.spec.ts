@@ -54,7 +54,7 @@ test.describe('Integration — Keycloak OIDC', { tag: '@sso' }, () => {
     // Keycloak 302s to the callback → Django validates the ID token (JWKS over the
     // SSRF-guarded egress), auto-creates the member, sets the refresh cookie, and
     // 302s to /auth/sso/complete, which bootstraps the session and enters the app.
-    await expect(page.getByRole('navigation', { name: 'Workspace navigation' })).toBeVisible({
+    await expect(page.getByRole('complementary', { name: 'Primary navigation' })).toBeVisible({
       timeout: 30_000,
     });
     // We must NOT be sitting on the SSO error state.

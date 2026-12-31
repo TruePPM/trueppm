@@ -12,7 +12,7 @@ import {
   type SetStateAction,
   type ReactNode,
 } from 'react';
-import { NavLink, useNavigate, type NavigateFunction } from 'react-router';
+import { NavLink, useNavigate } from 'react-router';
 
 import { useShellStore, selectSidebarWidth } from '@/stores/shellStore';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
@@ -63,12 +63,9 @@ import {
   InboxIcon,
   AgentIcon,
 } from '@/components/Icons';
-import { NewProjectModal } from './NewProjectModal';
+import { CreateWorkModals } from './CreateWorkModals';
 import { GettingStartedChecklist } from './gettingStarted/GettingStartedChecklist';
 import { useGettingStartedHost } from './gettingStarted/useGettingStarted';
-import { createdProjectDestination } from './createdProjectDestination';
-import { NewProgramModal } from '@/features/programs/NewProgramModal';
-import { ImportProjectModal } from '@/components/import/ImportProjectModal';
 import { ProgramIdentitySquare } from '@/features/programs/ProgramIdentitySquare';
 import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { useGroupedProjectViews } from '@/features/shell/useGroupedProjectViews';
@@ -687,11 +684,16 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
                   collapsed={collapsed}
                   onClose={onClose}
                 />
-              ) : collapsed ? // size", and a pinned project has no authored icon — only an // scopes the collapsed rail to "the taxonomy's own items at icon // user-named projects and programs, not taxonomy items. ADR-0979 §4 // The pinned list is the off-project fallback and its rows are
-              // initial square, which at 16px is a letter, not a mark. Suppressed
-              // rather than guessed at; the Browse switcher and ⌘K both reach
-              // them, and expanding is one keystroke.
-              null : (
+              ) : collapsed ? (
+                // The pinned list is the off-project fallback and its rows are
+                // user-named projects and programs, not taxonomy items. ADR-0979 §4
+                // scopes the collapsed rail to "the taxonomy's own items at icon
+                // size", and a pinned project has no authored icon — only an
+                // initial square, which at 16px is a letter, not a mark. Suppressed
+                // rather than guessed at; the Browse switcher and ⌘K both reach
+                // them, and expanding is one keystroke.
+                null
+              ) : (
                 <PinnedTier
                   setNewProjectImportFirst={setNewProjectImportFirst}
                   hasPins={hasPins}
@@ -787,7 +789,6 @@ export function Sidebar({ isDrawer = false, onClose }: Props) {
         setShowNewProject={setShowNewProject}
         setShowNewProgram={setShowNewProgram}
         setShowImport={setShowImport}
-        navigate={navigate}
         onClose={onClose}
       />
     </>
@@ -1457,7 +1458,6 @@ function SidebarModals({
   setShowNewProject,
   setShowNewProgram,
   setShowImport,
-  navigate,
   onClose,
 }: {
   showNewProject: boolean;
@@ -1468,54 +1468,23 @@ function SidebarModals({
   setShowNewProject: Dispatch<SetStateAction<boolean>>;
   setShowNewProgram: Dispatch<SetStateAction<boolean>>;
   setShowImport: Dispatch<SetStateAction<boolean>>;
-  navigate: NavigateFunction;
   onClose?: () => void;
 }) {
-  const { isPathOff } = useCapabilities();
   return (
-    <>
-      {showNewProject && (
-        <NewProjectModal
-          importFirst={newProjectImportFirst}
-          onClose={() => setShowNewProject(false)}
-          onCreated={(projectId, intent) => {
-            setShowNewProject(false);
-            if (isDrawer) onClose?.();
-            // Centralized in `createdProjectDestination` (#2710, #2731, #2734) —
-            // see that module for the CSV-import, seeded-schedule and
-            // agile-backlog landing rationale.
-            void navigate(reachablePath(createdProjectDestination(projectId, intent), isPathOff));
-          }}
-        />
-      )}
-      {showNewProgram && (
-        <NewProgramModal
-          onClose={() => setShowNewProgram(false)}
-          onCreated={(programId) => {
-            setShowNewProgram(false);
-            if (isDrawer) onClose?.();
-            void navigate(`/programs/${programId}/projects`);
-          }}
-        />
-      )}
-      {showImport && (
-        <ImportProjectModal
-          onClose={() => setShowImport(false)}
-          onCreated={(projectId) => {
-            setShowImport(false);
-            if (isDrawer) onClose?.();
-            void navigate(`/projects/${projectId}/overview`);
-          }}
-          onProgramImported={(programId) => {
-            // A native TruePPM seed re-materializes as a whole program
-            // (ADR-0222); land on its overview, not a single project.
-            setShowImport(false);
-            if (isDrawer) onClose?.();
-            void navigate(`/programs/${programId}/overview`);
-          }}
-        />
-      )}
-    </>
+    <CreateWorkModals
+      dialog={
+        showNewProject ? 'project' : showNewProgram ? 'program' : showImport ? 'import' : null
+      }
+      importFirst={newProjectImportFirst}
+      onClose={() => {
+        setShowNewProject(false);
+        setShowNewProgram(false);
+        setShowImport(false);
+      }}
+      onCreated={() => {
+        if (isDrawer) onClose?.();
+      }}
+    />
   );
 }
 

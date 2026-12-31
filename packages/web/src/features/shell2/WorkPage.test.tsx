@@ -24,6 +24,21 @@ vi.mock('@/hooks/useProgramsHealthSummary', () => ({
 }));
 vi.mock('@/features/me/ReconfirmHealthNotice', () => ({ ReconfirmHealthNotice: () => null }));
 
+const env = vi.hoisted(() => ({ breakpoint: 'lg', off: new Set<string>() }));
+vi.mock('@/hooks/useBreakpoint', () => ({ useBreakpoint: () => env.breakpoint }));
+vi.mock('@/features/capabilities/useCapabilities', () => ({
+  useCapabilities: () => ({ isPathOff: (path: string) => env.off.has(path) }),
+}));
+// The dialogs and where each create lands are covered with the v1 rail (Sidebar.test).
+vi.mock('@/features/shell/CreateWorkModals', () => ({
+  CreateWorkModals: ({ dialog, onClose }: { dialog: string | null; onClose: () => void }) =>
+    dialog ? (
+      <button type="button" onClick={onClose}>
+        close {dialog}
+      </button>
+    ) : null,
+}));
+
 const programs: WorkRow[] = [
   { key: 'program:pm', label: 'Platform', to: '/programs/pm/overview', kind: 'program' },
   {
@@ -62,6 +77,54 @@ describe('WorkPage', () => {
     model.current = ready;
     health.current = [];
     health.programs = { data: [], isLoading: false, error: null };
+    env.breakpoint = 'lg';
+    env.off = new Set();
+  });
+
+  it.each([
+    ['New project', 'project'],
+    ['New program', 'program'],
+    ['Import a project from a file', 'import'],
+  ])('opens and closes the %s dialog', (name, dialog) => {
+    renderWithRouter(<WorkPage />, { initialEntries: ['/work'] });
+    expect(screen.queryByRole('button', { name: `close ${dialog}` })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(name) }));
+    fireEvent.click(screen.getByRole('button', { name: `close ${dialog}` }));
+    expect(screen.queryByRole('button', { name: `close ${dialog}` })).toBeNull();
+  });
+
+  it('keeps the create actions with no programs or projects, and with a failed read', () => {
+    model.current = { ...ready, rows: { pinned: [], programs: [] }, isEmpty: true };
+    const { unmount } = renderWithRouter(<WorkPage />, { initialEntries: ['/work'] });
+    expect(screen.getByRole('button', { name: /New project/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to Programs' })).toBeInTheDocument();
+    unmount();
+    model.current = { ...ready, failed: true };
+    renderWithRouter(<WorkPage />, { initialEntries: ['/work'] });
+    expect(screen.getByRole('button', { name: /New program/ })).toBeInTheDocument();
+  });
+
+  it('links the Programs heading to the programs page', () => {
+    renderWithRouter(<WorkPage />, { initialEntries: ['/work'] });
+    expect(screen.getByRole('link', { name: 'Programs' })).toHaveAttribute('href', '/programs');
+    // The heading still names the tree.
+    expect(screen.getByRole('tree', { name: 'Programs' })).toBeInTheDocument();
+  });
+
+  it('gives a phone a way to People, which the phone bar does not hold', () => {
+    env.breakpoint = 'sm';
+    renderWithRouter(<WorkPage />, { initialEntries: ['/work'] });
+    expect(screen.getByRole('link', { name: /^People/ })).toHaveAttribute('href', '/people');
+  });
+
+  it.each([
+    ['on a wide screen, where the rail holds People', 'lg', []],
+    ['when the area is turned off', 'sm', ['/people']],
+  ])('shows no People link %s', (_why, breakpoint, off) => {
+    env.breakpoint = breakpoint;
+    env.off = new Set(off);
+    renderWithRouter(<WorkPage />, { initialEntries: ['/work'] });
+    expect(screen.queryByRole('link', { name: /^People/ })).toBeNull();
   });
 
   it('redirects to /programs when the flag is off', () => {

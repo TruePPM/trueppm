@@ -209,7 +209,7 @@ test.describe('My Work — contributor surface (#499, ADR-0065 Gap 2)', () => {
 
     // The project-scoped health chip is suppressed off a project route (rule 123 /
     // ADR-0128 §C) — My Work is not project-scoped, so the chip must be absent.
-    await expect(page.getByTestId('health-cluster')).toHaveCount(0);
+    await expect(page.getByTestId('shell2-health')).toHaveCount(0);
   });
 
   test('row shows the program identity square (decorative) with the program name as the a11y signal (#964)', async ({
@@ -534,6 +534,8 @@ test.describe('My Work — contributor surface (#499, ADR-0065 Gap 2)', () => {
   });
 
   test('Sidebar surfaces a "due today" badge when due_today_count > 0', async ({ page }) => {
+    // Only the previous layout has the "due today" badge on My Work (#5638).
+    await pinShellV1(page);
     // Shared 404 catch-all (issue 1513/1572): unmocked endpoints 404 loudly
     // instead of being masked by a permissive 200-list body (the #1190 flake
     // class). Registered first — last-registered-wins lets setupWithTasks'
@@ -628,7 +630,10 @@ test.describe('My Work — contributor surface (#499, ADR-0065 Gap 2)', () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('textbox', { name: /^name/i })).toBeVisible();
     // The three peer ways in, same row — Blank selected by default from this CTA.
-    await expect(dialog.getByRole('radio', { name: /^blank/i })).toHaveAttribute('aria-checked', 'true');
+    await expect(dialog.getByRole('radio', { name: /^blank/i })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
   });
 
   test('empty state — loading the demo lands the contributor on a board (#1054)', async ({

@@ -5,16 +5,15 @@
  * deterministically by the ToastHost + toastStore unit tests; this spec asserts
  * the end-to-end wiring in the real shell.
  */
-import { test, expect } from './fixtures/coverage';
+import { test, expect, type Page } from './fixtures/coverage';
+import { openWork } from './fixtures/shell2';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 
 const PROJECT_ID = 'e2e-toast-00000000-0000-0000-0000-000000001225';
 const CAPPED_ID = 'e2e-toast-00000000-0000-0000-0000-000000003149';
 const CAPPED_2_ID = 'e2e-toast-00000000-0000-0000-0000-000000003150';
 
-// Standalone projects (no `program`) render in the rail's Tier-3 Browse switcher
-// "Projects" list, so their pin controls are reachable once the switcher is
-// opened, without expanding a program tree.
+// Standalone projects (no `program`), pinned from the Work page's project list.
 const FIXTURE_PROJECTS = [
   {
     id: PROJECT_ID,
@@ -41,12 +40,27 @@ const FIXTURE_PROJECTS = [
 
 // `usePins` raises a *passive* error toast for `pin_limit_reached` (retrying a cap
 // cannot help) and an *actionable* one carrying Retry for anything else. That split
-// is what makes the rail the one surface that can drive both toast slots from real
+// is what makes a pin list the one surface that can drive both toast slots from real
 // UI, which is why the slot specs below live here rather than behind a test hook.
 const PIN_CAP_MESSAGE = "You've pinned 100 items — unpin one to add another.";
 
 /** Fulfil a pin POST as the 409 that produces the passive cap toast. */
 const pinCapReached = { code: 'pin_limit_reached', detail: PIN_CAP_MESSAGE };
+
+/**
+ * Shell v2 pins a project from the Work page. Grouped by Pinned it lists every project
+ * with its pin, and a row pinned from it stays put, so the same button reads Unpin until
+ * Undo turns it back.
+ */
+async function openPinList(page: Page) {
+  // The Work page lists programs as well as projects, so both reads have to answer.
+  await page.route('**/api/v1/programs/', (route) =>
+    route.fulfill({ json: { count: 0, next: null, previous: null, results: [] } }),
+  );
+  await openWork(page);
+  await page.getByRole('combobox', { name: 'Group by' }).selectOption('pinned');
+  return page.getByRole('main');
+}
 
 test.describe('global toast host (#1225)', () => {
   test('pinning a project fires an app-wide toast', async ({ page }) => {
@@ -61,16 +75,8 @@ test.describe('global toast host (#1225)', () => {
     );
     await page.goto(`/projects/${PROJECT_ID}/overview`);
 
-    // Gate on the rail being rendered before driving its controls.
-    const rail = page.getByRole('complementary', { name: 'Primary navigation' });
-    await expect(rail).toBeVisible({ timeout: 10_000 });
-
-    // The standalone project's pin control lives in the Tier-3 Browse switcher
-    // (#1642); open it, then pin (hover-revealed; Playwright hovers as part of
-    // click). Pinning is an app-wide action.
-    await rail.getByRole('button', { name: 'Browse projects and programs' }).click();
-    const pin = rail.getByRole('button', { name: 'Pin Toast Demo Project' });
-    await pin.click();
+    const list = await openPinList(page);
+    await list.getByRole('button', { name: 'Pin Toast Demo Project' }).click();
 
     // The global toast announces the result bottom-center, politely.
     await expect(page.getByText('Pinned Toast Demo Project')).toBeVisible();
@@ -90,10 +96,8 @@ test.describe('global toast host (#1225)', () => {
     });
     await page.goto(`/projects/${PROJECT_ID}/overview`);
 
-    const rail = page.getByRole('complementary', { name: 'Primary navigation' });
-    await expect(rail).toBeVisible({ timeout: 10_000 });
-    await rail.getByRole('button', { name: 'Browse projects and programs' }).click();
-    await rail.getByRole('button', { name: 'Pin Toast Demo Project' }).click();
+    const list = await openPinList(page);
+    await list.getByRole('button', { name: 'Pin Toast Demo Project' }).click();
 
     await expect(page.getByText('Pinned Toast Demo Project')).toBeVisible();
     await page.getByRole('button', { name: /Undo pinning Toast Demo Project/i }).click();
@@ -102,10 +106,8 @@ test.describe('global toast host (#1225)', () => {
     // the whole safety net, so it has to actually reach the server.
     await expect.poll(() => writes).toEqual(['POST', 'DELETE']);
 
-    // The toast sits outside the Browse popover, so clicking Undo dismisses it;
-    // re-open to confirm the row itself went back to "Pin", not just the network.
-    await rail.getByRole('button', { name: 'Browse projects and programs' }).click();
-    await expect(rail.getByRole('button', { name: 'Pin Toast Demo Project' })).toHaveAttribute(
+    // The row itself went back to "Pin", not just the network.
+    await expect(list.getByRole('button', { name: 'Pin Toast Demo Project' })).toHaveAttribute(
       'aria-pressed',
       'false',
     );
@@ -120,17 +122,9 @@ test.describe('global toast host (#1225)', () => {
  * real tab stop). The deterministic slot algebra — every row of the eviction
  * table, the coalescing window, the depth-one queue — is pinned in
  * `toastStore.test.ts`; this spec proves the model survives contact with the
- * actual rail.
+ * actual shell.
  */
 test.describe('toast slots (#3149)', () => {
-  /** Open the Browse switcher and return the rail locator. */
-  async function openBrowse(page: import('@playwright/test').Page) {
-    const rail = page.getByRole('complementary', { name: 'Primary navigation' });
-    await expect(rail).toBeVisible({ timeout: 10_000 });
-    await rail.getByRole('button', { name: 'Browse projects and programs' }).click();
-    return rail;
-  }
-
   test('the live region is polite and non-atomic, and contains the toasts (D7)', async ({
     page,
   }) => {
@@ -142,8 +136,8 @@ test.describe('toast slots (#3149)', () => {
     );
     await page.goto(`/projects/${PROJECT_ID}/overview`);
 
-    const rail = await openBrowse(page);
-    await rail.getByRole('button', { name: 'Pin Toast Demo Project' }).click();
+    const list = await openPinList(page);
+    await list.getByRole('button', { name: 'Pin Toast Demo Project' }).click();
 
     const pill = page.getByTestId('toast-pill');
     await expect(pill).toBeVisible();
@@ -180,15 +174,15 @@ test.describe('toast slots (#3149)', () => {
     );
     await page.goto(`/projects/${PROJECT_ID}/overview`);
 
-    const rail = await openBrowse(page);
-    await rail.getByRole('button', { name: 'Pin Toast Demo Project' }).click();
+    const list = await openPinList(page);
+    await list.getByRole('button', { name: 'Pin Toast Demo Project' }).click();
 
     const actionPill = page.locator('[data-toast-slot="action"]');
     await expect(actionPill).toContainText('Pinned Toast Demo Project');
 
     // A passive arrives while the Undo is still on screen. It takes the other
     // slot; it does not evict the toast the user might still be reaching for.
-    await rail.getByRole('button', { name: 'Pin Capped Project One' }).click();
+    await list.getByRole('button', { name: 'Pin Capped Project One' }).click();
     const transientPill = page.locator('[data-toast-slot="transient"]');
     await expect(transientPill).toContainText(PIN_CAP_MESSAGE);
     await expect(actionPill).toContainText('Pinned Toast Demo Project');
@@ -219,11 +213,11 @@ test.describe('toast slots (#3149)', () => {
     }
     await page.goto(`/projects/${PROJECT_ID}/overview`);
 
-    const rail = await openBrowse(page);
+    const list = await openPinList(page);
     // Three refusals in a row. Before #3149 this was three pills covering a third
     // of the plan; now it is one — replaced in place, or absorbed with a count.
     for (const name of ['Toast Demo Project', 'Capped Project One', 'Capped Project Two']) {
-      await rail.getByRole('button', { name: `Pin ${name}` }).click();
+      await list.getByRole('button', { name: `Pin ${name}` }).click();
       await expect(page.locator('[data-toast-slot="transient"]')).toContainText(PIN_CAP_MESSAGE);
       await expect(page.getByTestId('toast-pill')).toHaveCount(1);
     }
@@ -238,7 +232,7 @@ test.describe('toast slots (#3149)', () => {
       route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }),
     );
     // No `code` in the body, so this is the *actionable* failure (Retry) — the only
-    // real-UI path that raises a second action toast from the rail. The refusal is
+    // real-UI path that raises a second action toast from the pin list. The refusal is
     // held for 7s on purpose: clicking a control necessarily blurs the toast, so a
     // second toast raised synchronously by a click could never find focus inside the
     // first one. Delaying the response moves the toast's arrival to a moment the
@@ -254,8 +248,8 @@ test.describe('toast slots (#3149)', () => {
     });
     await page.goto(`/projects/${PROJECT_ID}/overview`);
 
-    const rail = await openBrowse(page);
-    await rail.getByRole('button', { name: 'Pin Toast Demo Project' }).click();
+    const list = await openPinList(page);
+    await list.getByRole('button', { name: 'Pin Toast Demo Project' }).click();
 
     const undo = page.getByRole('button', { name: /Undo pinning Toast Demo Project/i });
     await expect(undo).toBeVisible();
@@ -264,7 +258,7 @@ test.describe('toast slots (#3149)', () => {
     const refusal = page.waitForResponse(
       (r) => r.url().includes(`/projects/${CAPPED_ID}/pin/`) && r.request().method() === 'POST',
     );
-    await rail.getByRole('button', { name: 'Pin Capped Project One' }).click();
+    await list.getByRole('button', { name: 'Pin Capped Project One' }).click();
     await undo.focus();
     await expect(undo).toBeFocused();
 
@@ -341,15 +335,15 @@ test.describe('toast slots (#3149)', () => {
     await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
     await page.goto(`/projects/${PROJECT_ID}/overview`);
 
-    const rail = await openBrowse(page);
+    const list = await openPinList(page);
 
-    // Fire the slow one FIRST: every click moves the pointer to the rail, so the
+    // Fire the slow one FIRST: every click moves the pointer to the list, so the
     // hover has to be the last mouse action in the test.
     const second = page.waitForResponse(
       (r) => r.url().includes(`/projects/${CAPPED_ID}/pin/`) && r.request().method() === 'POST',
     );
-    await rail.getByRole('button', { name: 'Pin Capped Project One' }).click();
-    await rail.getByRole('button', { name: 'Pin Toast Demo Project' }).click();
+    await list.getByRole('button', { name: 'Pin Capped Project One' }).click();
+    await list.getByRole('button', { name: 'Pin Toast Demo Project' }).click();
 
     const pill = page.getByTestId('toast-pill');
     await expect(pill).toContainText(PIN_CAP_MESSAGE);

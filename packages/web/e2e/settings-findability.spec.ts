@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { paletteSearch, setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { searchButton } from './fixtures/shell2';
 
 /**
  * Settings findability (ADR-0606).
@@ -202,7 +203,7 @@ test.describe('Command palette settings sections (#2319)', () => {
 
   test('indexes a personal settings section under a query-only Settings group', async ({ page }) => {
     await setup(page);
-    await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
     await page.keyboard.press('Control+k');
     const dialog = page.getByRole('dialog', { name: 'Command palette' });
     await expect(dialog).toBeVisible();

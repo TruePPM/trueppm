@@ -1,14 +1,14 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * Program visual identity & wayfinding (#963).
  *
  * The per-program accent color renders as a rounded identity SQUARE on the
- * sidebar wayfinding surfaces. The square is decorative (aria-hidden) — the
+ * cross-program wayfinding lists (in shell v2, the Work page). The square is decorative (aria-hidden) — the
  * program NAME is always the accessible signal — and an accent-set program
- * fills the square with its color in both the grouped list header and the
- * scope-picker option row.
+ * fills the square with its color.
  */
 
 function seedAuth(page: Page) {
@@ -51,6 +51,10 @@ function paginated<T>(results: T[]) {
   return JSON.stringify({ count: results.length, next: null, previous: null, results });
 }
 
+function sidebar(page: Page) {
+  return page.locator('aside[aria-label="Primary navigation"]');
+}
+
 test.beforeEach(async ({ page }) => {
   await seedAuth(page);
   // Catch-all FIRST so an unmocked endpoint returns a typed 404 instead of
@@ -89,6 +93,10 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/v1/programs/**', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: paginated(PROGRAMS) }),
   );
+  // Registered after the programs glob so it wins: this read has its own shape.
+  await page.route('**/api/v1/programs/health-summary/', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: paginated([]) }),
+  );
   await page.route('**/api/v1/me/work/**', (route) =>
     route.fulfill({
       status: 200,
@@ -105,13 +113,11 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-function sidebar(page: Page) {
-  return page.locator('aside[aria-label="Primary navigation"]');
-}
-
-test('the v2 rail program row shows the accent identity square; the name is the accessible signal', async ({
+test('the previous layout program row shows the accent identity square; the name is the accessible signal', async ({
   page,
 }) => {
+  // Only the previous layout has a program accent square in the project list (#5638).
+  await pinShellV1(page);
   await page.goto('/me/work');
   const sb = sidebar(page);
   // The Programs tree relocated into the Tier-3 Browse switcher (#1642) — open it.
@@ -130,6 +136,8 @@ test('the v2 rail program row shows the accent identity square; the name is the 
 test('an unset-color program row draws a label-free tile — the name beside it is the signal (#3475)', async ({
   page,
 }) => {
+  // Only the previous layout has a program accent square in the project list (#5638).
+  await pinShellV1(page);
   await page.goto('/me/work');
   const sb = sidebar(page);
   // The Programs tree relocated into the Tier-3 Browse switcher (#1642) — open it.

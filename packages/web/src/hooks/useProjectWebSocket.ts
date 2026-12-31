@@ -549,13 +549,17 @@ function registerPresenceAndCpmHandlers(on: OnFn, deps: WsHandlerDeps): void {
   } = deps;
 
   // --- Presence events ---
+  // Read once: this table belongs to one socket, and a late frame from it must not
+  // be filed under the project the person has moved to.
+  const socketProjectId = projectIdRef.current;
   on('presence_join', (payload) => {
     const userId = payload.user_id as string;
     const displayName = (payload.display_name as string | undefined) ?? userId;
-    addPresenceUser({ user_id: userId, display_name: displayName });
+    if (!socketProjectId) return;
+    addPresenceUser(socketProjectId, { user_id: userId, display_name: displayName });
   });
   on('presence_leave', (payload) => {
-    removePresenceUser(payload.user_id as string);
+    if (socketProjectId) removePresenceUser(socketProjectId, payload.user_id as string);
   });
 
   // --- CPM error (timeout / hard failure) ---

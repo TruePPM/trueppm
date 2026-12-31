@@ -9,6 +9,7 @@ import { useCanManageScope } from '@/hooks/useCanManageScope';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { useScopeChangeActions, useScopeDecisionFeedback } from '@/hooks/useScopeChangeActions';
 import { useSprintScopeChanges, type ScopeChangeEvent } from '@/hooks/useSprints';
+import { ScopeChangeDrawer } from '@/features/sprints/ScopeChangeDrawer';
 import { scopeDecisionLabel } from '@/features/sprints/scopeDecision';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
@@ -57,7 +58,10 @@ export function BoardSprintLine(props: SprintLineProps) {
   );
   if (selectedSprint) {
     return (
-      <div className="flex min-w-0 shrink-0 items-center gap-2" data-testid="board2-sprint-line">
+      <div
+        className="flex min-w-0 shrink-0 items-center gap-2 max-md:gap-1.5"
+        data-testid="board2-sprint-line"
+      >
         {/* Keyed, so a card opened for one sprint never shows another's. */}
         <SelectedSprint
           key={selectedSprint.id}
@@ -72,7 +76,10 @@ export function BoardSprintLine(props: SprintLineProps) {
   const running = sprints.some((s) => s.state === 'ACTIVE');
   const planned = sprints.find((s) => s.state === 'PLANNED');
   return (
-    <div className="flex min-w-0 shrink-0 items-center gap-2" data-testid="board2-sprint-line">
+    <div
+      className="flex min-w-0 shrink-0 items-center gap-2 max-md:gap-1.5"
+      data-testid="board2-sprint-line"
+    >
       {sprints.length > 0 && switcher(false)}
       {/* Until the list names the sprint in the link, say nothing rather than "none". */}
       {!running && !props.waterfall && selectedSprintId === null && (
@@ -114,6 +121,11 @@ function SelectedSprint({
   const counts = scopeCounts(events);
   const [open, setOpen] = useState<false | 'card' | 'scope'>(false);
   const [autoOpened, setAutoOpened] = useState(false);
+  // A pending date slip moves no scope, so it is counted apart from the chips above, and
+  // only the drawer offers the decision (ADR-1485 D1, D8). Everyone sees the count; the
+  // drawer offers Accept and Decline to who may decide.
+  const slips = scope?.summary.pending_slip_count ?? 0;
+  const [slipsOpen, setSlipsOpen] = useState(false);
   const { triggerRef, popoverRef, popoverStyle } = useAnchoredPopover<
     HTMLButtonElement,
     HTMLDivElement
@@ -259,6 +271,37 @@ function SelectedSprint({
           −{counts.removed}
           <span className={terse ? 'sr-only' : ''}>removed</span>
         </button>
+      )}
+      {slips > 0 && (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={`${slips} date change${slips === 1 ? '' : 's'} waiting`}
+          className={`${CHIP} justify-center max-md:min-w-11`}
+          onClick={() => {
+            setOpen(false);
+            setSlipsOpen(true);
+          }}
+        >
+          <span aria-hidden="true" className="text-p1-risk-text">
+            ◆
+          </span>
+          {slips}
+          <span className={terse ? 'sr-only' : ''}>
+            date change{slips === 1 ? '' : 's'} waiting
+          </span>
+        </button>
+      )}
+      {slipsOpen && (
+        <ScopeChangeDrawer
+          sprintId={sprint.id}
+          projectId={projectId}
+          onClose={() => {
+            setSlipsOpen(false);
+            // The chip leaves with the last decided slip; keep focus on the line.
+            if (slips === 0) triggerRef.current?.focus();
+          }}
+        />
       )}
       <span aria-live="polite" className="sr-only">
         {autoOpened && open ? `${sprint.name} details are open. Press Escape to close them.` : ''}

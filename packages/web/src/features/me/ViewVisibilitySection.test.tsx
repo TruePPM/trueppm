@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react';
+import { pinShellV1 } from '@/test/pinShellV1';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ViewVisibilitySection } from './ViewVisibilitySection';
 
@@ -15,26 +16,38 @@ const mockUseCurrentUser = useCurrentUser as ReturnType<typeof vi.fn>;
 
 describe('ViewVisibilitySection (ADR-0139)', () => {
   beforeEach(() => {
+    localStorage.clear();
     mutate.mockClear();
     mockUseCurrentUser.mockReturnValue({ user: { hidden_views: [] }, isLoading: false });
   });
 
   it('lists every hideable view as a switch, and both always-on views without one', () => {
     render(<ViewVisibilitySection />);
-    // ADR-0942 §6: `overview` (now labelled Dashboard) and `settings` are band members
+    // ADR-0942 §6: `overview` (labeled Overview in shell v2) and `settings` are band members
     // but not hideable. Offering a switch for either would emit a PATCH the server
     // rejects with a 400, so they render as static always-on rows.
-    expect(screen.getByText(/^Dashboard — always shown$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Overview — always shown$/)).toBeInTheDocument();
     expect(screen.getByText(/^Settings — always shown$/)).toBeInTheDocument();
-    expect(screen.queryByRole('switch', { name: /^Dashboard/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/reachable from More and the command palette/)).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /^Overview/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch', { name: /^Settings/ })).not.toBeInTheDocument();
-    // Switches are shown=on by default. `^Board` anchors the name: "Dashboard" contains
-    // "board", so an unanchored /Board/i matches the always-on row too.
+    // Switches are shown=on by default. `^Board` anchors the name: v1's "Dashboard"
+    // contains "board", so an unanchored /Board/i would match its always-on row too.
     const board = screen.getByRole('switch', { name: /^Board — shown/i });
     expect(board).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('switch', { name: /Schedule — shown/i })).toBeInTheDocument();
     // Team stays hideable and stays labelled "Team" — it moved bands, not vocabulary.
     expect(screen.getByRole('switch', { name: /^Team — shown/i })).toBeInTheDocument();
+  });
+
+  describe('in the previous layout', () => {
+    pinShellV1();
+
+    it('keeps the v1 names for the overflow menu and the overview view', () => {
+      render(<ViewVisibilitySection />);
+      expect(screen.getByText(/^Dashboard — always shown$/)).toBeInTheDocument();
+      expect(screen.getByText(/reachable from the Views menu/)).toBeInTheDocument();
+    });
   });
 
   it('toggling a switch off PATCHes the view into the hidden set', () => {

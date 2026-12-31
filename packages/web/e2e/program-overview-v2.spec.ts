@@ -6,6 +6,7 @@
  * shape (never the catch-all list mock; see #1190).
  */
 import { test, expect, type Page } from './fixtures/coverage';
+import { pinShellV1 } from './fixtures/shell-pin';
 import { setupCatchAll } from './fixtures/api-mocks';
 import { expectNoA11yViolationsBothThemes } from './fixtures/a11y';
 
@@ -445,6 +446,8 @@ test.describe('program-wide open risks KPI (#4246)', () => {
   });
 
   test('v1 overview renders the same aggregate as a KPI card', async ({ page }) => {
+    // The v2 tile is covered by the two tests above.
+    await pinShellV1(page);
     await open(page, withOpenRisks(12, 3, 2), LOAD(2, null), false);
     const cards = page.getByRole('region', { name: 'Program KPIs' });
     await expect(cards).toContainText('Open risks');

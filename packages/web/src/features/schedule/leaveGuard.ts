@@ -1,6 +1,8 @@
 /**
- * leaveGuard — lets a control that navigates away from a task surface (a toast
- * action, say) ask whoever is holding unsaved text first.
+ * leaveGuard — lets a control that leaves a surface without a router navigation
+ * (a toast action, the layout switch) ask whoever is holding unsaved text first.
+ * Every `useUnsavedChangesGuard` surface registers; a task surface that guards
+ * unsent composer text registers its own.
  *
  * A registry rather than a prop: a toast outlives the row that raised it, so a
  * callback captured at flag time would read stale dirty state after the drawer

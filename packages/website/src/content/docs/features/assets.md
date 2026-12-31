@@ -29,15 +29,19 @@ back.
 
 ## Where to find it
 
-- **Project Assets** — the **Assets** tab on any project, under the *Track* group
-  of the view bar. It aggregates every task in that project.
-- **Program Assets** — the **Assets** tab on any program. It aggregates every task
+- **Project Assets** — **More → Assets** in the header of any project. It aggregates
+  every task in that project.
+- **Program Assets** — **More → Assets** in the header of any program. It aggregates every task
   across the program's projects **that you can read** — a project you are not a
   member of contributes nothing to the feed, and never leaks its assets.
 
 Program Assets is deliberately scoped to a single program's projects. Rolling
 assets up *across* programs, at the portfolio level, is an Enterprise concern and
 is out of scope for the community edition.
+
+:::note[Ships in 0.5]
+The header tabs and the **More** menu ship in 0.5. In the current release, a project's **Assets** tab is in the **Track** group of the left rail, and a program's is one of its rail entries.
+:::
 
 ## My Assets
 

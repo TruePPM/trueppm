@@ -26,7 +26,7 @@ import {
 } from '../boardFacets';
 
 /**
- * The Board's own filters: priority band, due this week, and unassigned. The shared
+ * The Board's own filters: priority band, due this week, unassigned, and tech debt. The shared
  * vocabulary has no key for them, so they stay on the Board and are never carried.
  * They reuse the v1 facet shape, URL keys and storage slot with everything else emptied.
  */
@@ -102,6 +102,9 @@ export interface BoardLocalFilters {
    */
   reset: () => () => void;
   matches: (task: Task, now: Date) => boolean;
+  /** Tech-debt cards only. Kept for the visit, as on the older board; not in the link. */
+  techDebt: boolean;
+  toggleTechDebt: () => void;
   /** Phrases for the PDF footer. */
   summary: string[];
 }
@@ -117,6 +120,7 @@ export function useBoardLocalFilters(
   // Not mirrored to the URL on mount: a restored preference is not something the person
   // put in this link, and the shared filter also writes this URL on mount.
   const [facets, setFacets] = useState(() => initialFacets(projectId, searchParams));
+  const [techDebt, setTechDebt] = useState(false);
   // Undo puts an earlier query string back; follow it.
   const inUrl = serializeFacets(localPart(parseFacetsFromParams(searchParams)));
   // Null until the opening link has been looked at.
@@ -196,19 +200,27 @@ export function useBoardLocalFilters(
     [facets, write],
   );
   const matches = useCallback(
-    (task: Task, now: Date) => matchesFacets(task, facets, now),
-    [facets],
+    (task: Task, now: Date) =>
+      (!techDebt || task.taskType === 'tech_debt') && matchesFacets(task, facets, now),
+    [facets, techDebt],
   );
   return {
     facets,
-    count: activeFacetCount(facets),
+    count: activeFacetCount(facets) + Number(techDebt),
     toggle,
     reset: () => {
       store(EMPTY_FACETS);
-      return () => store(facets);
+      setTechDebt(false);
+      return () => {
+        store(facets);
+        setTechDebt(techDebt);
+      };
     },
     matches,
+    techDebt,
+    toggleTechDebt: () => setTechDebt((v) => !v),
     summary: [
+      ...(techDebt ? ['Tech debt'] : []),
       ...(facets.assignees.length > 0 ? ['Unassigned'] : []),
       ...(facets.due.length > 0 ? ['Due this week'] : []),
       ...(facets.priority.length > 0
@@ -234,6 +246,9 @@ export function BoardLocalFilterRows({ local }: { local: BoardLocalFilters }) {
         onChange={() => toggle('due', 'this_week')}
       >
         Due this week
+      </FilterCheck>
+      <FilterCheck checked={local.techDebt} onChange={local.toggleTechDebt}>
+        Tech debt only
       </FilterCheck>
       {ALL_PRIORITY_BANDS.map((band) => (
         <FilterCheck

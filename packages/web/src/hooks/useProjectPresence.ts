@@ -8,7 +8,7 @@
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import { usePresenceStore, type PresenceUser } from '@/stores/presenceStore';
+import { selectProjectUsers, usePresenceStore, type PresenceUser } from '@/stores/presenceStore';
 
 async function fetchPresence(projectId: string): Promise<PresenceUser[]> {
   const resp = await apiClient.get<PresenceUser[]>(`/projects/${projectId}/presence/`);
@@ -17,7 +17,7 @@ async function fetchPresence(projectId: string): Promise<PresenceUser[]> {
 
 export function useProjectPresence(projectId: string | null | undefined): PresenceUser[] {
   const setUsers = usePresenceStore((s) => s.setUsers);
-  const users = usePresenceStore((s) => s.users);
+  const users = usePresenceStore(selectProjectUsers(projectId));
 
   const { data } = useQuery({
     queryKey: ['presence', projectId],
@@ -31,10 +31,12 @@ export function useProjectPresence(projectId: string | null | undefined): Presen
 
   // Seed the store with the REST response on first load.
   useEffect(() => {
-    if (data) {
-      setUsers(data);
+    // A payload that is not the bare array (a proxy's HTML 200, API skew) is ignored:
+    // the store maps over it, and both shells read presence on every project page.
+    if (projectId && Array.isArray(data)) {
+      setUsers(projectId, data);
     }
-  }, [data, setUsers]);
+  }, [data, projectId, setUsers]);
 
   return Object.values(users).sort((a, b) => a.display_name.localeCompare(b.display_name));
 }

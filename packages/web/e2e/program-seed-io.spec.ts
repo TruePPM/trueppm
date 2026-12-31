@@ -203,11 +203,11 @@ test.describe('Program JSON import', () => {
     // Lands on the new program at its key URL (`code: 'atlas'`, ADR-1237 §7).
     await expect(page).toHaveURL(/\/programs\/atlas\/overview/);
     // Assert the overview actually rendered rather than crashing into the root
-    // error boundary post-navigation (issue 1572): the heading names the
-    // imported program, and the health hero (fed by the rollup fixture above)
-    // confirms useProgramRollup resolved without throwing.
-    await expect(page.getByRole('heading', { name: FIXTURE_PROGRAM.name })).toBeVisible();
-    await expect(page.getByText('On track')).toBeVisible();
+    // error boundary post-navigation (issue 1572): the header names the imported
+    // program, and the health chip (fed by the rollup fixture above) confirms
+    // useProgramRollup resolved without throwing.
+    await expect(page.getByTestId('shell2-context-title')).toHaveText(FIXTURE_PROGRAM.name);
+    await expect(page.getByTestId('program-overview2-health')).toContainText('On track');
   });
 
   test('surfaces the server validation errors when the seed is rejected', async ({ page }) => {

@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures/coverage';
 import { setupApiMocks, setupAuth, setupCatchAll, type ProjectFixture } from './fixtures';
 import { findClippedContent, formatFindings } from './fixtures/clipped-content';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * Clipped-content gate (#3166).
@@ -187,6 +188,9 @@ test.describe('clipped content @clip', () => {
   });
 
   test('the Schedule with an expanded forecast and run history (#3166)', async ({ page }) => {
+    // The docked forecast bar exists only in the previous layout; shell v2 keeps the
+    // forecast on its own page, covered by the next test.
+    await pinShellV1(page);
     // The bar's expanded/collapsed choice is persisted, so a user who expanded it
     // once arrives on this state — no click needed to reach the bug.
     await page.addInitScript(() => {
@@ -243,11 +247,25 @@ test.describe('clipped content @clip', () => {
     expect(box.y + box.height).toBeLessThanOrEqual(720);
   });
 
+  test('the Forecast page with its run history open (#3166)', async ({ page }) => {
+    await page.goto(`/projects/${PROJECT_ID}/forecast`);
+    const main = page.getByRole('main');
+    await main.getByRole('button', { name: /Forecast history/ }).click();
+    const older = main.getByRole('button', { name: /Show older runs/i });
+    await expect(older).toBeVisible();
+    await expectNoClippedContent(page);
+
+    // The oldest run is reachable by scrolling, and lands on screen.
+    await older.scrollIntoViewIfNeeded();
+    const box = (await older.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(720);
+  });
+
   test('the Schedule at rest', async ({ page }) => {
     await page.goto(`/projects/${PROJECT_ID}/schedule`);
-    await expect(
-      page.getByRole('region', { name: 'Schedule forecast', exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole('toolbar', { name: 'Schedule toolbar' })).toBeVisible();
+    await expect(page.getByRole('listbox', { name: 'Schedule chart' })).toBeVisible();
     await expectNoClippedContent(page);
   });
 

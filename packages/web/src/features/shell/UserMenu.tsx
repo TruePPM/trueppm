@@ -14,11 +14,13 @@ import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { WORKSPACE_ADMIN_ROLE } from '@/hooks/useIsWorkspaceAdmin';
 import { initialsForUser, labelForUser, accountAccessibleName } from '@/lib/userIdentity';
 import { useProjectId } from '@/hooks/useProjectId';
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { getFocusable, useFocusTrap } from '@/hooks/useFocusTrap';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { RoleContextMenuRow } from '@/features/shell/RoleContextMenuRow';
 import { useShortcutsModalStore } from '@/stores/shortcutsModalStore';
 import { GettingStartedMenuRow } from '@/features/shell/gettingStarted/GettingStartedMenuRow';
+import { ShellSwitchMenuRow } from '@/features/shell/ShellSwitchMenuRow';
 import { useIntentPrefetch } from '@/hooks/useIntentPrefetch';
 import { prefetch } from '@/hooks/destinationPrefetch';
 
@@ -35,6 +37,8 @@ interface MenuContentProps {
   onOpenShortcuts: () => void;
   /** Opens the feedback dialog (#2392); absent when the operator disabled it. */
   onOpenFeedback?: () => void;
+  /** Shell v2's rail passes it: that shell has no top-bar Log time button. */
+  onLogTime?: () => void;
   onClose: () => void;
   /** true for mobile bottom sheet (52px row height); false for desktop (36px). */
   isMobile: boolean;
@@ -48,6 +52,8 @@ interface MenuContentProps {
    *  workspace-admin (not any project-admin) so the row never leads to a page the
    *  RequireWorkspaceAdmin route guard would bounce the user away from (#2012). */
   canAccessWorkspaceSettings: boolean;
+  /** False when the workspace has the time and cost area off (ADR-1460). */
+  showTimesheet: boolean;
 }
 
 function MenuContent({
@@ -57,11 +63,13 @@ function MenuContent({
   onSignOut,
   onOpenShortcuts,
   onOpenFeedback,
+  onLogTime,
   onClose,
   isMobile,
   projectId,
   canAccessProjectSettings,
   canAccessWorkspaceSettings,
+  showTimesheet,
 }: MenuContentProps) {
   const intent = useIntentPrefetch();
   const rowBase = isMobile
@@ -114,6 +122,17 @@ function MenuContent({
       >
         My Work
       </NavLink>
+
+      {/* The new shell's rail has no Timesheet item, so this is its menu route (#4758). */}
+      {showTimesheet && (
+        <NavLink
+          to="/me/timesheet"
+          onClick={onClose}
+          className={`${rowInteractive} text-sm text-neutral-text-primary no-underline`}
+        >
+          Timesheet
+        </NavLink>
+      )}
 
       {/* Project settings — shown whenever a project is in context (#2971). It
           used to be additionally gated on `canAccessProjectSettings`, because
@@ -225,6 +244,19 @@ function MenuContent({
           route other than `/home`. */}
       <GettingStartedMenuRow onClose={onClose} className={rowInteractive} />
 
+      {onLogTime && (
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            onLogTime();
+          }}
+          className={`${rowInteractive} w-full text-left text-sm text-neutral-text-primary`}
+        >
+          Log time…
+        </button>
+      )}
+
       {/* Keyboard shortcuts row */}
       <button
         type="button"
@@ -236,6 +268,9 @@ function MenuContent({
       >
         Keyboard shortcuts
       </button>
+
+      {/* The way between the two shells, in both of them, while v1 exists (ADR-1774). */}
+      <ShellSwitchMenuRow onClose={onClose} className={rowInteractive} />
 
       {/* Report a bug / send feedback (#2392) — grouped with the other help
           affordances. Omitted entirely when the operator disabled it, rather
@@ -342,7 +377,7 @@ function AvatarChip({
 // UserMenu — top-level exported component
 // ---------------------------------------------------------------------------
 
-export function UserMenu() {
+export function UserMenu({ onLogTime }: { onLogTime?: () => void } = {}) {
   const [isOpen, setIsOpen] = useState(false);
   // The keyboard-shortcuts modal is a single shell-level instance (#2058);
   // opening it just flips the shared store, so the modal survives this menu's
@@ -386,6 +421,7 @@ export function UserMenu() {
 
   const { user, isLoading } = useCurrentUser();
   const projectId = useProjectId();
+  const { isPathOff } = useCapabilities();
   const clearTokens = useAuthStore((s) => s.clearTokens);
 
   function close() {
@@ -489,6 +525,13 @@ export function UserMenu() {
     onSignOut: handleSignOut,
     onOpenShortcuts: openShortcutsModal,
     onOpenFeedback: feedbackAvailable ? () => openFeedback(true) : undefined,
+    // Focus returns to the avatar first, so what this opens restores it there (WCAG 2.4.3).
+    onLogTime: onLogTime
+      ? () => {
+          buttonRef.current?.focus();
+          onLogTime();
+        }
+      : undefined,
     onClose: close,
     projectId,
     // Strict `!== false`: keep the row visible while the role signal loads and
@@ -499,6 +542,7 @@ export function UserMenu() {
     // not any-project-admin — a project-admin who is a plain workspace member
     // would be redirected away, so the row must not appear for them.
     canAccessWorkspaceSettings: (user?.workspace_role ?? -1) >= WORKSPACE_ADMIN_ROLE,
+    showTimesheet: !isPathOff('/me/timesheet'),
   };
 
   return (

@@ -21,11 +21,11 @@ import {
   capChildren,
   gridFooterText,
   gridWarnings,
-  openingExpandedIds,
   openingCenterAt,
   openingWindow,
 } from './v2/scheduleV2Opening';
 import { useScheduleV2OpeningStore } from './v2/scheduleV2OpeningStore';
+import { useOpeningFolds, useRevealRow } from './v2/useOutlineFolds';
 import { collapseRecurring, type RecurringGroup } from './recurringRows';
 import { useRecurringRowsStore } from './recurringRowsStore';
 import { useScheduleProjectLayout } from '@/hooks/useScheduleProjectLayout';
@@ -1297,6 +1297,11 @@ async function duplicateSubtreeRoots(
 // ScheduleView
 // ---------------------------------------------------------------------------
 
+/** Sprint windows are on the chart only when there are sprints and the switch is on. */
+function drawsSprintWindows(bandCount: number, switchedOn: boolean): boolean {
+  return bandCount > 0 && switchedOn;
+}
+
 export function ScheduleView() {
   // Subscribe to the pointer class (#2997). The value is the same one the canvas
   // engine and the hit index read through the `ROW_HEIGHT` live binding — the
@@ -1310,6 +1315,7 @@ export function ScheduleView() {
   // optional (rather than nullable) project id — computed once so each call site
   // isn't its own `?? undefined` expression.
   const projectIdUndef = projectId ?? undefined;
+  const itl = useIterationLabel(projectIdUndef);
   // First paint from the slim bootstrap (#3382).
   // `isSlim` is true while those rows are still the projection: the drawer, which
   // seeds a draft from the whole row (notes, estimates, custom fields), and the
@@ -1828,7 +1834,12 @@ export function ScheduleView() {
     setHiddenByCap(hiddenByCap);
   }, [hiddenByCap, setHiddenByCap]);
 
-  // Auto-expand root-level summary nodes on first load.
+  // Shell v2 opens on today's phase, once; the rest are one caret away (#5106). The demo
+  // takes the same opening: today's phase IS the live work its done-phase collapse below
+  // was approximating.
+  useOpeningFolds(shellV2, projectId, allTasks);
+
+  // Auto-expand root-level summary nodes on first load (shell v1).
   //
   // In the demo a phase whose work is FINISHED opens collapsed (#4050 A6b).
   // Atlas's Migration Tooling opens with Assess and Build both at 100% — nine
@@ -1838,18 +1849,11 @@ export function ScheduleView() {
   // flight stays expanded, so nothing is hidden that anyone would act on, and a
   // normal install is untouched: the whole tree expands there exactly as before.
   useEffect(() => {
-    if (allTasks.length === 0) return;
+    if (shellV2 || allTasks.length === 0) return;
     const tree = buildWbsTree(allTasks);
     const rootSummaryIds = tree.filter((n) => n.task.isSummary).map((n) => n.task.id);
     if (rootSummaryIds.length === 0) return;
     const allIds = collectAllIds(tree);
-    if (shellV2) {
-      // Only today's phase opens; the rest are one caret away (#5106). The demo
-      // takes the same opening state under v2: today's phase IS the live work its
-      // done-phase collapse below was approximating.
-      expandAll(openingExpandedIds(allTasks, new Date().toISOString().slice(0, 10)));
-      return;
-    }
     if (!isDemoReadOnly) {
       expandAll(allIds);
       return;
@@ -2920,6 +2924,13 @@ export function ScheduleView() {
   // and the section stays reachable by direct URL.
   const surfaces = useSurfaceVisibility(projectIdUndef);
   const focus = useScheduleFocus();
+  const revealRow = useRevealRow({
+    active: shellV2,
+    rowId: focus.state.rowId,
+    tasks: allTasks,
+    visibleTasks,
+    hiddenByCap,
+  });
   /**
    * The one input both canvas teaching surfaces are decided from (web rule 363).
    *
@@ -5273,9 +5284,10 @@ export function ScheduleView() {
   // v1 action parity under shell v2 (#5106, decided): every v1 act with no control of
   // its own in the v2 bar lives in the one overflow menu, under the same gates v1
   // uses. Deliberately NOT carried over: Focus mode, the canvas CP-only dim (v2's
-  // "Critical only" filter is the critical-path view), task-name placement,
-  // progress pills and sprint bands — v2 draws one fixed canvas vocabulary.
+  // "Critical only" filter is the critical-path view), task-name placement and
+  // progress pills — v2 draws one fixed canvas vocabulary.
   const canAuthorV2 = hasEditRights && !readOnly;
+  const sprintWindowsDrawn = drawsSprintWindows(sprintBands.length, chartPrefs.sprintBandsVisible);
   const undoTarget = newestUndoableEntry(trailEntries);
   const v2StructureExtras: V2ActionItem[] = canAuthorV2
     ? [
@@ -5316,6 +5328,7 @@ export function ScheduleView() {
         ? [
             {
               label: 'Add milestone',
+              shortcut: 'Meta+M',
               onSelect: handleAddMilestone,
               disabled: createTaskMut.isPending,
             },
@@ -5360,8 +5373,8 @@ export function ScheduleView() {
       items: projectId
         ? [
             { label: 'Recently deleted…', onSelect: () => setTaskTrashOpen(true) },
-            // v2 has no mode chip, so without this row an editor who chose Read
-            // could never get back to Author under the flag.
+            // The mode chip is in the bar on the desktop only; on a phone this row is
+            // the one way back from Read.
             ...(hasEditRights
               ? [
                   {
@@ -5393,6 +5406,44 @@ export function ScheduleView() {
             baselineName: activeBaselineName,
             className: HIT_TARGET,
           })}
+          readouts={
+            buildModeActive
+              ? (part, compact) =>
+                  part === 'trail' ? (
+                    <SessionTrail
+                      projectId={projectId}
+                      onUndo={undoStructuralAct}
+                      undoPending={undoStructuralMut.isPending}
+                      compact={compact}
+                      className={HIT_TARGET}
+                    />
+                  ) : hasEditRights ? (
+                    <ScheduleModeChip
+                      mode={authorMode.mode}
+                      onToggleMode={requestAuthorToggle}
+                      onShowCheatsheet={() => setCheatsheetOpen(true)}
+                      // While editing, the plan state beside it already says "vs <baseline>".
+                      baselineName={authorMode.mode === 'read' ? activeBaselineName : undefined}
+                      word={modeWord}
+                      compact={compact}
+                      className={HIT_TARGET}
+                    />
+                  ) : (
+                    // Rigid, so the bar can measure the sentence rather than squeeze it.
+                    <div className="shrink-0">
+                      <ScheduleViewOnlyBadge
+                        canLinkDependencies={!dependenciesReadOnly}
+                        baselineName={activeBaselineName}
+                        compact={compact}
+                        className={HIT_TARGET}
+                      />
+                    </div>
+                  )
+              : undefined
+          }
+          readoutsKey={`${hasEditRights}|${authorMode.mode}|${modeWord}|${activeBaselineName}|${dependenciesReadOnly}|${trailEntries.length}`}
+          insertTarget={isMobile ? undefined : insertTarget}
+          moreButtonRef={displayTriggerRef}
           onFit={() => engine?.fitToProject()}
           canAddTask={hasEditRights && !readOnly}
           onAddTask={isMobile ? () => setShowAddForm(true) : handleToolbarAddTask}
@@ -5465,10 +5516,24 @@ export function ScheduleView() {
               baselineShown={chartOptions.showBaselineBars === true}
               baselineLabel={baselineLabel}
               baselineSlipShown={baselineSlipShown}
+              sprintWindowWord={sprintWindowsDrawn ? itl.singular : null}
               modes={columnLegendModes}
             />
           )}
           onLegendPlacementChange={setLegendV2Placement}
+          sprintWindowsDrawn={sprintWindowsDrawn}
+          sprintWindows={
+            // The rail names a window that has no rows too, so either one is worth a switch.
+            sprintBands.length + cadenceSegments.length > 0
+              ? {
+                  label: `${itl.singular} windows`,
+                  shown: chartPrefs.sprintBandsVisible,
+                  onToggle: () => setSprintBandsVisible(!chartPrefs.sprintBandsVisible),
+                }
+              : undefined
+          }
+          displayOptions={displayOptions}
+          onToggleDisplayOption={toggleDisplayOption}
         />
       ) : (
         <ScheduleToolbar
@@ -5639,6 +5704,7 @@ export function ScheduleView() {
           parentId={inferredParentId}
           phaseName={inferredParentName ?? undefined}
           isMobile={isMobile}
+          onCreated={revealRow}
           onClose={() => setShowAddForm(false)}
         />
       )}
@@ -5653,7 +5719,10 @@ export function ScheduleView() {
           phaseName={inferredParentName ?? undefined}
           isMilestone
           isMobile={isMobile}
-          onCreated={handleMilestoneCreated}
+          onCreated={(id) => {
+            handleMilestoneCreated(id);
+            revealRow(id);
+          }}
           onClose={() => setShowAddMilestone(false)}
         />
       )}
@@ -5745,6 +5814,7 @@ export function ScheduleView() {
         emptySprints={emptySprints}
         zoomLevel={zoomLevel}
         chartOptions={chartOptions}
+        sprintWindowWord={sprintWindowsDrawn ? itl.singular : null}
         baselineSlipShown={baselineSlipShown}
         baselineLabel={baselineLabel}
         drawnBaselineChip={drawnBaselineChip}
@@ -5861,6 +5931,7 @@ export function ScheduleView() {
           }}
           onShowCheatsheet={() => setCheatsheetOpen(true)}
           focusFallbackRef={displayTriggerRef}
+          restoreFrom={shellV2 ? 'the More menu' : undefined}
         />
       )}
 
@@ -7853,6 +7924,7 @@ interface ScheduleMainAreaProps {
   rowModes: Map<string, RowMode>;
   defaultMode: DeliveryMode | undefined;
   legendModes: ScheduleLegendV2Props['modes'];
+  sprintWindowWord: ScheduleLegendV2Props['sprintWindowWord'];
   /** Opens the classification popover on a row (#2736); omitted when read-only. */
   onClassifyRequest?: (taskId: string) => void;
   /** Commit a pointer-drag rearrangement of the outline (#2954). */
@@ -8497,6 +8569,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
                 baselineShown={props.chartOptions?.showBaselineBars === true}
                 baselineLabel={props.baselineLabel}
                 baselineSlipShown={props.baselineSlipShown}
+                sprintWindowWord={props.sprintWindowWord}
                 modes={props.legendModes}
               />
             </div>

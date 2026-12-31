@@ -9,6 +9,13 @@ The v2 interface refresh (epic #1163) was added in the 0.3 milestone, available
 since the `0.3.0-alpha.1` pre-release (Jun 28, 2026).
 :::
 
+:::note[Ships in 0.5]
+0.5 will open in a [new layout](#the-new-layout-shell-v2), and the shell bar and left rail
+described on this page will become the **previous layout**. You will be able to
+[switch back](#switch-back-to-the-previous-layout) from your account menu until 0.6.
+The command palette, keyboard shortcuts and pins work in both.
+:::
+
 TruePPM's v2 interface is a single, calm workspace shell built on the navy/sage
 design system. Everything you need to orient — where you are, what's healthy,
 what to do next — lives in **one** top bar, and a keyboard-first command palette
@@ -52,8 +59,9 @@ it, and it's announced to screen readers as a live status update.
 The badge updates itself the moment a background job starts or finishes. It is
 fed by the live connection of the project you have open, so it counts the runs
 announced there while you were connected. It is not a list of every run you
-have in flight, and you cannot open it to see run details. The newer shell
-behind the `shell_v2` flag does not show this badge.
+have in flight, and you cannot open it to see run details. In the
+[new layout](#what-is-different) that ships in 0.5, the same count will appear in
+the status pill instead of a separate badge.
 
 The only other places the web app uses run records are the Monte Carlo
 simulation, which waits on its own run, and the Schedule view, which reads the
@@ -149,6 +157,11 @@ backdate window), the reason appears in the form and the palette stays open so y
 can correct it. "Last task" is remembered in your browser, per signed-in user, so
 it does not follow you to another browser or device. Until then, log time from **My
 Work** or the **Log time** button in the top bar.
+
+The new layout will have no top-bar **Log time** button. The full quick-log form will
+open from **Log time…** in the ⌘K palette or, on a desktop or tablet, in your account
+menu. On a phone, the center **Log time** button will open the
+[quick-log sheet](#what-is-different).
 :::
 
 :::note[Ships in 0.5]
@@ -180,7 +193,7 @@ not exist. Until then, open the project and search its tasks by name.
 The palette's placeholder, its opener buttons and its "No matches" state will name
 what it searches: tasks, people, epics, projects and settings. When the server has
 more work-item matches than it returned, the palette will say the list is partial; type
-more of the title to narrow it. In the classic shell, the Schedule will also carry a
+more of the title to narrow it. In the previous layout, the Schedule will also carry a
 search button that opens the palette when no other opener is on screen: on a phone, and
 while the sidebar is collapsed.
 :::
@@ -317,8 +330,8 @@ can never be hidden, so your navigation can never end up empty.
 :::note[Ships in 0.5]
 In the new project header (shell v2), the views kept out of your tabs are set per
 project, and your [View focus](/features/view-focus/#suggested-views-per-focus) suggests a
-starting set the first time you open each project. The classic header, still the
-default, keeps one **Customize views** list that applies to every project you belong to.
+starting set the first time you open each project. The previous layout
+keeps one **Customize views** list that applies to every project you belong to.
 Until then, every view starts visible and Customize views hides a view in every project
 at once.
 :::
@@ -357,7 +370,7 @@ projects.
 | Tab | Badge | Shown when |
 |---|---|---|
 | Sprints | `6/10 ↘` | A sprint is active: day 6 of 10. The arrow says whether points are ahead of or behind the ideal line. |
-| Board | `WIP` | A column or lane is over its WIP limit. |
+| Board | `WIP` | A column, or a [named lane](/features/board/#named-lanes-inside-a-column) inside one, is over its WIP limit. The Board marks which with `▲`. |
 | Schedule | `Slip` | An incomplete critical task is past its early finish date. |
 
 Screen readers hear the state in words as part of the tab name. In shell v2 a closed
@@ -384,7 +397,8 @@ nothing while a dialog is open; an open task panel beside the page does not coun
 
 Pin the projects and programs you return to daily and they collect in a **Pinned**
 group at the top of the sidebar, so the handful you actually work on are one click
-away regardless of how many you can see.
+away regardless of how many you can see. In [shell v2](#the-new-layout-shell-v2),
+pins will sit in the rail and at the top of the **Work** page.
 
 Pin from any of these:
 
@@ -398,6 +412,13 @@ Pin from any of these:
   **Unpin** as commands. <kbd>Alt</kbd>+<kbd>P</kbd> pins or unpins the highlighted
   row without closing the palette.
 
+:::note[Ships in 0.5]
+[Shell v2](#the-new-layout-shell-v2) will have no pin in the Project Overview header
+or beside a program's name, and no Browse switcher. There, pin from a program card,
+from a program's **Projects** page (under **More**), from the command palette, or from
+a project's row on the **Work** page grouped by **Status** or **Pinned**.
+:::
+
 Select the pin again to unpin. Every confirmation carries **Undo** for a few
 seconds, so nothing here is a one-way door.
 
@@ -408,7 +429,7 @@ reveals it too.
 ### Arranging your pins
 
 :::note[Ships in 0.5]
-Arranging pins will ship in 0.5, in [shell v2](#shell-v2-preview-behind-a-flag).
+Arranging pins will ship in 0.5, in [shell v2](#the-new-layout-shell-v2).
 In earlier releases pins are listed most recently pinned first.
 :::
 
@@ -429,7 +450,7 @@ program, its pin will leave the list, and it will return to its place if you get
 back. Unpinning needs membership, so a workspace-visible project you left will stay
 listed.
 
-The order also applies to the pins in the command palette. The classic sidebar keeps
+The order also applies to the pins in the command palette. The previous layout's sidebar keeps
 programs above projects and follows your order within each. The Programs directory
 keeps using the sort you choose there.
 
@@ -513,29 +534,49 @@ in one tab signs the others out too (a brief network or server error does not),
 signing out from the account menu signs out every tab, and signing in again in one
 tab brings the others back without a second sign-in. If you sign in as a different
 person, the other tabs drop what they had loaded for the previous account. A tab
-waiting on another tab's sign-in shows "Signing in…" in the status bar.
+waiting on another tab's sign-in shows "Signing in…" in the status bar. In the new
+layout that ships in 0.5, the [status pill](#what-is-different) will show it.
 
-## Shell v2 preview (behind a flag)
+## The new layout (shell v2)
 
 :::note[Ships in 0.5]
-The redesigned shell described in this section is a **preview behind a client
-flag** and is not on by default on a self-hosted install. Everything above this
-section describes the shell a self-hosted install gets today. The hosted
-read-only demo is the exception: from 0.5.0-alpha.1 on, it will open in shell v2 by
-default. That default is never saved, and the console override below switches a
-demo browser back to the current shell. Turn the preview on per browser with
-`?ff=shell_v2` on any TruePPM URL (it sticks in that browser's local storage);
-turn it off again from the browser console with
-`localStorage.setItem('trueppm.featureFlags', '{"shell_v2": false}')`, which
-also overrides an install-wide default. An operator can turn it on for a whole
-install by setting `VITE_FEATURE_FLAGS='{"shell_v2": true}'` at web build time.
+0.5 will open in the layout described in this section, called **shell v2**, on every
+install. In 0.4 the layout is the one described above.
 :::
 
-Shell v2 separates two questions the current chrome answers in one place:
+### Switch back to the previous layout
 
-- **Where am I** is the **global rail** on the left: Home, Inbox, Work, People,
-  and — when a program is in context — Agents, followed by your pins and your
-  account menu. The rail carries no view list, no health dots and no gear.
+The previous layout will stay available for one release, and 0.6 will remove it. It will get
+security and data-loss fixes only. To use it:
+
+- **From the app:** open your account menu and choose **Switch to previous layout**. The same
+  menu offers **Switch to new layout** when you want to return. If a settings form has
+  unsaved changes, save or discard them first. If another form, such as an open task, holds text you have not sent,
+  you are asked before it is dropped.
+- **From a link:** add `?ff=-shell_v2` to any TruePPM address. `?ff=shell_v2` returns you to
+  the new layout.
+
+Either way you stay on the page you were on. The exception is a page that only the new layout
+has, which opens its nearest equivalent instead: **Home** (`/home`) opens your usual landing
+page, **Work** (`/work`) the Programs page, **People** (`/people`, and its what-if page) the
+resource directory, and a project's **Forecast** page its Overview.
+
+The choice belongs to that browser. It survives a reload and signing out, and it
+does not follow you to another device. A switch made in one tab reaches your other open tabs
+when each next loads, so it cannot drop what you are typing there. A browser where you had
+already used either link before the upgrade will keep that choice.
+
+An operator who builds the web app can start everyone on the previous layout with
+`VITE_FEATURE_FLAGS='{"shell_v2": false}'`. For the container image, use the build command
+in [Upgrading to 0.5](/getting-started/upgrade/#the-app-opens-in-a-new-layout). A person's own choice still wins.
+
+### What is different
+
+Shell v2 separates two questions the previous layout answers in one place:
+
+- **Where am I** is the **global rail** on the left: Home, Inbox, Work, People
+  and Agents, followed by your pins and your account menu. The rail carries no
+  view list, no health dots and no gear.
 - **How am I looking at it** is the **context header** above a project or
   program: its name, its health band (shown once, here and nowhere else), the
   P80 finish with when it was computed, and a row of at most five tabs —
@@ -549,9 +590,14 @@ Shell v2 separates two questions the current chrome answers in one place:
   toggle row; if you hid Grid, it opens on the first layout you still have. A
   view you hid in your own settings stays hidden.
 
-Other changes you will notice with the flag on:
+  The header will also show who else has the project open, on a desktop or tablet:
+  their avatars and, while the live connection is up, a **Live · N viewing** count
+  that includes you. It says who is online, never who is editing what. A project
+  that is still a draft will show a **Draft** chip in the header on every view.
 
-- **A home for your role.** With the flag on, signing in, opening `/`, and the
+Other changes you will notice:
+
+- **A home for your role.** Signing in, opening `/`, and the
   rail's **Home** item take you to `/home`, which shows the home the server
   picked for you. If you are a Scheduler, Admin or Owner on any project or
   program you get the delivery home; if you are a Member, or have tasks
@@ -598,8 +644,8 @@ Other changes you will notice with the flag on:
     (**Open on the Resource Manager home**); turning it off returns you to the
     home that fits your role. Saving a **Default landing screen** also turns it
     off. **Make this my home** on the People page sets the same choice in one
-    step, and then reads "Capacity is your home screen." With the flag off,
-    `/home` sends you to your usual landing page.
+    step, and then reads "Capacity is your home screen." In the previous
+    layout, `/home` sends you to your usual landing page.
 - **The getting-started checklist is on Home.** Workspace admins will see the
   [getting-started checklist](/features/getting-started-checklist/#in-shell-v2) at the
   top of Home, not in the rail.
@@ -615,28 +661,45 @@ Other changes you will notice with the flag on:
   computed. 0.5 will disclose this and will not change it: feeding the register into the
   forecast is planned for 0.6 ([#3660](https://gitlab.com/trueppm/trueppm/-/issues/3660)). A project that has never been forecast says **Not run yet**. When the project has changed since the last
   run, the view says so in place of the "as of" time and asks you to run it
-  again. With the flag off the address sends you to the project's Overview.
+  again. In the previous layout the address sends you to the project's Overview.
   Below the curve, a histogram shows how many runs finished in each day, or
   each few days when the spread is over 30 days, and marks the bars that hold
-  P50, P80 and P95. Each bar is dated by its last day. Open the view from the
+  P50, P80 and P95. Each bar is dated by its last day. Under the charts,
+  **What's holding the date** ranks the tasks that move the finish, with a
+  **Rank by** choice of what the bars measure, and **Forecast history**, collapsed
+  until you open it, lists earlier runs and how far the dates moved between them.
+  When some runs reach the sprint horizon, a line says that P80 and P95 are lower
+  bounds. Open the view from the
   **Forecast** link in the project's header, next to the P80 stamp. The link
   appears at desktop widths; on a phone, reach the forecast view from the
   **Why this date?** link on the home.
 - **One breadcrumb.** Program / project / view, with a single separator, is the
   only place the app states where you are.
-- **One status pill** in the top bar replaces the stacked status banners: it
-  shows the highest-priority condition (offline, signed out,
-  rate limiting off, offline changes that were not saved, changes not saved, paused
-  live updates, syncing) and folds the rest behind a "+N" you can hover or focus.
+- **One status pill** in the top bar replaces the stacked status banners and the
+  background-runs badge. It shows the highest-priority condition and folds the rest
+  behind a "+N" you can hover or focus. In order, the conditions are: offline,
+  signed out, waiting on another tab's sign-in ("Signing in…"), rate limiting off
+  (workspace operators only), offline changes that were not saved, changes not
+  saved, live updates paused or changes syncing, background operations running,
+  and **No live updates** when your role gets none on the project you are in.
   Changes made offline and still waiting to send count toward "Offline · n
-  changes pending" and, once you reconnect, "Syncing n…". When nothing is wrong
-  it will read "Synced" with the server's time of your last saved change, for
-  example "Synced · 09:41". If the server refuses a change the pill will turn red,
-  count it, and open a **Review** list with **Retry** and **Revert** for each one
-  and for all of them. The signed-out bar with its **Sign in again** button still
-  appears when it applies, because it carries an action, not just status. A
-  read-only demo is not a pill condition: a marker in the top bar
+  changes pending" and, once you reconnect, "Syncing n…". While you are offline it
+  also warns you to keep the tab open, because scheduling changes need a
+  connection; below 1024 pixels wide the warning shows when you hover, focus or
+  touch the pill. When nothing is wrong it will read "Synced" with the server's
+  time of your last saved change, for example "Synced · 09:41".
+- **Sync detail, and changes that were not saved.** Selecting the pill will open
+  **Sync status**: the current state, when you last synced, the changes still
+  pending with **Retry now**, and why live updates are off. If the server refuses
+  a change, the pill will turn red, count it, and open a **Review** list instead,
+  with **Retry** and **Revert** for each one and for all of them. An offline change
+  that could not be saved will turn the pill into a link to **My Work**, where each
+  one is listed. The signed-out bar with its **Sign in again** button still appears
+  when it applies, because it carries an action, not just status. A read-only demo
+  is not a pill condition: a marker in the top bar
   [says so](/getting-started/try-it/#how-the-demo-says-it-is-read-only).
+- **A running timer** will show as a chip beside the pill, with **Stop**, on every
+  page.
 - **A visible route to every project at laptop width.** Between 768px and
   1279px the rail is a 64px icon rail; hovering **Work**, or pressing the right
   arrow key on it, opens a flyout with a search box, your pins, and every
@@ -646,8 +709,14 @@ Other changes you will notice with the flag on:
   **Work** opens `/work`: your pins, a search box, and every program with its
   projects as a keyboard-operable tree. Use the up and down arrows to move,
   the right and left arrows to expand or collapse a program, and Enter to open
-  the item. It shows the same items in the same order as the flyout. With the
-  flag off, `/work` sends you to the Programs list.
+  the item. It shows the same items in the same order as the flyout. In the
+  previous layout, `/work` sends you to the Programs list.
+- **Creating and importing from Work.** **+ New project**, **+ New program** and
+  **Import a project**, which the previous layout keeps in its sidebar, will be
+  buttons at the top of the **Work** page; the server still decides whether you may
+  create one. Above the tree, a **Programs** heading will link to the Programs
+  directory. On a phone, an **Organization** section will link to **People**, which
+  the five-item bottom bar has no room for.
 - **Health on the Work page.** Each program and each project in the tree will show its own
   health badge, the same one its overview shows. A program that is **Not computable** will
   say why under its name: it has no projects, or no project has both a commitment and a
@@ -660,8 +729,8 @@ Other changes you will notice with the flag on:
   button on each project you are a member of.
 - **Program names that tell you whether you can go there.** Being on a project does not
   put you in its program. The Work page will list the project under its program's name
-  either way, and the name will be a link only if you are a member of the program. With
-  the flag on or off, on the Programs directory a program you are not in will read **Not a member** and will not
+  either way, and the name will be a link only if you are a member of the program. In
+  either layout, on the Programs directory a program you are not in will read **Not a member** and will not
   be a link, and the command palette will leave it out.
 - **A bottom bar on every phone route.** Home, Inbox, a Log time button, Work
   and Search are always present — including on My Work, which previously had no
@@ -694,23 +763,25 @@ options on purpose. They will be revisited only if users ask for them:
 - Schedule: Focus mode, CP only, task-name placement, progress pills and sprint
   bands. See
   [Removed from the redesigned Schedule page](/features/schedule/view/#removed-from-the-redesigned-page).
-- Board: saved views, epic grouping, the At risk toggle, the Detailed card density, the
-  standup and activity panels, and the card popover. See
+- Board: saved views, the Flow analytics panel, the At risk toggle, the Detailed card
+  density, the standup and activity panels, and the card popover. See
   [Removed from the redesigned board](/features/board/#removed-from-the-redesigned-board-on-purpose).
 
 ### What moved and what was removed
 
 People who already had an account when an install upgrades to 0.5 will see a short notice
-the first time they open shell v2: **The layout has changed**. It lists the main moves and
-links here. Dismiss it once and it stays dismissed on every device; an account created
+the first time they open shell v2: **The layout has changed**. It lists the main moves, says
+how to switch back, and links here. Dismiss it once and it stays dismissed on every device; an account created
 after the upgrade never sees it. The read-only demo does not show it.
 
-| In the current shell | In shell v2 |
+| In the previous layout | In shell v2 |
 |---|---|
 | **My Work** in the sidebar | **Home** opens the home for your role; the contributor home is your assigned work. **My Work** itself is in your account menu. |
 | **Notifications** in the sidebar | **Inbox** in the rail. |
 | **Browse projects and programs** in the sidebar | **Work** in the rail. |
-| **Resources catalog** in the sidebar | **People**, on the **Directory** tab. |
+| **Resources catalog** in the sidebar | **People**, on the **Directory** tab. On a phone, open **Work**, then **People**. |
+| **New project**, **New program** and **Import a project** in the sidebar | The buttons at the top of the **Work** page. |
+| The **Programs** heading link in the sidebar | The **Programs** heading on the **Work** page. |
 | **Dashboard** | The **Overview** tab. |
 | **Schedule**, **Grid**, **Calendar** | The **Plan** tab. |
 | **Board**, **Sprints**, **Backlog** | The **Deliver** tab. |
@@ -722,15 +793,16 @@ after the upgrade never sees it. The read-only demo does not show it.
 | **Customize views** | **More › Customize views…** |
 | The settings gear in the sidebar | Your account menu: **Workspace settings** for an admin, **General** for your own. |
 | **My Assets** in the sidebar | The link at the top of **My Work**, or ⌘K. |
-| **Timesheet** in the sidebar and top bar | On a phone, **Log time › Open full timesheet**. On a desktop there is no menu entry; open `/me/timesheet`. |
+| **Timesheet** in the sidebar and top bar | Your account menu: **Timesheet**. On a phone, **Log time › Open full timesheet** also gets you there. |
 | Sprint, forecast and critical counts in the top bar | The project header shows the health band and the P80 finish. |
 
 Removed, with no replacement planned:
 
-- **Board**: saved views, epic grouping, the At risk toggle, the Detailed card density, and the
-  standup and activity panels. A card opens in the task drawer instead of a popover. See
+- **Board**: saved views, the Flow analytics panel, the At risk toggle, the Detailed card
+  density, and the standup and activity panels. A card opens in the task drawer instead
+  of a popover. See
   [Removed from the redesigned board](/features/board/#removed-from-the-redesigned-board-on-purpose).
-- **Schedule**: Focus chain, CP only, task-name placement, progress pills and sprint bands. See
+- **Schedule**: Focus chain, CP only, task-name placement and progress pills. See
   [Removed from the redesigned Schedule page](/features/schedule/view/#removed-from-the-redesigned-page).
 
 The notice's state is the `shell_change_notice_pending` field on `GET /api/v1/auth/me/`.

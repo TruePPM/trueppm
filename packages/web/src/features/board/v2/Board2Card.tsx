@@ -3,9 +3,12 @@ import { Avatar, UnassignedAvatar } from '@/components/page2/Avatar';
 import { STATUS_GLYPH, StatusChip } from '@/components/page2/StatusChip';
 import { FOCUS_RING } from '@/components/page2/classes';
 import { TaskActionsMenu } from '@/features/taskDelete/TaskActionsMenu';
-import type { Task, TaskStatus } from '@/types';
+import type { Task } from '@/types';
+import { BacklogCardMenu, type FileUnderTarget } from '../BacklogBand';
 import { CriticalDownstreamBadge } from '../CriticalDownstreamBadge';
-import { cardChips, type CardChip } from './board2Model';
+import { useIsCardPendingSync } from '../offline/boardOutboxStore';
+import { Board2CardDetails, Board2CardOwners } from './Board2CardDetails';
+import { cardChips, isCpmCritical, type CardChip } from './board2Model';
 
 export interface Board2CardProps {
   task: Task;
@@ -26,12 +29,21 @@ export interface Board2CardProps {
   /**
    * Touch move: when set, the card carries a "Move to…" disclosure listing these
    * destinations (the phone layout has no drag and no hardware keyboard). Absent on
-   * desktop, where drag and the Space-arrow pick-up already cover moving.
+   * desktop, where drag and the Space-arrow pick-up already cover moving. `key` is a board
+   * track: a status, or one named lane of it. The card's own place is not listed.
    */
-  moveTargets?: { status: TaskStatus; label: string }[];
-  onMoveTo?: (task: Task, status: TaskStatus) => void;
+  moveTargets?: { key: string; label: string }[];
+  onMoveTo?: (task: Task, trackKey: string) => void;
+  /** Phone only, on a column split into lanes: the lane this card is in. */
+  laneLabel?: string;
   /** Absent when the viewer may not delete this card. */
   onDelete?: (task: Task) => void;
+  /** A backlog card's promote actions; its ··· then holds them beside Delete. */
+  backlogActions?: {
+    fileUnderTargets: FileUnderTarget[];
+    onFileUnder?: (task: Task, targetId: string) => void;
+    onSchedule?: (task: Task, trigger: HTMLElement) => void;
+  };
 }
 
 /**
@@ -53,13 +65,20 @@ export function Board2Card({
   onOpen,
   moveTargets,
   onMoveTo,
+  laneLabel,
   onDelete,
+  backlogActions,
 }: Board2CardProps) {
   const chips = cardChips(task);
   const [moveOpen, setMoveOpen] = useState(false);
   const moveId = useId();
-  const destinations = (moveTargets ?? []).filter((t) => t.status !== task.status);
-  const owner = task.assignees[0];
+  const destinations = moveTargets ?? [];
+  const detailsId = useId();
+  const waitingToSync = useIsCardPendingSync(task.id);
+  const pending = task.sprintPending === true;
+  const full = !compact && showFields;
+  // The ··· sits over the card's top right corner, so the title keeps clear of it.
+  const hasMenu = Boolean(onDelete ?? backlogActions?.onFileUnder ?? backlogActions?.onSchedule);
   return (
     <li className="relative list-none">
       <button
@@ -68,6 +87,7 @@ export function Board2Card({
         data-col={col}
         data-lane={laneId}
         aria-pressed={held}
+        aria-describedby={full ? detailsId : undefined}
         draggable={draggable}
         onDragStart={() => onDragStart(task)}
         onClick={() => onOpen(task)}
@@ -76,22 +96,22 @@ export function Board2Card({
         onKeyUp={(e) => e.key === ' ' && e.preventDefault()}
         className={`flex w-full min-w-0 rounded-md border border-p1-hairline bg-p1-surface-1 text-left ${
           compact
-            ? `min-h-9 items-center gap-1.5 px-2 py-1 max-md:min-h-11 ${onDelete ? 'pr-9 max-md:pr-12' : ''}`
+            ? `min-h-9 items-center gap-1.5 px-2 py-1 max-md:min-h-11 ${hasMenu ? 'pr-9 max-md:pr-12 [@media(pointer:coarse)]:pr-12' : ''}`
             : 'flex-col gap-1.5 p-2.5'
         } text-sm text-p1-text-1 hover:bg-p1-surface-2 ${FOCUS_RING} ${
-          task.isCritical ? 'border-l-[3px] border-l-p1-critical' : ''
+          isCpmCritical(task) ? 'border-l-[3px] border-l-p1-critical' : ''
         } ${held ? 'ring-2 ring-p1-focus' : ''}`}
       >
         {compact ? (
           <CompactBody task={task} chips={chips} />
         ) : (
           <span
-            className={`line-clamp-2 break-words font-medium ${onDelete ? 'pr-7 max-md:pr-9' : ''}`}
+            className={`line-clamp-2 break-words font-medium ${hasMenu ? 'pr-7 max-md:pr-9 [@media(pointer:coarse)]:pr-9' : ''}`}
           >
             {task.name}
           </span>
         )}
-        {!compact && showFields && chips.length > 0 && (
+        {full && (chips.length > 0 || pending || waitingToSync) && (
           <span className="flex flex-wrap items-center gap-1.5">
             {chips.map((c) =>
               c.kind === 'critical' ? (
@@ -107,35 +127,29 @@ export function Board2Card({
                 />
               ),
             )}
+            {/* Read states, so neutral: added mid-sprint and not yet accepted by the team,
+                and a move this browser has not sent yet. */}
+            {pending && <StatusChip tone="neutral" label="Pending acceptance" truncate />}
+            {waitingToSync && <StatusChip tone="neutral" label="Waiting to sync" truncate />}
           </span>
         )}
-        {!compact && showFields && (
-          <span className="flex items-center gap-1.5 text-xs text-p1-text-2">
-            {owner ? (
-              <>
-                <Avatar name={owner.name} size={22} decorative />
-                <span className="truncate">{owner.name}</span>
-              </>
-            ) : (
-              <>
-                <UnassignedAvatar size={22} />
-                <span aria-hidden="true">Unassigned</span>
-              </>
-            )}
-          </span>
-        )}
+        {full && <Board2CardDetails task={task} id={detailsId} />}
+        {full && <Board2CardOwners task={task} />}
       </button>
       {/* Beside the card's button, never inside it: a button cannot hold a button. */}
-      {!compact && showFields && (
-        <CriticalDownstreamBadge taskId={task.id} taskName={task.name} className="mt-1" />
+      {full && <CriticalDownstreamBadge taskId={task.id} taskName={task.name} className="mt-1" />}
+      {backlogActions ? (
+        <BacklogCardMenu task={task} {...backlogActions} onDelete={onDelete} />
+      ) : (
+        onDelete && (
+          <TaskActionsMenu
+            taskName={task.name}
+            onDelete={() => onDelete(task)}
+            className="absolute right-0.5 top-0.5 h-8 w-8 max-md:h-11 max-md:w-11 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+          />
+        )
       )}
-      {onDelete && (
-        <TaskActionsMenu
-          taskName={task.name}
-          onDelete={() => onDelete(task)}
-          className="absolute right-0.5 top-0.5 h-8 w-8 max-md:h-11 max-md:w-11"
-        />
-      )}
+      {laneLabel && <p className="m-0 mt-1 px-1 text-xs text-p1-text-2">Lane: {laneLabel}</p>}
       {onMoveTo && destinations.length > 0 && (
         <div className="mt-1">
           <button
@@ -155,12 +169,12 @@ export function Board2Card({
               className="m-0 mt-1 flex flex-col gap-1 p-0"
             >
               {destinations.map((d) => (
-                <li key={d.status} className="list-none">
+                <li key={d.key} className="list-none">
                   <button
                     type="button"
                     onClick={() => {
                       setMoveOpen(false);
-                      onMoveTo(task, d.status);
+                      onMoveTo(task, d.key);
                     }}
                     className={`h-11 w-full rounded-md border border-p1-hairline bg-p1-surface-2 px-3 text-left text-sm text-p1-text-1 ${FOCUS_RING}`}
                   >

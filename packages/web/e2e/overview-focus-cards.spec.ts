@@ -1,5 +1,11 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 focus cards. v2: overview-v2.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 /**
  * Overview risk-ranked focus cards E2E (#1191 / #1192).

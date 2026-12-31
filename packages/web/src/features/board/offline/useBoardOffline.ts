@@ -14,6 +14,7 @@ import { apiClient } from '@/api/client';
 import { authForSend, isTransientSendFailure, noteSendUnauthorized } from '@/lib/pwa/outboxReplay';
 import { resolveOutboxUserId } from '@/lib/pwa/outbox';
 import { toast } from '@/components/Toast/toast';
+import { LINK_REFUSAL_TOAST_MS, linkRefusalMessage } from '@/hooks/restoreRefusal';
 import type { Task, TaskLink } from '@/types';
 import type { BoardColumnDef } from '@/hooks/useBoardConfig';
 import { isSlimScheduleCache } from '@/hooks/useScheduleTasks';
@@ -24,6 +25,7 @@ import {
   getBoardSnapshot,
   hasServerAdvanced,
   optimisticStatusPatch,
+  reparentRequest,
   putBoardSnapshot,
   type CardStatusVars,
 } from './cardStatusQueue';
@@ -48,15 +50,25 @@ export function queueOfflineCardStatus(queryClient: QueryClient, vars: CardStatu
   queryClient.setQueryData<Task[]>(key, (old) =>
     old ? old.map((t) => (t.id === vars.taskId ? { ...t, ...patch } : t)) : old,
   );
-  const op = {
-    ...vars,
-    baseServerVersion: current?.serverVersion ?? null,
-    queuedAt: Date.now(),
-  };
   // Stamp the owner so the flush never sends this as a different signed-in user.
   // Synchronous when the shell has confirmed one (the reactive mirror updates in
   // the same tick); a cold offline launch falls back to the snapshot's owner.
   const confirmed = liveUserId(queryClient);
+  // One queued row per task: a later move keeps the phase move and sprint that are still
+  // waiting to be sent, but never another signed-in user's.
+  const waiting = useBoardOutboxStore.getState().opsByTask[vars.taskId];
+  const carry = waiting && (!confirmed || waiting.userId === confirmed) ? waiting : undefined;
+  const op = {
+    ...vars,
+    ...(vars.parentId === undefined && carry?.parentId !== undefined
+      ? { parentId: carry.parentId }
+      : {}),
+    ...(vars.sprintId === undefined && carry?.sprintId !== undefined
+      ? { sprintId: carry.sprintId }
+      : {}),
+    baseServerVersion: current?.serverVersion ?? null,
+    queuedAt: Date.now(),
+  };
   if (confirmed) {
     void useBoardOutboxStore.getState().enqueue({ ...op, userId: confirmed });
     return;
@@ -80,7 +92,8 @@ function liveUserId(queryClient: QueryClient): string | null {
  * edited by someone else while we were offline: we do not clobber it — the
  * refetch has already restored server truth (reverting our optimistic move) and
  * we surface a calm conflict toast. Non-conflicting ops replay the identical
- * PATCH the online path uses.
+ * requests the online path uses: the reparent, when the phase changed, then the
+ * status PATCH.
  */
 export async function flushBoardOutbox(queryClient: QueryClient, projectId: string): Promise<void> {
   const store = useBoardOutboxStore.getState();
@@ -135,6 +148,13 @@ export async function flushBoardOutbox(queryClient: QueryClient, projectId: stri
 
     try {
       const auth = await authForSend(live);
+      if (op.parentId !== undefined) {
+        const [url, body] = reparentRequest(op.projectId, op.taskId, op.parentId);
+        await apiClient.post(url, body, auth);
+        // The move bumped this row's server version, so a retry of the status write
+        // must not read that as someone else's edit, nor move the card again.
+        await store.enqueue({ ...op, parentId: undefined, baseServerVersion: null });
+      }
       await apiClient.patch(`/tasks/${op.taskId}/`, buildStatusPatchBody(op), auth);
       await store.remove(op.taskId);
     } catch (err) {
@@ -147,7 +167,9 @@ export async function flushBoardOutbox(queryClient: QueryClient, projectId: stri
       // Terminal replay failure: surface the same message the online path uses and
       // drop the op — the end-of-flush invalidation reconciles the card to server
       // truth rather than leaving a stuck pending badge.
-      toast.error("Couldn't move the card — try again.");
+      const refusal = linkRefusalMessage(err);
+      if (refusal) toast.error(refusal, LINK_REFUSAL_TOAST_MS);
+      else toast.error("Couldn't move the card — try again.");
       await store.remove(op.taskId);
     }
   }

@@ -22,7 +22,7 @@ program rollup, portfolio health, search, My Work and the notification fan-out, 
 half-built plan cannot quietly become part of an aggregate someone reports upward.
 
 Committing ends that. On the project **Overview**, a draft shows a **Draft** chip, and a
-Project Manager sees a **Commit plan** button beside **Update Status**:
+Project Manager sees a **Commit plan** button beside **Update status**:
 
 ```mermaid
 stateDiagram-v2
@@ -109,7 +109,8 @@ Structured rebaseline reasons and a post-commit changeset view also ship in 0.5.
 Beyond the automatic `Baseline v1`, you can capture further baselines at any time — for
 example one per phase gate.
 
-From the **Schedule** view, open the toolbar's **Actions** menu:
+From the **Schedule** view, open the toolbar's **More** menu (**Actions** in 0.4 and
+the previous layout):
 
 - **Capture baseline** takes a snapshot of every task's current planned dates. It
   requires the Project Manager role, auto-names the snapshot (`Baseline N`), and makes it
@@ -346,7 +347,8 @@ moved away from the plan, so you can see which work moved across the whole sched
 
 ### Drawing a baseline that is not active
 
-In **Actions → Baselines…**, any project member can choose **Show on Gantt** on a baseline.
+In **More → Baselines…** (**Actions → Baselines…** in 0.4 and the previous layout), any
+project member can choose **Show on Gantt** on a baseline.
 This changes only the view. It does not activate the baseline, and project health is still
 measured against the active one. If you had turned baseline bars off, choosing a baseline turns
 them back on, as does following **Show … on the Gantt** from the comparison page, or opening a
@@ -388,7 +390,7 @@ The MCP server exposes the same read as `get_baseline_variance`.
 
 ### Baseline drift on the project Overview
 
-The project Overview shows a **Baseline drift** panel for the active baseline, both on the current Overview and on the redesigned one behind the new shell: how far the project finish moved, how many tasks moved and in which direction, the total finish slip, how many tasks were added and removed since the baseline, and the task that slipped most, with the server's explanation of its current finish. Every figure is the variance `summary` above. With no active baseline, the panel says so and links to the Schedule, where you can set one. When the active baseline was captured before the schedule had computed dates, or no task has dates on both sides, the panel says the baseline can't be compared rather than reporting that nothing moved. The panel is hidden on Agile projects, along with the critical path.
+The project Overview shows a **Baseline drift** panel for the active baseline, both on the redesigned Overview (the default from 0.5) and on the previous layout's Overview: how far the project finish moved, how many tasks moved and in which direction, the total finish slip, how many tasks were added and removed since the baseline, and the task that slipped most, with the server's explanation of its current finish. Every figure is the variance `summary` above. With no active baseline, the panel says so and links to the Schedule, where you can set one. When the active baseline was captured before the schedule had computed dates, or no task has dates on both sides, the panel says the baseline can't be compared rather than reporting that nothing moved. The panel is hidden on Agile projects, along with the critical path.
 
 ## Comparing two baselines
 
@@ -396,7 +398,7 @@ The project Overview shows a **Baseline drift** panel for the active baseline, b
 Comparing one baseline with another is in 0.5. Its API is **experimental**: see [experimental endpoints](/api/stability/#experimental-endpoints).
 ::::
 
-With two or more baselines, **Compare baselines** will appear in **Actions → Baselines…** on
+With two or more baselines, **Compare baselines** will appear in **More → Baselines…** on
 the Schedule and in **Project settings → Baselines**. The page opens on the two newest, older
 first, and both can be changed or swapped. It will show:
 

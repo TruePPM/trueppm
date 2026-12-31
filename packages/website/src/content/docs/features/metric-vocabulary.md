@@ -200,9 +200,10 @@ the run. Activating a baseline or changing either date therefore updates the
 comparison without a new simulation.
 
 From 0.5 a project Admin or Owner will set the project's own date with **Set
-commitment**, offered on the health badge when a project has no commitment and in the
+commitment**, offered when a project has no commitment and in the
 [getting started checklist](/features/getting-started-checklist/). When that date is the one
-in use, the badge offers **Change commitment**, which also clears it. It is the
+in use, it will be **Change commitment** instead, which also clears it. In the new layout both
+will be on the project **Overview**; in the previous layout, on the health badge. It is the
 `commitment_date` field on the project. API tokens can't set it, or
 take the
 [other actions that move the commitment](/administration/rbac/#health-report-and-commitment-date).
@@ -211,20 +212,23 @@ take the
 
 The health badge shows one of four readings. **On track**, **At risk** and
 **Critical** compare the P80 finish with the commitment. **Not computable** means one of
-the two is missing, and the badge says which.
+the two is missing.
 
-A project manager's own report takes precedence over the engine. The badge then shows
-both, "PM reports On track · engine says Critical", with the report's age and the project
-manager's note, if there is one. After 14 days
-it asks the project manager to confirm the report. My Work lists every report of yours
-that old and confirms them in one step.
+A project manager's own report takes precedence over the engine. Both are then shown,
+"PM reports On track · engine says Critical", with the report's age and the project
+manager's note, if there is one. After 14 days the project manager is asked to confirm the
+report. My Work lists every report of yours that old and confirms them in one step.
+
+In the previous layout the health badge says which of the two is missing, and carries both
+opinions, the note and the confirm step. In the new layout the badge in the project header
+will show the reading alone, and those will be on the project **Overview**.
 
 A program's health band is the worst band among its projects. It says how many projects
 it covers, and names the project that set it when you can open that project. Projects that
-are not computable are left out and counted. The program page shows it only in the new
-interface (`?ff=shell_v2`); in the default interface it is on the API alone, as
+are not computable are left out and counted. The program page shows it only in the
+[new layout](/features/interface/#the-new-layout-shell-v2); in the previous layout it is on the API alone, as
 `health_band` on `GET /programs/{id}/rollup/` and `GET /programs/health-summary/`. The
-[Work page](/features/interface/) of the new interface shows it on each program too.
+[Work page](/features/interface/) of the new layout shows it on each program too.
 TruePPM doesn't combine health across
 programs into a band or a workspace total. The
 [My projects](/features/my-work/#my-projects-health-shipped-in-04) strip on My Work does

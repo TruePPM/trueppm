@@ -7,6 +7,12 @@
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 blocked roll-up. v2: overview-v2.spec.ts (the blocked count).
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const PROJECT_ID = 'e2e-blkrollup-0000-0000-0000-000000001134';
 

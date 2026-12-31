@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link, useLocation } from 'react-router';
+import { Link, Navigate, useLocation } from 'react-router';
 import { Button } from '@/components/Button';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 
@@ -58,6 +58,11 @@ export function OfflineMiss() {
  * Renders the route, or {@link OfflineMiss} on a cold offline launch of a route
  * with no offline copy. A warm session that loses its connection keeps whatever
  * each page already has on screen. `bootedOffline` is injectable for tests.
+ *
+ * `/` is the exception: it is what the Home Screen icon opens (the manifest's
+ * `start_url`) and is not a view of its own, and the landing logic it would run
+ * needs the server. A cold offline launch there goes straight to My Work, the
+ * page with a saved copy (ADR-1523 §3-§4).
  */
 export function OfflineRouteGate({
   children,
@@ -68,6 +73,8 @@ export function OfflineRouteGate({
 }) {
   const online = useOnlineStatus();
   const { pathname } = useLocation();
-  if (bootedOffline && !online && !isOfflineCapableRoute(pathname)) return <OfflineMiss />;
+  if (bootedOffline && !online && !isOfflineCapableRoute(pathname)) {
+    return pathname === '/' ? <Navigate to="/me/work" replace /> : <OfflineMiss />;
+  }
   return <>{children}</>;
 }

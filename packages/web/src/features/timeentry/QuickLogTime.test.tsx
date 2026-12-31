@@ -380,3 +380,31 @@ describe('QuickLogTime (mobile bottom sheet)', () => {
     expect(trigger).toHaveFocus();
   });
 });
+
+describe('QuickLogTime inline (shell v2 ⌘K)', () => {
+  function arrange() {
+    const mutate = vi.fn();
+    const onDone = vi.fn();
+    useMyWorkMock.mockReturnValue({ data: { pages: [{ results: TASKS }] } });
+    useOmniSearchMock.mockReturnValue({ data: [], isFetching: false });
+    useCreateTimeEntryMock.mockReturnValue({ mutate, isPending: false });
+    render(<QuickLogTime inline onDone={onDone} />);
+    return { mutate, onDone };
+  }
+
+  it('renders the form with no trigger, takes focus, and hands Cancel to the host', async () => {
+    const { onDone } = arrange();
+    expect(screen.queryByRole('button', { name: 'Log time' })).toBeNull();
+    const search = screen.getByRole('textbox', { name: 'Search your tasks or projects' });
+    await vi.waitFor(() => expect(search).toHaveFocus());
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs the selected task and closes the host', () => {
+    const { mutate, onDone } = arrange();
+    fireEvent.click(screen.getByRole('button', { name: /^Log \d/ }));
+    expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'task-a', minutes: 60 }));
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+});

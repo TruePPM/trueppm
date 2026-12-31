@@ -21,7 +21,7 @@ import { formatRelative } from '@/lib/formatRelative';
 import { ProjectExportMenu } from '@/features/project/export/ProjectExportMenu';
 import { programPath, projectPath, segmentAfterRef } from '@/lib/refPath';
 import { ChevronDownIcon } from '@/components/Icons';
-import { HealthBandChip } from '@/components/page2/StatusChip';
+import { HealthBandChip, StatusChip } from '@/components/page2/StatusChip';
 import { DefinitionTip } from '@/components/page2/DefinitionTip';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { useProjectViews } from '@/hooks/useProjectViews';
@@ -29,6 +29,7 @@ import { useCarriedFilters } from '@/features/shell/useCarriedFilters';
 import { resolveContextTabs, type ContextTabsModel } from './contextTabs';
 import type { WorkspaceCapabilityKey } from '@/api/types';
 import { ViewsRow3, lensLabel } from './ViewsRow3';
+import { LivePresence } from './LivePresence';
 import { CustomizeViewsDialog } from './CustomizeViewsDialog';
 import { ViewBadge } from '@/features/shell/ViewBadge';
 import { useViewBadges, type ViewBadges } from '@/hooks/useViewBadges';
@@ -512,7 +513,10 @@ function ProjectContextHeader({ projectId }: { projectId: string }) {
       <div className="flex min-h-[32px] items-center gap-3">
         <ContextTitle name={project.name} />
         <HealthSlot />
+        {/* Every role sees that the plan is not committed yet (#3129); Commit is on Overview. */}
+        {project.lifecycle === 'draft' && <StatusChip tone="neutral" label="Draft" />}
         <span className="flex-1" />
+        <LivePresence projectId={projectId} />
         <ForecastStamp projectId={projectId} />
         <Link
           to={`${basePath}/forecast`}

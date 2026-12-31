@@ -1,5 +1,12 @@
 import { test, expect, type Page } from '@playwright/test';
 import { setupAuth, setupApiMocks, setupCatchAll, type StatusSummaryFixture } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 health chip. v2's header and Overview status: shell-v2.spec.ts,
+// overview-v2.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 /**
  * The shell health chip prints the SERVER's health band (#3501).

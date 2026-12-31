@@ -49,9 +49,7 @@ describe('MyWorkEmptyState v2 (#499 / ADR-0129)', () => {
 
   it('flavor A — leads with a Create your first project CTA + Browse programs link (#2034)', () => {
     renderWithRouter(<MyWorkEmptyState hasProjects={false} />);
-    expect(
-      screen.getByRole('button', { name: 'Create your first project' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create your first project' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Browse programs/i })).toHaveAttribute(
       'href',
       '/programs',
@@ -106,8 +104,8 @@ describe('MyWorkEmptyState v2 (#499 / ADR-0129)', () => {
   });
 
   it('flavor A — a 429 names the Retry-After wait and disables the CTA instead of a generic failure (#2432)', () => {
-    loadSampleMutate.mockImplementation(
-      (_arg: unknown, opts: { onError: (e: unknown) => void }) => opts.onError(throttled()),
+    loadSampleMutate.mockImplementation((_arg: unknown, opts: { onError: (e: unknown) => void }) =>
+      opts.onError(throttled()),
     );
     renderWithRouter(<MyWorkEmptyState hasProjects={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'Explore a demo project' }));
@@ -115,12 +113,15 @@ describe('MyWorkEmptyState v2 (#499 / ADR-0129)', () => {
       /loaded several demos in a row\. Try again in 17 seconds/,
     );
     expect(screen.queryByText(/Couldn.t load the demo/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Explore a demo project' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Explore a demo project' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   it('flavor A — a non-429 failure still shows the generic message (#2432)', () => {
-    loadSampleMutate.mockImplementation(
-      (_arg: unknown, opts: { onError: (e: unknown) => void }) => opts.onError(new Error('boom')),
+    loadSampleMutate.mockImplementation((_arg: unknown, opts: { onError: (e: unknown) => void }) =>
+      opts.onError(new Error('boom')),
     );
     renderWithRouter(<MyWorkEmptyState hasProjects={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'Explore a demo project' }));

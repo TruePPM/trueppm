@@ -1,7 +1,7 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setFeatureFlag } from '@/lib/featureFlags';
 import { useSchedulerStore } from '@/stores/schedulerStore';
@@ -15,6 +15,7 @@ import {
   stalenessCaveat,
   type Overview2Data,
 } from './ProjectOverview2';
+import { ProjectOverviewPage } from './ProjectOverviewPage';
 import { CURRENT_RATES, FORECAST_RATES } from './cost/RatesNote';
 import { costGapText, leadCostGap } from './cost/CostGapLine';
 import { budgetChip } from './cost/CostLead';
@@ -41,8 +42,18 @@ const h = vi.hoisted(() => ({
   role: 300 as number | null,
   methodology: 'HYBRID' as string,
   demo: false,
+  stats: undefined as Record<string, unknown> | undefined,
+  project: {} as Record<string, unknown>,
+  attention: [] as unknown[],
+  imports: [] as unknown[],
+  changeset: { open_count: 0, entries: [] } as Record<string, unknown>,
+  posts: [] as string[],
+  patches: [] as { url: string; body: unknown }[],
+  onPost: undefined as undefined | (() => void),
+  canRun: true,
   me: { workspace_role: 300 } as Record<string, unknown>,
 }));
+vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => 'p1' }));
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({ user: h.me, isLoading: false }),
 }));
@@ -52,10 +63,20 @@ vi.mock('@/hooks/useCurrentUserRole', () => ({
 vi.mock('@/hooks/useDemoMode', () => ({
   useDemoMode: () => ({ isDemoReadOnly: h.demo }),
 }));
-vi.mock('@/hooks/useCanRunMonteCarlo', () => ({ useCanRunMonteCarlo: () => true }));
+vi.mock('@/hooks/useShellStats', () => ({ useShellStats: () => ({ data: h.stats }) }));
+// The list itself is BlockedRollupPanel's own test; here only its disclosure.
+vi.mock('@/features/blocker/BlockedRollupPanel', () => ({
+  BlockedRollupPanel: ({ projectId, listOnly }: { projectId: string; listOnly?: boolean }) => (
+    <div data-testid="blocked-list">{`${projectId} ${listOnly ? 'list-only' : 'panel'}`}</div>
+  ),
+}));
+vi.mock('@/hooks/useCanRunMonteCarlo', () => ({
+  useCanRunMonteCarlo: () => h.canRun,
+  MC_RUN_ROLE_NOTE: 'Only Schedulers and above can update the shared forecast.',
+}));
 vi.mock('@/hooks/useProject', () => ({
   useProject: () => ({
-    data: { effective_methodology: h.methodology, is_archived: h.archived },
+    data: { effective_methodology: h.methodology, is_archived: h.archived, ...h.project },
   }),
 }));
 vi.mock('@/features/project/BaselineDriftSummary', () => ({
@@ -80,6 +101,13 @@ vi.mock('@/api/client', () => ({
     get: (url: string) => {
       h.urls.push(url);
       if (url.endsWith('/cost/') && h.costError) return Promise.reject(h.costError);
+      if (url.endsWith('/attention/')) return Promise.resolve({ data: { items: h.attention } });
+      if (url.endsWith('/changeset/')) return Promise.resolve({ data: h.changeset });
+      if (url.endsWith('/imports/')) {
+        return Promise.resolve({
+          data: { count: h.imports.length, next: null, previous: null, results: h.imports },
+        });
+      }
       return Promise.resolve({
         data: url.includes('/changelog/')
           ? h.changelog
@@ -90,6 +118,17 @@ vi.mock('@/api/client', () => ({
               : url.includes('/driving-chain/')
                 ? h.chain
                 : h.overview,
+      });
+    },
+    patch: (url: string, body: unknown) => {
+      h.patches.push({ url, body });
+      return Promise.resolve({ data: {} });
+    },
+    post: (url: string) => {
+      h.posts.push(url);
+      h.onPost?.();
+      return Promise.resolve({
+        data: { baseline_name: 'Baseline v1', task_count: 12, assigned_resource_count: 3 },
       });
     },
   },
@@ -187,7 +226,20 @@ beforeEach(() => {
   h.role = 300;
   h.methodology = 'HYBRID';
   h.demo = false;
+  h.stats = undefined;
+  h.project = {};
+  h.attention = [];
+  h.imports = [];
+  h.changeset = { open_count: 0, entries: [] };
+  h.posts = [];
+  h.patches = [];
+  h.onPost = undefined;
+  h.canRun = true;
 });
+
+function LocationProbe() {
+  return <output data-testid="search">{useLocation().search}</output>;
+}
 
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -195,6 +247,7 @@ function renderPage() {
     <QueryClientProvider client={qc}>
       <MemoryRouter>
         <ProjectOverview2 projectId="p1" />
+        <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -239,6 +292,43 @@ describe('ProjectOverview2', () => {
     expect(screen.getByTestId('overview2-lead-footer')).toHaveTextContent('5,000 runs');
     await userEvent.setup().hover(screen.getByRole('button', { name: 'Forecast finish · P80' }));
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Server P80 sentence.');
+  });
+
+  it('states the server overdue and blocked counts on landing (#5512)', async () => {
+    h.overview = { ...OVERVIEW, tasks_late_count: 2 };
+    h.stats = { blockedCount: 1 };
+    renderPage();
+    await screen.findByTestId('overview2-tiles');
+    const list = screen.getByRole('list', { name: 'Needs attention' });
+    expect(within(list).getByText('2 overdue tasks')).toBeInTheDocument();
+    expect(within(list).getByText('1 blocked task')).toBeInTheDocument();
+    // Overdue links to the Grid rows the count counted. The Grid has no filter that
+    // matches the blocked count, so that one opens the list here instead.
+    expect(within(list).getByRole('link', { name: 'View overdue tasks' })).toHaveAttribute(
+      'href',
+      '/projects/p1/grid?due=overdue&leaf=1',
+    );
+    expect(within(list).getAllByRole('link')).toHaveLength(1);
+    const view = within(list).getByRole('button', { name: 'View blocked task' });
+    expect(view).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('blocked-list')).not.toBeInTheDocument();
+    fireEvent.click(view);
+    expect(view).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('blocked-list')).toHaveTextContent('p1 list-only');
+    fireEvent.click(view);
+    expect(screen.queryByTestId('blocked-list')).not.toBeInTheDocument();
+  });
+
+  it('states a zero as a value, and leaves out a count that has not arrived', async () => {
+    h.overview = { ...OVERVIEW, tasks_late_count: 0 };
+    renderPage();
+    await screen.findByTestId('overview2-tiles');
+    const list = screen.getByRole('list', { name: 'Needs attention' });
+    expect(within(list).getByText('0 overdue tasks')).toBeInTheDocument();
+    expect(within(list).queryByRole('link')).not.toBeInTheDocument();
+    expect(within(list).queryByRole('button')).not.toBeInTheDocument();
+    // No status summary yet: no "0 blocked" claim.
+    expect(within(list).queryByText(/blocked/)).not.toBeInTheDocument();
   });
 
   it('keeps the added-time card on the read-only demo only (#5326)', async () => {
@@ -700,11 +790,11 @@ describe('ProjectOverview2 cost variance and baseline drift', () => {
     expect(screen.queryByRole('link', { name: 'Set rates in People' })).not.toBeInTheDocument();
   });
 
-  it('names where rates are set, with no link, when the shell v2 preview is off', async () => {
+  it('names where rates are set, with no link, in the v1 shell', async () => {
     setFeatureFlag('shell_v2', false);
     renderPage();
     expect(await screen.findByTestId('not-computable')).toHaveTextContent(
-      'Set them in People with the shell v2 preview on, or through the API.',
+      'Set them in People in the new layout, or through the API.',
     );
     expect(screen.queryByRole('link', { name: 'Set rates in People' })).not.toBeInTheDocument();
   });
@@ -908,7 +998,10 @@ describe('ProjectOverview2 cost variance and baseline drift', () => {
     renderPage();
     const line = await screen.findByTestId('not-computable');
     expect(line).toHaveTextContent('P80 cost can’t be computed: no forecast has recorded a cost');
-    expect(within(line).getByRole('link')).toHaveAttribute('href', '/projects/p1/schedule');
+    expect(within(line).getByRole('link', { name: 'Run the forecast' })).toHaveAttribute(
+      'href',
+      '/projects/p1/forecast',
+    );
     // Rates were missing at the run, not now: naming people to rate would be wrong.
     expect(leadCostGap({ ...PRICED, p80_cost: { ...noRun, reason: 'missing_rates' } })).toBe(
       'rates_added_since',
@@ -933,5 +1026,288 @@ describe('ProjectOverview2 cost variance and baseline drift', () => {
     await screen.findByTestId('overview2-tiles');
     expect(screen.queryByTestId('baseline-drift-summary')).not.toBeInTheDocument();
     expect(screen.queryByText('Critical tasks')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectOverview2 plan state and reported health (#4758)', () => {
+  const REPORTED = {
+    bandBasis: 'commitment',
+    healthBand: 'at_risk',
+    engineBand: 'on_track',
+    healthBandSource: 'reported',
+    healthReason: null,
+    healthReportNote: 'Steel delivery slipped a week.',
+    healthReportedAt: null,
+    derivation: {
+      p80: '2026-12-07',
+      commitment_date: '2026-12-05',
+      delta: 2,
+      commitment_source: 'project_target',
+    },
+  };
+
+  beforeEach(() => {
+    h.mc = { data: MC, isLoading: false, error: null };
+    h.overview = OVERVIEW;
+    h.history = undefined;
+  });
+
+  it('states a draft, what it is held out of, and commits it', async () => {
+    h.project = { lifecycle: 'draft' };
+    // The refetch after a commit reports the project as committed.
+    h.onPost = () => {
+      h.project = { lifecycle: 'active' };
+    };
+    const user = userEvent.setup();
+    renderPage();
+    expect(await screen.findByTestId('overview2-draft')).toHaveTextContent(
+      /A draft is held out of program rollup/,
+    );
+    await user.click(screen.getByRole('button', { name: 'Commit plan' }));
+    const dialog = screen.getByRole('dialog', { name: 'Commit this plan?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Commit plan' }));
+    expect(h.posts).toContain('/projects/p1/commit/');
+    // The trigger unmounts with the draft state, so focus moves to the surviving action.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Update status' })).toHaveFocus(),
+    );
+    expect(screen.queryByTestId('overview2-draft')).not.toBeInTheDocument();
+  });
+
+  it('shows the draft state below Admin without offering Commit', async () => {
+    h.project = { lifecycle: 'draft' };
+    h.role = 100;
+    renderPage();
+    expect(await screen.findByTestId('overview2-draft')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Commit plan' })).not.toBeInTheDocument();
+  });
+
+  it('offers neither on a committed project', async () => {
+    h.project = { lifecycle: 'active' };
+    renderPage();
+    await screen.findByTestId('overview2-lead-figure');
+    expect(screen.queryByTestId('overview2-draft')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Commit plan' })).not.toBeInTheDocument();
+  });
+
+  it('shows a committed plan its open changeset, from Scheduler up', async () => {
+    h.project = { lifecycle: 'active' };
+    h.role = 200;
+    h.changeset = { open_count: 3, unreasoned_count: 2, entries_since_kept: 0, last_kept_at: null };
+    renderPage();
+    expect(await screen.findByTestId('changeset-counts')).toHaveTextContent(
+      '3 changes open · 2 need a reason',
+    );
+    expect(screen.getByRole('button', { name: /Review 3 changes/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a draft', { lifecycle: 'draft' }, 300],
+    ['a Member', { lifecycle: 'active' }, 100],
+  ])('never reads the changeset for %s', async (_who, project, role) => {
+    h.project = project;
+    h.role = role;
+    h.changeset = { open_count: 3, unreasoned_count: 0, entries_since_kept: 0, last_kept_at: null };
+    renderPage();
+    await screen.findByTestId('overview2-lead-figure');
+    expect(h.urls.filter((u) => u.endsWith('/changeset/'))).toEqual([]);
+    expect(screen.queryByTestId('changeset-review-trigger')).not.toBeInTheDocument();
+  });
+
+  it('reads the report beside the engine and opens the commitment editor', async () => {
+    h.project = { health: 'AT_RISK', health_report_note: 'Steel delivery slipped a week.' };
+    h.stats = REPORTED;
+    const user = userEvent.setup();
+    renderPage();
+    const evidence = await screen.findByTestId('health-evidence');
+    expect(evidence).toHaveTextContent('PM reports At risk · engine says On track');
+    expect(evidence).toHaveTextContent('Note: Steel delivery slipped a week.');
+    await user.click(within(evidence).getByRole('button', { name: 'Change commitment' }));
+    expect(screen.getByTestId('search')).toHaveTextContent('?commitment=1');
+  });
+
+  it('says why there is no band and offers to set the commitment', async () => {
+    h.stats = {
+      bandBasis: 'none',
+      engineBand: 'not_computable',
+      healthReason: 'no_commitment',
+    };
+    renderPage();
+    const evidence = await screen.findByTestId('health-evidence');
+    expect(evidence).toHaveTextContent('No commitment date to measure against.');
+    expect(within(evidence).getByRole('button', { name: 'Set commitment' })).toBeInTheDocument();
+  });
+
+  // ROLE_SCHEDULER (200) is the highest role below Admin.
+  it.each([
+    ['a set commitment', REPORTED],
+    ['no commitment', { bandBasis: 'none', engineBand: 'not_computable', healthReason: 'no_commitment' }],
+  ])('below Admin, with %s, reads the report and offers no way to change either', async (_, stats) => {
+    h.role = 200;
+    h.project = { health: 'AT_RISK', health_report_note: 'Steel delivery slipped a week.' };
+    h.stats = stats;
+    const user = userEvent.setup();
+    renderPage();
+    const evidence = await screen.findByTestId('health-evidence');
+    expect(within(evidence).queryByRole('button', { name: /commitment/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Update status' }));
+    const dialog = screen.getByRole('dialog', { name: 'Update project status' });
+    expect(dialog).toHaveTextContent('Only a Project Manager can change the reported status.');
+    expect(dialog).toHaveTextContent('Note: Steel delivery slipped a week.');
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole('group', { name: 'Reported project health' }),
+    ).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Save status' })).not.toBeInTheDocument();
+  });
+
+  it('saves the health and note an Admin reports', async () => {
+    h.project = { health: 'AUTO', health_report_note: '' };
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Update status' }));
+    const dialog = screen.getByRole('dialog', { name: 'Update project status' });
+    await user.click(within(dialog).getByRole('button', { name: 'At risk' }));
+    await user.type(within(dialog).getByRole('textbox'), 'Permit delayed.');
+    await user.click(within(dialog).getByRole('button', { name: 'Save status' }));
+    await waitFor(() =>
+      expect(h.patches).toEqual([
+        { url: '/projects/p1/', body: { health: 'AT_RISK', health_report_note: 'Permit delayed.' } },
+      ]),
+    );
+  });
+
+  it('opens the commitment dialog from the v2 page and saves the date', async () => {
+    h.stats = { bandBasis: 'none', engineBand: 'not_computable', healthReason: 'no_commitment' };
+    const user = userEvent.setup();
+    // The page, not the Overview component: its v2 branch mounts the dialog host.
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <ProjectOverviewPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Set commitment' }));
+    const dialog = screen.getByRole('dialog', { name: 'Set commitment' });
+    fireEvent.change(within(dialog).getByLabelText('Commitment date'), {
+      target: { value: '2026-12-31' },
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Save commitment' }));
+    await waitFor(() =>
+      expect(h.patches).toEqual([
+        { url: '/projects/p1/', body: { commitment_date: '2026-12-31' } },
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('writes the report from the status editor', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Update status' }));
+    const dialog = screen.getByRole('dialog', { name: 'Update project status' });
+    expect(within(dialog).getByRole('button', { name: 'Save status' })).toBeInTheDocument();
+  });
+});
+
+describe('ProjectOverview2 attention, imports and forecast links (#4758)', () => {
+  beforeEach(() => {
+    h.mc = { data: MC, isLoading: false, error: null };
+    h.overview = OVERVIEW;
+    h.history = undefined;
+  });
+
+  it('names the items that need attention and links each to its task', async () => {
+    h.attention = [
+      {
+        severity: 'critical',
+        type: 'critical_task_late',
+        task_id: 't9',
+        task_name: 'Pour foundation',
+        assignee_name: null,
+        date: '2026-11-18',
+        detail: '3 days late',
+        link_target: null,
+      },
+    ];
+    renderPage();
+    const list = await screen.findByRole('list', { name: 'Items needing attention' });
+    expect(
+      within(list).getByRole('link', { name: 'Pour foundation: 3 days late. View task.' }),
+    ).toHaveAttribute('href', '/projects/p1/tasks/t9');
+  });
+
+  it('says so when nothing needs attention', async () => {
+    renderPage();
+    expect(await screen.findByText('No items need attention right now.')).toBeInTheDocument();
+  });
+
+  it('keeps the import history, and renders nothing for a project with none', async () => {
+    const { unmount } = renderPage();
+    await screen.findByText('No items need attention right now.');
+    expect(screen.queryByRole('region', { name: 'Project history' })).not.toBeInTheDocument();
+    unmount();
+    h.imports = [
+      {
+        id: 'i1',
+        filename: 'plan.xml',
+        status: 'done',
+        creates_project: true,
+        requested_at: '2026-11-01T00:00:00Z',
+        initiated_by_username: 'dana',
+        task_count: 40,
+        warnings: [],
+      },
+    ];
+    renderPage();
+    const history = await screen.findByRole('region', { name: 'Project history' });
+    expect(history).toHaveTextContent('plan.xml');
+  });
+
+  it('sends a reader with no forecast to the Forecast page', async () => {
+    h.mc = { data: undefined, isLoading: false, error: null };
+    renderPage();
+    const empty = await screen.findByTestId('overview2-empty');
+    expect(within(empty).getByRole('link', { name: 'Forecast page' })).toHaveAttribute(
+      'href',
+      '/projects/p1/forecast',
+    );
+  });
+
+  it('tells a reader who cannot run one why, with no link', async () => {
+    h.mc = { data: undefined, isLoading: false, error: null };
+    h.canRun = false;
+    renderPage();
+    const empty = await screen.findByTestId('overview2-empty');
+    expect(empty).toHaveTextContent('Only Schedulers and above can update the shared forecast.');
+    expect(within(empty).queryByRole('link')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectOverview2 in the read-only demo (#4505)', () => {
+  beforeEach(() => {
+    h.mc = { data: MC, isLoading: false, error: null };
+    h.overview = { ...OVERVIEW, changes_since: '2026-11-16T00:00:00Z' };
+    h.history = undefined;
+    h.changelog = { results: [], next_cursor: null };
+  });
+
+  it('keeps the quiet panels for an ordinary reader', async () => {
+    renderPage();
+    expect(await screen.findByText('No changes since Monday.')).toBeInTheDocument();
+    expect(await screen.findByTestId('status-updates-empty')).toBeInTheDocument();
+  });
+
+  it('leaves them off the demo landing', async () => {
+    h.demo = true;
+    renderPage();
+    await screen.findByTestId('overview2-lead-figure');
+    await waitFor(() =>
+      expect(screen.queryByTestId('status-updates-skeleton')).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(screen.queryByTestId('overview2-changes')).not.toBeInTheDocument());
+    expect(screen.queryByTestId('status-updates-empty')).not.toBeInTheDocument();
   });
 });

@@ -171,11 +171,16 @@ async function saveBoardConfig(projectId: string, columns: BoardColumnDef[]): Pr
 export function useBoardConfig(projectId: string | null | undefined): {
   columns: BoardColumnDef[];
   isLoading: boolean;
+  /** The read failed, so `columns` are the defaults and must not be edited and saved back. */
+  loadFailed: boolean;
+  /** Read the config again after a failure. */
+  retry: () => void;
+  /** Replace the whole config. Refused until it has been read once. */
   save: (columns: BoardColumnDef[]) => Promise<void>;
 } {
   const queryClient = useQueryClient();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['boardConfig', projectId],
     queryFn: () => fetchBoardConfig(projectId!),
     enabled: Boolean(projectId),
@@ -192,7 +197,12 @@ export function useBoardConfig(projectId: string | null | undefined): {
   return {
     columns: data ?? DEFAULT_COLUMNS,
     isLoading,
+    loadFailed: isError && data === undefined,
+    retry: () => void refetch(),
     save: async (columns) => {
+      // The PUT replaces every column, so nothing built on the stand-in defaults
+      // may be sent: it would overwrite the project's own columns.
+      if (data === undefined) throw new Error('Board columns have not loaded.');
       await mutation.mutateAsync(columns);
     },
   };

@@ -5,6 +5,13 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 Board. Shell v2 replaces it: board-v2.spec.ts, board-v2-lanes.spec.ts and
+// shell-v2-pin-coverage.spec.ts cover the v2 Board.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const FIXTURE_PROJECT_ID = 'e2e-board-00000000-0000-0000-0000-000000000010';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}`;

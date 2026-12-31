@@ -1,6 +1,13 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// Drops on the v1 collapsed surfaces. v2 moves: board-v2.spec.ts and
+// shell-v2-pin-coverage.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 /**
  * E2E for the collapsed-lane / collapsed-column drop targets (issue #2679).
@@ -189,9 +196,8 @@ async function seedCollapsedState(
 async function dragBacklogCardOnto(page: Page, cardName: string, target: Locator) {
   const card = page.getByRole('button', { name: new RegExp(`^${cardName}, backlog idea`) });
   await expect(card).toBeVisible();
-  const targetBox = await target.boundingBox();
   const cardBox = await card.boundingBox();
-  if (!targetBox || !cardBox) throw new Error('missing bounding box for drag source or target');
+  if (!cardBox) throw new Error('missing bounding box for drag source');
 
   await page.mouse.move(cardBox.x + cardBox.width / 2, cardBox.y + cardBox.height / 2);
   await page.mouse.down();
@@ -199,9 +205,14 @@ async function dragBacklogCardOnto(page: Page, cardName: string, target: Locator
   await page.mouse.move(cardBox.x + cardBox.width / 2 + 10, cardBox.y + cardBox.height / 2, {
     steps: 3,
   });
-  await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + targetBox.height / 2, {
-    steps: 10,
-  });
+  // Picking a card up grows the empty cells, so the target is measured after the drag
+  // starts, and the drop waits for the target to show the pointer over it.
+  await expect(async () => {
+    const box = await target.boundingBox();
+    if (!box) throw new Error('missing bounding box for drop target');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 10 });
+    await expect(target).toHaveClass(/border-brand-primary(\s|$)/, { timeout: 500 });
+  }).toPass();
   await page.mouse.up();
 }
 

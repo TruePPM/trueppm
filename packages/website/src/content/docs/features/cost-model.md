@@ -18,7 +18,7 @@ TruePPM computes cost from data you already keep:
 
 Nothing is entered twice. A contributor logs time the way they always have, and the cost follows from it.
 
-When 0.5 lands, rates are set in **People › Rates** (with the [shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag) on) or through the API. The budget is set in [Project settings › Budget](#set-a-budget) and the currency through the API. The [project Overview](/features/project-overview/#p80-cost-beside-the-p80-date) shows the P80 cost beside the P80 date, and the program overview shows the rolled-up cost KPIs.
+When 0.5 lands, rates are set in **People › Rates** (in the [new layout](/features/interface/#the-new-layout-shell-v2)) or through the API. The budget is set in [Project settings › Budget](#set-a-budget) and the currency through the API. The [project Overview](/features/project-overview/#p80-cost-beside-the-p80-date) shows the P80 cost beside the P80 date, and the program overview shows the rolled-up cost KPIs.
 
 ## The three inputs
 
@@ -33,7 +33,7 @@ A rate is a stand-in for what a person costs the organization, so it is **never*
 
 ### Set a budget
 
-Open the project's **Settings › Budget**. The page is in both the current shell and the shell v2 preview.
+Open the project's **Settings › Budget**. The page is in both the new and the previous layout.
 
 1. Type the total planned cost in **Budget**, without commas. Leave it empty for no budget. It is one number for the whole project: it is not split by month or by task.
 2. Press **Save changes**.
@@ -224,7 +224,7 @@ The Monte Carlo forecast response itself does not include cost, because any proj
 
 ### People › Rates
 
-With the [shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag) on, workspace admins and [Rate editors](#rate-editors) get a **Rates** tab in **People**. It lists everyone in the [Directory](/features/resources/#the-directory) with their one current rate.
+In the [new layout](/features/interface/#the-new-layout-shell-v2), workspace admins and [Rate editors](#rate-editors) get a **Rates** tab in **People**. It lists everyone in the [Directory](/features/resources/#the-directory) with their one current rate.
 
 1. Select a rate, or **Add rate** for someone who has none.
 2. Type the hourly amount. Before you can save, the page says what the change does, for example: "Saving costs all 312 of Diego's logged hours at $118.00/h, past and future. Adds $36,816.00 to cost to date. 8 in the Directory will still have no rate." The amounts come from the server, from the same calculation that saves the rate.
@@ -244,7 +244,7 @@ The name search and job role filter ship in 0.5.
 
 On a phone, selecting a rate opens it in a sheet. Granting Rate editor is done on a desktop; the phone offers a link to copy.
 
-In 0.5 the person's **Directory** record will show the same rate, read-only, as **Hourly rate** (or **No rate**) to workspace admins and Rate editors; nobody else will see the field, and no project Team screen shows it. **Edit in Rates** on the record will open this tab at that person. Without the shell v2 preview the record shows the rate with no link.
+In 0.5 the person's **Directory** record will show the same rate, read-only, as **Hourly rate** (or **No rate**) to workspace admins and Rate editors; nobody else will see the field, and no project Team screen shows it. **Edit in Rates** on the record will open this tab at that person. In the previous layout the record shows the rate with no link.
 
 :::note[Ships in 0.5]
 The rate on the Directory record ships in 0.5.
@@ -267,7 +267,7 @@ A rate can only be changed from a signed-in session, not with an API token, beca
 
 ### Rate editors
 
-A workspace admin can let someone set rates without making them a workspace admin, for example the resource manager who knows what each person costs. That person becomes a **Rate editor**. A workspace admin gives and takes away the grant in **People › Grants** on a desktop (shell v2 preview), or through the API:
+A workspace admin can let someone set rates without making them a workspace admin, for example the resource manager who knows what each person costs. That person becomes a **Rate editor**. A workspace admin gives and takes away the grant in **People › Grants** on a desktop (in the new layout), or through the API:
 
 - `POST /api/v1/grants/rate-editor/` with `{"user": <user id>}` gives the grant. `GET` lists grants, and `DELETE /api/v1/grants/rate-editor/{id}/` takes one away.
 - Only a workspace admin, from a signed-in session, can give or take away the grant. Each change records **Rate editor granted** or **Rate editor revoked** in the workspace audit log.
@@ -301,7 +301,7 @@ Each date an expense is spent is computed when cost is read and never stored, so
 
 ### Recording an expense
 
-Project Managers and Owners record expenses on the [project Overview](/features/project-overview/), under **Expenses**, with the [shell v2 preview](/features/interface/#shell-v2-preview-behind-a-flag) on.
+Project Managers and Owners record expenses on the [project Overview](/features/project-overview/), under **Expenses**, in the [new layout](/features/interface/#the-new-layout-shell-v2).
 
 1. Press **Add expense**.
 2. Pick a category, and whether it is spent **One time** or is **Recurring**.

@@ -5,6 +5,7 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { setupScheduleColumns } from './fixtures/shell2';
 
 const PROJECT_ID = 'e2e-blast0-0000-0000-0000-000000000480';
 const SPRINT_ID = '7d1f2c3a-0000-4000-8000-000000000480';
@@ -78,6 +79,7 @@ test.use({ hasTouch: true, isMobile: false, viewport: { width: 1440, height: 900
 
 test.beforeEach(async ({ page }) => {
   await setupAuth(page);
+  await setupScheduleColumns(page, ['finish']);
   await page.clock.setFixedTime(new Date('2026-04-03T12:00:00Z'));
   await setupCatchAll(page);
   await setupApiMocks(page, {

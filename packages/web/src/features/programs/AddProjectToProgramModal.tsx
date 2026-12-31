@@ -191,8 +191,7 @@ export function AddProjectToProgramModal({ programId, programName, onClose }: Pr
 
           {!isLoading && candidates.length === 0 && (
             <p className="mt-6 text-sm text-neutral-text-secondary">
-              No other projects available to add. Create a new project from the sidebar, then assign
-              it here.
+              No other projects available to add. Create a new project, then assign it here.
             </p>
           )}
 

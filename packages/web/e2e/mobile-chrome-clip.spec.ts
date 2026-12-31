@@ -16,6 +16,9 @@
  * check is what actually holds the bar to its width budget. Both stay.
  *
  * Runs at a 375×812 phone viewport.
+ *
+ * Shell v2 (the default): the bar is the breadcrumb, status pill, search, Create and
+ * account; the health read moved to the project header below it.
  */
 import { test, expect } from './fixtures/coverage';
 import type { Page } from '@playwright/test';
@@ -156,12 +159,13 @@ test.describe('Mobile TopBar does not clip at the right edge (#1788)', () => {
       await setup(page, band);
       const header = page.locator('header').first();
       await expect(header).toBeVisible();
-      // Measure the settled chip. The status read resolves after the first paint, and
-      // "Health —" (the widest read) only appears once the failed request lands, so
-      // measuring early checked a narrower layout than the one users get.
-      const chip = page.getByTestId('health-cluster');
-      await expect(chip).toBeVisible();
-      if (band.band === null) await expect(chip).toHaveAttribute('data-state', 'unavailable');
+      // Shell v2 draws the health read in the project header, under the bar. Wait for it, so
+      // the status reads have settled before anything is measured.
+      const health =
+        band.band === null
+          ? page.getByText('Health unavailable')
+          : page.getByTestId('shell2-health');
+      await expect(health).toBeVisible({ timeout: 15_000 });
 
       // The account chip is the last item in the pinned right cluster — if the
       // cluster overflows, its right edge falls past the viewport. Since #1792 the
@@ -191,22 +195,18 @@ test.describe('Mobile TopBar does not clip at the right edge (#1788)', () => {
       });
       expect(tapRight).toBeLessThanOrEqual(VIEWPORT_W + 1);
 
-      // The sync badge is still present (icon-only on a phone); its accessible name
-      // carries the state word even though the visible "Synced" label is dropped.
-      const sync = header.getByRole('button', { name: /synced|saved|offline|syncing/i });
+      // The status pill is still present; its button's name carries the state.
+      const sync = header.getByRole('button', { name: /Sync status$/ });
       await expect(sync).toBeVisible();
       const syncBox = await sync.boundingBox();
       expect(syncBox).not.toBeNull();
       expect(syncBox!.x + syncBox!.width).toBeLessThanOrEqual(VIEWPORT_W + 1);
 
-      // The health chip survives the squeeze. Since #3505 the phone bar absorbs
-      // its overflow by letting the status strip scroll, and a strip driven to
-      // zero would satisfy every assertion above while deleting the signal the
-      // bar exists to carry (rule 290b).
-      await expect(page.getByTestId('health-cluster')).toBeVisible();
-      const chipBox = await page.getByTestId('health-cluster').boundingBox();
-      expect(chipBox).not.toBeNull();
-      expect(chipBox!.width).toBeGreaterThan(40);
+      // The health read survives the phone width: on screen, and not driven to nothing.
+      const healthBox = await health.boundingBox();
+      expect(healthBox).not.toBeNull();
+      expect(healthBox!.width).toBeGreaterThan(40);
+      expect(healthBox!.x + healthBox!.width).toBeLessThanOrEqual(VIEWPORT_W + 1);
     });
   }
 });

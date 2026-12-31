@@ -96,6 +96,11 @@ vi.mock('@/hooks/useProjectId', () => ({
   useProjectId: () => mockUseProjectId(),
 }));
 
+const mockOffPaths = new Set<string>();
+vi.mock('@/features/capabilities/useCapabilities', () => ({
+  useCapabilities: () => ({ isPathOff: (path: string) => mockOffPaths.has(path) }),
+}));
+
 // ---------------------------------------------------------------------------
 // Helper
 // ---------------------------------------------------------------------------
@@ -129,6 +134,7 @@ describe('UserMenu', () => {
     // clearAllMocks wipes call history but not the implementation, so restore
     // the default "no project in context" between tests.
     mockUseProjectId.mockReturnValue(undefined);
+    mockOffPaths.clear();
   });
 
   it('renders initials "SC" in the avatar chip', () => {
@@ -268,6 +274,21 @@ describe('UserMenu', () => {
     const items = screen.getAllByRole('link', { name: /my work/i });
     expect(items.length).toBeGreaterThan(0);
     expect(items[0].getAttribute('href')).toBe('/me/work');
+  });
+
+  it('links the Timesheet, and leaves it out when the area is off', () => {
+    const view = renderWithRouter(<UserMenu />);
+    openMenu();
+    expect(screen.getAllByRole('link', { name: 'Timesheet' })[0]).toHaveAttribute(
+      'href',
+      '/me/timesheet',
+    );
+    view.unmount();
+
+    mockOffPaths.add('/me/timesheet');
+    renderWithRouter(<UserMenu />);
+    openMenu();
+    expect(screen.queryByRole('link', { name: 'Timesheet' })).not.toBeInTheDocument();
   });
 
   it('renders a durable "Trash" item linking to /settings/trash for a non-workspace-admin (#2184)', () => {

@@ -11,6 +11,12 @@ alone did not reproduce #2752, CPU contention did. `--retries=0` because a retry
 would convert a 1-of-5 failure into a pass. Blocking. It does not cover an
 unchanged spec destabilized by a source change; `web:e2e:flake-hunt` does.
 
+The job writes Playwright's output to `packages/web/soak-output.log` and prints it
+without the mock fixture's `[e2e mock] unmocked ...` warnings. An MR that touches
+~200 specs produced ~60k of those lines, which overflowed GitLab's 16 MB job-log
+cap before the line reporter printed a failure, leaving a red job with no readable
+cause. On failure the full log and `test-results/` are kept as artifacts for a week.
+
 ## `web:e2e:flake-hunt` (#3547)
 
 Scheduled only (the `SONAR_SCHEDULED` nightly), `allow_failure`, 45-minute job

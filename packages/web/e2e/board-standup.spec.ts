@@ -8,6 +8,12 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The standup walkthrough exists only on the v1 Board (docs/features/daily-standup).
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const PROJECT_ID = 'e2e-standup-0000-0000-0000-000000001278';
 const BASE_URL = `/projects/${PROJECT_ID}`;

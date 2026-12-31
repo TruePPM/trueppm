@@ -2,10 +2,15 @@ import { test, expect } from './fixtures/coverage';
 import type { Page } from './fixtures/coverage';
 import { DEFAULT_USER, setupCatchAll } from './fixtures/api-mocks';
 import { PID, setupFirstRun } from './fixtures/onboarding';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
- * Where keyboard focus goes from the rail's zero-project actions (#3134 `T11`). Only a
- * real browser shows this: jsdom keeps focus on a button that becomes disabled.
+ * Where keyboard focus goes from the actions a person with no projects is offered
+ * (#3134 `T11`). Only a real browser shows this: jsdom keeps focus on a button that becomes
+ * disabled.
+ *
+ * Shell v2 offers them on the `/home` empty state. The previous layout also offered them in
+ * its left rail, which has no v2 counterpart, so those specs pin v1.
  */
 
 const pj = (data: unknown, status = 200) => ({
@@ -15,7 +20,7 @@ const pj = (data: unknown, status = 200) => ({
 });
 
 /** A set-up workspace with no projects, until `arrive()` is called. */
-async function setupEmptyRail(page: Page) {
+async function setupEmptyWorkspace(page: Page) {
   await setupCatchAll(page);
   await setupFirstRun(page);
   let arrived = false;
@@ -26,13 +31,21 @@ async function setupEmptyRail(page: Page) {
     if (route.request().method() !== 'GET' || arrived) return route.fallback();
     await route.fulfill(pj({ count: 0, next: null, previous: null, results: [] }));
   });
+  // `/home` needs the real shape: the catch-all's bare list reads as a failed load.
+  await page.route('**/api/v1/me/work/**', (route) =>
+    route.fulfill(
+      pj({ results: [], next: null, previous: null, active_sprints: [], due_today_count: 0 }),
+    ),
+  );
   return {
-    rail: page.getByRole('navigation', { name: 'Workspace navigation' }),
     arrive: () => {
       arrived = true;
     },
   };
 }
+
+/** The previous layout's rail. */
+const rail = (page: Page) => page.getByRole('navigation', { name: 'Workspace navigation' });
 
 /** Hold the sample load open until the test answers it. */
 async function holdSampleLoad(page: Page) {
@@ -62,30 +75,32 @@ async function holdSampleLoad(page: Page) {
   return (status: number) => answer(status);
 }
 
-test.describe('rail zero-project actions keep keyboard focus', () => {
+test.describe('previous layout: the rail actions keep keyboard focus', () => {
   test('a failed demo load leaves focus on "Load a demo"', async ({ page }) => {
-    const { rail } = await setupEmptyRail(page);
+    await pinShellV1(page);
+    await setupEmptyWorkspace(page);
     const answer = await holdSampleLoad(page);
     await page.goto('/me/work');
 
-    await rail.getByRole('button', { name: 'Load a demo' }).focus();
+    await rail(page).getByRole('button', { name: 'Load a demo' }).focus();
     await page.keyboard.press('Enter');
-    const pending = rail.getByRole('button', { name: 'Loading demo…' });
+    const pending = rail(page).getByRole('button', { name: 'Loading demo…' });
     await expect(pending).toHaveAttribute('aria-disabled', 'true');
     await expect(pending).toBeFocused();
 
     answer(500);
-    await expect(rail.getByRole('button', { name: 'Load a demo' })).toBeFocused();
+    await expect(rail(page).getByRole('button', { name: 'Load a demo' })).toBeFocused();
   });
 
   test('a successful demo load hands focus to the page it opens', async ({ page }) => {
-    const { rail, arrive } = await setupEmptyRail(page);
+    await pinShellV1(page);
+    const { arrive } = await setupEmptyWorkspace(page);
     const answer = await holdSampleLoad(page);
     await page.goto('/me/work');
 
-    await rail.getByRole('button', { name: 'Load a demo' }).focus();
+    await rail(page).getByRole('button', { name: 'Load a demo' }).focus();
     await page.keyboard.press('Enter');
-    await expect(rail.getByRole('button', { name: 'Loading demo…' })).toBeFocused();
+    await expect(rail(page).getByRole('button', { name: 'Loading demo…' })).toBeFocused();
 
     arrive();
     answer(201);
@@ -94,10 +109,61 @@ test.describe('rail zero-project actions keep keyboard focus', () => {
   });
 
   test('creating from the modal, whose opener is gone, focuses the new page', async ({ page }) => {
-    const { rail, arrive } = await setupEmptyRail(page);
+    await pinShellV1(page);
+    const { arrive } = await setupEmptyWorkspace(page);
     await page.goto('/me/work');
 
-    await rail.getByRole('button', { name: '+ New project' }).focus();
+    await rail(page).getByRole('button', { name: '+ New project' }).focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: /New project/i });
+    await dialog.getByRole('textbox', { name: /^Name/ }).fill('Hangar refit');
+    arrive();
+    await dialog.getByRole('button', { name: /^Create/ }).click();
+
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(new RegExp(`/projects/${PID}`));
+    await expect(page.locator('#main-content')).toBeFocused();
+  });
+});
+
+test.describe('the /home actions keep keyboard focus', () => {
+  const demoButton = (page: Page) => page.getByRole('button', { name: 'Explore a demo project' });
+
+  test('a failed demo load leaves focus on "Explore a demo project"', async ({ page }) => {
+    await setupEmptyWorkspace(page);
+    const answer = await holdSampleLoad(page);
+    await page.goto('/home');
+
+    await demoButton(page).focus();
+    await page.keyboard.press('Enter');
+    const pending = page.getByRole('button', { name: 'Loading demo…' });
+    await expect(pending).toBeVisible();
+    await expect(pending).toBeFocused();
+
+    answer(500);
+    await expect(demoButton(page)).toBeFocused();
+  });
+
+  test('a successful demo load hands focus to the page it opens', async ({ page }) => {
+    const { arrive } = await setupEmptyWorkspace(page);
+    const answer = await holdSampleLoad(page);
+    await page.goto('/home');
+
+    await demoButton(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Loading demo…' })).toBeVisible();
+
+    arrive();
+    answer(201);
+    await expect(page).toHaveURL(new RegExp(`/projects/${PID}/board`));
+    await expect(page.locator('#main-content')).toBeFocused();
+  });
+
+  test('creating from the modal, whose opener is gone, focuses the new page', async ({ page }) => {
+    const { arrive } = await setupEmptyWorkspace(page);
+    await page.goto('/home');
+
+    await page.getByRole('button', { name: 'Create your first project' }).focus();
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: /New project/i });
     await dialog.getByRole('textbox', { name: /^Name/ }).fill('Hangar refit');

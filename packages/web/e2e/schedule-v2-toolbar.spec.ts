@@ -231,7 +231,7 @@ test.describe('shell v2 Schedule toolbar (#4796)', () => {
     const bar = toolbar(page);
     await expect(bar).toHaveAttribute('data-testid', 'schedule-toolbar-v2');
     await expect(bar.getByRole('button', { name: 'Filter' })).toBeVisible();
-    await expect(bar.getByRole('button', { name: /Add task/ })).toBeVisible();
+    await expect(bar.getByRole('button', { name: /Add item/ })).toBeVisible();
     await expect(
       bar.getByRole('button', { name: /^More schedule actions, \d+ items?$/ }),
     ).toBeVisible();
@@ -268,7 +268,7 @@ test.describe('shell v2 Schedule toolbar (#4796)', () => {
       previous = s;
       // Primary controls never fold.
       await expect(toolbar(page).getByRole('button', { name: 'Filter' })).toBeVisible();
-      await expect(toolbar(page).getByRole('button', { name: /Add task/ })).toBeVisible();
+      await expect(toolbar(page).getByRole('button', { name: /Add item/ })).toBeVisible();
       // A demoted command appears in exactly one place: the overflow, counted in its name.
       const inBar = await toolbar(page).getByRole('button', { name: 'Baseline' }).count();
       const trigger = toolbar(page).getByRole('button', { name: /^More schedule actions/ });
@@ -350,6 +350,35 @@ test.describe('shell v2 Schedule toolbar (#4796)', () => {
     await expect(page.getByRole('dialog')).toBeVisible();
   });
 
+  test('More switches Grid/Timeline and brings the How-to bar back (#4758)', async ({ page }) => {
+    await goto(page);
+    const more = toolbar(page).getByRole('button', { name: /^More schedule actions/ });
+    const pick = async (role: 'menuitemradio' | 'menuitemcheckbox', name: string) => {
+      await more.click();
+      await page.getByRole('menu').getByRole(role, { name, exact: true }).click();
+    };
+    const checked = async (role: 'menuitemradio' | 'menuitemcheckbox', name: string) => {
+      await more.click();
+      const state = await page
+        .getByRole('menu')
+        .getByRole(role, { name, exact: true })
+        .getAttribute('aria-checked');
+      await page.keyboard.press('Escape');
+      return state;
+    };
+
+    await pick('menuitemradio', 'Timeline');
+    expect(await checked('menuitemradio', 'Timeline')).toBe('true');
+    // The stored choice is not stuck: Grid comes back from the same menu.
+    await pick('menuitemradio', 'Grid');
+    expect(await checked('menuitemradio', 'Grid')).toBe('true');
+
+    await pick('menuitemcheckbox', 'How-to bar');
+    expect(await checked('menuitemcheckbox', 'How-to bar')).toBe('false');
+    await pick('menuitemcheckbox', 'How-to bar');
+    expect(await checked('menuitemcheckbox', 'How-to bar')).toBe('true');
+  });
+
   test('demoting the focused control moves focus to More and says where it went', async ({
     page,
   }) => {
@@ -413,17 +442,20 @@ test.describe('shell v2 Schedule toolbar (#4796)', () => {
     await expect(outline(page).getByText('Migration tooling')).toHaveCount(0);
   });
 
-  test('chips fold to "+N more" before the ladder spends a rung', async ({ page }) => {
+  test('chips fold to "+N more" before any control changes shape', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await goto(page);
     await expect(toolbar(page)).toBeVisible({ timeout: 10_000 });
-    const atRest = await step(page);
     await page.goto(
       `${new URL(page.url()).pathname}?critical=1&blocked=1&due=overdue&status=NOT_STARTED,IN_PROGRESS,REVIEW,COMPLETE`,
     );
     await expect(toolbar(page).getByRole('button', { name: 'Filter, 7 active' })).toBeVisible();
     await expect(toolbar(page).getByRole('button', { name: /^\+\d more/ })).toBeVisible();
-    expect(await step(page)).toBe(atRest);
+    // The folded chips still need room, so the bar may spend the two rungs that only shorten
+    // the Add item sentence (rule 343). No control changes shape or leaves the bar.
+    expect(await step(page)).toBeLessThanOrEqual(2);
+    await expect(toolbar(page).getByRole('group', { name: 'Timeline zoom' })).toBeVisible();
+    await expect(toolbar(page).getByRole('button', { name: 'Today' })).toBeVisible();
     for (const width of [1440, 1280, 1024, 768]) {
       await page.setViewportSize({ width, height: 900 });
       await expect.poll(() => clipped(page), { message: `nothing clips at ${width}` }).toEqual([]);

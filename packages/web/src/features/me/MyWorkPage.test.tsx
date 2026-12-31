@@ -10,7 +10,9 @@ import { MyWorkPage } from './MyWorkPage';
 vi.mock('./MyWorkEmptyState', () => ({ MyWorkEmptyState: () => <p>empty state</p> }));
 vi.mock('./LandingContextHint', () => ({ LandingContextHint: () => null }));
 vi.mock('./LandingPrimaryUsePrompt', () => ({ LandingPrimaryUsePrompt: () => null }));
-vi.mock('./MyProjectsHealthSummary', () => ({ MyProjectsHealthSummary: () => null }));
+vi.mock('./MyProjectsHealthSummary', () => ({
+  MyProjectsHealthSummary: () => <p>health summary</p>,
+}));
 vi.mock('./ReconfirmHealthNotice', () => ({ ReconfirmHealthNotice: () => null }));
 vi.mock('./MyCommitmentRequestsPanel', () => ({ MyCommitmentRequestsPanel: () => null }));
 vi.mock('@/features/pwa/OfflineChangesPanel', () => ({ OfflineChangesPanel: () => null }));
@@ -24,7 +26,11 @@ vi.mock('@/hooks/useTimeEntry', () => ({
   useTimeRollup: () => ({ todayMinutes: 0, weekMinutes: 0 }),
 }));
 
-const work = vi.hoisted(() => ({ isLoading: false, error: null as Error | null }));
+const work = vi.hoisted(() => ({
+  isLoading: false,
+  error: null as Error | null,
+  snapshotSavedAt: null as number | null,
+}));
 vi.mock('@/features/pwa/useMyWorkWithOfflineSnapshot', () => ({
   useMyWorkWithOfflineSnapshot: () => ({
     data: undefined,
@@ -34,7 +40,7 @@ vi.mock('@/features/pwa/useMyWorkWithOfflineSnapshot', () => ({
     hasNextPage: false,
     isFetchingNextPage: false,
     fetchNextPage: vi.fn(),
-    snapshotSavedAt: null,
+    snapshotSavedAt: work.snapshotSavedAt,
     offlineWithoutSnapshot: false,
   }),
 }));
@@ -54,12 +60,29 @@ describe('MyWorkPage getting-started row', () => {
   afterEach(() => localStorage.clear());
 
   it('is on My Work in the v1 shell only; shell v2 has it on /home', () => {
+    setFeatureFlag(SHELL_V2_FLAG, false);
     const v1 = renderPage();
     expect(screen.getByTestId('phone-row')).toBeInTheDocument();
     v1.unmount();
     setFeatureFlag(SHELL_V2_FLAG, true);
     renderPage();
     expect(screen.queryByTestId('phone-row')).toBeNull();
+  });
+});
+
+describe('MyWorkPage showing the saved offline copy', () => {
+  afterEach(() => {
+    work.snapshotSavedAt = null;
+  });
+
+  it('keeps the health summary for live data and drops it beside the saved copy', () => {
+    const live = renderPage();
+    expect(screen.getByText('health summary')).toBeInTheDocument();
+    live.unmount();
+    work.snapshotSavedAt = Date.parse('2026-11-30T10:00:00Z');
+    renderPage();
+    expect(screen.getByTestId('my-work-offline-copy')).toBeInTheDocument();
+    expect(screen.queryByText('health summary')).toBeNull();
   });
 });
 

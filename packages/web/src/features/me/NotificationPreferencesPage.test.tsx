@@ -77,6 +77,21 @@ beforeEach(() => {
 });
 
 describe('NotificationPreferencesPage', () => {
+  it.each([
+    ['loading', true, null],
+    ['failed', false, new Error('boom')],
+  ])('names the page while %s', (_state, isLoading, error) => {
+    useNotificationPreferences.mockReturnValue({ preferences: [], isLoading, error });
+    render(
+      <MemoryRouter>
+        <NotificationPreferencesPage />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Notification preferences' }),
+    ).toBeInTheDocument();
+  });
+
   it('toggles Do Not Disturb via an instant PATCH (no save bar)', () => {
     useNotificationPreferences.mockReturnValue({
       preferences: PREFERENCES,

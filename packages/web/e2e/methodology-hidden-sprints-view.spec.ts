@@ -228,7 +228,11 @@ test.describe('A methodology-hidden view reached by direct URL (#2619)', () => {
     await setupCommon(page, []);
     await page.goto(BASE_URL);
 
-    await expect(page.getByText(/Sprints aren't part of this project's workflow/i)).toBeVisible();
+    await expect(
+      page.getByRole('heading', {
+        name: /Sprints aren't part of this project's workflow/i,
+      }),
+    ).toBeVisible();
     await expect(page.getByText(/No sprints yet/i)).not.toBeVisible();
     // The empty state's CTA is gone; the header's persistent "Plan next sprint"
     // action is untouched (it is not the defect this issue reports).
@@ -288,7 +292,11 @@ test.describe('A methodology-hidden view reached by direct URL (#2619)', () => {
 
     // Positive signals first: absence assertions are vacuous until the page has
     // demonstrably rendered with the role already resolved.
-    await expect(page.getByText(/Sprints aren't part of this project's workflow/i)).toBeVisible();
+    await expect(
+      page.getByRole('heading', {
+        name: /Sprints aren't part of this project's workflow/i,
+      }),
+    ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Go to Schedule' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Change methodology' })).toHaveCount(0);
     await expect(page.getByText(/switch the methodology in Settings/i)).toHaveCount(0);

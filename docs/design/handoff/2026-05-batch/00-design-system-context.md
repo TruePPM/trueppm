@@ -1,6 +1,7 @@
 # Design system context
 
-> ⚠️ **Superseded by [`docs/design/v2-golden-standard.md`](../../v2-golden-standard.md) ([ADR-0126](../../../adr/0126-design-system-v2-surface-model.md)).**
+> ⚠️ **Superseded by [`docs/design/v2-golden-standard.md`](../../v2-golden-standard.md) ([ADR-0126](../../../adr/0126-design-system-v2-golden-standard.md)),
+> which now describes the v1 shell only. For new UI see [ADR-1298](../../../adr/1298-shell-v2-where-vs-how.md).**
 > The tokens below are the pre-v2 values, including a retired green primary.
 > Kept for historical context only; do not reconcile code to them.
 

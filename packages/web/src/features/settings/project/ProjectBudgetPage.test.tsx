@@ -84,8 +84,9 @@ beforeEach(() => {
 
 describe('ProjectBudgetPage', () => {
   it('claims the Overview comparison only for the shell that draws it', async () => {
+    setFeatureFlag('shell_v2', false);
     const { unmount } = renderPage();
-    expect(await screen.findByText(/With the shell v2 preview on, the Overview/)).toBeVisible();
+    expect(await screen.findByText(/In the new layout, the Overview/)).toBeVisible();
     unmount();
     setFeatureFlag('shell_v2', true);
     renderPage();

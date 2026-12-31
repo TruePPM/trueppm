@@ -11,6 +11,10 @@ week. Whichever you use, the same entry shows up in the others — stop a timer 
 appears in today's grid cell immediately; log time from the grid and it counts toward the same
 task total the timer would show.
 
+With the new layout, which 0.5 will make the default, the top bar will have no **Log time**
+button. The same quick-log form will open from **Log time…** in the **⌘K** palette or in your
+account menu, and a running timer's chip will sit beside the status pill.
+
 ## The running timer
 
 A **timer chip** appears in the TopBar's right cluster — but only while a timer is running; the
@@ -74,7 +78,8 @@ to log time on it, and it will be disabled in the read-only demo.
 ## The weekly grid
 
 Open the grid from **Timesheet** in the sidebar's Personal group, or go straight to
-`/me/timesheet`. Where the timer and quick-log capture single entries fast, the grid is where you
+`/me/timesheet`. In the new layout (the default from 0.5), which has no sidebar,
+**Timesheet** will be in your account menu. Where the timer and quick-log capture single entries fast, the grid is where you
 fill gaps and submit at the end of the week — every project and task you logged against, laid out
 Monday to Sunday.
 

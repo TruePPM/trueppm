@@ -15,6 +15,7 @@
  * could fetch that chunk first.
  */
 import { test, expect, type Page } from './fixtures/coverage';
+import { railNav, statusSlot } from './fixtures/shell2';
 import { setupAuth, setupCatchAll } from './fixtures';
 
 const PROJECT_ID = 'e2e-crash-00000000-0000-0000-0000-000000002834';
@@ -142,6 +143,15 @@ async function setup(page: Page): Promise<void> {
   );
 }
 
+/** Client-side navigation to the Timesheet, whose one route in is the account menu. */
+async function openTimesheet(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /^Account/ }).click();
+  await page
+    .getByRole('dialog', { name: 'User menu' })
+    .getByRole('link', { name: 'Timesheet' })
+    .click();
+}
+
 test.describe('Route error with queued offline writes (#2834)', () => {
   test('a crashed route keeps the shell, and Reload confirms before discarding writes', async ({
     page,
@@ -160,24 +170,23 @@ test.describe('Route error with queued offline writes (#2834)', () => {
     // persistent PWA outbox offline (ADR-1523 §6), which a reload does not lose.
     await context.setOffline(true);
     await page.getByRole('button', { name: 'Start timer on Log Tuesday hours' }).click();
-    await expect(page.getByRole('button', { name: /Offline\. 1 change pending/i })).toBeVisible();
+    await expect(statusSlot(page)).toHaveAttribute('data-kind', 'offline');
+    await expect(statusSlot(page)).toContainText('Offline · 1 change pending');
 
     // Client-side navigation (never page.goto — a document load would wipe the
     // queue) to a route whose chunk has not been fetched. Offline, that dynamic
     // import fails and the route throws.
-    await page.getByRole('link', { name: 'Timesheet' }).click();
+    await openTimesheet(page);
 
     // The branded boundary replaces the route body…
     const errorSurface = page.getByRole('alert');
     await expect(errorSurface).toBeVisible();
     await expect(page.getByRole('heading', { name: "Couldn't finish loading" })).toBeVisible();
 
-    // …and the shell survives: the sidebar is still there to navigate away with,
+    // …and the shell survives: the rail is still there to navigate away with,
     // which is what keeps PendingWritesGuard mounted (#2834).
-    const sidebar = page.getByRole('complementary', { name: 'Primary navigation' });
-    await expect(sidebar).toBeVisible();
-    await expect(sidebar.getByRole('link', { name: 'My Work', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Offline\. 1 change pending/i })).toBeVisible();
+    await expect(railNav(page).getByRole('link', { name: 'Home' })).toBeVisible();
+    await expect(statusSlot(page)).toContainText('Offline · 1 change pending');
 
     // Marker that only survives if the document is never reloaded.
     await page.evaluate(() => {
@@ -216,7 +225,7 @@ test.describe('Route error with queued offline writes (#2834)', () => {
 
     // Same forced chunk failure, but no write was ever made.
     await context.setOffline(true);
-    await page.getByRole('link', { name: 'Timesheet' }).click();
+    await openTimesheet(page);
     await expect(page.getByRole('heading', { name: "Couldn't finish loading" })).toBeVisible();
 
     await page.getByRole('button', { name: 'Reload', exact: true }).click();

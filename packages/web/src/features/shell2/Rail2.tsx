@@ -8,6 +8,7 @@ import { useProgramId } from '@/hooks/useProgramId';
 import { programPath, projectPath } from '@/lib/refPath';
 import { ArrowLeftIcon, ArrowRightIcon, LogoMark } from '@/components/Icons';
 import { UserMenu } from '@/features/shell/UserMenu';
+import { useCommandPaletteStore } from '@/stores/commandPaletteStore';
 import { Tooltip } from '@/components/Tooltip';
 import { resolveRailItems, type RailItem } from './railItems';
 import { WorkFlyout } from './WorkFlyout';
@@ -115,6 +116,8 @@ export function Rail2({ collapsed, canExpand }: Rail2Props) {
   const projectId = useProjectId();
   const programId = useProgramId();
   const toggleSidebar = useShellStore((s) => s.toggleSidebar);
+  const openQuickLog = useCommandPaletteStore((s) => s.openQuickLog);
+  const logTimeOff = useCapabilities().isPathOff('/me/timesheet');
   const intent = useIntentPrefetch();
 
   const { isPathOff } = useCapabilities();
@@ -225,7 +228,7 @@ export function Rail2({ collapsed, canExpand }: Rail2Props) {
       <div
         className={`mt-auto flex h-11 items-center gap-2.5 px-1 ${collapsed ? 'justify-center px-0' : ''}`}
       >
-        <UserMenu />
+        <UserMenu onLogTime={logTimeOff ? undefined : openQuickLog} />
         {!collapsed && user && (
           <span className="flex min-w-0 flex-col leading-4" aria-hidden="true">
             <span className="truncate text-sm font-medium">{user.display_name}</span>

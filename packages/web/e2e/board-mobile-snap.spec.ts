@@ -9,6 +9,12 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 phone snap scroll. v2's status tabs: board-v2.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const FIXTURE_PROJECT_ID = 'e2e-mboard-0000-0000-0000-000000000010';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}`;

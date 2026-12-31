@@ -87,7 +87,7 @@ test.describe('first-run setup, start to finish', () => {
     expect(captures.sampleLoads).toHaveLength(1);
     // Which project to open lives in the page, so after a reload setup ends at the front page.
     await page.getByRole('button', { name: 'Open my workspace' }).click();
-    await expect(page).toHaveURL(/\/me\/work/);
+    await expect(page).toHaveURL(/\/home$/);
   });
 });
 

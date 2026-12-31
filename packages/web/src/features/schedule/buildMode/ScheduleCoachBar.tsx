@@ -64,6 +64,8 @@ interface Props {
   onShowCheatsheet: () => void;
   /** Where focus goes if the bar unmounts while holding it. */
   focusFallbackRef?: RefObject<HTMLElement | null>;
+  /** The menu that brings the bar back, as the reader sees it named. */
+  restoreFrom?: string;
 }
 
 /**
@@ -106,7 +108,13 @@ interface Props {
  * back for a planner who never hid it, and the Display-menu checkbox keeps
  * meaning what it says.
  */
-export function ScheduleCoachBar({ onDismiss, onShowCheatsheet, focusFallbackRef }: Props) {
+export function ScheduleCoachBar({
+  onDismiss,
+  onShowCheatsheet,
+  focusFallbackRef,
+  restoreFrom = 'Display options',
+}: Props) {
+  const dismissLabel = `Hide the how-to bar — bring it back from ${restoreFrom}`;
   // The bar also unmounts without being dismissed: a collaborator deleting the
   // last row takes it away (`T4`).
   const barRef = useFocusHandoff(() => focusFallbackRef?.current?.focus());
@@ -164,13 +172,13 @@ export function ScheduleCoachBar({ onDismiss, onShowCheatsheet, focusFallbackRef
       <span className="flex-1" />
       {/* Icon-only: Tooltip surfaces the aria-label (#2454, rule 287);
           describe={false} since it would otherwise restate the label. */}
-      <Tooltip content="Hide the how-to bar — bring it back from Display options" describe={false}>
+      <Tooltip content={dismissLabel} describe={false}>
         <button
           type="button"
           onClick={onDismiss}
           // Says where it went, because a control that vanishes with no route back
           // is the defect this bar is replacing.
-          aria-label="Hide the how-to bar — bring it back from Display options"
+          aria-label={dismissLabel}
           className="shrink-0 text-neutral-text-secondary hover:text-neutral-text-primary
             focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1 rounded-control"
         >

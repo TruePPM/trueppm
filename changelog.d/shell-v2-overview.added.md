@@ -1,0 +1,1 @@
+The new layout puts a **Draft** mark on every project view, with **Commit plan**. Its project Overview shows the reported health and its note beside what the schedule says, **Set** or **Change commitment**, the list of items needing attention, and the import history. Links that run a forecast now open the Forecast page.

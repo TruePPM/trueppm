@@ -21,7 +21,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { setupTaskStore } from './fixtures/task-store';
-import { expectV2Mode } from './fixtures/schedule-mode';
+import { expectScheduleMode } from './fixtures/schedule-mode';
 import { setupUnscheduled, unscheduledAnswer } from './fixtures/unscheduled';
 
 const PROJECT_ID = 'e2e-demo-00000000-0000-0000-0000-000000004050';
@@ -194,7 +194,6 @@ test.describe('Demo landing — the marker, no bar (#4502)', () => {
     // The four strips #4050 removed stay gone.
     await expect(page.getByRole('option', { name: /Performance tuning/ })).toBeVisible();
     await expect(page.getByRole('note', { name: 'This is sample data' })).toHaveCount(0);
-    await expect(page.getByRole('region', { name: 'Schedule forecast' })).toHaveCount(0);
     await expect(page.getByText(/dates changed/i)).toHaveCount(0);
   });
 
@@ -295,7 +294,7 @@ test.describe('Demo landing — Read mode (#4050 A6)', () => {
     await expect(page.getByRole('option', { name: /Performance tuning/ })).toBeVisible();
 
     // Shell v2 states the mode in the More menu (no chip).
-    await expectV2Mode(page, 'read');
+    await expectScheduleMode(page, 'read');
 
     // And the mode is real, not just labelled: Read withholds the authoring
     // apparatus rather than dimming it (web rule 302, #3748). "+ Item" is
@@ -355,7 +354,7 @@ test.describe('Demo landing — phone unscheduled line (#4069)', () => {
 });
 
 test.describe('Demo landing — negative control: a normal install is unchanged', () => {
-  test('keeps the sample strip, the docked forecast bar and Author mode', async ({ page }) => {
+  test('keeps the sample strip and Author mode', async ({ page }) => {
     await landing(page, false);
     await page.goto(URL);
     await expect(page.getByRole('option', { name: /Performance tuning/ })).toBeVisible();
@@ -368,6 +367,6 @@ test.describe('Demo landing — negative control: a normal install is unchanged'
     await expect(page.getByRole('note', { name: 'This is sample data' })).toBeVisible();
 
     // Author remains the default mode on a normal install.
-    await expect(page.getByTestId('schedule-mode-chip')).toContainText(/Author/i);
+    await expectScheduleMode(page, 'author');
   });
 });

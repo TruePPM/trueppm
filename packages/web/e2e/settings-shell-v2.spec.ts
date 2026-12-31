@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
 import { expectNoA11yViolations } from './fixtures/a11y';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * Shell v2 Settings restyle (#4800) behind `?ff=shell_v2`: the dirty-state save bar
@@ -154,6 +155,7 @@ test.describe('Settings under shell v2 (#4800)', () => {
   });
 
   test('v1 (flag off) has no Personal segment', async ({ page }) => {
+    await pinShellV1(page);
     await setup(page);
     await page.goto(`/projects/${PROJECT_ID}/settings/general`);
     await expect(page.getByRole('button', { name: 'Workspace', exact: true })).toBeVisible();

@@ -7,6 +7,7 @@ import {
   LANDING_FALLBACK_NOTICE_SEEN_KEY,
   LANDING_PROMPT_SEEN_KEY,
 } from './landing';
+import { pinShellV1 } from '@/test/pinShellV1';
 
 const useCurrentUser = vi.fn();
 
@@ -33,6 +34,9 @@ beforeEach(() => {
   localStorage.setItem(LANDING_PROMPT_SEEN_KEY, '1');
   useCurrentUser.mockReset();
 });
+
+// After the clear above, so the pin survives it. The hint is v1 only.
+pinShellV1();
 
 describe('resolveLandingHint — seen-key gating (ADR-0129, #1181)', () => {
   it('shows role_policy when not yet seen for this intent', () => {
@@ -102,5 +106,15 @@ describe('LandingContextHint — render + dismiss', () => {
     useCurrentUser.mockReturnValue(userWith('preference', 'my_work', 'my_work'));
     const { container } = renderWithRouter(<LandingContextHint />);
     expect(container.querySelector('[role="status"]')).toBeNull();
+  });
+});
+
+describe('LandingContextHint under shell v2 (ADR-1774 §4)', () => {
+  beforeEach(() => localStorage.removeItem('trueppm.featureFlags'));
+
+  it.each(['role_policy', 'fallback'])('renders nothing for a %s landing', (resolvedBy) => {
+    useCurrentUser.mockReturnValue(userWith(resolvedBy, 'my_work', 'project_overview'));
+    renderWithRouter(<LandingContextHint />);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

@@ -13,6 +13,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { setupScheduleColumns } from './fixtures/shell2';
 import { setupTaskStore } from './fixtures/task-store';
 
 const PROJECT_ID = 'e2e-class-0000-0000-0000-000000002736';
@@ -57,6 +58,10 @@ function row(
   };
 }
 
+// The gate's own chip in the Mode column: a gate is not a mode of work, so it is never
+// blank, and it is the only chip a plan in the default mode carries.
+const GATE_CHIP = '◆ Milestone';
+
 // Phase 4 with three children, one of which is a gate. Mirrors the design
 // handoff's case 04: 4.1 keeps a gated override, 4.2/4.3 go sprint-driven,
 // and the gate must survive untouched.
@@ -79,6 +84,8 @@ const TASKS = [
 
 test.describe('Hybrid classification — declare it once, then see it (#2736/#2737)', () => {
   test.beforeEach(async ({ page }) => {
+    // The chips under test sit in the Mode column, which shell v2 drops in a narrow window.
+    await setupScheduleColumns(page, ['mode']);
     await setupAuth(page);
     await setupCatchAll(page);
     await setupApiMocks(page, {
@@ -195,7 +202,7 @@ test.describe('Hybrid classification — declare it once, then see it (#2736/#27
     const phase = page.getByRole('row').filter({ hasText: 'Build & integration' });
     await expect(phase.getByTestId('mode-chip')).toHaveText('◷ Scrum');
     const gate = page.getByRole('row').filter({ hasText: 'Integration gate' });
-    await expect(gate.getByTestId('mode-chip')).toHaveCount(0);
+    await expect(gate.getByTestId('mode-chip')).toHaveText(GATE_CHIP);
   });
 
   // #3040: the canvas is aria-hidden, so the overlay's option IS the timeline's
@@ -232,7 +239,7 @@ test.describe('Hybrid classification — declare it once, then see it (#2736/#27
     // must not carry 400 identical marks.
     await page.goto(BASE_URL);
     await expect(page.getByText('Build & integration')).toBeVisible();
-    await expect(page.getByTestId('mode-chip')).toHaveCount(0);
+    await expect(page.getByTestId('mode-chip')).toHaveText([GATE_CHIP]);
     await expect(page.getByTestId('mode-gutter')).toHaveCount(0);
     await expect(page.getByTestId('mode-foot-line')).toHaveText(
       "A blank Mode cell means Waterfall, this project's default.",
@@ -293,7 +300,7 @@ test.describe('Hybrid classification — declare it once, then see it (#2736/#27
     await expect(page.getByTestId('classification-apply')).toHaveText('Apply to subtree');
     // The popover stays open holding the reason, and nothing pretends a write landed.
     await expect(page.getByTestId('classification-popover')).toBeVisible();
-    await expect(page.getByTestId('mode-chip')).toHaveCount(0);
+    await expect(page.getByTestId('mode-chip')).toHaveText([GATE_CHIP]);
   });
 
   test('subtree_too_large renders the counts it refused on', async ({ page }) => {
@@ -335,7 +342,7 @@ test.describe('Hybrid classification — declare it once, then see it (#2736/#27
     await expect(page.getByTestId('classification-popover')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('classification-popover')).toHaveCount(0);
-    await expect(page.getByTestId('mode-chip')).toHaveCount(0);
+    await expect(page.getByTestId('mode-chip')).toHaveText([GATE_CHIP]);
   });
 });
 
@@ -354,6 +361,7 @@ test.describe('Hybrid classification — declare it once, then see it (#2736/#27
  */
 test.describe('Classification undo — withheld when the server says the role cannot (#3304)', () => {
   test.beforeEach(async ({ page }) => {
+    await setupScheduleColumns(page, ['mode']);
     await setupAuth(page);
     await setupCatchAll(page);
     // A Member, stated on BOTH payloads because the client reads two (#3357). The

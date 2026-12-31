@@ -1747,7 +1747,13 @@ export function BoardView() {
   useEffect(() => {
     setChangesetSurface('board');
   }, []);
-  const { columns: rawColumns, save: saveBoardConfig } = useBoardConfig(projectIdOrNull);
+  const {
+    columns: rawColumns,
+    save: saveBoardConfig,
+    isLoading: boardConfigLoading,
+    loadFailed: boardConfigFailed,
+    retry: retryBoardConfig,
+  } = useBoardConfig(projectIdOrNull);
   const { tasks, isLoading, error } = useScheduleTasks();
   // Board-local transient notices (web rule 183). Two writers, both ephemeral and
   // both about the drop that just happened: the scope-injection notice (#1140 — a
@@ -2375,6 +2381,9 @@ export function BoardView() {
   // the single source both the lanes and the drop path read, so a drop can
   // never disagree with what was drawn (#2947).
   const laneIndex = useMemo(() => buildLaneIndex(committedTasks), [committedTasks]);
+  // `laneIndex` places only the cards on the grid. A backlog card has a lane too, and it
+  // decides whether a drop or "File under…" moves the card or only changes its status.
+  const laneIndexAll = useMemo(() => buildLaneIndex(tasks ?? []), [tasks]);
   // Narrowed to just the crumb so the context value changes only when a card's
   // containing phase changes, not on every lane recompute.
   const laneCrumbs = useMemo(() => {
@@ -2855,7 +2864,7 @@ export function BoardView() {
       // container: a card parented to `2.3 Electrical` renders in lane `2`, so
       // keying on parentId would read a drop back onto its own lane as a
       // re-parent and flatten it out of `2.3` (#2947).
-      const currentLaneId = laneIndex.get(task.id)?.laneId ?? ROOT_LANE_ID;
+      const currentLaneId = laneIndexAll.get(task.id)?.laneId ?? ROOT_LANE_ID;
       const phaseChanged = groupMode === 'phase' && newPhaseId !== currentLaneId;
       // Sprint view drag-to-assign (#429): dropping a card into a phase while
       // scoped to a PLANNED/ACTIVE sprint it isn't yet in assigns it to that
@@ -2924,7 +2933,7 @@ export function BoardView() {
       groupMode,
       guardWipThenMove,
       iterationLabel,
-      laneIndex,
+      laneIndexAll,
       projectId,
       readOnly,
       selectedSprint,
@@ -3085,17 +3094,20 @@ export function BoardView() {
     (task: Task, targetId: string) => {
       if (readOnly || !projectId) return;
       const assignSprintId = sprintAssignTarget(selectedSprint, task);
+      // Re-parent only out of the lane the card is in, as a drag does (#2947): filing it
+      // under its own lane must not flatten it out of a nested container.
+      const currentLaneId = laneIndexAll.get(task.id)?.laneId ?? ROOT_LANE_ID;
       updateStatus.mutate({
         projectId,
         taskId: task.id,
         status: 'NOT_STARTED',
-        parentId: targetId,
+        ...(targetId !== currentLaneId ? { parentId: targetId } : {}),
         ...(assignSprintId ? { sprintId: assignSprintId } : {}),
       });
       const targetName = phaseNameMap.get(targetId) ?? 'the project';
       announce(`${task.name} filed under ${targetName} and moved to To Do`);
     },
-    [announce, phaseNameMap, projectId, readOnly, selectedSprint, updateStatus],
+    [announce, laneIndexAll, phaseNameMap, projectId, readOnly, selectedSprint, updateStatus],
   );
 
   // Quick capture from the backlog rail (#1973): the intake inbox's primary
@@ -3529,7 +3541,19 @@ export function BoardView() {
             }
             evmMode={evmMode}
             onEvmChange={setEvmMode}
-            onOpenColumns={() => setShowSettings(true)}
+            onOpenColumns={() => {
+              // Saving writes every column, so the panel never opens on the stand-in defaults.
+              if (boardConfigLoading) {
+                toast.info("Still loading this board's columns — try again in a moment.");
+                return;
+              }
+              if (boardConfigFailed) {
+                retryBoardConfig();
+                toast.error("Couldn't load this board's columns — try again.");
+                return;
+              }
+              setShowSettings(true);
+            }}
             onOpenCheatsheet={() => setShowCheatsheet(true)}
             onOpenTrash={projectId ? () => setTaskTrashOpen(true) : undefined}
             onShare={canShareBoard && projectId ? () => setShareOpen(true) : undefined}

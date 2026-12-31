@@ -1,11 +1,16 @@
 ---
 title: Evaluation guide
 description: Verify every 0.3 capability in about 30 minutes using the bundled sample programs — which sample, which login, which screen, and what to expect.
+documentedFor: "0.5"
 ---
 
 :::note[Added in 0.3]
 This guide covers the 0.3 feature set, available since the `0.3.0-alpha.1`
 pre-release (Jun 28, 2026). See the [roadmap](/overview/roadmap/).
+:::
+
+:::note[Ships in 0.5]
+The paths on this page follow the 0.5 shell. In the current release a project's views are in the left rail under the **Plan**, **Deliver** and **Track** groups, you switch project or program from the top bar, and the forecast is a bar along the bottom of the Schedule with **Details ›** for the distribution and the top drivers. The Schedule commands these paths find under **More** are under **Actions** there.
 :::
 
 This page is for someone evaluating TruePPM — or a reviewer doing a release
@@ -145,27 +150,26 @@ before you start clicking:
 
 ![My Work for a team member on the Atlas sample: needs-attention and sprint tiles, today's blocked task, the ship-date forecast, and the active sprint](../../../assets/screenshots/my-work.webp)
 
-- **Views live in the left navigation rail**, not in top-bar tabs. Within a
-  project they are grouped **Plan** (Schedule, Grid, Calendar) · **Deliver**
-  (Backlog, Sprints, Board) · **Track** (Dashboard, Today, Risks, Reports,
-  Activity, Assets), followed by a ruled-off **Workspace** band pinned to the
-  bottom holding **Team** and **Settings**. A view you do not see is hidden by the
-  project's methodology — an agile project has no Schedule or Calendar by default,
-  and no **Deliver** band exists on a waterfall project.
-- **The top bar** carries the `Program › Project` location switcher on the left
-  and the health / sync / notifications / user cluster on the right.
+- **A project's views are tabs in its header**, not rows in the left rail:
+  **Overview**, **Plan** (Schedule, Grid, Calendar), **Deliver** (Board, Sprints,
+  Backlog), **Risks** and **People**, then **More** (Today, Reports, Activity,
+  Assets, Settings). Methodology decides which layouts exist: an agile project has
+  no Calendar, and its **Plan** tab opens on Grid with Schedule one click away; a
+  waterfall project has no Sprints or Backlog, so **Deliver** holds only the Board.
+  **People** shows for the Resource Manager role and above. A program's header is
+  **Overview**, **Plan** (Schedule), **Deliver** (Backlog), **People** and **More**.
+- **The left rail** holds the places: Home, Inbox, **Work** (where you open a
+  program or project), People and **Agents**, with your account menu at the bottom.
+- **The top bar** carries the `Program › Project` breadcrumb, sync status and ⌘K.
 - **⌘K** opens the command palette — the fastest way to jump to a view or find a
   task by name if a walkthrough step names something you cannot spot.
-- **The forecast is a docked bar, not a modal.** On the Schedule view, the
-  **Forecast** strip sits along the bottom with the P50/P80/P95 chips and
-  **Details ›** for the full distribution. It also states when the forecast was
-  last run. **Rerun** appears beside that stamp whenever the server reports the
-  forecast no longer describes the current plan — after any edit to the project,
-  after a schedule recompute, or once the run is more than a week old. Because
-  that judgment is made on the server rather than tracked in your browser
-  session, it survives a page reload and picks up a teammate's edits as readily
-  as your own. To force a run when the forecast *is* current, use **Rerun
-  forecast** on the project Overview.
+- **The forecast is in the project header.** The header shows the P80 date and
+  when it was computed; **Forecast** beside it opens P50/P80/P95, the distribution
+  of finish dates and **Run forecast**, and says so when the forecast no longer
+  describes the current plan. **What's holding the date** on that page ranks the
+  tasks that move the finish (the forecast a sample is seeded with carries no
+  ranking until you run one). To trace the P80 date itself, open an
+  unfinished task on **Plan → Schedule** and select **What drives the P80 date?**.
 
 ## The funnel map — install to your own first output
 
@@ -192,10 +196,10 @@ to **API**.
 | Create your own waterfall project | Start sheet → **New project** → Waterfall | UI |
 | Build a WBS: phases, tasks, milestones | [Schedule Build Mode](/features/schedule-build-mode/) | UI *(opt-in toggle on 0.3, on by default from 0.4)* |
 | Wire dependencies (all four types, lag) | Right-click a row → **Add dependency** | UI |
-| Capture a baseline | [Baselines](/features/baselines/) — **Actions** → **Capture baseline** | **UI from 0.4**; API-only on 0.3 |
+| Capture a baseline | [Baselines](/features/baselines/) — Schedule **More** → **Capture baseline** (**Actions** on 0.4) | **UI from 0.4**; API-only on 0.3 |
 | Set the status date so forecasts anchor on your data | Project settings → General → **Status date** | **UI from 0.4**; API-only (`PATCH /projects/{id}/`) on 0.3 |
-| Run Monte Carlo and read P50/P80/P95 | Schedule → **Forecast** bar | UI |
-| Hand the plan to a stakeholder | Schedule toolbar → **Export PDF** | UI |
+| Run Monte Carlo and read P50/P80/P95 | Project header → **Forecast** → **Run forecast** (0.4: the Schedule's **Forecast** bar) | UI |
+| Hand the plan to a stakeholder | Schedule toolbar → **More** → **Export PDF…** (0.4: **Export PDF**) | UI |
 
 Until this MR, the step from "create your own project" to "a WBS with phases and
 milestones" had no UI walkthrough anywhere in the docs — [quickstart.md](/getting-started/quickstart/)'s
@@ -249,10 +253,10 @@ name if you would rather not read URLs.
 
 | Capability | Sample · persona | Look here | Expect |
 |---|---|---|---|
-| Sprint lifecycle & burndown | Aurora · `aurora-priya` | Rail **Deliver → Sprints** (`/projects/:id/sprints`) → switch to a closed sprint (1 or 2) | A real downward curve with day-by-day points, not a single number |
+| Sprint lifecycle & burndown | Aurora · `aurora-priya` | **Deliver → Sprints** (`/projects/:id/sprints`) → switch to a closed sprint (1 or 2) | A real downward curve with day-by-day points, not a single number |
 | Velocity trend with a range | Aurora · `aurora-priya` | Same page — right column of the metrics row, bottom half | A 20 → 27 ramp across the closed sprints, with a forecast spread |
 | Sprint goal verdict | Aurora · `aurora-priya` | Same page — header of a closed sprint | Sprint 1 reads **Partially met** (20 of 26), Sprint 2 **Met** |
-| Active sprint brackets "today" | Aurora · `aurora-priya` / Helios · `helios-jordan` | Rail **Deliver → Board** (`/projects/:id/board`) | The in-flight sprint straddles the current date, with work mid-column |
+| Active sprint brackets "today" | Aurora · `aurora-priya` / Helios · `helios-jordan` | **Deliver → Board** (`/projects/:id/board`) | The in-flight sprint straddles the current date, with work mid-column |
 | Mid-sprint scope audit (accepted) | Aurora · `aurora-priya` | Board → open **"Widget gallery"** → sprint scope chip in the drawer | A goal-impacting injection accepted mid-sprint, recorded in the audit |
 | Mid-sprint scope audit (rejected) | Helios · `helios-ivan` / `helios-jordan` | Board or ⌘K → open **"Search & filters"** | An injection rejected and deferred — the task drops out of the sprint |
 
@@ -269,19 +273,19 @@ name if you would rather not read URLs.
 
 | Capability | Sample · persona | Look here | Expect |
 |---|---|---|---|
-| Program backlog | Atlas · `atlas-alex` / Aurora · `aurora-priya` / Helios · `helios-jordan` | Program rail **Backlog** (`/programs/:id/backlog`) | Proposed intake with tags and ranks, items already pulled into the task they became (Helios "Search & filters"), and archived rejects with the reason written down |
+| Program backlog | Atlas · `atlas-alex` / Aurora · `aurora-priya` / Helios · `helios-jordan` | Program **Deliver** tab (`/programs/:id/backlog`) | Proposed intake with tags and ranks, items already pulled into the task they became (Helios "Search & filters"), and archived rejects with the reason written down |
 | Threaded review | every sample | ⌘K the hero task (Atlas "SSO login", Aurora "Onboarding flow", Bayside "Rebar & formwork", Helios "Lead pipeline") → drawer **Comments** | A reviewer's comment with the fix and the approval as replies under it, a 👍 reaction, and an "I saw this" acknowledgement |
 | @mentions that resolve | every sample | Same drawer **Comments** — e.g. Atlas "Digest scheduler", Aurora "Settings sync" | Mentions that link to real project members, not plain text |
 | Acceptance criteria | Aurora · `aurora-priya` / Atlas · `atlas-jordan` | Board → "Crash reporting" (Aurora) or "Dunning flow" (Atlas) → drawer | Criteria on in-sprint stories, some ticked with who ticked them and when, some still open |
-| Decisions log | Atlas · `atlas-priya` | Project rail **Track → Reports** on Platform Core → **Decisions** | Several dated decisions by name — the SSO callback rule, multi-jurisdiction tax leaving 1.0, the backfill injection — and at least one in every other sample |
-| Logged time and submitted weeks | Atlas · `atlas-mei` / Aurora · `aurora-tom` | User menu → **Timesheet** (`/me/timesheet`) → step back a week | A populated grid on completed and in-flight work, marked submitted for fully elapsed weeks |
-| Agent oversight | Atlas · `atlas-alex` | Program rail **Agents** (`/programs/:id/agents`) | Reads, one computed answer that shows its derivation (what drives the cutover date), and one **refused** write — every row labeled `[Sample data]` |
-| Share link | Aurora · `aurora-priya` | Project **Settings → Sharing** | One live, revocable board link (**Ships in 0.5:** the link is created only when Public sharing is on for the workspace; it is off by default, and in 0.4 the link is created either way). Its token is generated at load and never shown; mint an openable link with `create_demo_share_link` |
-| Program ceremonies | Atlas · `atlas-alex` | Program **Settings → Cadence** (`/programs/:id/settings/cadence`) | Program Sync, Cross-team Dependency Review, Steering Committee and an on-milestone Launch Readiness Review — program-level ceremonies, not sprint events |
-| Continuous-flow lane | Aurora · `aurora-priya` | Rail **Deliver → Board** with no sprint selected (the project view) → **In Progress** → **Support** lane | Three kanban support cards in a lane limited to two, flagged over its WIP limit, with the older ones past the column's five-day age threshold |
+| Decisions log | Atlas · `atlas-priya` | **More → Reports** on Platform Core → **Decisions** | Several dated decisions by name — the SSO callback rule, multi-jurisdiction tax leaving 1.0, the backfill injection — and at least one in every other sample |
+| Logged time and submitted weeks | Atlas · `atlas-mei` / Aurora · `aurora-tom` | Open `/me/timesheet` → step back a week | A populated grid on completed and in-flight work, marked submitted for fully elapsed weeks |
+| Agent oversight | Atlas · `atlas-alex` | Program **More → Agents** (`/programs/:id/agents`) | Reads, one computed answer that shows its derivation (what drives the cutover date), and one **refused** write — every row labeled `[Sample data]` |
+| Share link | Aurora · `aurora-priya` | Project **More → Settings → Sharing** | One live, revocable board link (**Ships in 0.5:** the link is created only when Public sharing is on for the workspace; it is off by default, and in 0.4 the link is created either way). Its token is generated at load and never shown; mint an openable link with `create_demo_share_link` |
+| Program ceremonies | Atlas · `atlas-alex` | Program **More → Settings → Cadence** (`/programs/:id/settings/cadence`) | Program Sync, Cross-team Dependency Review, Steering Committee and an on-milestone Launch Readiness Review — program-level ceremonies, not sprint events |
+| Continuous-flow lane | Aurora · `aurora-priya` | **Deliver → Board** → the arrow beside the sprint name → **All tasks (project)** → **In Progress** → **Support** lane | A lane limited to two cards, flagged over its WIP limit with `▲` in its heading. It holds the three kanban support cards, the older ones past the column's five-day age threshold, and the sprint stories in progress, because it is the column's only lane |
 | Bug, spike and tech-debt work | Aurora · `aurora-priya` / Atlas · `atlas-jordan` | Board card type chips, or ⌘K the task | Aurora's support bugs; Atlas "Anomaly detection spike" and the tech-debt "Tenant data cutover hook" |
 | A blocker of every type | Atlas · `atlas-priya` / Bayside · `bayside-sam` / Helios · `helios-ivan` | ⌘K the task → drawer **Blocker** section; on Atlas also the Board's **Blocked** lane | Blocked on load: Atlas's cutover hook waiting on Migration's performance tuning (a cross-project *dependency*) and the tax engine (*decision*), Bayside's rooftop-unit delivery (*vendor*). Raised and cleared in the task's **Activity**: Helios "Workflow rules" (*resource*), GA "Press & analyst outreach" (*other*) |
-| Scrum Master and Product Owner | Aurora · `aurora-priya` / Atlas · `atlas-alex` | Project **Settings → Team** | Sam holds the Scrum Master facet and Priya (Aurora) or Jordan (Atlas) the Product Owner facet on a named team |
+| Scrum Master and Product Owner | Aurora · `aurora-priya` / Atlas · `atlas-alex` | Project **More → Settings → Team** | Sam holds the Scrum Master facet and Priya (Aurora) or Jordan (Atlas) the Product Owner facet on a named team |
 | Skills and skill fit | Atlas · `atlas-alex` | Schedule → open the tax engine (4.5) → assign a resource | The resource search groups people into **Best fit / Partial fit / No skill match** against the task's requirement, and the current assignee does not meet it |
 | A recurring task | every sample | ⌘K "standup" (Bayside: "Weekly site status report") → drawer **Recurrence** section | A recurrence template with its rule; occurrences appear as the generator reaches them, not all at once |
 | Subtasks | Aurora · `aurora-priya` / Atlas · `atlas-jordan` | ⌘K "App shortcuts" (Aurora) or "Webhook retries dashboard" (Atlas) → drawer **Subtasks** | A story broken into drawer subtasks, each with its own owner |
@@ -290,27 +294,29 @@ name if you would rather not read URLs.
 
 | Capability | Sample · persona | Look here | Expect |
 |---|---|---|---|
-| Critical path | Bayside · `bayside-sam` | Top-bar switcher → the program → rail **Schedule** (`/programs/:id/schedule`) | A cross-project critical path running from the structure into the fit-out |
+| Critical path | Bayside · `bayside-sam` | **Work** in the rail → the program → **Plan** tab (`/programs/:id/schedule`) | A cross-project critical path running from the structure into the fit-out |
 | Cross-project dependencies | Bayside · `bayside-sam` | Same program schedule | Fit-out tasks gated on the structure's framing inspection, incl. a negative-lag lead |
-| All four dependency types | Bayside · `bayside-sam` | Project rail **Plan → Schedule** → the Foundation / Finish-out link lines | FS, SS, FF, and SF links present (parallel pours, "finish together", SF on commissioning) |
+| All four dependency types | Bayside · `bayside-sam` | **Plan → Schedule** → the Foundation / Finish-out link lines | FS, SS, FF, and SF links present (parallel pours, "finish together", SF on commissioning) |
 | Three-point estimates | Bayside · `bayside-sam` | Schedule → click any task row → drawer **Details** → **Estimates** | Optimistic / most-likely / pessimistic on the estimate |
-| Baseline + rebaseline | Bayside · `bayside-sam` | Schedule toolbar → **Actions** → **Baselines…** | The current plan compared against the superseded **Contract baseline** and the active **change-order Rebaseline**, captured months apart rather than on the same afternoon |
+| Baseline + rebaseline | Bayside · `bayside-sam` | Schedule toolbar → **More** → **Baselines…** | The current plan compared against the superseded **Contract baseline** and the active **change-order Rebaseline**, captured months apart rather than on the same afternoon |
 | Calendar exceptions that bite | Bayside · `bayside-sam` | Program **Schedule** → the Framing and Finish-out bars | Two site stand-downs with different outcomes: the crane window stretches floor decking and is absorbed by framing's float; the contract weather allowance lands on the thinnest float left and pushes the certificate of occupancy |
 | Labels | every sample | Board or Schedule → the toolbar filter | Themed labels (e.g. Bayside "critical-path", "inspection"; Atlas "security", "cutover") |
-| Monte Carlo P50/P80/P95 | Bayside · `bayside-sam` / Atlas · `atlas-alex` | Schedule → **Forecast** bar along the bottom → **Details ›** | Monotonic P50 ≤ P80 ≤ P95; the risk register does not move P80 (the forecast comes from three-point estimates) |
+| Monte Carlo P50/P80/P95 | Bayside · `bayside-sam` / Atlas · `atlas-alex` | Project header → **Forecast** | Monotonic P50 ≤ P80 ≤ P95; the risk register does not move P80 (the forecast comes from three-point estimates) |
 
 ![The schedule after a Monte Carlo run: the Forecast bar shows P50, P80 and P95 finish dates, the CPM date, and the top driver](../../../assets/screenshots/monte-carlo.webp)
+
+*The Schedule's forecast bar, as in 0.4 and the previous layout. From 0.5 the forecast will have its own **Forecast** page.*
 
 ### Risk register
 
 | Capability | Sample · persona | Look here | Expect |
 |---|---|---|---|
-| Populated register | Bayside (13) · Atlas (20) | Rail **Track → Risks** (`/projects/:id/risk`) | A full register with a probability × impact matrix |
+| Populated register | Bayside (13) · Atlas (20) | **Risks** tab (`/projects/:id/risk`) | A full register with a probability × impact matrix |
 | Risk status lifecycle | every sample | Risks → open a risk → its activity trail | Dated Open → Mitigating → Resolved/Closed (e.g. Bayside "unsuitable bearing material"; Atlas "SSO security finding") |
 | Triggers and contingencies | Bayside · `bayside-sam` | Risks → open a risk → **Details** | The condition that fires the risk and the plan if it does — not just a probability and an impact |
 | A **realized** risk | Bayside · `bayside-sam` | Risks → "Unsuitable bearing material at excavation" → activity trail, then Schedule → task 2.1 | A mitigation that was tried and did **not** hold: the contingency fires, and "Excavate footings" carries the overrun as variance against the Contract baseline |
 | `TRANSFER` response | Bayside · `bayside-sam` | Risks → "MEP subcontractor financial risk" | The only transfer in any sample, with the instrument named — and a note on what the bond does *not* cover, which is why it stays open |
-| Risk register vs forecast | Atlas · `atlas-alex` | Risks, then Schedule → **Forecast** bar → **Details ›** | Several high probability × impact risks in the register; the forecast comes from three-point estimates and does not include them |
+| Risk register vs forecast | Atlas · `atlas-alex` | **Risks** tab, then project header → **Forecast** | Several high probability × impact risks in the register; the forecast comes from three-point estimates and does not include them |
 
 ![The risk register: a probability-by-impact heatmap on the left and the sortable risk table with severity and owner on the right](../../../assets/screenshots/risk-register.webp)
 
@@ -318,12 +324,12 @@ name if you would rather not read URLs.
 
 | Capability | Sample · persona | Look here | Expect |
 |---|---|---|---|
-| The bridge demo | Helios · `helios-jordan` | Rail **Plan → Schedule**, then **Deliver → Sprints** | A completed waterfall plan feeding live build sprints across a cross-phase dependency |
+| The bridge demo | Helios · `helios-jordan` | **Plan → Schedule**, then **Deliver → Sprints** | A completed waterfall plan feeding live build sprints across a cross-phase dependency |
 | Sprint goals behind the outcome | Helios · `helios-jordan` | **Deliver → Sprints** → each sprint header | Every sprint states a goal, so Sprint 1's PARTIAL close is an outcome against something written down |
 | Mitigation that costs scope | Helios · `helios-jordan` | Risks → "Legacy data migration fidelity", then **Deliver → Sprints** → Build Sprint 3 | A dry-run harness scheduled against the risk with a due date — and "Custom fields" pushed back to the backlog to pay for it, rather than the sprint quietly absorbing both |
-| Hybrid rollup | Helios · `helios-jordan` / Atlas · `atlas-alex` | Rail **Overview** (`/projects/:id/overview`, or `/programs/:id/overview`) | Gated and flow work rolling up together under one parent |
-| Cross-project critical path | Atlas · `atlas-alex` | Program rail **Schedule** (`/programs/:id/schedule`) | Platform Core gates Migration, which gates the public-launch milestone |
-| Methodology mix in one program | Atlas · `atlas-alex` | Program rail **Projects** (`/programs/:id/projects`) | Agile, waterfall, and hybrid streams side by side |
+| Hybrid rollup | Helios · `helios-jordan` / Atlas · `atlas-alex` | **Overview** tab (`/projects/:id/overview`, or `/programs/:id/overview`) | Gated and flow work rolling up together under one parent |
+| Cross-project critical path | Atlas · `atlas-alex` | Program **Plan** tab (`/programs/:id/schedule`) | Platform Core gates Migration, which gates the public-launch milestone |
+| Methodology mix in one program | Atlas · `atlas-alex` | Program **More → Projects** (`/programs/:id/projects`) | Agile, waterfall, and hybrid streams side by side |
 
 ![The hybrid GTM Readiness schedule: waterfall launch-planning tasks above a Scrum enablement phase whose sprint windows render on the Gantt](../../../assets/screenshots/schedule-hybrid.webp)
 
@@ -331,7 +337,7 @@ name if you would rather not read URLs.
 
 | Capability | Sample · persona | Look here | Expect |
 |---|---|---|---|
-| Unified app-shell bar | any · any | Top bar + left rail | One 56-px bar: a `Program › Project` location switcher on the left and a pinned utility cluster (health, sync, notifications, user menu) on the right. **View switching lives in the left navigation rail**, not in top-bar tabs |
+| App shell | any · any | Top bar, left rail and project header | A top bar with the `Program › Project` breadcrumb, sync status and ⌘K; a rail with Home, Inbox, Work, People and Agents; and the project's views as tabs in its header. **View switching lives in those tabs**, not in the rail |
 | Command palette | any · any | Press **⌘K** | Jump to backlog/board and search tasks inline |
 | Role-based landing | any · sign in as different roles | Post-login screen | Each role lands on the surface it lives on (a Viewer lands read-only) |
 
@@ -343,9 +349,9 @@ sample it names.
 
 ### Scrum Master / agile delivery — ~10 min (Aurora)
 
-1. Sign in as **`aurora-priya`** and use the top-bar switcher to land on the
-   **Aurora Mobile App** project.
-2. In the left rail open **Deliver → Sprints**. Switch the sprint selector to the
+1. Sign in as **`aurora-priya`** and open the **Aurora Mobile App** project from
+   **Work** in the left rail.
+2. Open **Deliver → Sprints**. Switch the sprint selector to the
    closed **Sprint 1** — read its **Partially met** verdict in the header and its
    burndown curve.
 3. On the same page, look at the right column of the metrics row: the **velocity**
@@ -358,32 +364,33 @@ sample it names.
 
 ### Project Manager / scheduler — ~10 min (Bayside)
 
-1. Sign in as **`bayside-sam`** and switch to the **Bayside Civic Center**
-   project.
-2. Open **Plan → Schedule** in the left rail. Follow the highlighted critical path
+1. Sign in as **`bayside-sam`** and open a **Bayside Civic Center** project from
+   **Work**.
+2. Open **Plan → Schedule**. Follow the highlighted critical path
    and spot the four dependency types in the link lines (the parallel pours and
    the "finish together" framing links).
-3. Open the Schedule toolbar's **Actions** menu → **Baselines…** to
+3. Open the Schedule toolbar's **More** menu → **Baselines…** to
    see the superseded **Contract baseline** alongside the active change-order
    rebaseline. For a single task's variance, click its row and read the
    **Baseline** section in the drawer.
-4. Look at the **Forecast** bar docked along the bottom of the Schedule — confirm
-   the chips read P50 ≤ P80 ≤ P95, then press **Details ›** for the distribution
-   and the tornado of top drivers.
-5. Open **Track → Risks**, find **soil conditions**, and read its trail: Open →
+4. Select **Forecast** in the project header and confirm P50 ≤ P80 ≤ P95. Press
+   **Run forecast** to fill the distribution and **What's holding the date**, the
+   ranking of tasks that move the finish. Then, back on the Schedule, open an
+   unfinished task and select **What drives the P80 date?**.
+5. Open the **Risks** tab, find **soil conditions**, and read its trail: Open →
    Mitigating → Closed as the geotech survey cleared it.
 
 ### Product Owner / hybrid lead — ~10 min (Helios, then Atlas)
 
-1. Sign in as **`helios-jordan`** and switch to the **Helios CRM Replacement**
-   project.
+1. Sign in as **`helios-jordan`** and open the **Helios CRM Replacement** project
+   from **Work**.
 2. Open **Plan → Schedule** to see the finished waterfall **Planning** phase, then
    **Deliver → Sprints** to see the live **Build** sprints it hands off to across
    the cross-phase dependency.
 3. Press **⌘K**, search **"Search & filters"**, and open it — an injection that was
    **rejected** mid-sprint and deferred, so it dropped back out of the sprint.
-4. Switch to **Atlas** in the top bar and sign in as **`atlas-alex`** (the program
-   lead). Open the program's **Schedule** (`/programs/:id/schedule`) and follow the
+4. Sign in as **`atlas-alex`** (the program lead), open **Atlas** from **Work** and
+   select the program's **Plan** tab (`/programs/:id/schedule`). Follow the
    cross-project critical path: Platform Core → Migration → public launch.
 5. ⌘K to the **SSO login** task and open its **Activity** tab — a security-review
    bounce that became a tracked audit risk.
@@ -392,8 +399,8 @@ sample it names.
 
 1. Sign in as **`aurora-mei`** — `aurora-priya` is Aurora's Product Owner and Owner
    (see [Sample projects](/getting-started/sample-projects/)), not a contributor.
-   Click **My Work**, pinned at the top of the left sidebar (`/me/work`), and find
-   your in-flight cards.
+   Open your account menu, choose **My Work** (`/me/work`), and find your in-flight
+   cards.
 2. Open **Deliver → Board** and drag a card to the next column. Go back to
    **Deliver → Sprints**: the active sprint's **burndown** has already redrawn, and
    you didn't touch anything else.
@@ -407,8 +414,8 @@ Cross-project allocation and pre-commit conflict warnings are a **0.5**
 capability — they are not here yet, and an honest evaluation should expect that.
 What you *can* verify today is project-scoped:
 
-1. Sign in to any sample and open **People → Team** in the left rail
-   (`/projects/:id/resources`, **Roster** tab). Every sample seeds realistic
+1. Sign in to a sample as its owner (for example `aurora-priya`), open a project
+   and select the **People** tab (`/projects/:id/resources`, **Roster**). Every sample seeds realistic
    **capacity profiles** — full-time, part-time, and 10% advisors, not everyone at
    100% — with a non-default working calendar on at least one person.
 2. Open **Deliver → Sprints** and read **capacity preflight** in the top half of
@@ -423,17 +430,18 @@ You don't need to drive the tool. Ask whoever set up the demo to sign in as
 **`atlas-alex`** — the program lead — open **Atlas**, and share their screen.
 Have them do this while you watch:
 
-1. Open a project in the program and go to **Plan → Schedule**. The **Forecast**
-   bar along the bottom is the answer: a **range with a confidence level**
-   (P50 ≤ P80 ≤ P95), computed from the live plan, not a hand-built status slide.
-2. Press **Details ›** and read the tornado of top drivers — the named risks and
-   tasks moving P80. That's the difference between "we're on track" and "we're 80%
-   likely by this date, and here's what would change it."
+1. Open a project in the program and select **Forecast** in its header. That page
+   is the answer: a **range with a confidence level** (P50 ≤ P80 ≤ P95), computed
+   from the live plan, not a hand-built status slide.
+2. Press **Run forecast** and read **What's holding the date**, the named tasks
+   moving the finish. Or, on **Plan → Schedule**, open an unfinished task and select
+   **What drives the P80 date?**. That's the difference between "we're on track" and
+   "we're 80% likely by this date, and here's what would change it."
 
 :::note[Prefer to drive it yourself?]
 Sign in as Atlas's executive-sponsor persona, **`atlas-ada`** — a read-only
-**Viewer**, the right role for a sponsor. A Viewer sees the same **Forecast**
-bar and **Details ›** breakdown, and cannot change the plan while reading it.
+**Viewer**, the right role for a sponsor. A Viewer sees the same header and
+**Forecast** page, and cannot change the plan while reading it.
 :::
 
 The portfolio dashboard and pushed weekly digest you'd want next are still
@@ -444,12 +452,12 @@ ahead — see the [executives guide](/guides/executives/).
 Atlas is a **program** — three related projects under one team — which is exactly
 the community-edition scope.
 
-1. Sign in as **`atlas-alex`**. Use the top-bar location switcher to select the
+1. Sign in as **`atlas-alex`**. Open **Work** in the left rail and select the
    **Atlas** program rather than a project inside it.
 2. Open the program's **Overview** (`/programs/:id/overview`) and read the
    cross-project rollup: the public-launch milestone gated by Platform Core and
    Migration.
-3. Open the program's **Schedule** (`/programs/:id/schedule`) and follow the
+3. Select the program's **Plan** tab (`/programs/:id/schedule`) and follow the
    cross-project critical path across the three projects.
 
 Portfolio governance *across many programs* (enforced org-wide SSO, immutable
@@ -473,7 +481,7 @@ belongs to the team:
    the injection that was **rejected** and deferred. The team's boundary held,
    with a record either way.
 4. Note that **velocity stays team-private** unless the team opens the audience
-   (**Settings → Signal privacy**) — it is not auto-published to a management
+   (**More → Settings → Signal privacy**) — it is not auto-published to a management
    view.
 
 The full autonomy-vs-control contrast test (sign in as the team, then as
@@ -487,7 +495,7 @@ The three things that actually go wrong, and what each one means:
 |---|---|
 | The persona login is rejected | The sample was loaded without `--with-personas`, so the accounts exist but have no usable password. Re-run the load command with the flag. |
 | The password `demo` doesn't work | You are not on a `DEBUG=True` stack. The real password was printed once when the command ran — it is `$TRUEPPM_DEMO_PASSWORD` if you set it, otherwise a random token. Re-run the load command to print a fresh one. |
-| A view named in a step isn't in the rail | The project's methodology hides it — an agile project hides **Schedule** and **Calendar** (**Plan** keeps **Grid**), and a waterfall project hides **Backlog** and **Sprints** and has no **Deliver** group (**Board** moves under **Track**). Switch to the sample the step names, or check **Settings → How this team works**. |
+| A view named in a step isn't in the tabs | The project's methodology hides it — an agile project hides **Calendar** (**Schedule** stays, and **Plan** opens on **Grid**), and a waterfall project hides **Sprints** and **Backlog** (**Deliver** keeps the **Board**). **People** needs the Resource Manager role or higher, and a view you or your view focus hid is listed under **More**. Switch to the sample the step names, or check **Settings → How this team works**. |
 
 Anything else that doesn't match this page is worth telling us about — the
 walkthroughs are meant to be followable exactly as written.

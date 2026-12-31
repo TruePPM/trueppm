@@ -119,7 +119,7 @@ export function useGroupedProjectViews(projectId: string | null | undefined): Gr
   const labelFor = (view: string) => {
     if (view === 'sprints') return iteration.plural;
     // Shell v2's tab calls this page "Overview"; the breadcrumb must agree (#5357).
-    // The current shell keeps "Dashboard" (ADR-0942 §7).
+    // The previous layout keeps "Dashboard" (ADR-0942 §7).
     if (view === 'overview' && shellV2) return 'Overview';
     return VIEW_TAB_META[view]?.label ?? view;
   };

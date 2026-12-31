@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures';
+import { boardColumn, layoutLinks, openMoreViews, openView, viewTabs } from './fixtures/shell2';
 
 /**
  * View-switching E2E flows — navigate between Schedule, Grid, and Board views.
@@ -209,31 +210,33 @@ test.describe('View switching', () => {
   });
 
   test('Schedule tab is active when on /schedule URL and URL reflects it', async ({ page }) => {
-    const nav = page.getByRole('navigation', { name: 'View' });
-    await expect(nav.getByRole('link', { name: 'Schedule' })).toHaveAttribute('aria-current', 'page');
+    await expect(viewTabs(page).getByRole('link', { name: 'Plan' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(layoutLinks(page, 'Plan').getByRole('link', { name: 'Schedule' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
     expect(page.url()).toMatch(/\/schedule$/);
   });
 
   test('navigate to Grid — Outline mode treegrid renders by default and URL updates', async ({ page }) => {
     // Grid replaces WBS + Table (issue #334, ADR-0053). HYBRID methodology
     // (the test fixture default) defaults to Outline mode.
-    const nav = page.getByRole('navigation', { name: 'View' });
-    await nav.getByRole('link', { name: 'Grid' }).click();
+    await openView(page, 'Grid');
     await expect(page).toHaveURL(/\/grid$/);
     await expect(page.getByRole('treegrid', { name: 'Outline task tree' })).toBeVisible();
   });
 
   test('navigate to Board — columns render and URL updates', async ({ page }) => {
-    const nav = page.getByRole('navigation', { name: 'View' });
-    await nav.getByRole('link', { name: 'Board', exact: true }).click();
+    await openView(page, 'Board');
     await expect(page).toHaveURL(/\/board$/);
-    // Board renders columns; at least the "To Do" column should be visible.
-    await expect(page.locator('[aria-label*="To Do"]').first()).toBeVisible({ timeout: 5_000 });
+    await expect(boardColumn(page, 'To Do')).toBeVisible();
   });
 
   test('Grid mode toggle switches between Outline and Flat without changing the URL', async ({ page }) => {
-    const nav = page.getByRole('navigation', { name: 'View' });
-    await nav.getByRole('link', { name: 'Grid' }).click();
+    await openView(page, 'Grid');
     await expect(page).toHaveURL(/\/grid$/);
     // Switch to Flat — the segmented control labels each button with its
     // descriptive name (per UX spec § 9 accessibility).
@@ -244,15 +247,13 @@ test.describe('View switching', () => {
   });
 
   test('round-trip Schedule → Grid → Board → Schedule', async ({ page }) => {
-    const nav = page.getByRole('navigation', { name: 'View' });
-
-    await nav.getByRole('link', { name: 'Grid' }).click();
+    await openView(page, 'Grid');
     await expect(page.getByRole('treegrid', { name: 'Outline task tree' })).toBeVisible();
 
-    await nav.getByRole('link', { name: 'Board', exact: true }).click();
-    await expect(page.locator('[aria-label*="To Do"]').first()).toBeVisible({ timeout: 5_000 });
+    await openView(page, 'Board');
+    await expect(boardColumn(page, 'To Do')).toBeVisible();
 
-    await nav.getByRole('link', { name: 'Schedule' }).click();
+    await openView(page, 'Schedule');
     await expect(page).toHaveURL(/\/schedule$/);
     await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible();
   });
@@ -280,35 +281,46 @@ test.describe('View switching', () => {
     await page.evaluate((key) => localStorage.removeItem(key), lastViewKey);
     await page.goto(BASE_URL);
     await expect(page).toHaveURL(/\/today$/, { timeout: 5_000 });
-    await expect(page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: 'Today' }))
-      .toHaveAttribute('aria-current', 'page');
+    // Let the page finish loading before opening a header menu. The embedded board is a
+    // second load after the route, which can pass 5 seconds on a loaded runner.
+    await expect(boardColumn(page, 'To Do')).toBeVisible({ timeout: 15_000 });
+    const more = await openMoreViews(page);
+    await expect(more.getByRole('menuitem', { name: 'Today' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
   });
 
-  test('the rail is PLAN · DELIVER · TRACK then the WORKSPACE scope band (ADR-0942)', async ({
-    page,
-  }) => {
-    // Three verb bands in lifecycle order and one scope band the flow ends at. On HYBRID
-    // (the fixture default) every band is present. Dashboard is TRACK's first member
-    // now, not a standalone leading tab — ADR-0942 §7/§8 — and Board still lives in
-    // DELIVER next to Sprints and Backlog (the #1466 co-location fix, ADR-0195 retained).
-    const nav = page.getByRole('navigation', { name: 'View' });
-    const links = nav.getByRole('link');
-    // PLAN leads the rail: Schedule is the first row, not Dashboard.
-    await expect(links.nth(0)).toHaveText('Schedule');
-    const track = nav.getByRole('group', { name: 'Track views' });
-    const trackLinks = track.getByRole('link');
-    await expect(trackLinks.nth(0)).toHaveText('Dashboard');
-    await expect(trackLinks.nth(1)).toHaveText('Today');
-    // The scope band is last, and Settings is inside it rather than a loose trailing row.
-    const workspace = nav.getByRole('group', { name: 'Workspace views' });
-    await expect(workspace.getByRole('link', { name: 'Settings' })).toBeVisible();
-    await expect(nav.getByRole('group').last()).toHaveAttribute(
-      'aria-label',
-      'Workspace views',
-    );
-    const sprint = nav.getByRole('group', { name: 'Deliver views' });
-    await expect(sprint.getByRole('link', { name: 'Board', exact: true })).toBeVisible();
-    await expect(sprint.getByRole('link', { name: 'Sprints' })).toBeVisible();
-    await expect(sprint.getByRole('link', { name: 'Backlog' })).toBeVisible();
+  test('the header tabs keep a fixed order, and More holds the rest', async ({ page }) => {
+    // On HYBRID (the fixture default) every tab is present. A view never moves between
+    // tabs, so the order is the same on every project. People is there for Scheduler and up
+    // (`roster-pool.spec.ts`), which this user is not.
+    await expect(viewTabs(page).getByRole('link')).toHaveText([
+      'Overview',
+      'Plan',
+      'Deliver',
+      'Risks',
+    ]);
+    // The layout links belong to the current tab only.
+    await expect(layoutLinks(page, 'Plan').getByRole('link')).toHaveText([
+      'Schedule',
+      'Grid',
+      'Calendar',
+    ]);
+    await expect(layoutLinks(page, 'Deliver')).toHaveCount(0);
+
+    const more = await openMoreViews(page);
+    for (const name of ['Today', 'Reports', 'Activity', 'Assets', 'Settings']) {
+      await expect(more.getByRole('menuitem', { name })).toBeVisible();
+    }
+    await page.keyboard.press('Escape');
+
+    await openView(page, 'Board');
+    await expect(layoutLinks(page, 'Deliver').getByRole('link')).toHaveText([
+      'Board',
+      'Sprints',
+      'Backlog',
+    ]);
+    await expect(layoutLinks(page, 'Plan')).toHaveCount(0);
   });
 });

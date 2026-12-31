@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures/coverage';
+import { test, expect, type Locator } from './fixtures/coverage';
 import { setupAuth } from './fixtures/auth';
 import { setupCatchAll } from './fixtures/api-mocks';
 
@@ -80,18 +80,29 @@ async function setup(page: Page, on: Record<string, boolean>) {
   return patches;
 }
 
+/** The account menu, shell v2's one route to the Timesheet. */
+async function openAccountMenu(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: /^Account/ }).click();
+  const menu = page.getByRole('dialog', { name: 'User menu' });
+  await expect(menu.getByRole('link', { name: 'My Work' })).toBeVisible();
+  return menu;
+}
+
 test.describe('Workspace area switches', () => {
   test('an admin turns Time & cost off and the timesheet link leaves', async ({ page }) => {
     const patches = await setup(page, {});
     await page.goto('/settings#areas');
 
     const toggle = page.getByRole('switch', { name: 'Time & cost area' });
-    const timesheet = page.locator('a[href="/me/timesheet"]');
     await expect(toggle).toHaveAttribute('aria-checked', 'true');
-    await expect(timesheet.first()).toBeVisible();
+    const menu = await openAccountMenu(page);
+    await expect(menu.getByRole('link', { name: 'Timesheet' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
-    await expect(timesheet).toHaveCount(0);
+    await openAccountMenu(page);
+    await expect(menu.getByRole('link', { name: 'Timesheet' })).toHaveCount(0);
     expect(patches).toEqual([{ time_cost_enabled: false }]);
   });
 
@@ -103,6 +114,7 @@ test.describe('Workspace area switches', () => {
       page.getByRole('heading', { name: 'Time & cost is off in TrueScope Aerospace' }),
     ).toBeVisible();
     await expect(page.getByRole('link', { name: 'Manage areas' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Timesheet', exact: true })).toHaveCount(0);
+    const menu = await openAccountMenu(page);
+    await expect(menu.getByRole('link', { name: 'Timesheet' })).toHaveCount(0);
   });
 });

@@ -1,12 +1,14 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils';
 import { usePresenceStore, type PresenceUser } from '@/stores/presenceStore';
 import { RetroPresenceChips } from './RetroPresenceChips';
 import { auditDialogsAfterEach } from '@/test/a11y';
 
 auditDialogsAfterEach();
+
+vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => 'p1' }));
 
 function seed(count: number): PresenceUser[] {
   return Array.from({ length: count }, (_, i) => ({
@@ -16,7 +18,7 @@ function seed(count: number): PresenceUser[] {
 }
 
 beforeEach(() => {
-  usePresenceStore.setState({ users: {} });
+  usePresenceStore.getState().reset();
 });
 
 describe('RetroPresenceChips', () => {
@@ -25,14 +27,20 @@ describe('RetroPresenceChips', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('shows nobody from another project', () => {
+    usePresenceStore.getState().setUsers('p2', seed(3));
+    const { container } = renderWithProviders(<RetroPresenceChips />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it('does not show a +N overflow trigger at or below the visible cap', () => {
-    usePresenceStore.getState().setUsers(seed(5));
+    usePresenceStore.getState().setUsers('p1', seed(5));
     renderWithProviders(<RetroPresenceChips />);
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('shows a +N overflow trigger when more than five users are present', () => {
-    usePresenceStore.getState().setUsers(seed(7));
+    usePresenceStore.getState().setUsers('p1', seed(7));
     renderWithProviders(<RetroPresenceChips />);
     const trigger = screen.getByRole('button', { name: /show 2 more participants/i });
     expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
@@ -41,7 +49,7 @@ describe('RetroPresenceChips', () => {
   });
 
   it('reveals the overflowed participant names when the +N trigger is clicked', async () => {
-    usePresenceStore.getState().setUsers(seed(7));
+    usePresenceStore.getState().setUsers('p1', seed(7));
     renderWithProviders(<RetroPresenceChips />);
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -57,7 +65,7 @@ describe('RetroPresenceChips', () => {
   });
 
   it('closes the popover on Escape and returns focus to the trigger', async () => {
-    usePresenceStore.getState().setUsers(seed(7));
+    usePresenceStore.getState().setUsers('p1', seed(7));
     renderWithProviders(<RetroPresenceChips />);
 
     const trigger = screen.getByRole('button', { name: /show 2 more participants/i });

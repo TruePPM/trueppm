@@ -4,6 +4,9 @@
  * The walk is held open, or failed, while the bootstrap and task list answer: the
  * outline and bars must be there, and the links must read as not loaded rather
  * than as none.
+ *
+ * Shell v2 keeps the Links column off by default (#5106), so there the notice alone
+ * carries the state; the per-row cases turn the column on, as a reader would.
  */
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
@@ -49,8 +52,17 @@ const TASKS = [
 
 const LINK = { id: 'l1', predecessor: 'a', successor: 'b', dep_type: 'FS', lag: 0 };
 
-async function setup(page: Page, dependencies: () => Promise<number>) {
+async function setup(
+  page: Page,
+  dependencies: () => Promise<number>,
+  { linksColumn = true }: { linksColumn?: boolean } = {},
+) {
   await setupAuth(page);
+  if (linksColumn) {
+    await page.addInitScript(() => {
+      localStorage.setItem('trueppm.schedule.columnVisibility.v1', JSON.stringify({ links: true }));
+    });
+  }
   await setupCatchAll(page);
   await setupApiMocks(page, { projects: PROJECTS, projectId: PROJECT_ID, tasks: TASKS });
   await page.route('**/api/v1/dependencies/**', async (route) => {
@@ -65,6 +77,12 @@ async function setup(page: Page, dependencies: () => Promise<number>) {
       ),
     });
   });
+}
+
+/** The PDF item of shell v2's More menu. */
+async function openPdfItem(page: Page) {
+  await page.getByLabel('Schedule toolbar').getByRole('button', { name: /^More/ }).click();
+  return page.locator('[role="menu"] [role^="menuitem"]', { hasText: /PDF/ });
 }
 
 test.describe('Schedule with a slow or failing dependency read (#3382)', () => {
@@ -86,15 +104,17 @@ test.describe('Schedule with a slow or failing dependency read (#3382)', () => {
       page.getByRole('gridcell', { name: 'Dependencies of Framing are loading' }),
     ).toBeVisible();
 
-    const exportPdf = page.getByRole('button', { name: 'Export schedule as PDF' });
-    await expect(exportPdf).toBeDisabled();
-    await expect(exportPdf).toHaveAttribute('title', /Dependencies are still loading/);
+    const blocked = await openPdfItem(page);
+    await expect(blocked).toBeDisabled();
+    const said = `${await blocked.textContent()} ${await blocked.getAttribute('title')}`;
+    expect(said).toMatch(/dependencies (are still )?loading/i);
+    await page.keyboard.press('Escape');
 
     release();
     await expect(page.getByTestId('schedule-loading-notice')).toHaveCount(0);
-    await expect(exportPdf).toBeEnabled();
     await expect(page.getByRole('gridcell', { name: /Dependencies of Framing/ })).toHaveCount(0);
     await expect(page.getByTestId('links-cell-control').first()).toBeAttached();
+    await expect(await openPdfItem(page)).toBeEnabled();
   });
 
   test('keeps the tasks when the walk fails, and Retry brings the links', async ({ page }) => {
@@ -113,5 +133,20 @@ test.describe('Schedule with a slow or failing dependency read (#3382)', () => {
     await notice.getByRole('button', { name: 'Retry' }).click();
     await expect(notice).toHaveCount(0);
     await expect(page.getByTestId('links-cell-control').first()).toBeAttached();
+  });
+
+  test('on a phone, a failed walk says so and Retry is reachable', async ({ page }) => {
+    let fail = true;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await setup(page, () => Promise.resolve(fail ? 502 : 200), { linksColumn: false });
+    await page.goto(`/projects/${PROJECT_ID}/schedule`);
+
+    const notice = page.getByTestId('schedule-links-error');
+    await expect(notice).toContainText("Couldn't load dependencies", { timeout: 20_000 });
+    await expect(page.getByText('Framing').first()).toBeVisible();
+
+    fail = false;
+    await notice.getByRole('button', { name: 'Retry' }).click();
+    await expect(notice).toHaveCount(0);
   });
 });

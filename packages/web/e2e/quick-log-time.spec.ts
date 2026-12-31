@@ -158,7 +158,11 @@ async function setupNoAssignedWithSearch(page: Page): Promise<void> {
     }),
   );
   await page.route('**/api/v1/me/timer/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ active: false }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ active: false }),
+    }),
   );
   // The project-wide task search fallback.
   await page.route('**/api/v1/me/search/**', (route) =>
@@ -188,6 +192,19 @@ async function setupNoAssignedWithSearch(page: Page): Promise<void> {
   );
 }
 
+/**
+ * Shell v2 has no top-bar "Log time" button. The account menu's "Log time…" opens the same
+ * form (search, task list, presets) inside the command palette.
+ */
+async function openLogTime(page: Page) {
+  await page.getByRole('button', { name: /^Account/ }).click();
+  await page
+    .getByRole('dialog', { name: 'User menu' })
+    .getByRole('button', { name: 'Log time…' })
+    .click();
+  return page.getByRole('dialog', { name: 'Command palette' });
+}
+
 test.describe('Global quick-log time popover (#1416, ADR-0185 §C)', () => {
   test('empty state is a CTA, and a project search logs ad-hoc unassigned work (#2174)', async ({
     page,
@@ -215,8 +232,7 @@ test.describe('Global quick-log time popover (#1416, ADR-0185 §C)', () => {
     });
 
     await page.goto('/me/work');
-    await page.getByRole('button', { name: 'Log time', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Log time' });
+    const dialog = await openLogTime(page);
     await expect(dialog).toBeVisible();
 
     // With no assigned tasks the picker names the path forward — not a dead end.
@@ -240,8 +256,7 @@ test.describe('Global quick-log time popover (#1416, ADR-0185 §C)', () => {
     });
   });
 
-
-  test('open from top bar → pick a task + preset → Log → success toast with Undo', async ({
+  test('open from the account menu → pick a task + preset → Log → success toast with Undo', async ({
     page,
   }) => {
     await setupCatchAll(page);
@@ -268,9 +283,8 @@ test.describe('Global quick-log time popover (#1416, ADR-0185 §C)', () => {
 
     await page.goto('/me/work');
 
-    // Open the global "Log time" popover from the top bar.
-    await page.getByRole('button', { name: 'Log time', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Log time' });
+    // Open the global "Log time" form from the account menu.
+    const dialog = await openLogTime(page);
     await expect(dialog).toBeVisible();
 
     // The assigned task is present and selected by default.
@@ -293,15 +307,16 @@ test.describe('Global quick-log time popover (#1416, ADR-0185 §C)', () => {
     });
   });
 
-  test('mobile: the same flow opens in a bottom sheet (#1770)', async ({ page }) => {
-    // Below md the desktop popover would overflow the viewport, so the identical
-    // form must open in the shared BottomSheet — the phone-first 15-second path.
+  test('mobile: the bottom bar logs time from a bottom sheet (#1770)', async ({ page }) => {
+    // Below md the phone's one-thumb path is the bottom bar's "Log time" sheet.
     await page.setViewportSize({ width: 390, height: 844 });
     await setupCatchAll(page);
     await setupWithTask(page);
 
-    await page.route(`**/api/v1/tasks/${TASK_ID}/time-entries/`, (route) =>
-      route.fulfill({
+    let posted: Record<string, unknown> | null = null;
+    await page.route(`**/api/v1/tasks/${TASK_ID}/time-entries/`, async (route) => {
+      posted = route.request().postDataJSON() as Record<string, unknown>;
+      await route.fulfill({
         status: 201,
         contentType: 'application/json',
         body: JSON.stringify({
@@ -314,34 +329,35 @@ test.describe('Global quick-log time popover (#1416, ADR-0185 §C)', () => {
           server_version: 1,
           created_at: new Date().toISOString(),
         }),
-      }),
-    );
+      });
+    });
 
     await page.goto('/me/work');
 
-    await page.getByRole('button', { name: 'Log time', exact: true }).click();
+    await page
+      .getByRole('navigation', { name: 'Primary navigation' })
+      .getByRole('button', { name: 'Log time' })
+      .click();
     const dialog = page.getByRole('dialog', { name: 'Log time' });
     await expect(dialog).toBeVisible();
     // The scrim is the tell that the mobile surface is the shared BottomSheet.
     await expect(page.getByTestId('bottom-sheet-scrim')).toBeVisible();
 
-    // #1800: the sheet form must not overflow horizontally — the trailing
-    // custom-duration input and the primary "Log" button were clipped off the
-    // right edge. Assert no horizontal scroll on the sheet and that the primary
-    // action sits fully within the viewport (its right edge ≤ 390px).
+    // #1800: the sheet must not overflow horizontally, and the primary action sits fully
+    // within the viewport.
     const overflow = await dialog.evaluate(
       (el) => (el as HTMLElement).scrollWidth - (el as HTMLElement).clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(1);
-    const logBtn = dialog.getByRole('button', { name: /^Log / });
-    const box = await logBtn.boundingBox();
+    await dialog.getByRole('button', { name: 'Increase hours on Write the release notes' }).click();
+    const save = dialog.getByRole('button', { name: /^Save / });
+    const box = await save.boundingBox();
     expect(box).not.toBeNull();
-    expect((box!.x + box!.width)).toBeLessThanOrEqual(390 + 1);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(390 + 1);
 
-    await dialog.getByRole('button', { name: '30m' }).click();
-    await dialog.getByRole('button', { name: 'Log 30m' }).click();
-
-    await expect(page.getByText('Logged 30m on PRJ-07 · Write the release notes')).toBeVisible();
+    await save.click();
+    await expect.poll(() => posted).not.toBeNull();
+    expect(posted).toMatchObject({ entry_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
     await expect(dialog).toHaveCount(0);
   });
 
@@ -359,8 +375,7 @@ test.describe('Global quick-log time popover (#1416, ADR-0185 §C)', () => {
 
     await page.goto('/me/work');
 
-    await page.getByRole('button', { name: 'Log time', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Log time' });
+    const dialog = await openLogTime(page);
     await dialog.getByRole('button', { name: /^Log/ }).click();
 
     await expect(

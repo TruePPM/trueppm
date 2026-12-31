@@ -2,9 +2,13 @@ import { test, expect, type Page } from './fixtures/coverage';
 import { setupApiMocks, setupAuth, setupCatchAll } from './fixtures';
 import { expectNoA11yViolations } from './fixtures/a11y';
 import { DEFAULT_USER } from './fixtures/api-mocks';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * Getting-started checklist (#1413, #3134, #3272).
+ *
+ * Shell v2, the default, shows it at the top of `/home`. The previous layout showed it in
+ * the left rail (and as a row on My Work on a phone); the specs for that placement pin v1.
  *
  * `/auth/me/` and the profile PATCH share one state object: the app refetches
  * after a write, and a stateless mock would undo every dismissal.
@@ -20,7 +24,7 @@ interface Options {
   finished?: boolean;
   /** The schedule has items but no links: "1 of 2". */
   partial?: boolean;
-  /** Turn shell v2 on, landing on this home. */
+  /** Which shell v2 home `/home` serves. Leave out for the pinned previous layout. */
   v2Home?: 'contributor' | 'pm' | 'exec' | 'rm';
 }
 
@@ -122,10 +126,13 @@ const panel = (page: Page) => page.getByRole('region', { name: /^Getting started
 const accountButton = (page: Page) => page.getByRole('button', { name: /Account/ });
 const menuRow = (page: Page) => page.getByRole('button', { name: 'Getting started · 3 left' });
 
-test.describe('Getting-started checklist, desktop', () => {
+test.describe('Getting-started checklist, previous layout desktop', () => {
+  // The rail panel. Shell v2's counterpart is "sits on /home, dismisses, re-opens and
+  // survives reloads without touching the rail" below.
   test('dismiss and re-open both survive a reload, with focus where the user needs it', async ({
     page,
   }) => {
+    await pinShellV1(page);
     await setup(page);
     await page.goto('/me/work');
 
@@ -153,15 +160,6 @@ test.describe('Getting-started checklist, desktop', () => {
     await expect(page.getByRole('heading', { name: 'Getting started' })).not.toBeFocused();
   });
 
-  test('a refused save brings the panel back and says why', async ({ page }) => {
-    await setup(page, { refuseSave: true });
-    await page.goto('/me/work');
-
-    await panel(page).getByRole('button', { name: 'Dismiss' }).click();
-    await expect(page.getByText(/Couldn't save your getting-started choice/)).toBeVisible();
-    await expect(panel(page)).toBeVisible();
-  });
-
   // 900px is tall enough that the sidebar navigation above the panel fits. 720px is not: with
   // nothing pinned the navigation holds only a hint, the panel squeezes it below that hint's
   // height, and it scrolls. The scan must pass at both, and at 720px the region has to be the
@@ -171,6 +169,8 @@ test.describe('Getting-started checklist, desktop', () => {
       test(`finished, ${theme}, ${height}px tall: four done rows, no links, and a menu row that says so`, async ({
         page,
       }, testInfo) => {
+        // The rail squeeze below is v1's own; `/home` carries the finished state in v2.
+        await pinShellV1(page);
         await page.setViewportSize({ width: 1280, height });
         await page.addInitScript((t) => localStorage.setItem('trueppm.theme', t), theme);
         await page.emulateMedia({ colorScheme: theme });
@@ -202,61 +202,14 @@ test.describe('Getting-started checklist, desktop', () => {
       });
     }
   }
-
-  for (const theme of ['light', 'dark'] as const) {
-    for (const partial of [false, true]) {
-      test(`${partial ? 'partly done' : 'first appearance'}, ${theme}: no accessibility violations`, async ({
-        page,
-      }, testInfo) => {
-        await page.addInitScript((t) => localStorage.setItem('trueppm.theme', t), theme);
-        await page.emulateMedia({ colorScheme: theme });
-        await setup(page, { partial });
-        await page.goto('/me/work');
-        await expect(panel(page).getByText('1 of 4 done')).toBeVisible();
-        await expect(panel(page).getByText('1 of 2')).toHaveCount(partial ? 1 : 0);
-        await expect(panel(page).getByRole('link', { name: 'Set a commitment' })).toHaveAttribute(
-          'href',
-          `/projects/${PROJECT_ID}/overview?commitment=1`,
-        );
-        await expectNoA11yViolations(page, testInfo);
-        await page.keyboard.press('Escape');
-        await expect(panel(page)).toBeVisible();
-      });
-    }
-  }
-
-  test('a workspace with no projects shows no checklist and no menu row', async ({ page }) => {
-    await setup(page, { projectCount: 0 });
-    await page.goto('/me/work');
-
-    await accountButton(page).click();
-    await expect(page.getByRole('button', { name: /Keyboard shortcuts/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Getting started/ })).toHaveCount(0);
-    await expect(panel(page)).toHaveCount(0);
-  });
 });
 
-test.describe('Getting-started checklist, phone', () => {
+test.describe('Getting-started checklist, previous layout phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  for (const theme of ['light', 'dark'] as const) {
-    test(`collapsed and expanded, ${theme}: no accessibility violations`, async ({
-      page,
-    }, testInfo) => {
-      await page.addInitScript((t) => localStorage.setItem('trueppm.theme', t), theme);
-      await page.emulateMedia({ colorScheme: theme });
-      await setup(page, { partial: true });
-      await page.goto('/me/work');
-      const summary = panel(page).getByRole('button', { name: /^Getting started/ });
-      await expect(summary).toHaveAttribute('aria-expanded', 'false');
-      await expectNoA11yViolations(page, testInfo);
-      await summary.click();
-      await expect(panel(page).getByRole('listitem')).toHaveCount(4);
-      await expectNoA11yViolations(page, testInfo);
-    });
-  }
-
+  // My Work hosts the row in the previous layout; shell v2's host is `/home`, below.
   test('is one collapsed 44px row on My Work and nothing on a project route', async ({ page }) => {
+    await pinShellV1(page);
     await setup(page);
     await page.goto('/me/work');
 
@@ -284,6 +237,73 @@ test.describe('Getting-started checklist, phone', () => {
 });
 
 test.describe('Getting-started checklist, shell v2 desktop', () => {
+  test('a refused save brings the panel back and says why', async ({ page }) => {
+    await setup(page, { refuseSave: true, v2Home: 'contributor' });
+    await page.goto('/home');
+
+    await panel(page).getByRole('button', { name: 'Dismiss' }).click();
+    await expect(page.getByText(/Couldn't save your getting-started choice/)).toBeVisible();
+    await expect(panel(page)).toBeVisible();
+  });
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`finished, ${theme}: four done rows, no links, and a menu row that says so`, async ({
+      page,
+    }, testInfo) => {
+      await page.addInitScript((t) => localStorage.setItem('trueppm.theme', t), theme);
+      await page.emulateMedia({ colorScheme: theme });
+      await setup(page, { finished: true, v2Home: 'contributor' });
+      await page.goto('/home');
+
+      await expect(panel(page).getByText('4 of 4 done')).toBeVisible();
+      await expect(page.locator('html')).toHaveClass(
+        theme === 'dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/,
+      );
+      await expect(panel(page).getByRole('listitem').filter({ hasText: 'Done' })).toHaveCount(4);
+      await expect(panel(page).getByRole('link')).toHaveCount(0);
+      await expect(panel(page).getByRole('button')).toHaveText(['Dismiss']);
+      await expectNoA11yViolations(page, testInfo);
+
+      await accountButton(page).click();
+      await expect(page.getByRole('button', { name: 'Getting started · all done' })).toBeVisible();
+    });
+  }
+
+  for (const theme of ['light', 'dark'] as const) {
+    for (const partial of [false, true]) {
+      test(`${partial ? 'partly done' : 'first appearance'}, ${theme}: no accessibility violations`, async ({
+        page,
+      }, testInfo) => {
+        await page.addInitScript((t) => localStorage.setItem('trueppm.theme', t), theme);
+        await page.emulateMedia({ colorScheme: theme });
+        await setup(page, { partial, v2Home: 'contributor' });
+        await page.goto('/home');
+        await expect(panel(page).getByText('1 of 4 done')).toBeVisible();
+        await expect(panel(page).getByText('1 of 2')).toHaveCount(partial ? 1 : 0);
+        await expect(panel(page).getByRole('link', { name: 'Set a commitment' })).toHaveAttribute(
+          'href',
+          `/projects/${PROJECT_ID}/overview?commitment=1`,
+        );
+        await expectNoA11yViolations(page, testInfo);
+        await page.keyboard.press('Escape');
+        await expect(panel(page)).toBeVisible();
+      });
+    }
+  }
+
+  test('a workspace with no projects shows no checklist and no menu row', async ({ page }) => {
+    await setup(page, { projectCount: 0, v2Home: 'contributor' });
+    // Wait for the facts, so the absence below is a verdict and not an unfinished read.
+    const facts = page.waitForResponse('**/api/v1/auth/me/getting-started/');
+    await page.goto('/home');
+    await facts;
+
+    await accountButton(page).click();
+    await expect(page.getByRole('button', { name: /Keyboard shortcuts/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Getting started/ })).toHaveCount(0);
+    await expect(panel(page)).toHaveCount(0);
+  });
+
   test('sits on /home, dismisses, re-opens and survives reloads without touching the rail', async ({
     page,
   }) => {
@@ -348,6 +368,39 @@ test.describe('Getting-started checklist, shell v2 desktop', () => {
 
 test.describe('Getting-started checklist, shell v2 phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`collapsed and expanded, ${theme}: no accessibility violations`, async ({
+      page,
+    }, testInfo) => {
+      await page.addInitScript((t) => localStorage.setItem('trueppm.theme', t), theme);
+      await page.emulateMedia({ colorScheme: theme });
+      await setup(page, { partial: true, v2Home: 'contributor' });
+      await page.goto('/home');
+      const summary = panel(page).getByRole('button', { name: /^Getting started/ });
+      await expect(summary).toHaveAttribute('aria-expanded', 'false');
+      await expectNoA11yViolations(page, testInfo);
+      await summary.click();
+      await expect(panel(page).getByRole('listitem')).toHaveCount(4);
+      await expectNoA11yViolations(page, testInfo);
+    });
+  }
+
+  test('is one collapsed 44px row on /home and nothing on a project route', async ({ page }) => {
+    await setup(page, { v2Home: 'contributor' });
+    await page.goto('/home');
+
+    const summary = panel(page).getByRole('button', { name: /^Getting started/ });
+    await expect(summary).toHaveAttribute('aria-expanded', 'false');
+    expect((await summary.boundingBox())?.height).toBe(44);
+
+    await page.goto(`/projects/${PROJECT_ID}/board`);
+    await accountButton(page).click();
+    await expect(
+      page.getByRole('button', { name: /Keyboard shortcuts|Log out|Sign out/ }).first(),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Getting started/ })).toHaveCount(0);
+  });
 
   test('is one collapsed row on /home that dismisses, re-opens and survives a reload', async ({
     page,

@@ -6,6 +6,10 @@ documentedFor: "0.5"
 
 This is for anyone working in the Schedule view day to day. The toolbar gives you the at-a-glance project status (rightmost summary chip), the day-to-day filtering controls (toggle groups), and the actions for adding to the plan (`+ Item`, `+ Milestone`, `+ Phase`).
 
+:::note[Ships in 0.5]
+From 0.5 the redesigned Schedule page will be the default, and its toolbar will be different: it holds fewer controls and moves the rest into a **More** menu. See [Redesigned toolbar and legend](/features/schedule/view/#redesigned-toolbar-and-legend). This page describes the toolbar of 0.4 and of the [previous layout](/features/interface/#switch-back-to-the-previous-layout).
+:::
+
 Of the three, only **`+ Item`** sits in the bar by default. `+ Milestone` and `+ Phase` start in the `Actions` menu: each is a one-click structural insert that lands at your current insertion point, and the bar is also where you click while simply reading a plan. Both keep their keyboard shortcuts, and either can be pinned into the bar from **Display → Outline**.
 
 The **mode chip** comes first, ahead of `+ Item`, because it decides whether the controls after it are there at all. In **Read** mode it reads **Read only · Switch to Author to edit**, and `+ Item`, `+ Milestone`, `+ Phase`, Group and Ungroup are hidden, both in the bar and in the `Actions` menu. To edit, open the chip and turn on **Author mode**, or press `Alt + A`. If the plan has an active baseline, the chip shows which one your edits are measured against (for example **Author · vs Baseline v1**).

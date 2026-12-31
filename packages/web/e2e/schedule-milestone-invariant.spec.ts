@@ -15,6 +15,7 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { setupScheduleColumns } from './fixtures/shell2';
 
 const FIXTURE_PROJECT_ID = 'e2e-mile-00000000-0000-0000-0000-000000000221';
 
@@ -62,6 +63,7 @@ const FIXTURE_TASKS = [
 
 async function gotoSchedule(page: import('@playwright/test').Page) {
   await setupAuth(page);
+  await setupScheduleColumns(page, ['dur', 'start', 'finish', 'progress']);
   await setupCatchAll(page);
   await setupApiMocks(page, {
     projects: FIXTURE_PROJECTS,

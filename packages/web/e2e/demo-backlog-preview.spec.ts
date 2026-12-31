@@ -119,15 +119,23 @@ async function refuseTaskWrites(
 }
 
 /** Open the card's action menu and move it to the given column label. */
-async function moveCardTo(
-  page: import('@playwright/test').Page,
-  cardName: string,
-  columnLabel: string,
-): Promise<void> {
-  await page.getByRole('button', { name: `Actions for ${cardName}` }).click();
-  await page.getByRole('menuitem', { name: 'Move to…' }).click();
-  await page.getByRole('menuitem', { name: columnLabel, exact: true }).click();
+// The shell v2 Board's keyboard move: pick the card up, arrow from In Progress across
+// Review to Done, and drop.
+async function moveCardToDone(page: import('@playwright/test').Page) {
+  await card(page).focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Space');
 }
+
+const card = (page: import('@playwright/test').Page) =>
+  page.locator(`[data-board2-card="${STORY.id}"]`);
+const cell = (page: import('@playwright/test').Page, status: string) =>
+  page.getByTestId(`board2-cell-${status}`);
+/** A column header's count, as the header names it. */
+const count = (page: import('@playwright/test').Page, status: string, n: number) =>
+  page.getByTestId(`board2-colhead-${status}`).getByRole('img', { name: `${n} cards` });
 
 async function setup(
   page: import('@playwright/test').Page,
@@ -154,12 +162,12 @@ test.describe('Read-only demo — board card preview (ADR-1198)', () => {
 
     // Page-rendered signal: the card only exists once the tasks fetch resolves.
     // Gating on it rather than on the menu button is what keeps this from racing.
-    const doneCell = page.getByTestId('board-cell-ph1-COMPLETE');
-    const inProgressCell = page.getByTestId('board-cell-ph1-IN_PROGRESS');
+    const doneCell = cell(page, 'COMPLETE');
+    const inProgressCell = cell(page, 'IN_PROGRESS');
     await expect(inProgressCell.getByText('Checkout retry banner')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Done, 0 tasks' })).toBeVisible();
+    await expect(count(page, 'COMPLETE', 0)).toBeVisible();
 
-    await moveCardTo(page, 'Checkout retry banner', 'Done');
+    await moveCardToDone(page);
     await expect.poll(() => refusals.count()).toBeGreaterThan(0);
 
     // The board's own notice — board-local, not the app-wide toast (web rule 183).
@@ -185,14 +193,14 @@ test.describe('Read-only demo — board card preview (ADR-1198)', () => {
 
     // The derived counts recomputed around it — this is what the visitor is meant to
     // notice, and it is a pure client-side read of the overlaid task list.
-    await expect(page.getByRole('heading', { name: 'Done, 1 task' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'In Progress, 0 tasks' })).toBeVisible();
+    await expect(count(page, 'COMPLETE', 1)).toBeVisible();
+    await expect(count(page, 'IN_PROGRESS', 0)).toBeVisible();
 
     // A full page reload is the mode's own reset: nothing was persisted, so the
     // server's original column comes back.
     await page.reload();
     await expect(inProgressCell.getByText('Checkout retry banner')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Done, 0 tasks' })).toBeVisible();
+    await expect(count(page, 'COMPLETE', 0)).toBeVisible();
   });
 
   test('a second refused move re-notices rather than stacking a red error', async ({ page }) => {
@@ -201,18 +209,23 @@ test.describe('Read-only demo — board card preview (ADR-1198)', () => {
     await page.goto(BASE_URL);
     await expect(page.getByText('Checkout retry banner')).toBeVisible();
 
-    await moveCardTo(page, 'Checkout retry banner', 'Done');
+    await moveCardToDone(page);
     await expect.poll(() => refusals.count()).toBe(1);
-    await moveCardTo(page, 'Checkout retry banner', 'Review');
+    // Wait for the card to land, so the next pick-up takes the card where it now is.
+    await expect(cell(page, 'COMPLETE').getByText('Checkout retry banner')).toBeVisible();
+    // Back one column, from Done to Review.
+    await card(page).focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Space');
     await expect.poll(() => refusals.count()).toBe(2);
 
     // Last write wins in the overlay — the card follows the most recent drop.
     await expect
-      .poll(
-        async () =>
-          page.getByTestId('board-cell-ph1-REVIEW').getByText('Checkout retry banner').count(),
-        { timeout: 8000, intervals: [500] },
-      )
+      .poll(async () => cell(page, 'REVIEW').getByText('Checkout retry banner').count(), {
+        timeout: 8000,
+        intervals: [500],
+      })
       .toBe(1);
     await expect(page.getByText("Couldn't move the card — try again.")).toHaveCount(0);
   });
@@ -228,18 +241,18 @@ test.describe('Read-only demo board preview — negative control', () => {
     const refusals = await refuseTaskWrites(page, PLAIN_403);
     await page.goto(BASE_URL);
 
-    const inProgressCell = page.getByTestId('board-cell-ph1-IN_PROGRESS');
+    const inProgressCell = cell(page, 'IN_PROGRESS');
     await expect(inProgressCell.getByText('Checkout retry banner')).toBeVisible();
     // No mode indicator anywhere.
     await expect(page.getByRole('complementary', { name: 'Demo mode' })).toHaveCount(0);
 
-    await moveCardTo(page, 'Checkout retry banner', 'Done');
+    await moveCardToDone(page);
     await expect.poll(() => refusals.count()).toBeGreaterThan(0);
 
     // The ordinary failure path, untouched: red toast, and the card reverts.
     await expect(page.getByText("Couldn't move the card — try again.")).toBeVisible();
     await expect(page.getByText(BOARD_NOTICE)).toHaveCount(0);
     await expect(inProgressCell.getByText('Checkout retry banner')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Done, 0 tasks' })).toBeVisible();
+    await expect(count(page, 'COMPLETE', 0)).toBeVisible();
   });
 });

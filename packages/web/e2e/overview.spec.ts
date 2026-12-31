@@ -1,5 +1,11 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 Overview. v2: overview-v2.spec.ts and shell-v2-pin-coverage.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 /**
  * Project overview page E2E tests (issue #99).

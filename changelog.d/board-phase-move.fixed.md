@@ -1,0 +1,1 @@
+**Board:** moving a card into another phase on the older board, by dragging it there or with **File under…**, now moves it. The board reported the move but the card stayed in its phase, because the request used a field the server ignores. A move made offline is replayed the same way.

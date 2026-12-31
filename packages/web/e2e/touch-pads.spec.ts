@@ -13,9 +13,14 @@
  *  - A pad must not poke out of the surface that hosts it, and must not swallow a
  *    sibling control's own box (hit-test the sibling's centre).
  */
-import { test, expect, type Locator, type Page } from './fixtures/coverage';
+import { test, expect, type Browser, type Locator, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { measure, type Extent } from './fixtures/tap-pad';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The Board tests below measure v1 Board parts (custom-field peek, card chips and `···`
+// menu, lane Focus, backlog rail, on-card accept, compose bar), so they pin the v1 shell.
+// The shell v2 Board's counterparts are measured in "shell v2 Board targets" at the end.
 
 /** The element at the centre of `other` must still be `other` (no pad swallows it). */
 async function centreHitsItself(_page: Page, other: Locator): Promise<string | null> {
@@ -100,6 +105,8 @@ test.describe('Tap-pad measurement (#4966)', () => {
   test('board "+N more" peek trigger meets 44px and does not swallow neighbors', async ({
     page,
   }) => {
+    // The v1 card peek; the v2 card has none.
+    await pinShellV1(page);
     const rich = Object.fromEntries(FIELDS.map((f, i) => [f.id, `value ${i}`]));
     await boot(page, [
       task('t-1', 'Rich Card', '1', { custom_fields: rich }),
@@ -143,6 +150,8 @@ test.describe('Tap-pad measurement (#4966)', () => {
       viewport: { width: 820, height: 900 },
     });
     const page = await ctx.newPage();
+    // The v1 Board card. v2 pads: shell-v2-pin-coverage.spec.ts.
+    await pinShellV1(page);
     await page.addInitScript(() => localStorage.setItem('trueppm.board.density', 'compact'));
     const busy = Object.fromEntries(FIELDS.map((f, i) => [f.id, `value ${i}`]));
     await boot(page, [
@@ -231,6 +240,8 @@ test.describe('Tap-pad measurement (#4966)', () => {
   });
 
   test('board lane controls: 44px tall pads that do not overlap', async ({ page }) => {
+    // The v1 lane header. v2 pads: shell-v2-pin-coverage.spec.ts.
+    await pinShellV1(page);
     // The negative-inset pads these replaced measured 36-42px: an inset box is
     // `size - 2*border + 2*inset` (web-rule 330).
     await boot(page, [
@@ -263,6 +274,8 @@ test.describe('Tap-pad measurement (#4966)', () => {
   });
 
   test('backlog rail collapse control measures a 44px target', async ({ page }) => {
+    // The v1 Backlog rail. v2 pads: shell-v2-pin-coverage.spec.ts.
+    await pinShellV1(page);
     await boot(page, [task('b-1', 'Parked Card', '1', { status: 'BACKLOG' })]);
     await page.goto(`/projects/${PROJECT_ID}/board`);
     const collapse = page.getByRole('button', { name: 'Collapse backlog rail' });
@@ -327,6 +340,8 @@ test.describe('Tap-pad measurement (#4966)', () => {
       viewport: { width: 820, height: 900 },
     });
     const page = await ctx.newPage();
+    // The v1 card accepts in place; v2 accepts from the sprint card.
+    await pinShellV1(page);
     await page.addInitScript(() => localStorage.setItem('trueppm.board.density', 'compact'));
     const busy = Object.fromEntries(FIELDS.map((f, i) => [f.id, `value ${i}`]));
     await boot(page, [
@@ -407,6 +422,8 @@ test.describe('Tap-pad measurement (#4966)', () => {
         viewport: { width: coarse ? 820 : 1280, height: 900 },
       });
       const page = await ctx.newPage();
+      // The v1 card accepts in place; v2 accepts from the sprint card.
+      await pinShellV1(page);
       await boot(page, [
         task('t-1', 'Injected card with a title long enough to wrap onto a second row', '1', {
           sprint: 'sprint-1',
@@ -454,6 +471,8 @@ test.describe('Tap-pad measurement (#4966)', () => {
   }
 
   test('backlog rail clear-search and card menu: measured 44px targets', async ({ page }) => {
+    // The v1 Backlog rail. v2 pads: shell-v2-pin-coverage.spec.ts.
+    await pinShellV1(page);
     // The search row only appears once there is a pile to sift (#1973).
     const pile = Array.from({ length: 15 }, (_, i) =>
       task(`b-${i}`, i === 0 ? 'Parked Card' : `Idea ${i}`, `${i + 1}`, { status: 'BACKLOG' }),
@@ -476,6 +495,8 @@ test.describe('Tap-pad measurement (#4966)', () => {
   });
 
   test('mobile compose bar close: measured 44px target', async ({ page }) => {
+    // The v1 compose bar. v2 pads: shell-v2-pin-coverage.spec.ts.
+    await pinShellV1(page);
     await page.setViewportSize({ width: 390, height: 780 });
     await boot(page, [task('t-1', 'Only Card', '1')]);
     await page.goto(`/projects/${PROJECT_ID}/board`);
@@ -504,6 +525,51 @@ test.describe('Tap-pad measurement (#4966)', () => {
     expect(m.width, JSON.stringify(m)).toBeGreaterThanOrEqual(43);
     // 40px in a 44px row: the name cell clips a pad, so the box itself is sized.
     expect(m.height, JSON.stringify(m)).toBeGreaterThanOrEqual(39);
+    await ctx.close();
+  });
+});
+
+test.describe('shell v2 Board targets (#4966)', () => {
+  /** A tablet with a coarse pointer, above the phone breakpoint. */
+  async function openOnTablet(browser: Browser) {
+    const ctx = await browser.newContext({
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 820, height: 900 },
+    });
+    const page = await ctx.newPage();
+    await boot(page, [
+      task('p-1', 'Phase One', '1', { is_summary: true }),
+      task('t-1', 'Child Card', '1.1', { parent_id: 'p-1', can_delete: true }),
+      task('b-1', 'Parked Card', '2', { status: 'BACKLOG' }),
+    ]);
+    await page.goto(`/projects/${PROJECT_ID}/board`);
+    await expect(page.locator('[data-board2-card="t-1"]')).toBeVisible({ timeout: 10_000 });
+    return { ctx, page };
+  }
+
+  /** 43 allows a half-pixel centre. */
+  async function expect44px(control: Locator) {
+    await expect(control).toBeVisible();
+    const m = await measure(control);
+    expect(m.width, JSON.stringify(m)).toBeGreaterThanOrEqual(43);
+    expect(m.height, JSON.stringify(m)).toBeGreaterThanOrEqual(43);
+  }
+
+  test('coarse pointer: lane and backlog controls measure 44px', async ({ browser }) => {
+    const { ctx, page } = await openOnTablet(browser);
+    await expect44px(page.getByRole('button', { name: 'Add a card to Phase One' }));
+    await expect44px(
+      page.getByRole('heading', { level: 2 }).getByRole('button', { name: /Phase One/ }),
+    );
+    await expect44px(page.getByRole('button', { name: /^(Backlog|Not started), \d+ items?$/ }));
+    await ctx.close();
+  });
+
+  // The previous Board's card menu measures 44px (the backlog card menu test above).
+  test('coarse pointer: the card menu measures 44px', async ({ browser }) => {
+    const { ctx, page } = await openOnTablet(browser);
+    await expect44px(page.getByRole('button', { name: 'Actions for Child Card' }));
     await ctx.close();
   });
 });

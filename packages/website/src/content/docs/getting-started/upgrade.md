@@ -309,6 +309,39 @@ Before you roll back, stop new imports and exports and keep the 0.5 workers (or
 one started with `-Q heavy`) running until the `heavy` queue is empty:
 `redis-cli -n <db> LLEN heavy` reads `0`.
 
+### The app opens in a new layout
+
+0.5 will open in a redesigned layout ([shell v2](/features/interface/#the-new-layout-shell-v2))
+on every install. No operator step is needed, but tell people before you upgrade, because the
+navigation changes:
+
+- The left rail holds Home, Inbox, Work, People and Agents. A project's views move from that rail to
+  tabs above the page: Overview, Plan, Deliver, Risks and People, with the rest under **More**.
+- The Schedule, Board, Overview and Settings pages change too, and some options are gone.
+  [What moved and what was removed](/features/interface/#what-moved-and-what-was-removed)
+  lists each one. Update your own training pages and screenshots from it.
+- Signing in opens a [home for your role](/features/interface/#what-is-different) instead of
+  your old landing page. A saved **A project's Dashboard** landing preference will open the
+  delivery home, not the project, and a saved **My Work** preference the contributor home. The
+  previous layout still reads that preference as before.
+
+**To go back**, a person opens the account menu and chooses **Switch to previous layout**. The
+choice is kept in that browser. To start everyone on the previous layout you have to build the
+web image yourself (the published image has no setting for it), from the repository root:
+
+```bash
+docker build -f packages/web/Dockerfile \
+  --build-arg VITE_FEATURE_FLAGS='{"shell_v2": false}' \
+  -t <your-registry>/trueppm-web:<tag> packages/web
+```
+
+Deploy that image in place of the published web image. An image you build this way carries no
+files from the previous release, so a browser tab opened before the upgrade cannot load that
+release's page files from it ([Upgrading to 0.4](#upgrading-to-04) describes what the app does
+then). To include them, add
+`--build-arg PREV_WEB_IMAGE=<published previous web image>@<digest>` (ADR-1249).
+**0.6 will remove the previous layout**, so treat either way back as time to adjust.
+
 ### Existing accounts get a one-time layout notice
 
 The upgrade will mark every account that exists at that moment, so that person sees a short
@@ -323,10 +356,11 @@ commitment, not from counting critical and at-risk tasks (ADR-1464). Expect thes
 - **Most bands will change once.** A project with open work on its critical path no longer
   reads Critical for that alone.
 - **Some projects will read "Not computable".** They have no active baseline, commitment
-  date or program target date, or no forecast. Set a commitment from the health badge, or
-  activate a baseline, and run a forecast.
-- **Existing health reports stay in force.** Their dates were never recorded, so the badge
-  shows "Report date not recorded" and asks the project manager to confirm them once.
+  date or program target date, or no forecast. Set a commitment from the project **Overview** (the
+  health badge in the previous layout), or activate a baseline, and run a forecast.
+- **Existing health reports stay in force.** Their dates were never recorded, so the Overview
+  (the health badge in the previous layout) will show "Report date not recorded" and ask the
+  project manager to confirm them once.
 - **API clients:** `health_band` gains the value `not_computable`. Treat any value you
   don't know the same way. `?health_basis=float_counts` returns the old rule during 0.5,
   with `Deprecation` and `Sunset` headers. **0.6 will remove `?health_basis=float_counts`.**

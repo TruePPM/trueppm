@@ -8,6 +8,7 @@ import { RouterProvider } from 'react-router/dom';
 import { ProjectOverviewPage, CriticalPathPanel } from './ProjectOverviewPage';
 import { DRAFT_EXCLUSION_SENTENCE } from './draftExclusion';
 import { auditDialogsAfterEach } from '@/test/a11y';
+import { pinShellV1 } from '@/test/pinShellV1';
 
 auditDialogsAfterEach();
 
@@ -107,6 +108,8 @@ function headerHookResponse(url: string): { data: unknown } | null {
   if (url.endsWith('/members/')) return { data: SELF_MEMBERSHIP_MEMBER };
   return null;
 }
+
+pinShellV1();
 
 beforeEach(() => {
   projectIdRef.current = 'proj-1';

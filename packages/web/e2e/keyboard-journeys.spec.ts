@@ -77,34 +77,25 @@ test('shell Tab order starts at the skip link, which jumps to the content', asyn
 test('board card moves to another column with the keyboard alone', async ({ page }) => {
   const store = await setupTaskStore(page, { tasks: TASKS });
   await page.goto(`/projects/${PROJECT_ID}/board`);
-  const title = page.getByRole('button', { name: /^Frame wall, .*complete/ });
-  await expect(title).toBeVisible();
+  const card = page.locator('[data-board2-card="c1"]');
+  await expect(card).toBeVisible();
 
-  const trigger = page.getByRole('button', { name: 'Actions for Frame wall' });
-  await title.focus();
-  await page.keyboard.press('Tab');
-  await expect(trigger).toBeFocused();
-
-  const menu = page.getByRole('menu', { name: 'Actions for Frame wall' });
-  const moveTo = menu.getByRole('menuitem', { name: 'Move to…' });
-
-  // Escape closes the menu and hands focus back to the trigger.
-  await page.keyboard.press('Enter');
-  await expect(moveTo).toBeFocused();
+  // Space picks the card up, the arrows choose a column, Escape puts it back.
+  await card.focus();
+  await page.keyboard.press('Space');
+  await expect(card).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Escape');
-  await expect(menu).toHaveCount(0);
-  await expect(trigger).toBeFocused();
+  await expect(card).toHaveAttribute('aria-pressed', 'false');
+  await expect(card).toBeFocused();
+  expect(store.patches).toHaveLength(0);
 
-  await page.keyboard.press('Enter');
-  await expect(moveTo).toBeFocused();
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('ArrowDown');
-  await expect(menu.getByRole('menuitem', { name: 'In Progress' })).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(menu.getByRole('menuitem', { name: 'Review' })).toBeFocused();
+  // Two columns right of To Do is Review; Enter drops it there.
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
 
   await expect.poll(() => store.patches.length).toBe(1);
   expect(store.patches[0]).toMatchObject({ status: 'REVIEW' });
-  await expect(menu).toHaveCount(0);
 });

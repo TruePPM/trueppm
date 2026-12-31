@@ -22,6 +22,10 @@ export interface StatusSlotInput {
   syncedAt?: string | null;
   /** Offline changes the server refused, that conflicted, or that expired unsent (ADR-1523 §6). */
   offlineUnsaved?: number;
+  /** The server gives this person no live updates on the project on screen (#4375). */
+  liveRefused?: boolean;
+  /** Background task runs still in progress (`taskRunStore`). */
+  backgroundRuns?: number;
 }
 
 /** `critical` is only for a write the server did not save: blocked work, not a notice. */
@@ -38,6 +42,8 @@ export interface StatusSlotModel {
     | 'sync-error'
     | 'sync-stale'
     | 'syncing'
+    | 'background'
+    | 'no-live'
     | 'synced';
   label: string;
   tone: StatusSlotTone;
@@ -56,7 +62,9 @@ interface Candidate {
 /**
  * Resolve the one pill the shell shows. Priority is fixed and documented in the
  * shell spec: offline › session › signing-in › rate-limit › offline changes not
- * saved, then the sync machine's own error/stale/syncing, then a quiet "Synced". The
+ * saved, then the sync machine's own error/stale/syncing, then running background
+ * operations, then "No live updates" (a standing role fact, not a fault), then a quiet
+ * "Synced". The
  * v1 shell's reconnect banner states map here too: "Offline · n changes pending" while
  * offline, "Syncing n…" while the outbox drains, and the outbox's dead letters as
  * "n offline changes not saved". Lower-priority active conditions
@@ -121,6 +129,19 @@ export function resolveStatusSlot(input: StatusSlotInput): StatusSlotModel {
       active.push({ kind: 'sync-stale', label: 'Live updates paused', tone: 'warn' });
     } else if (input.sync.kind === 'syncing') {
       active.push({ kind: 'syncing', label: `Syncing ${input.sync.count}…`, tone: 'quiet' });
+    }
+    const runs = input.backgroundRuns ?? 0;
+    if (runs > 0) {
+      active.push({
+        kind: 'background',
+        label: `${runs} background ${runs === 1 ? 'operation' : 'operations'} running`,
+        tone: 'quiet',
+      });
+    }
+    // Replaces the resting "Synced": the view is polled, not live, and saying only
+    // "Synced" would read as up to date.
+    if (input.liveRefused) {
+      active.push({ kind: 'no-live', label: 'No live updates', tone: 'quiet' });
     }
   }
 

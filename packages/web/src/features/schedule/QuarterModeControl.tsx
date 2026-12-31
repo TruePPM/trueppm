@@ -49,7 +49,12 @@ const MONTH_NAMES = [
 // Number of focusable items in the menu: Fiscal, Calendar, settings link.
 const ITEM_COUNT = 3;
 
-export function QuarterModeControl() {
+export function QuarterModeControl({
+  className = '',
+}: {
+  /** Extra classes for the trigger; the shell v2 toolbar passes its 44px hit box. */
+  className?: string;
+} = {}) {
   const zoomLevel = useScheduleStore((s) => s.zoomLevel);
   const quarterMode = useScheduleStore((s) => s.quarterMode);
   const setQuarterMode = useScheduleStore((s) => s.setQuarterMode);
@@ -134,10 +139,10 @@ export function QuarterModeControl() {
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => (open ? setOpen(false) : openMenu())}
-        className="border border-neutral-border rounded-control h-7 px-3 text-xs font-medium
+        className={`border border-neutral-border rounded-control h-7 px-3 text-xs font-medium
           inline-flex items-center gap-1
           focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:outline-none
-          hover:border-brand-primary hover:text-brand-primary"
+          hover:border-brand-primary hover:text-brand-primary ${className}`}
       >
         {label}
         <span aria-hidden="true" className="text-xs leading-none">

@@ -3,6 +3,12 @@
 ## Status
 Accepted
 
+> **Covers the v1 shell's design system.** Shell v2 is the default since
+> [ADR-1774](1774-shell-v2-is-the-default.md); its system is the `p1` token family of
+> [ADR-1298](1298-shell-v2-where-vs-how.md). Do not build new UI from this ADR or from
+> `docs/design/v2-golden-standard.md`: start from the `brand` skill. The gate this ADR
+> introduced, `scripts/check-design-system-v2.sh`, still runs.
+
 > Supersedes [ADR-0103](0103-design-system-v2-navy-sage-rebrand.md) (Brand v1.0 navy/sage token architecture).
 
 > **Source of truth.** The Claude Design handoff bundle `design_handoff_trueppm_v2`

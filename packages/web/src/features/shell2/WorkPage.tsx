@@ -1,12 +1,17 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
 import { useFeatureFlag } from '@/lib/featureFlags';
+import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
-import { FolderIcon, SearchIcon } from '@/components/Icons';
+import { ChevronRightIcon, FolderIcon, ResourcesIcon, SearchIcon } from '@/components/Icons';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import { HealthBandChip } from '@/components/page2/StatusChip';
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { ReconfirmHealthNotice } from '@/features/me/ReconfirmHealthNotice';
+import { PEOPLE_PATH } from '@/features/people/peoplePath';
+import { CreateWorkModals, type WorkCreateDialog } from '@/features/shell/CreateWorkModals';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useProgramsHealthSummary } from '@/hooks/useProgramsHealthSummary';
 import { useProjectsHealthSummary } from '@/hooks/useProjectsHealthSummary';
 import { PROGRAM_HEALTH_REASON_TEXT, type HealthBand } from '@/lib/healthBand';
@@ -46,6 +51,11 @@ export function visibleTreeRows(
  * cannot disagree. Behind the `shell_v2` flag: with it off `/work` sends the
  * person to the v1 programs list.
  *
+ * It also carries what the v1 rail's browse list carried: New project, New
+ * program and Import a project (the v1 dialogs, shown to everyone as v1 did; the
+ * server decides who may create), the way to the programs page, and, on a phone,
+ * the way to People, which the five-item phone bar has no room for (rule 436).
+ *
  * The tree follows the WAI-ARIA tree pattern. Each row is an `<a role="treeitem">`
  * so Enter follows it natively (a program this person cannot open is a `<div>` and Enter
  * does nothing); exactly one row is tabbable (roving tabindex). The
@@ -63,6 +73,9 @@ function WorkPageBody() {
   const [q, setQ] = useState('');
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [createDialog, setCreateDialog] = useState<WorkCreateDialog | null>(null);
+  const phone = useBreakpoint() === 'sm';
+  const { isPathOff } = useCapabilities();
   const itemRefs = useRef(new Map<string, HTMLElement>());
   const { rows, projects, loading, failed, refetch, isEmpty } = useWorkModel(q);
   const [grouping, setGrouping] = useState<WorkGrouping>(readWorkGrouping);
@@ -161,7 +174,47 @@ function WorkPageBody() {
 
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-4 md:py-6">
-      <h1 className="text-lg font-semibold text-p1-text-1">Work</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-lg font-semibold text-p1-text-1">Work</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="lg" className="min-h-11" onClick={() => setCreateDialog('project')}>
+            + New project
+          </Button>
+          <Button
+            variant="secondary"
+            size="lg"
+            className="min-h-11"
+            onClick={() => setCreateDialog('program')}
+          >
+            + New program
+          </Button>
+          <Button
+            variant="secondary"
+            size="lg"
+            className="min-h-11"
+            aria-label="Import a project from a file"
+            title="Import a project from a file"
+            onClick={() => setCreateDialog('import')}
+          >
+            Import a project
+          </Button>
+        </div>
+      </div>
+      {/* The rail holds People from 768px up, so only a phone needs it here (rule 211). */}
+      {phone && !isPathOff(PEOPLE_PATH) && (
+        <section aria-labelledby="work-organization">
+          <h2 id="work-organization" className={sectionHead}>
+            Organization
+          </h2>
+          <Link to={PEOPLE_PATH} className={`${ROW} text-p1-text-1`}>
+            <span className="flex items-center gap-2 font-medium">
+              <ResourcesIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              People
+            </span>
+            <span className="text-xs text-p1-text-2">Capacity and the resource directory</span>
+          </Link>
+        </section>
+      )}
       <label className="mt-3 flex h-11 items-center gap-2 rounded-md border border-p1-hairline bg-p1-surface-0 px-3 text-p1-text-3 focus-within:ring-2 focus-within:ring-p1-focus">
         <SearchIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span className="sr-only">Find a program or project</span>
@@ -186,7 +239,7 @@ function WorkPageBody() {
         <EmptyState
           icon={FolderIcon}
           title="No programs or projects yet"
-          description="Programs group related projects. Create one from the Programs page to see it here."
+          description="Programs group related projects. Create or import one above, or load a demo from the Programs page."
           action={
             <Link
               to="/programs"
@@ -229,8 +282,17 @@ function WorkPageBody() {
           {grouping === 'pinned' && <ProjectsNotPinned projects={projects} q={q} />}
           {grouping === 'program' && (
             <>
-              <h2 id="work-programs" className={sectionHead}>
-                Programs
+              {/* The v1 rail's "Programs" header link: the programs page holds the
+                  program cards, filters and demo data. */}
+              {/* Less top padding than `sectionHead`: the link's 44px box supplies it. */}
+              <h2 id="work-programs" className="px-3 pt-1 text-xs font-medium text-p1-text-3">
+                <Link
+                  to="/programs"
+                  className="inline-flex min-h-11 items-center gap-1 rounded-md text-p1-text-3 no-underline hover:text-p1-text-1 hover:underline focus:outline-none focus:ring-2 focus:ring-p1-focus"
+                >
+                  Programs
+                  <ChevronRightIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                </Link>
               </h2>
               {healthFailed && (
                 <QueryErrorState
@@ -300,6 +362,7 @@ function WorkPageBody() {
           )}
         </>
       )}
+      <CreateWorkModals dialog={createDialog} onClose={() => setCreateDialog(null)} />
     </div>
   );
 }

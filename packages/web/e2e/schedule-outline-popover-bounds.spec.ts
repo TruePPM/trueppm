@@ -32,6 +32,8 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { setScheduleLayout } from './fixtures/shell2';
+import { expectScheduleLayout } from './fixtures/shell2-1';
 
 const PROJECT_ID = 'e2e-popover-0000000-0000-0000-0000-000000003664';
 const BASE_URL = `/projects/${PROJECT_ID}/schedule`;
@@ -81,7 +83,6 @@ const TASKS = [
 ];
 
 const outline = (page: Page) => page.getByRole('treegrid', { name: 'Item list' });
-const layout = (page: Page) => page.getByRole('radiogroup', { name: 'Schedule layout' });
 
 /**
  * Switch to the Timeline surface (WBS + Task only, ~268px total — see
@@ -89,11 +90,8 @@ const layout = (page: Page) => page.getByRole('radiogroup', { name: 'Schedule la
  * default, so this is a deliberate act, not the starting state.
  */
 async function switchToTimeline(page: Page) {
-  await layout(page).getByRole('radio', { name: 'Timeline' }).click();
-  await expect(layout(page).getByRole('radio', { name: 'Timeline' })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  );
+  await setScheduleLayout(page, 'Timeline');
+  await expectScheduleLayout(page, 'Timeline');
 }
 
 async function goto(page: Page) {

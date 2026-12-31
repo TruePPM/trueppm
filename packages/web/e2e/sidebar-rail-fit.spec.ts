@@ -1,5 +1,11 @@
 import { test, expect, type Page, type Locator } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll, type ProjectFixture } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 sidebar. v2's rail: shell-v2.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 /**
  * Rail-fit measurement at 1280×800 (#3473).

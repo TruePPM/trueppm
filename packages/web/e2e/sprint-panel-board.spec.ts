@@ -8,6 +8,12 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupApiMocks, setupAuth, setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 sprint panel. v2's sprint line: board-v2.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const PROJECT_ID = 'e2e-spp-00000000-0000-0000-0000-000000000020';
 const BASE_URL = `/projects/${PROJECT_ID}/board`;

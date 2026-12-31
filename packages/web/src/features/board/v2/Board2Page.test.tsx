@@ -12,10 +12,11 @@ import { auditDialogsAfterEach } from '@/test/a11y';
 auditDialogsAfterEach();
 
 // Real ids are UUIDs, and the shared filter refuses anything else.
-const { KAY, ANA, LEGAL } = vi.hoisted(() => ({
+const { KAY, ANA, LEGAL, GONE } = vi.hoisted(() => ({
   KAY: '11111111-1111-4111-8111-111111111111',
   ANA: '22222222-2222-4222-8222-222222222222',
   LEGAL: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  GONE: '33333333-3333-4333-8333-333333333333',
 }));
 const h = vi.hoisted(() => ({
   tasks: [] as unknown[],
@@ -23,7 +24,9 @@ const h = vi.hoisted(() => ({
   isLoading: false,
   online: true,
   move: vi.fn(),
+  onDemoRefusal: undefined as ((message: string) => void) | undefined,
   create: vi.fn(),
+  promote: vi.fn(),
   role: 3 as number | null,
   desktop: true,
   toastSuccess: vi.fn(),
@@ -33,14 +36,29 @@ const h = vi.hoisted(() => ({
   offline: vi.fn(),
   sprintId: null as string | null,
   sprintClosed: false,
+  sprintStateUnknown: false,
+  sprintsRead: { isLoading: false, error: null as Error | null, empty: false },
   realScope: false,
   setSprint: vi.fn(),
   match: null as unknown,
   views: undefined as unknown,
+  iterationLabel: undefined as string | undefined,
   memberRole: 200 as number,
+  demoReadOnly: false,
   projectId: 'p1',
   roleLoading: false,
   patchViews: vi.fn(),
+  saveColumns: vi.fn((_columns: { status: string; wipLimit: number | null }[]) =>
+    Promise.resolve(),
+  ),
+  configFailed: false,
+  configLoading: false,
+  retryColumns: vi.fn(),
+  lanes: {} as Record<string, { key: string; label: string; wipLimit: number | null }[]>,
+  canConfigure: true,
+  customFields: [] as unknown[],
+  overalloc: new Map<string, number>(),
+  toastError: vi.fn(),
 }));
 
 vi.mock('@/hooks/useScheduleTasks', () => ({
@@ -57,8 +75,10 @@ vi.mock('@/hooks/useProjectViews', () => ({
 }));
 vi.mock('@/hooks/useBoardConfig', () => ({
   useBoardConfig: () => ({
-    isLoading: false,
-    save: vi.fn(),
+    isLoading: h.configLoading,
+    loadFailed: h.configFailed,
+    retry: h.retryColumns,
+    save: h.saveColumns,
     columns: [
       {
         status: 'BACKLOG',
@@ -74,7 +94,7 @@ vi.mock('@/hooks/useBoardConfig', () => ({
         visible: true,
         wipLimit: null,
         color: null,
-        lanes: [],
+        lanes: h.lanes['NOT_STARTED'] ?? [],
       },
       {
         status: 'IN_PROGRESS',
@@ -82,18 +102,35 @@ vi.mock('@/hooks/useBoardConfig', () => ({
         visible: true,
         wipLimit: 1,
         color: null,
-        lanes: [],
+        lanes: h.lanes['IN_PROGRESS'] ?? [],
       },
-      { status: 'REVIEW', label: 'Review', visible: true, wipLimit: null, color: null, lanes: [] },
+      {
+        status: 'REVIEW',
+        label: 'Review',
+        visible: true,
+        wipLimit: null,
+        color: null,
+        lanes: h.lanes['REVIEW'] ?? [],
+      },
       { status: 'COMPLETE', label: 'Done', visible: true, wipLimit: null, color: null, lanes: [] },
     ],
   }),
 }));
+vi.mock('@/hooks/useProjectCustomFields', () => ({
+  useProjectCustomFields: () => ({ fields: h.customFields }),
+}));
+vi.mock('@/hooks/useBoardOverallocation', () => ({
+  useBoardOverallocation: () => ({ overallocByPair: h.overalloc }),
+}));
 vi.mock('@/hooks/useBoardTasks', () => ({
-  useUpdateTaskStatus: () => ({ mutate: h.move, isPending: false }),
+  useUpdateTaskStatus: (options?: { onDemoRefusal?: (message: string) => void }) => {
+    h.onDemoRefusal = options?.onDemoRefusal;
+    return { mutate: h.move, isPending: false };
+  },
 }));
 vi.mock('@/hooks/useTaskMutations', () => ({
-  useCreateTask: () => ({ mutate: h.create }),
+  useCreateTask: () => ({ mutateAsync: h.create }),
+  usePromoteTask: () => ({ mutate: h.promote, isPending: false }),
 }));
 vi.mock('@/features/schedule/TaskDetailDrawer', () => ({
   TaskDetailDrawer: ({ task }: { task: { id: string } | null }) => (
@@ -101,7 +138,9 @@ vi.mock('@/features/schedule/TaskDetailDrawer', () => ({
   ),
 }));
 vi.mock('../offline/useBoardOffline', () => ({ useBoardOffline: h.offline }));
-vi.mock('@/hooks/useProject', () => ({ useProject: () => ({ data: { name: 'Proj' } }) }));
+vi.mock('@/hooks/useProject', () => ({
+  useProject: () => ({ data: { name: 'Proj', effective_iteration_label: h.iterationLabel } }),
+}));
 vi.mock('@/hooks/useCurrentUser', () => {
   const user = { id: 'u1', display_name: 'Kay' };
   return { useCurrentUser: () => ({ user, isLoading: false }) };
@@ -110,7 +149,7 @@ vi.mock('@/hooks/useCurrentUserRole', () => ({
   useCurrentUserRole: () => ({ role: h.memberRole, isLoading: h.roleLoading }),
 }));
 vi.mock('@/hooks/useDemoMode', () => ({
-  useDemoMode: () => ({ isDemoReadOnly: false, isLoading: false }),
+  useDemoMode: () => ({ isDemoReadOnly: h.demoReadOnly, isLoading: false }),
 }));
 vi.mock('@/hooks/useProjectResourcePool', () => {
   const data = [
@@ -133,7 +172,7 @@ vi.mock('@/components/filters/shared/useTaskMatch', async () => {
 });
 // The print path confirms with a toast; mock it so its store update stays out of act().
 vi.mock('@/components/Toast/toast', () => ({
-  toast: { success: h.toastSuccess, error: vi.fn(), info: h.toastInfo, action: h.toastAction },
+  toast: { success: h.toastSuccess, error: h.toastError, info: h.toastInfo, action: h.toastAction },
 }));
 vi.mock('../export/exportBoardPdf', () => ({
   exportBoardPdf: h.exportPdf,
@@ -142,9 +181,14 @@ vi.mock('../export/exportBoardPdf', () => ({
 vi.mock('@/hooks/useSprints', async (importOriginal) => {
   // One stable array, as the query cache returns it.
   const sprints = [{ id: 's1', name: 'Sprint 1', state: 'ACTIVE' }];
+  const none: typeof sprints = [];
   return {
     ...(await importOriginal<typeof import('@/hooks/useSprints')>()),
-    useSprints: () => ({ sprints, isLoading: false, error: null }),
+    useSprints: () => ({
+      sprints: h.sprintsRead.empty ? none : sprints,
+      isLoading: h.sprintsRead.isLoading,
+      error: h.sprintsRead.error,
+    }),
     useSprintScopeChanges: () => ({ data: undefined }),
   };
 });
@@ -160,7 +204,7 @@ vi.mock('../boardView/useBoardSprintScope', async (importOriginal) => {
     selectedSprintName: undefined,
     setSelectedSprintId: h.setSprint,
     sprintClosed: h.sprintClosed,
-    sprintStateUnknown: false,
+    sprintStateUnknown: h.sprintStateUnknown,
   });
   return {
     useBoardSprintScope: (...args: Parameters<typeof real.useBoardSprintScope>) =>
@@ -178,7 +222,9 @@ vi.mock('../boardView/useBoardIdentity', () => ({
     projectId: h.projectId,
     projectIdOrNull: h.projectId,
     currentRole: h.role,
+    canConfigureBoard: h.canConfigure,
   }),
+  boardCanCompose: (readOnly: boolean, isDemoReadOnly: boolean) => !readOnly && !isDemoReadOnly,
   boardReadOnly: (role: number | null, closed: boolean, unknown: boolean) =>
     role == null || role < 2 || closed || unknown,
 }));
@@ -212,19 +258,34 @@ describe('Board2Page', () => {
     h.online = true;
     h.role = 3;
     h.memberRole = 200;
+    h.demoReadOnly = false;
     h.roleLoading = false;
     h.projectId = 'p1';
     h.desktop = true;
     localStorage.clear();
     h.sprintId = null;
     h.sprintClosed = false;
+    h.sprintStateUnknown = false;
+    h.sprintsRead = { isLoading: false, error: null, empty: false };
     h.realScope = false;
     h.match = null;
     h.views = { views: [], board_prefs: {}, sprint_cards_seen: ['s1'] };
     h.patchViews.mockClear();
     h.setSprint.mockClear();
     h.move.mockClear();
-    h.create.mockClear();
+    h.promote.mockClear();
+    // Unanswered unless a test answers it, so nothing updates state after the test.
+    h.create.mockReset().mockReturnValue(new Promise(() => {}));
+    h.saveColumns.mockClear();
+    h.toastError.mockClear();
+    h.configFailed = false;
+    h.configLoading = false;
+    h.retryColumns.mockClear();
+    h.toastInfo.mockClear();
+    h.lanes = {};
+    h.canConfigure = true;
+    h.customFields = [];
+    h.overalloc = new Map();
     seed([
       t({ id: 'Write brief', isCritical: true }),
       t({ id: 'Get legal sign-off', status: 'IN_PROGRESS', blockedReason: 'Waiting on legal' }),
@@ -254,7 +315,7 @@ describe('Board2Page', () => {
       'Filter',
       'Group · Phase',
       'Density',
-      'More board options: card fields, WIP limits, collapse, export',
+      'More board options: card fields, WIP limits, sort, collapse, export',
       'Backlog, 0 items',
       'Add card',
     ]);
@@ -336,7 +397,7 @@ describe('Board2Page', () => {
     it('None draws the cards with no lane header', () => {
       renderWithRouter(<Board2Page />);
       pick(/^Group/, 'None');
-      expect(screen.queryByRole('button', { name: /Discovery/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Discovery/ })).toBeNull();
       expect(screen.getByText('Write brief')).toBeTruthy();
     });
 
@@ -371,7 +432,7 @@ describe('Board2Page', () => {
         board_prefs: { density: 'compact', collapsed_lanes: ['ph'], backlog_open: true },
       };
       renderWithRouter(<Board2Page />);
-      expect(screen.getByRole('button', { name: /Discovery/ }).getAttribute('aria-expanded')).toBe(
+      expect(screen.getByRole('button', { name: /^Discovery/ }).getAttribute('aria-expanded')).toBe(
         'false',
       );
       expect(screen.queryByText('A')).toBeNull();
@@ -387,9 +448,9 @@ describe('Board2Page', () => {
       renderWithRouter(<Board2Page />);
       const expanded = () =>
         ['Discovery', 'Build'].map((n) =>
-          screen.getByRole('button', { name: new RegExp(n) }).getAttribute('aria-expanded'),
+          screen.getByRole('button', { name: new RegExp(`^${n}`) }).getAttribute('aria-expanded'),
         );
-      fireEvent.click(screen.getByRole('button', { name: /Discovery/ }));
+      fireEvent.click(screen.getByRole('button', { name: /^Discovery/ }));
       expect(expanded()).toEqual(['false', 'true']);
       expect(h.patchViews).toHaveBeenLastCalledWith({ board_prefs: { collapsed_lanes: ['ph'] } });
       fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
@@ -404,7 +465,7 @@ describe('Board2Page', () => {
       seed([t({ id: 'ph', name: 'Discovery', isSummary: true, isPhase: true }), t({ id: 'A' })]);
       renderWithRouter(<Board2Page />);
       const lane = () =>
-        screen.getByRole('button', { name: /Discovery/ }).getAttribute('aria-expanded');
+        screen.getByRole('button', { name: /^Discovery/ }).getAttribute('aria-expanded');
       const press = () =>
         fireEvent.keyDown(document.body, { code: 'BracketLeft', key: '{', shiftKey: true });
       const overlay = document.body.appendChild(document.createElement('div'));
@@ -431,7 +492,7 @@ describe('Board2Page', () => {
 
   it('renders a phase lane header with count and critical count', () => {
     renderWithRouter(<Board2Page />);
-    const lane = screen.getByRole('button', { name: /Discovery/ });
+    const lane = screen.getByRole('button', { name: /^Discovery/ });
     expect(lane.textContent).toContain('6 cards');
     expect(lane.textContent).toContain('▲ 1 critical');
   });
@@ -535,6 +596,114 @@ describe('Board2Page', () => {
     });
   });
 
+  it('says on the board that the read-only demo saved nothing (ADR-1198)', () => {
+    seed([t({ id: 'Card' })]);
+    renderWithRouter(<Board2Page />);
+    act(() => h.onDemoRefusal!('Nothing was saved.'));
+    expect(screen.getByText('Nothing was saved.').closest('[role="status"]')).toBeTruthy();
+  });
+
+  it('says a card moved into the active sprint waits for acceptance (#1140)', () => {
+    h.sprintId = 's1';
+    seed([
+      t({ id: 'In sprint', sprintId: 's1', status: 'REVIEW' }),
+      t({ id: 'Idea', status: 'BACKLOG' }),
+    ]);
+    h.views = { views: [], board_prefs: { backlog_open: true } };
+    renderWithRouter(<Board2Page />);
+    fireEvent.dragStart(screen.getByText('Idea').closest('button')!);
+    fireEvent.drop(screen.getAllByTestId('board2-cell-NOT_STARTED')[0]);
+    expect(
+      screen.getByText(/Added to sprint Sprint 1 as pending scope — awaiting acceptance\./),
+    ).toBeTruthy();
+  });
+
+  describe('backlog actions (#4758)', () => {
+    const openPane = (cards: Task[]) => {
+      seed(cards);
+      h.views = { views: [], board_prefs: { backlog_open: true } };
+      renderWithRouter(<Board2Page />);
+    };
+    const idea = (over: Partial<Task> = {}) =>
+      t({ id: 'Idea', status: 'BACKLOG', parentId: null, ...over });
+    const menu = () => fireEvent.click(screen.getByRole('button', { name: 'Actions for Idea' }));
+    const item = (name: string) => screen.getByRole('menuitem', { name });
+    const capture = () => screen.getByRole('textbox', { name: 'Capture a backlog idea' });
+
+    it('files a backlog card under a phase: the phase move and To Do', () => {
+      openPane([idea({ canDelete: true })]);
+      menu();
+      expect(item('Delete')).toBeTruthy();
+      fireEvent.click(item('File under…'));
+      fireEvent.click(item('Discovery'));
+      expect(h.move).toHaveBeenCalledWith({
+        projectId: 'p1',
+        taskId: 'Idea',
+        status: 'NOT_STARTED',
+        parentId: 'ph',
+      });
+    });
+
+    it('filing a card under the lane it is already in moves only the status', () => {
+      openPane([idea({ parentId: 'ph' })]);
+      menu();
+      fireEvent.click(item('File under…'));
+      fireEvent.click(item('Discovery'));
+      expect(h.move).toHaveBeenCalledWith({
+        projectId: 'p1',
+        taskId: 'Idea',
+        status: 'NOT_STARTED',
+      });
+    });
+
+    it('Schedule… promotes into the selected sprint', () => {
+      h.sprintId = 's1';
+      openPane([idea()]);
+      menu();
+      fireEvent.click(item('Schedule…'));
+      const dialog = screen.getByRole('dialog', { name: 'Add “Idea” to Sprint 1' });
+      const submit = within(dialog).getAllByRole('button').at(-1)!;
+      fireEvent.click(submit);
+      expect(h.promote.mock.calls[0][0]).toMatchObject({
+        id: 'Idea',
+        status: 'NOT_STARTED',
+        sprint: 's1',
+      });
+    });
+
+    it('captures an idea on Enter and puts the text back when the create fails', async () => {
+      h.create.mockReset().mockRejectedValue(new Error('boom'));
+      openPane([idea()]);
+      fireEvent.change(capture(), { target: { value: '  Spike auth ' } });
+      fireEvent.submit(capture().closest('form')!);
+      expect(h.create).toHaveBeenCalledWith({
+        name: 'Spike auth',
+        duration: 0,
+        status: 'BACKLOG',
+        parent_id: null,
+      });
+      await waitFor(() => expect((capture() as HTMLInputElement).value).toBe('Spike auth'));
+    });
+
+    it('offers the capture field and the menu on a phone too', () => {
+      h.desktop = false;
+      seed([idea()]);
+      renderWithRouter(<Board2Page />);
+      fireEvent.click(screen.getByRole('button', { name: /Board options/ }));
+      fireEvent.click(screen.getByRole('button', { name: /^Backlog/ }));
+      expect(capture()).toBeTruthy();
+      menu();
+      expect(item('Schedule…')).toBeTruthy();
+    });
+
+    it('gives a read-only viewer no capture field and no card actions', () => {
+      h.role = 1;
+      openPane([idea()]);
+      expect(screen.queryByRole('textbox', { name: 'Capture a backlog idea' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Actions for Idea' })).toBeNull();
+    });
+  });
+
   it('closed sprint: the board is read-only and says why', () => {
     h.sprintId = 's0';
     h.sprintClosed = true;
@@ -624,12 +793,444 @@ describe('Board2Page', () => {
     });
   });
 
+  it('offers no add-card control in the read-only demo, as the v1 board does', () => {
+    h.demoReadOnly = true;
+    renderWithRouter(<Board2Page />);
+    expect(
+      screen.queryByRole('button', { name: /add card|add a card|add task|add to backlog/i }),
+    ).not.toBeInTheDocument();
+  });
+
   it('creates a card from Add card', () => {
     renderWithRouter(<Board2Page />);
     fireEvent.click(screen.getByRole('button', { name: 'Add card' }));
     fireEvent.change(screen.getByLabelText('New card name'), { target: { value: 'Ship it' } });
     fireEvent.submit(screen.getByRole('form', { name: 'Add card' }));
     expect(h.create).toHaveBeenCalledWith({ name: 'Ship it', duration: 1, status: 'NOT_STARTED' });
+  });
+
+  describe('adding into a phase', () => {
+    const openForm = (name: string) => {
+      const opener = screen.getByRole('button', { name });
+      act(() => opener.focus());
+      fireEvent.click(opener);
+      return screen.getByRole('form', { name: 'Add card' });
+    };
+    const submit = (form: HTMLElement, name: string) => {
+      fireEvent.change(screen.getByLabelText('New card name'), { target: { value: name } });
+      fireEvent.submit(form);
+    };
+
+    it('the lane + files the card under that phase, from inside the lane', () => {
+      renderWithRouter(<Board2Page />);
+      const form = openForm('Add a card to Discovery');
+      expect(screen.getByTestId('board2-lane').contains(form)).toBe(true);
+      expect(screen.getByLabelText<HTMLSelectElement>('Phase').value).toBe('ph');
+      submit(form, 'Ship it');
+      expect(h.create.mock.calls[0][0]).toEqual({
+        name: 'Ship it',
+        duration: 1,
+        status: 'NOT_STARTED',
+        parent_id: 'ph',
+      });
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: 'Add a card to Discovery' }),
+      );
+    });
+
+    it('a phase with no cards has no lane but can still be chosen', () => {
+      h.tasks = [
+        ...(h.tasks as Task[]),
+        t({ id: 'ph2', name: 'Cutover', parentId: null, isSummary: true }),
+      ];
+      renderWithRouter(<Board2Page />);
+      expect(screen.queryByRole('button', { name: 'Add a card to Cutover' })).toBeNull();
+      const form = openForm('Add card');
+      fireEvent.change(screen.getByLabelText('Phase'), { target: { value: 'ph2' } });
+      submit(form, 'Runbook');
+      expect(h.create.mock.calls[0][0]).toMatchObject({ parent_id: 'ph2' });
+    });
+
+    it('opens a folded lane, so the new card is seen to land', () => {
+      h.views = { views: [], board_prefs: { collapsed_lanes: ['ph'] } };
+      renderWithRouter(<Board2Page />);
+      openForm('Add a card to Discovery');
+      expect(h.patchViews).toHaveBeenCalledWith({ board_prefs: { collapsed_lanes: [] } });
+    });
+
+    /** Submit and hold the answer back, so a test can act before the add fails. */
+    const submitThenFail = (form: HTMLElement, name: string) => {
+      let fail = () => {};
+      h.create.mockReturnValueOnce(
+        new Promise((_, reject) => {
+          fail = () => reject(new Error('500'));
+        }),
+      );
+      submit(form, name);
+      return () =>
+        act(async () => {
+          fail();
+          await Promise.resolve();
+        });
+    };
+
+    it('gives the typed card back, phase and all, when it could not be added', async () => {
+      renderWithRouter(<Board2Page />);
+      await submitThenFail(openForm('Add a card to Discovery'), 'Ship it')();
+      expect(h.toastError).toHaveBeenCalledWith('Couldn\'t add "Ship it" — try again.');
+      expect(screen.getByLabelText('New card name')).toHaveValue('Ship it');
+      expect(screen.getByLabelText('Phase')).toHaveValue('ph');
+      expect(screen.getByLabelText('New card name')).toHaveFocus();
+    });
+
+    it('keeps the phase picked in the form, not the lane it was opened from', async () => {
+      renderWithRouter(<Board2Page />);
+      const form = openForm('Add a card to Discovery');
+      fireEvent.change(screen.getByLabelText('Phase'), { target: { value: '' } });
+      await submitThenFail(form, 'Ship it')();
+      expect(screen.getByLabelText('Phase')).toHaveValue('');
+    });
+
+    it('does not take focus from someone who has moved on', async () => {
+      renderWithRouter(<Board2Page />);
+      const fail = submitThenFail(openForm('Add a card to Discovery'), 'Ship it');
+      const elsewhere = screen.getByRole('button', { name: /More board options/ });
+      act(() => elsewhere.focus());
+      await fail();
+      expect(screen.getByLabelText('New card name')).toHaveValue('Ship it');
+      expect(elsewhere).toHaveFocus();
+    });
+
+    it('leaves a card already being typed alone', async () => {
+      renderWithRouter(<Board2Page />);
+      const fail = submitThenFail(openForm('Add a card to Discovery'), 'Ship it');
+      openForm('Add card');
+      await fail();
+      expect(screen.getByLabelText('New card name')).toHaveValue('');
+    });
+
+    it('starts the next card empty after a cancel', async () => {
+      renderWithRouter(<Board2Page />);
+      await submitThenFail(openForm('Add a card to Discovery'), 'Ship it')();
+      fireEvent.keyDown(screen.getByRole('form', { name: 'Add card' }), { key: 'Escape' });
+      openForm('Add a card to Discovery');
+      expect(screen.getByLabelText('New card name')).toHaveValue('');
+    });
+
+    it('lanes that are not phases, and viewers, get no +', () => {
+      h.views = { views: [], board_prefs: { group: 'person' } };
+      const { unmount } = renderWithRouter(<Board2Page />);
+      expect(screen.queryByRole('button', { name: /^Add a card to/ })).toBeNull();
+      unmount();
+      h.views = { views: [], board_prefs: {} };
+      h.role = 1;
+      renderWithRouter(<Board2Page />);
+      expect(screen.queryByRole('button', { name: /^Add a card to/ })).toBeNull();
+    });
+  });
+
+  // The add sends no sprint and a sprint view hides such a card, so the page says so (#4758).
+  describe('a card added while a sprint is selected', () => {
+    const add = async (opener = 'Add card') => {
+      fireEvent.click(screen.getByRole('button', { name: opener }));
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Ship it' } });
+      await act(async () => {
+        fireEvent.submit(screen.getByRole('form', { name: 'Add card' }));
+        await Promise.resolve();
+      });
+    };
+    beforeEach(() => {
+      h.sprintId = 's1';
+      h.create.mockResolvedValue({ id: 'New' });
+    });
+
+    // Any state change re-reads the task list the mock now holds.
+    let nudges = 0;
+    const rerenderBoard = () => act(() => h.onDemoRefusal!(`nudge ${nudges++}`));
+
+    it('withdraws once the card turns out to be in the sprint after all', async () => {
+      renderWithRouter(<Board2Page />);
+      await add();
+      h.tasks = [...(h.tasks as Task[]), t({ id: 'New', sprintId: 's1' })];
+      rerenderBoard();
+      expect(screen.queryByTestId('added-outside')).toBeNull();
+    });
+
+    it('withdraws when the card is deleted', async () => {
+      renderWithRouter(<Board2Page />);
+      await add();
+      const before = h.tasks as Task[];
+      h.tasks = [...before, t({ id: 'New' })];
+      rerenderBoard();
+      expect(screen.getByTestId('added-outside')).toBeTruthy();
+      h.tasks = before;
+      rerenderBoard();
+      expect(screen.queryByTestId('added-outside')).toBeNull();
+    });
+
+    it('does not give a failed card back in another project', async () => {
+      let fail!: (e: Error) => void;
+      h.create.mockReturnValue(
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+      );
+      const was = h.projectId;
+      renderWithRouter(<Board2Page />);
+      await add();
+      h.projectId = 'p2';
+      rerenderBoard();
+      await act(async () => {
+        fail(new Error('no'));
+        await Promise.resolve();
+      });
+      expect(screen.queryByRole('form', { name: 'Add card' })).toBeNull();
+      h.projectId = was;
+    });
+
+    it('says it went outside the sprint, and Show all tasks lands on it', async () => {
+      renderWithRouter(<Board2Page />);
+      await add();
+      const notice = screen.getByTestId('added-outside');
+      expect(notice).toHaveTextContent('“Ship it” was added outside Sprint 1');
+      expect(screen.getByText('Ship it added to To Do, outside Sprint 1')).toBeInTheDocument();
+
+      // The refetched card, in no sprint, shows once the scope is widened.
+      h.tasks = [...(h.tasks as Task[]), t({ id: 'New' })];
+      h.setSprint.mockImplementationOnce((id) => {
+        h.sprintId = id as string | null;
+      });
+      fireEvent.click(
+        within(notice.parentElement!).getByRole('button', { name: 'Show all tasks' }),
+      );
+      expect(h.setSprint).toHaveBeenCalledWith(null);
+      expect(screen.queryByTestId('added-outside')).toBeNull();
+      await waitFor(() => expect(document.querySelector('[data-board2-card="New"]')).toHaveFocus());
+    });
+
+    it('can be dismissed, handing focus back to what added the card', async () => {
+      renderWithRouter(<Board2Page />);
+      const opener = screen.getByRole('button', { name: 'Add card' });
+      act(() => opener.focus());
+      await add();
+      const dismiss = screen.getByRole('button', { name: 'Dismiss' });
+      act(() => dismiss.focus());
+      fireEvent.click(dismiss);
+      expect(screen.queryByTestId('added-outside')).toBeNull();
+      expect(opener).toHaveFocus();
+    });
+
+    it('says nothing for a card that goes to the backlog, which every sprint shows', async () => {
+      renderWithRouter(<Board2Page />);
+      fireEvent.click(screen.getByRole('button', { name: 'Backlog, 0 items' }));
+      await add('Add to backlog');
+      expect(h.create).toHaveBeenCalledWith(expect.objectContaining({ status: 'BACKLOG' }));
+      expect(screen.queryByTestId('added-outside')).toBeNull();
+    });
+
+    it('says nothing with no sprint selected', async () => {
+      h.sprintId = null;
+      renderWithRouter(<Board2Page />);
+      await add();
+      expect(screen.queryByTestId('added-outside')).toBeNull();
+    });
+  });
+
+  it('on a phone, shows the status the new card will land in', () => {
+    h.desktop = false;
+    renderWithRouter(<Board2Page />);
+    fireEvent.click(screen.getByRole('tab', { name: /In Progress/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Board options' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add card' }));
+    expect(screen.getByRole('tab', { name: /To Do/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  describe('columns and WIP limits', () => {
+    const openMenu = () =>
+      fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
+    const openPanel = () => {
+      openMenu();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Columns & WIP limits…' }));
+    };
+
+    it('sets a limit from the board and saves every column', async () => {
+      renderWithRouter(<Board2Page />);
+      openPanel();
+      expect(screen.queryByRole('menu')).toBeNull();
+      const panel = screen.getByRole('dialog', { name: 'Board columns' });
+      const limits = within(panel).getAllByRole('spinbutton');
+      expect(limits).toHaveLength(5);
+      fireEvent.change(limits[3], { target: { value: '4' } });
+      fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      const saved = h.saveColumns.mock.calls[0][0];
+      expect(saved).toHaveLength(5);
+      expect(saved.find((c) => c.status === 'REVIEW')?.wipLimit).toBe(4);
+    });
+
+    it('is view-only below Scheduler', () => {
+      h.canConfigure = false;
+      renderWithRouter(<Board2Page />);
+      openPanel();
+      const panel = screen.getByRole('dialog', { name: 'Board columns' });
+      expect(within(panel).queryByRole('button', { name: 'Save' })).toBeNull();
+    });
+
+    it('does not open on stand-in columns when the read failed, and reads them again', () => {
+      h.configFailed = true;
+      renderWithRouter(<Board2Page />);
+      openPanel();
+      expect(screen.queryByRole('dialog', { name: 'Board columns' })).toBeNull();
+      expect(h.retryColumns).toHaveBeenCalledTimes(1);
+      expect(h.toastError).toHaveBeenCalledWith("Couldn't load this board's columns — try again.");
+    });
+
+    it('says the columns are still loading, without calling that a failure', () => {
+      h.configLoading = true;
+      renderWithRouter(<Board2Page />);
+      openPanel();
+      expect(screen.queryByRole('dialog', { name: 'Board columns' })).toBeNull();
+      expect(h.toastInfo).toHaveBeenCalledWith(
+        "Still loading this board's columns — try again in a moment.",
+      );
+      expect(h.toastError).not.toHaveBeenCalled();
+      expect(h.retryColumns).not.toHaveBeenCalled();
+    });
+
+    it('sorts the backlog pane by the same choice', () => {
+      h.views = { views: [], board_prefs: { backlog_open: true } };
+      seed([
+        t({ id: 'Low', status: 'BACKLOG', priorityRank: 9, progress: 80 }),
+        t({ id: 'High', status: 'BACKLOG', priorityRank: 1, progress: 5 }),
+      ]);
+      renderWithRouter(<Board2Page />);
+      const order = () =>
+        [
+          ...screen
+            .getByTestId('board2-backlog')
+            .querySelectorAll<HTMLElement>('[data-board2-card]'),
+        ].map((c) => c.dataset.board2Card);
+      expect(order()).toEqual(['High', 'Low']);
+      openMenu();
+      fireEvent.click(screen.getByRole('menuitemradio', { name: '% complete' }));
+      expect(order()).toEqual(['Low', 'High']);
+    });
+
+    it('sorts the cards in a column', () => {
+      seed([
+        t({ id: 'Low', priorityRank: 9, progress: 80 }),
+        t({ id: 'High', priorityRank: 1, progress: 5 }),
+      ]);
+      renderWithRouter(<Board2Page />);
+      const order = () =>
+        [...document.querySelectorAll<HTMLElement>('[data-board2-card]')].map(
+          (c) => c.dataset.board2Card,
+        );
+      expect(order()).toEqual(['High', 'Low']);
+      openMenu();
+      fireEvent.click(screen.getByRole('menuitemradio', { name: '% complete' }));
+      expect(order()).toEqual(['Low', 'High']);
+    });
+  });
+
+  describe('card details', () => {
+    const rich = () =>
+      t({
+        id: 'Card',
+        qualifiedId: 'POL-212',
+        storyPoints: 5,
+        parentEpic: 'ep',
+        labels: [{ id: LEGAL, name: 'Legal', color: 'blue', position: 0 }],
+        customFields: { cf: 'Phase gate' },
+        spi: 0.8,
+        spiBand: 'behind',
+        sprintPending: true,
+        assignees: [
+          { resourceId: 'r1', name: 'Ana Ruiz', units: 1 },
+          { resourceId: 'r2', name: 'Bo Li', units: 1 },
+        ],
+      });
+    const cardButton = () => document.querySelector('[data-board2-card="Card"]')!;
+    beforeEach(() => {
+      seed([rich()]);
+      (h.tasks as Task[]).push(t({ id: 'ep', name: 'Checkout', taskType: 'epic' }));
+      h.customFields = [
+        {
+          id: 'cf',
+          name: 'Gate',
+          fieldType: 'TEXT',
+          required: false,
+          options: [],
+          order: 0,
+          showOnCard: true,
+          serverVersion: 1,
+        },
+      ];
+      h.overalloc = new Map([['r2:Card', 1.4]]);
+    });
+
+    it('a comfortable card shows them and is described by them, not named by them', () => {
+      renderWithRouter(<Board2Page />);
+      const c = cardButton();
+      for (const text of ['POL-212', '5 pts', 'Epic: Checkout', 'Legal', 'Phase gate']) {
+        expect(within(c as HTMLElement).getByText(text)).toBeTruthy();
+      }
+      const details = document.getElementById(c.getAttribute('aria-describedby')!)!;
+      expect(details.textContent).toContain('5 pts');
+      expect(details.getAttribute('aria-hidden')).toBe('true');
+      expect(c.textContent).toContain('Pending acceptance');
+      expect(c.textContent).toContain('2 people');
+      expect(c.textContent).toContain('Booked 1.4× capacity');
+    });
+
+    it('SPI appears only once turned on', () => {
+      renderWithRouter(<Board2Page />);
+      expect(cardButton().textContent).not.toContain('SPI');
+      fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
+      fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'SPI on cards' }));
+      expect(cardButton().textContent).toContain('SPI 0.80, behind schedule');
+    });
+
+    it('grouped by epic, the card does not repeat the lane it is in', () => {
+      h.views = { views: [], board_prefs: { group: 'epic' } };
+      renderWithRouter(<Board2Page />);
+      expect(cardButton().textContent).not.toContain('Epic: Checkout');
+    });
+
+    it('compact stays one line, and turning Card fields off hides them', () => {
+      h.views = { views: [], board_prefs: { density: 'compact' } };
+      const { unmount } = renderWithRouter(<Board2Page />);
+      expect(cardButton().textContent).not.toContain('5 pts');
+      expect(cardButton().hasAttribute('aria-describedby')).toBe(false);
+      unmount();
+      h.views = { views: [], board_prefs: {} };
+      renderWithRouter(<Board2Page />);
+      fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
+      fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Card fields' }));
+      expect(cardButton().textContent).toBe('Card');
+    });
+  });
+
+  it('Tech debt only narrows the board and counts as a filter', () => {
+    seed([t({ id: 'Refactor', taskType: 'tech_debt' }), t({ id: 'Feature' })]);
+    renderWithRouter(<Board2Page />);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tech debt only' }));
+    expect(screen.queryByText('Feature')).toBeNull();
+    expect(screen.getByText('Refactor')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Filter, 1 active' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tech debt only' }));
+    expect(screen.getByText('Feature')).toBeTruthy();
+  });
+
+  it('Tech debt only is named when it hides everything, and clears from there', () => {
+    seed([t({ id: 'Feature' })]);
+    renderWithRouter(<Board2Page />);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tech debt only' }));
+    expect(screen.getByText(/0 of 1 cards match Tech debt/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear 1 filter' }));
+    expect(screen.getByText('Feature')).toBeTruthy();
   });
 
   it('puts the secondary controls in the overflow menu', () => {
@@ -1063,11 +1664,52 @@ describe('Board2Page', () => {
     expect(screen.getByLabelText('New card name')).toBeTruthy();
   });
 
-  it('an empty sprint is named as the cause, not a filter', () => {
+  // A flat project (no phases, nothing in the backlog) whose cards are all outside the
+  // selected iteration must not be told it has no tasks (#5521).
+  it('an empty sprint is named as the cause, not a filter, and offers all tasks', () => {
     h.sprintId = 's1';
+    h.iterationLabel = 'Cycle';
+    onTestFinished(() => {
+      h.iterationLabel = undefined;
+    });
     seed([t({ id: 'Other sprint', sprintId: 's2' })]);
     renderWithRouter(<Board2Page />);
-    expect(screen.getByText(/No cards in Sprint 1 yet/)).toBeTruthy();
+    expect(screen.getByText(/This cycle \(Sprint 1\) has no cards yet/)).toBeTruthy();
+    expect(screen.queryByText(/No tasks yet/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all tasks' }));
+    expect(h.setSprint).toHaveBeenCalledWith(null);
+  });
+
+  // The cards are scoped by the id in the link, so the cause is the same whether or not the
+  // sprint behind it can be named. Run through the real scope hook, not its stub.
+  it.each([
+    ['is still loading', { isLoading: true, error: null, empty: true }],
+    ['could not be read', { isLoading: false, error: new Error('500'), empty: true }],
+    ['no longer has it (deleted)', { isLoading: false, error: null, empty: false }],
+  ])('an empty sprint is still the cause when the sprint list %s', (_, read) => {
+    h.realScope = true;
+    h.sprintsRead = read;
+    seed([t({ id: 'Other sprint', sprintId: 's2' })]);
+    renderWithRouter(<Board2Page />, { initialEntries: [`/?sprint=${GONE}`] });
+    expect(screen.getByText(/The selected sprint has no cards yet/)).toBeTruthy();
+    expect(screen.queryByText(/No tasks yet/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all tasks' }));
+    expect(screen.getByText('Other sprint')).toBeTruthy();
+  });
+
+  it('a project with no cards is not blamed on the selected sprint', () => {
+    h.sprintId = 's1';
+    h.tasks = [];
+    renderWithRouter(<Board2Page />);
+    expect(screen.getByText(/No tasks yet/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Show all tasks' })).toBeNull();
+  });
+
+  it('a project whose only cards are in the backlog does not say it has no tasks', () => {
+    seed([t({ id: 'Idea', status: 'BACKLOG' })]);
+    renderWithRouter(<Board2Page />);
+    expect(screen.getByText(/Nothing committed yet: 1 in/)).toBeTruthy();
+    expect(screen.queryByText(/No tasks yet/)).toBeNull();
   });
 
   it.each([
@@ -1135,7 +1777,7 @@ describe('Board2Page', () => {
       taskId: 'Write brief',
       status: 'REVIEW',
     });
-    expect(screen.getByRole('status').textContent).toContain('Moved Write brief to Review');
+    expect(screen.getByText(/Moved Write brief to Review/).getAttribute('role')).toBe('status');
   });
 
   it('mounts the offline queue driver for the project, so queued moves flush on reconnect', () => {
@@ -1156,6 +1798,136 @@ describe('Board2Page', () => {
     expect(screen.queryByRole('button', { name: /^Move .* to…$/ })).toBeNull();
   });
 
+  describe('named lanes inside a column', () => {
+    const cell = (key: string) => within(screen.getByTestId(`board2-cell-${key}`));
+    const press = (el: HTMLElement, ...keys: string[]) =>
+      keys.forEach((key) => fireEvent.keyDown(el, { key }));
+    beforeEach(() => {
+      h.lanes = {
+        IN_PROGRESS: [
+          { key: 'build', label: 'Build', wipLimit: null },
+          { key: 'support', label: 'Support', wipLimit: 1 },
+        ],
+      };
+      seed([
+        t({ id: 'Brief' }),
+        t({ id: 'Story', status: 'IN_PROGRESS' }),
+        t({ id: 'Orphan', status: 'IN_PROGRESS', boardLane: 'deleted' }),
+        t({ id: 'Bug 1', status: 'IN_PROGRESS', boardLane: 'support' }),
+        t({ id: 'Bug 2', status: 'IN_PROGRESS', boardLane: 'support' }),
+      ]);
+    });
+
+    it('draws each lane as its own track; an unset or deleted lane falls to the first', () => {
+      renderWithRouter(<Board2Page />);
+      expect(cell('IN_PROGRESS#build').getByText('Story')).toBeTruthy();
+      expect(cell('IN_PROGRESS#build').getByText('Orphan')).toBeTruthy();
+      expect(cell('IN_PROGRESS#support').getByText('Bug 1')).toBeTruthy();
+      expect(screen.queryByTestId('board2-cell-IN_PROGRESS')).toBeNull();
+      expect(screen.getByRole('list', { name: 'In Progress · Support in Discovery' })).toBeTruthy();
+    });
+
+    it('a lane has its own count and limit, beside the column total', () => {
+      renderWithRouter(<Board2Page />);
+      const support = screen.getByTestId('board2-lanehead-IN_PROGRESS#support');
+      expect(support.dataset['wip']).toBe('over');
+      expect(support.textContent).toContain('▲ WIP 2/1');
+      expect(support.textContent).toContain('over limit');
+      expect(screen.getByTestId('board2-lanehead-IN_PROGRESS#build').textContent).not.toMatch(
+        /WIP/,
+      );
+      expect(screen.getByTestId('board2-colhead-IN_PROGRESS').textContent).toContain('WIP 4/1');
+      fireEvent.click(screen.getByRole('button', { name: /More board options/ }));
+      fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'WIP limits' }));
+      expect(support.textContent).not.toContain('WIP');
+    });
+
+    it('a drag to another lane writes the lane, keeps the status and asks nothing', () => {
+      renderWithRouter(<Board2Page />);
+      fireEvent.dragStart(screen.getByRole('button', { name: /^Story/ }));
+      fireEvent.drop(screen.getByTestId('board2-cell-IN_PROGRESS#support'));
+      expect(h.move).toHaveBeenCalledWith({
+        projectId: 'p1',
+        taskId: 'Story',
+        status: 'IN_PROGRESS',
+        boardLane: 'support',
+      });
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+
+    it('a drop back on its own lane writes nothing, even when that lane is the fallback', () => {
+      renderWithRouter(<Board2Page />);
+      fireEvent.dragStart(screen.getByRole('button', { name: /^Orphan/ }));
+      fireEvent.drop(screen.getByTestId('board2-cell-IN_PROGRESS#build'));
+      expect(h.move).not.toHaveBeenCalled();
+    });
+
+    it('the keyboard pick-up steps through lanes and names them', () => {
+      renderWithRouter(<Board2Page />);
+      const bug = screen.getByRole('button', { name: /^Bug 1/ });
+      press(bug, ' ', 'ArrowLeft');
+      expect(screen.getByText(/Over In Progress · Build/).getAttribute('role')).toBe('status');
+      press(bug, ' ');
+      expect(h.move).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: 'IN_PROGRESS', boardLane: 'build' }),
+      );
+      expect(screen.getByText(/Moved Bug 1 to In Progress · Build/).getAttribute('role')).toBe(
+        'status',
+      );
+      // Out of the column: the lane is cleared, because it belongs to the column.
+      press(bug, ' ', 'ArrowRight', ' ');
+      expect(h.move).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: 'REVIEW', boardLane: '' }),
+      );
+    });
+
+    it('a new card is filed in the first lane by name', () => {
+      h.lanes = { NOT_STARTED: [{ key: 'ready', label: 'Ready', wipLimit: null }] };
+      renderWithRouter(<Board2Page />);
+      fireEvent.click(screen.getByRole('button', { name: 'Add card' }));
+      fireEvent.change(screen.getByLabelText('New card name'), { target: { value: 'New' } });
+      fireEvent.submit(screen.getByRole('form', { name: 'Add card' }));
+      expect(h.create.mock.calls[0][0]).toMatchObject({ name: 'New', board_lane: 'ready' });
+    });
+
+    it('arrows move focus from lane to lane', () => {
+      renderWithRouter(<Board2Page />);
+      const story = screen.getByRole('button', { name: /^Story/ });
+      story.focus();
+      press(story, 'ArrowRight');
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Bug 1/ }));
+    });
+
+    it('a move into the column from outside still confirms on the column limit', () => {
+      renderWithRouter(<Board2Page />);
+      fireEvent.dragStart(screen.getByRole('button', { name: /^Brief/ }));
+      fireEvent.drop(screen.getByTestId('board2-cell-IN_PROGRESS#build'));
+      expect(h.move).not.toHaveBeenCalled();
+      expect(screen.getByRole('alertdialog')).toBeTruthy();
+    });
+
+    it('phone: the column lists its lanes, a card names its own, and Move to… offers the rest', () => {
+      h.desktop = false;
+      renderWithRouter(<Board2Page />);
+      fireEvent.click(screen.getByRole('tab', { name: /In Progress/ }));
+      const lanes = screen.getByRole('list', { name: 'Lanes in this column' });
+      expect(within(lanes).getAllByRole('listitem')).toHaveLength(2);
+      expect(lanes.textContent).toContain('▲ WIP 2/1');
+      expect(screen.getAllByText('Lane: In Progress · Support')).toHaveLength(2);
+      fireEvent.click(screen.getByRole('button', { name: 'Move Bug 1 to…' }));
+      const list = screen.getByRole('list', { name: 'Move Bug 1 to' });
+      expect(
+        within(list)
+          .getAllByRole('button')
+          .map((b) => b.textContent),
+      ).toEqual(['To Do', 'In Progress · Build', 'Review', 'Done']);
+      fireEvent.click(within(list).getByRole('button', { name: 'In Progress · Build' }));
+      expect(h.move).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'IN_PROGRESS', boardLane: 'build' }),
+      );
+    });
+  });
+
   describe('phone options sheet', () => {
     const openSheet = () => {
       h.desktop = false;
@@ -1171,8 +1943,11 @@ describe('Board2Page', () => {
         'Backlog · empty',
         'GroupPhase ›',
         'DensityComfortable ›',
+        'SortPriority ›',
         'Collapse Done',
         'Card fields✓',
+        'Schedule Performance Index (SPI)',
+        'Columns & WIP limits…',
         'Collapse all phases',
         'Add card',
         'Recently deleted…',
@@ -1227,7 +2002,7 @@ describe('Board2Page', () => {
       const sheet = openSheet();
       fireEvent.click(within(sheet).getByRole('button', { name: 'Collapse all phases' }));
       expect(screen.queryByText('Write brief')).toBeNull();
-      const lane = screen.getByRole('button', { name: /Discovery/ });
+      const lane = screen.getByRole('button', { name: /^Discovery/ });
       expect(lane.getAttribute('aria-expanded')).toBe('false');
     });
   });

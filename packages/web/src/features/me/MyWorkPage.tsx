@@ -363,8 +363,10 @@ export function MyWorkPage() {
 
       {/* Cross-project health triage (ADR-0401/#1941): "which of my projects is on
           fire?" above the fold. Self-hides with <2 projects, so it sits above the
-          task-state branch — a PM with no assigned tasks still gets the signal. */}
-      <MyProjectsHealthSummary />
+          task-state branch — a PM with no assigned tasks still gets the signal. Not
+          shown beside the saved offline copy: its read cannot succeed there, and a
+          load error with a Retry would only be noise (ADR-1523 §4). */}
+      {snapshotSavedAt === null && !offlineWithoutSnapshot && <MyProjectsHealthSummary />}
       <ReconfirmHealthNotice />
 
       {/* ADR-1485 D8 (#5250): commitment changes waiting on this person's decision,

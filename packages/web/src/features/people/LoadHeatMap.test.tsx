@@ -253,8 +253,7 @@ describe('LoadHeatMap person links (#5589)', () => {
   it('links each name to the Directory record without adding a tab stop', () => {
     render(<LoadHeatMap {...props} data={payload()} />);
     const alice = screen.getByRole('link', { name: 'Alice Lee' });
-    // shell_v2 is off here, and `/people` would drop the query on its way to `/resources`.
-    expect(alice).toHaveAttribute('href', '/resources?person=r1');
+    expect(alice).toHaveAttribute('href', '/people?view=directory&person=r1');
     expect(alice).toHaveAttribute('tabindex', '-1');
 
     const first = screen.getByRole('gridcell', { name: /^Alice Lee, week of Mar 2/ });

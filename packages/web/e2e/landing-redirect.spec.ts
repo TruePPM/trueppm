@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * E2E coverage for the role-based app front door (ADR-0129, issue #1181).
@@ -197,6 +198,8 @@ async function mockShell(page: Page, me: MeOptions, projects: unknown[]): Promis
 
 test.describe('Role-based landing redirect (#1181, ADR-0129)', () => {
   test('contributor with my_work intent lands on My Work', async ({ page }) => {
+    // v1 front door (`landing.path`); shell v2 opens /home: shell-v2-home.spec.ts.
+    await pinShellV1(page);
     await setupAuth(page);
     await mockShell(
       page,
@@ -211,6 +214,8 @@ test.describe('Role-based landing redirect (#1181, ADR-0129)', () => {
   });
 
   test('PM with project_overview intent lands on the project Overview', async ({ page }) => {
+    // v1 front door (`landing.path`); shell v2 opens /home: shell-v2-home.spec.ts.
+    await pinShellV1(page);
     await setupAuth(page);
     await mockShell(
       page,
@@ -245,12 +250,23 @@ test.describe('Role-based landing redirect (#1181, ADR-0129)', () => {
       },
       [PROJECT_DETAIL],
     );
+    // Runs on the default layout: the demo keeps its curated landing rather than /home,
+    // and the router knows it is a demo from `/edition/`.
+    await page.route('**/api/v1/edition/', (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ edition: 'community', demo_read_only: true }),
+      }),
+    );
     await page.goto('/');
     await page.waitForURL(new RegExp(`/projects/${PROJECT_ID}/overview`), { timeout: 10_000 });
-    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/overview`));
+    await expect(page.getByTestId('shell2')).toBeVisible();
   });
 
   test('a saved preference overrides — landing.path is honored', async ({ page }) => {
+    // v1 front door (`landing.path`); shell v2 opens /home: shell-v2-home.spec.ts.
+    await pinShellV1(page);
     await setupAuth(page);
     await mockShell(
       page,
@@ -268,6 +284,8 @@ test.describe('Role-based landing redirect (#1181, ADR-0129)', () => {
   });
 
   test('an off-allowlist landing path degrades to My Work (guard)', async ({ page }) => {
+    // v1 front door (`landing.path`); shell v2 opens /home: shell-v2-home.spec.ts.
+    await pinShellV1(page);
     await setupAuth(page);
     await mockShell(
       page,
@@ -283,6 +301,8 @@ test.describe('Role-based landing redirect (#1181, ADR-0129)', () => {
   });
 
   test('zero-membership My Work keeps the Explore a demo project CTA', async ({ page }) => {
+    // v1 front door (`landing.path`); shell v2 opens /home: shell-v2-home.spec.ts.
+    await pinShellV1(page);
     await setupAuth(page);
     await mockShell(
       page,
@@ -302,6 +322,8 @@ test.describe('Role-based landing redirect (#1181, ADR-0129)', () => {
   test('a failed /auth/me/ surfaces an error with Retry, not a perpetual "Taking you to your home screen…"', async ({
     page,
   }) => {
+    // v1 front door (`landing.path`); shell v2 opens /home: shell-v2-home.spec.ts.
+    await pinShellV1(page);
     await setupAuth(page);
     await setupCatchAll(page);
     await page.route('**/api/v1/edition/', (r) =>

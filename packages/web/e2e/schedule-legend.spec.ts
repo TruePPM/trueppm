@@ -15,6 +15,12 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1, pinShellV2 } from './fixtures/shell-pin';
+
+// The v1 legend panel. v2: schedule-v2-toolbar.spec.ts (persistent legend).
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const FIXTURE_PROJECT_ID = 'e2e-legend-00000000-0000-0000-0000-000000000474';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}/schedule`;
@@ -143,6 +149,8 @@ test.describe('Schedule legend in the read-only demo (#4067)', () => {
   test('opens closed on the first-ever visit; the toggle opens it grouped and close returns focus', async ({
     page,
   }) => {
+    // This one is a shell v2 test: it overrides the file-level pin.
+    await pinShellV2(page);
     // Shell v2 retired the Legend toggle on purpose (#4796): the key to the critical
     // path is persistent and never folded, so a first-time visitor can decode the
     // plan with no click. That supersedes #4067's closed-by-default panel, which

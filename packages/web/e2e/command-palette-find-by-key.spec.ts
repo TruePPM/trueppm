@@ -6,6 +6,7 @@ import {
   setupCatchAll,
   type ProjectFixture,
 } from './fixtures';
+import { searchButton } from './fixtures/shell2';
 
 /**
  * ⌘K find-by-key (#3888, ADR-1237): typing a key or a `PLAT-T-10` reference asks
@@ -99,7 +100,7 @@ async function setup(page: Page, refs: string[]): Promise<void> {
     await route.fulfill({ status: 404, json: { detail: 'Not found.' } });
   });
   await page.goto('/me/work');
-  await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+  await expect(searchButton(page)).toBeVisible();
 }
 
 test.describe('command palette: find by key', () => {

@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures/coverage';
 import { setupApiMocks, setupAuth, setupCatchAll } from './fixtures';
+import { viewTabs } from './fixtures/shell2';
 import type { Locator } from '@playwright/test';
 
 /**
@@ -67,20 +68,20 @@ test.describe('Pointer-focus ring (rule 4/214)', () => {
   });
 
   test('a focus: standalone trigger paints its ring on pointer (mouse) focus', async ({ page }) => {
-    // The shell notification bell is a rule-35 reference `focus:` trigger, present
-    // on every authenticated page.
-    const bell = page.getByRole('button', { name: /Notifications/ });
-    await expect(bell).toBeVisible();
+    // The project header's More button is a `focus:` menu trigger, present on every
+    // project page.
+    const more = viewTabs(page).getByRole('button', { name: 'More', exact: true });
+    await expect(more).toBeVisible();
 
-    const before = await boxShadow(bell);
+    const before = await boxShadow(more);
 
     // Give the button *pointer* focus without opening its popover: mousedown
     // focuses the element; its onClick only fires on the (later) mouseup.
-    const box = await bell.boundingBox();
-    expect(box, 'notification bell should have a bounding box').not.toBeNull();
+    const box = await more.boundingBox();
+    expect(box, 'the More button should have a bounding box').not.toBeNull();
     await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
     await page.mouse.down();
-    const after = await boxShadow(bell);
+    const after = await boxShadow(more);
     await page.mouse.up();
 
     // focus: paints the ring on pointer focus — the ring is added vs. the resting state.

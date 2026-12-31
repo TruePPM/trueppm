@@ -1,6 +1,13 @@
 # TruePPM v2 UI — the Golden Standard
 
-> ⚠️ **GOLDEN STANDARD.** This is the canonical TruePPM v2 interface. Every new
+> **v1 shell only.** This file describes the previous shell (`features/shell/`) and the pages
+> only it renders. Shell v2 is the default since
+> [ADR-1774](../adr/1774-shell-v2-is-the-default.md), and its system is the `p1` token family:
+> start from the `brand` skill and [ADR-1298](../adr/1298-shell-v2-where-vs-how.md). Do not
+> build new UI from this file. It is removed with v1 in 0.6. The confusing name is history:
+> "v2" here is the visual refresh of 0.3, not shell v2.
+
+> ⚠️ **GOLDEN STANDARD (for v1).** This is the canonical TruePPM v2 interface. Every new
 > screen, component, bug fix, and feature from this point forward **must conform to
 > the patterns, tokens, and conventions defined here.** This file is the single
 > authoritative description of the design system; skills and brand assets point

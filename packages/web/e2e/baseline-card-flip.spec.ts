@@ -19,6 +19,7 @@
  * after, so the chip under test would never render at all.
  */
 import { test, expect, type Page } from './fixtures/coverage';
+import { pinShellV1 } from './fixtures/shell-pin';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 
 const PROJECT_ID = 'e2e-baseflip-00000000-0000-0000-0000-000000000001';
@@ -123,15 +124,27 @@ async function setup(page: Page) {
   // Drawer Activity-tab siblings (Comments / Activity feed) — safe empties so
   // the tab renders without falling through the catch-all to a 404 error card.
   await page.route('**/api/v1/tasks/*/comments/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+    }),
   );
   await page.route('**/api/v1/tasks/*/activity/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+    }),
   );
 
   // No active baseline yet → the drawer's Baseline section shows the capture CTA.
   await page.route('**/api/v1/projects/*/tasks/*/baseline/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ has_baseline: false }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ has_baseline: false }),
+    }),
   );
 
   // Baseline collection: GET → empty (no active baseline anywhere); POST → a new
@@ -189,6 +202,9 @@ test.describe('Baseline card flip (#2215)', () => {
   test('capturing the FIRST baseline auto-activates and flips the card to baselined', async ({
     page,
   }) => {
+    // v1 only: the estimated / baselined readiness chip is drawn on the v1 card; the
+    // shell v2 card (Board2Card) has no readiness state.
+    await pinShellV1(page);
     await setup(page);
 
     // Deep-link straight into the Design Login card's drawer.

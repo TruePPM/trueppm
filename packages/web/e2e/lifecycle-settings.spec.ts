@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * Lifecycle settings pages — Project + Program (#530).
@@ -262,7 +263,10 @@ async function setupProgramRoutes(page: Page, captures: Captures) {
 }
 
 test.describe('Project lifecycle settings (#530)', () => {
+  // One click archives in the previous layout only. Shell v2 asks for the project code
+  // first: settings-shell-v2.spec.ts covers that.
   test('archive button POSTs to /projects/:id/archive/', async ({ page }) => {
+    await pinShellV1(page);
     const captures: Captures = {};
     await setupAuth(page);
     await setupProjectRoutes(page, captures);
@@ -288,12 +292,11 @@ test.describe('Project lifecycle settings (#530)', () => {
     await page.getByRole('button', { name: /Delete project permanently/i }).click();
 
     // First archive happens automatically (server requires archive before
-    // force-delete); then DELETE ?force=true; then we navigate to root, whose
-    // RootRedirect resolves the role-based landing (ADR-0129) — for this user
-    // that is My Work, so /me/work is a valid post-delete destination too.
+    // force-delete); then DELETE ?force=true; then we navigate to root, which
+    // RootRedirect sends to /home.
     await expect.poll(() => captures.projectArchive).toBeGreaterThanOrEqual(1);
     await expect.poll(() => captures.projectDelete?.url).toContain('force=true');
-    await expect(page).toHaveURL(/\/$|\/programs|\/projects|\/me\/work/);
+    await expect(page).toHaveURL(/\/home$/);
   });
 
   test('transfer ownership picks a member and POSTs to /projects/:id/transfer/ (#967)', async ({
@@ -349,7 +352,9 @@ test.describe('Project lifecycle settings (#530)', () => {
 });
 
 test.describe('Program lifecycle settings (#530)', () => {
+  // One click closes in the previous layout only: the shell v2 spec is just below.
   test('close button POSTs to /programs/:id/close/', async ({ page }) => {
+    await pinShellV1(page);
     const captures: Captures = {};
     await setupAuth(page);
     await setupProgramRoutes(page, captures);

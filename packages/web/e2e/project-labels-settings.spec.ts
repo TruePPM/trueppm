@@ -178,10 +178,7 @@ test.describe('Project Settings → Labels (#1089)', () => {
     await page.goto(`/projects/${PROJECT_ID}/settings#labels`);
     const labels = page.getByRole('region', { name: 'Labels', exact: true });
     await expect(labels.getByTestId('label-row-label-bug')).toBeVisible();
-    await expect(page.getByRole('contentinfo', { name: 'Application status' })).toContainText(
-      'Live',
-      { timeout: 10_000 },
-    );
+    await expect.poll(() => socket !== undefined, { timeout: 10_000 }).toBe(true);
     if (!socket) throw new Error('expected the project WebSocket to have connected');
 
     catalog = [

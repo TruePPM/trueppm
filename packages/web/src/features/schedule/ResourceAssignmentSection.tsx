@@ -1,6 +1,6 @@
 import { CloseIcon, WarningIcon } from '@/components/Icons';
 import { OverallocBadge } from '@/components/Overalloc';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useTaskAssignments } from '@/hooks/useTaskAssignments';
 import {
   useAddAssignment,
@@ -37,6 +37,8 @@ interface HeldAssignment {
   resourceId: string;
   resourceName: string;
   units: number;
+  /** Set when the assignment is being handed over: the name of who it leaves. */
+  replaces?: string;
 }
 
 /** What the check found, kept on screen after the save it allowed. */
@@ -47,7 +49,10 @@ function savedText(held: HeldAssignment, check: AssignmentCheckState): string {
   const found = result.verdict
     ? `${fitsText(result.verdict)} ${ASSIGNMENTS_ONLY_NOTE}`
     : notCheckedText(held.resourceName, result.not_judged_reason);
-  return `Saved ${held.resourceName} at ${Math.round(held.units * 100)}%. ${found}`;
+  const done = held.replaces
+    ? `Replaced ${held.replaces} with ${held.resourceName}`
+    : `Saved ${held.resourceName}`;
+  return `${done} at ${Math.round(held.units * 100)}%. ${found}`;
 }
 
 export function ResourceAssignmentSection({
@@ -56,7 +61,11 @@ export function ResourceAssignmentSection({
   canEdit = true,
 }: ResourceAssignmentSectionProps) {
   const [showSearch, setShowSearch] = useState(false);
-  const [overallocationWarning, setOverallocationWarning] = useState<AssignmentWarning | null>(null);
+  /** The assignment whose replacement picker is open. One picker at a time. */
+  const [replacingId, setReplacingId] = useState<string | null>(null);
+  const [overallocationWarning, setOverallocationWarning] = useState<AssignmentWarning | null>(
+    null,
+  );
   const [skillMismatchWarning, setSkillMismatchWarning] = useState<AssignmentWarning | null>(null);
   const [held, setHeld] = useState<HeldAssignment | null>(null);
   const [savedNote, setSavedNote] = useState('');
@@ -91,11 +100,22 @@ export function ResourceAssignmentSection({
     setSavedNote('');
   }
 
+  /**
+   * One change is held at a time, so a picker left open would replace a typed or held
+   * allocation with its pick, with no write and no message. Closed from the first
+   * keystroke, not at commit: picking an option does not blur the input.
+   */
+  function closePickers() {
+    setShowSearch(false);
+    setReplacingId(null);
+  }
+
   function focusAfter(change: HeldAssignment) {
     setTimeout(() => {
+      const control = change.replaces === undefined ? 'units' : 'replace';
       const target = change.assignmentId
         ? sectionRef.current?.querySelector<HTMLElement>(
-            `[data-assignment-units="${change.assignmentId}"]`,
+            `[data-assignment-${control}="${change.assignmentId}"]`,
           )
         : addResourceButtonRef.current;
       // The check's answer scrolls itself into view; focus must not pull away from it.
@@ -121,8 +141,9 @@ export function ResourceAssignmentSection({
       setResetCount((n) => n + 1);
     };
     if (assignmentId) {
+      const replacementName = change.replaces === undefined ? undefined : change.resourceName;
       updateAssignment.mutate(
-        { id: assignmentId, resourceId, units, overageReason },
+        { id: assignmentId, resourceId, units, replacementName, overageReason },
         {
           onSuccess: () => {
             setHeld(null);
@@ -168,6 +189,33 @@ export function ResourceAssignmentSection({
     focusAfter(change);
   }
 
+  /** Replacing a person is one pick: the new one takes over the same allocation (#5513). */
+  function handleReplace(assignment: TaskAssignment, resourceId: string, resourceName: string) {
+    setReplacingId(null);
+    setOverallocationWarning(null);
+    setSkillMismatchWarning(null);
+    const change = {
+      assignmentId: assignment.id,
+      resourceId,
+      resourceName,
+      units: assignment.units,
+      replaces: assignment.resourceName,
+    };
+    hold(change);
+    focusAfter(change);
+  }
+
+  function dismissReplace(assignmentId: string) {
+    setReplacingId(null);
+    setTimeout(
+      () =>
+        sectionRef.current
+          ?.querySelector<HTMLElement>(`[data-assignment-replace="${assignmentId}"]`)
+          ?.focus(),
+      50,
+    );
+  }
+
   function handleUnits(assignment: TaskAssignment, units: number) {
     if (units === assignment.units) {
       setHeld(null);
@@ -201,32 +249,59 @@ export function ResourceAssignmentSection({
           )}
 
           {assignments?.map((assignment) => (
-            <AssignmentRow
-              key={`${assignment.id}-${resetCount}`}
-              assignment={assignment}
-              onUnitsChange={(decimal) => handleUnits(assignment, decimal)}
-              heldUnits={held?.assignmentId === assignment.id ? held.units : undefined}
-              onRemove={() => {
-                removeAssignment.mutate(assignment.id);
-                if (held?.assignmentId === assignment.id) setHeld(null);
-                setSavedNote('');
-                // Clear warnings for this resource when the assignment is removed.
-                if (overallocationWarning?.resource_id === assignment.resourceId) {
-                  setOverallocationWarning(null);
+            <Fragment key={`${assignment.id}-${resetCount}`}>
+              <AssignmentRow
+                assignment={assignment}
+                onUnitsChange={(decimal) => handleUnits(assignment, decimal)}
+                heldUnits={held?.assignmentId === assignment.id ? held.units : undefined}
+                onReplace={() => {
+                  setShowSearch(false);
+                  setReplacingId((open) => (open === assignment.id ? null : assignment.id));
+                }}
+                isReplaceOpen={replacingId === assignment.id}
+                isReplaceDisabled={held !== null}
+                onDraftChange={closePickers}
+                onRemove={() => {
+                  removeAssignment.mutate(assignment.id);
+                  if (held?.assignmentId === assignment.id) setHeld(null);
+                  setReplacingId(null);
+                  setSavedNote('');
+                  // Clear warnings for this resource when the assignment is removed.
+                  if (overallocationWarning?.resource_id === assignment.resourceId) {
+                    setOverallocationWarning(null);
+                  }
+                  if (skillMismatchWarning?.resource_id === assignment.resourceId) {
+                    setSkillMismatchWarning(null);
+                  }
+                }}
+                // One change is held at a time: a second row edited meanwhile would show a
+                // number that was never checked or saved. A held replacement also freezes
+                // its own row, or a units edit would drop the replacement unsaid.
+                isUpdating={
+                  saving ||
+                  (held !== null &&
+                    (held.assignmentId !== assignment.id || held.replaces !== undefined))
                 }
-                if (skillMismatchWarning?.resource_id === assignment.resourceId) {
-                  setSkillMismatchWarning(null);
+                isRemoving={
+                  removeAssignment.isPending && removeAssignment.variables === assignment.id
                 }
-              }}
-              // One change is held at a time: a second row edited meanwhile would show a
-              // number that was never checked or saved.
-              isUpdating={saving || (held !== null && held.assignmentId !== assignment.id)}
-              isRemoving={
-                removeAssignment.isPending &&
-                removeAssignment.variables === assignment.id
-              }
-              readOnly={!canEdit}
-            />
+                readOnly={!canEdit}
+              />
+              {canEdit && replacingId === assignment.id && (
+                <div className="py-1.5">
+                  <p className="mb-1 text-xs text-neutral-text-secondary">
+                    Replace {assignment.resourceName} with
+                  </p>
+                  <ResourceSearchCombobox
+                    label={`Replacement for ${assignment.resourceName}`}
+                    excludeIds={assignments.map((a) => a.resourceId)}
+                    onSelect={(id, name) => handleReplace(assignment, id, name)}
+                    onDismiss={() => dismissReplace(assignment.id)}
+                    taskId={taskId}
+                  />
+                </div>
+              )}
+            </Fragment>
           ))}
 
           {canEdit && (
@@ -263,33 +338,35 @@ export function ResourceAssignmentSection({
 
       {/* Add resource controls — hidden for non-editors (ADR-0133/1142). */}
       {canEdit && (
-      <div className="mt-2">
-        {showSearch ? (
-          <ResourceSearchCombobox
-            onSelect={handleSelectResource}
-            onDismiss={handleDismiss}
-            taskId={taskId}
-          />
-        ) : (
-          <button
-            ref={addResourceButtonRef}
-            type="button"
-            // aria-disabled: focus returns here while a pick is checked, and a disabled
-            // button cannot hold it.
-            aria-disabled={saving || held !== null || undefined}
-            onClick={() => {
-              if (!saving && held === null) setShowSearch(true);
-            }}
-            // not a placeholder (rule 122 scope): disabled while saving (pending) or held for review (boundary)
-            className="h-7 px-3 rounded-control text-xs border border-neutral-border
+        <div className="mt-2">
+          {showSearch ? (
+            <ResourceSearchCombobox
+              onSelect={handleSelectResource}
+              onDismiss={handleDismiss}
+              taskId={taskId}
+            />
+          ) : (
+            <button
+              ref={addResourceButtonRef}
+              type="button"
+              // aria-disabled: focus returns here while a pick is checked, and a disabled
+              // button cannot hold it.
+              aria-disabled={saving || held !== null || undefined}
+              onClick={() => {
+                if (saving || held !== null) return;
+                setReplacingId(null);
+                setShowSearch(true);
+              }}
+              // not a placeholder (rule 122 scope): disabled while saving (pending) or held for review (boundary)
+              className="h-7 px-3 rounded-control text-xs border border-neutral-border
               text-neutral-text-secondary hover:text-neutral-text-primary hover:border-brand-primary
               aria-disabled:opacity-40 aria-disabled:cursor-not-allowed
               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
-          >
-            + Add resource
-          </button>
-        )}
-      </div>
+            >
+              + Add resource
+            </button>
+          )}
+        </div>
       )}
     </section>
   );
@@ -305,7 +382,11 @@ interface AssignmentWarningBannerProps {
   dismissLabel: string;
 }
 
-function AssignmentWarningBanner({ warning, onDismiss, dismissLabel }: AssignmentWarningBannerProps) {
+function AssignmentWarningBanner({
+  warning,
+  onDismiss,
+  dismissLabel,
+}: AssignmentWarningBannerProps) {
   return (
     <div
       role="alert"

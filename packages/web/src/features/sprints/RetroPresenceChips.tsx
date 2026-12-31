@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { usePresenceStore, type PresenceUser } from '@/stores/presenceStore';
+import { useProjectId } from '@/hooks/useProjectId';
+import { selectProjectUsers, usePresenceStore, type PresenceUser } from '@/stores/presenceStore';
 
 const MAX_VISIBLE = 5;
 
@@ -24,7 +25,7 @@ function initials(name: string): string {
  * and outside-click, returning focus to the trigger.
  */
 export function RetroPresenceChips() {
-  const usersById = usePresenceStore((s) => s.users);
+  const usersById = usePresenceStore(selectProjectUsers(useProjectId()));
   const users: PresenceUser[] = Object.values(usersById).sort((a, b) =>
     a.display_name.localeCompare(b.display_name),
   );

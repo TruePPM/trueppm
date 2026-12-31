@@ -1,0 +1,1 @@
+- **Board:** a backlog idea is no longer marked critical or given float left over from an earlier schedule run, and the phone **Board options** button is now a full 44px touch target.

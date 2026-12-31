@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { statusSlot } from './fixtures/shell2';
 import { delayRoute } from './fixtures/cold-load';
 
 /**
@@ -1646,7 +1647,7 @@ test.describe('Workspace Danger page', () => {
     const deleteBtn = page.getByRole('button', { name: 'Delete workspace permanently' });
     await expect(deleteBtn).toBeDisabled();
 
-    const confirmInput = page.getByLabel(/Confirm delete by typing the workspace name/i);
+    const confirmInput = page.getByRole('textbox', { name: /^Type .+ to delete this workspace/ });
     await confirmInput.fill('wrong name');
     await expect(deleteBtn).toBeDisabled();
 
@@ -1774,7 +1775,7 @@ test.describe('Workspace Danger page', () => {
     const exportBtn = page.getByRole('button', { name: 'Export all data' });
     const transferBtn = page.getByRole('button', { name: /Transfer ownership/i });
     const ownerSelect = page.getByLabel('New owner');
-    const confirmInput = page.getByLabel(/Confirm delete by typing the workspace name/i);
+    const confirmInput = page.getByRole('textbox', { name: /^Type .+ to delete this workspace/ });
     const deleteBtn = page.getByRole('button', { name: 'Delete workspace permanently' });
 
     await expect(exportBtn).toBeDisabled();
@@ -2030,8 +2031,9 @@ test.describe('Workspace settings — System group is part of the scroll surface
 
     await page.goto('/settings');
 
-    // Global always-mounted admin banner announces the disabled posture.
-    await expect(page.getByText(/API rate limiting is disabled on this server/i)).toBeVisible();
+    // The shell's status slot announces the disabled posture on every page.
+    await expect(statusSlot(page)).toHaveAttribute('data-kind', 'rate-limit');
+    await expect(statusSlot(page)).toContainText('Rate limiting off');
 
     // The System-group card shows the critical "Disabled" status + env-var note.
     const rateLimitCard = page.locator('[data-settings-section="rate-limit"]');

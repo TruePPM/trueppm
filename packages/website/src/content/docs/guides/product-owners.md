@@ -1,6 +1,7 @@
 ---
 title: For Product Owners
 description: How TruePPM helps Product Owners manage the backlog, forecast releases with velocity, and protect sprint scope — without losing sight of the program schedule.
+documentedFor: "0.5"
 ---
 
 You own the backlog and the release forecast. You make prioritization calls, protect the team's sprint capacity, and answer the executive question: "When does this feature ship?" TruePPM connects your backlog directly to the program schedule so those answers are data-driven, not guesswork.
@@ -77,6 +78,10 @@ The most important interface between the PO and the PM:
 
 ## Evaluate it yourself (~10 minutes)
 
+:::note[Ships in 0.5]
+The directions below follow the 0.5 project header, where a project's views will be tabs (**Overview**, **Plan**, **Deliver**, **Risks**, **People**) with **More** for the rest. In the current release they are in the left rail, under the **Plan**, **Deliver** and **Track** groups.
+:::
+
 **Start on the hosted demo, with nothing to install:** open [try.trueppm.com](https://try.trueppm.com) and click **Explore the demo**. You get the Atlas sample as a shared, read-only **Team Member**, with no account to create. Open the **Platform Core** project for steps 3–6. Steps marked *(local install)* need your own stack, because they sign in as a named persona or change data.
 
 
@@ -93,7 +98,7 @@ Run these steps in order. The local ones start from a machine with nothing runni
 
 2. **Sign in.** *(local install)* Open `http://localhost:5173` and sign in as **`atlas-jordan`** — Jordan Blake, the Product Owner persona: a **Team Member** on Platform Core, where the backlog and sprints live, and **Project Admin** on GTM Readiness. That surface shows the backlog and board the way you work them.
 
-3. **Open the backlog.** In the left navigation rail, under **Deliver**, click **Backlog** (`/projects/:id/product-backlog`). It's ordered by priority; on a local install *(local install)* you can drag to reorder. The order is your statement of what matters; the team pulls from the top.
+3. **Open the backlog.** In the project header, select the **Deliver** tab, then **Backlog** (`/projects/:id/product-backlog`). It's ordered by priority; on a local install *(local install)* you can drag to reorder. The order is your statement of what matters; the team pulls from the top.
 
 4. **Open the burn-up chart.** Go to **Deliver → Sprints** (`/projects/:id/sprints`). The total-scope line steps up where scope was added mid-sprint, so "what we committed to" and "what crept in" are visibly different.
 

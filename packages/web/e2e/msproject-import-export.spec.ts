@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { openScheduleMore, runScheduleAction } from './fixtures/shell2';
 
 /**
  * MS Project import/export E2E (#68).
@@ -148,8 +149,7 @@ async function gotoSchedule(page: import('@playwright/test').Page) {
 async function openImportModal(page: import('@playwright/test').Page) {
   await gotoSchedule(page);
   await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({ timeout: 10_000 });
-  await page.getByRole('button', { name: 'Project actions' }).click();
-  await page.getByRole('menuitem', { name: 'Import from MS Project…' }).click();
+  await runScheduleAction(page, 'Import from MS Project…');
   await expect(page.getByRole('dialog', { name: 'Import from MS Project' })).toBeVisible();
 }
 
@@ -375,10 +375,10 @@ test.describe('MS Project export', () => {
     await gotoSchedule(page);
     await expect(page.getByRole('treegrid', { name: 'Item list' })).toBeVisible({ timeout: 10_000 });
 
-    await page.getByRole('button', { name: 'Project actions' }).click();
+    const menu = await openScheduleMore(page);
     const [response] = await Promise.all([
       page.waitForResponse('**/api/v1/projects/*/export/msproject.xml'),
-      page.getByRole('menuitem', { name: 'Export to MS Project (.xml)' }).click(),
+      menu.getByRole('menuitem', { name: 'Export MS Project (.xml)' }).click(),
     ]);
     expect(response.status()).toBe(200);
     // No error toast should appear on a successful export.

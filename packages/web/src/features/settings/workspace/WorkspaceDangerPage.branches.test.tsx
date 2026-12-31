@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceMember } from '@/api/types';
 import type { WorkspaceExportJob } from '../hooks/useWorkspaceLifecycle';
 import { WorkspaceDangerPage } from './WorkspaceDangerPage';
+import { pinShellV1 } from '@/test/pinShellV1';
 
 /**
  * Branch-coverage companion to `WorkspaceDangerPage.test.tsx`. The sibling spec
@@ -108,6 +109,8 @@ function renderPage() {
     </MemoryRouter>,
   );
 }
+
+pinShellV1();
 
 beforeEach(() => {
   transferMutate.mockReset();

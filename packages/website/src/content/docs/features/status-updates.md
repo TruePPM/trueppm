@@ -6,7 +6,7 @@ documentedFor: "0.5"
 
 :::note[Ships in 0.5]
 Status updates ship in 0.5: the API, the composer and history on the Project
-Overview of the new interface (turned on with `?ff=shell_v2`), the one-page PDF,
+Overview of the new interface (the default layout from 0.5), the one-page PDF,
 and the read-only share page. In 0.4 a project has a computed health band and no
 posted status a stakeholder can read, print or share.
 :::

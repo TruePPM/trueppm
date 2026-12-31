@@ -432,8 +432,10 @@ export class GanttEngineImpl implements GanttEngine {
 
     // The header stack (rail, marker lane) changes height outside any engine
     // call; repaint the retained header band and every row when it does (#4068).
+    // Hit zones carry absolute y positions, so they go stale with it.
     this._unsubscribeHeaderStack = subscribeCadenceRail(() => {
       if (this._isDestroyed) return;
+      this._rebuildHitIndex();
       this._headerContentDirty = true;
       this._fullRepaintPending = true;
       this._requestRepaint();

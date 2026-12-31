@@ -157,3 +157,35 @@ describe('resolveStatusSlot', () => {
     expect(m).toMatchObject({ kind: 'offline', label: 'Offline', more: 0 });
   });
 });
+
+describe('resolveStatusSlot: background operations and refused live updates', () => {
+  it('names running background operations and folds them behind a higher condition', () => {
+    expect(resolveStatusSlot({ ...base, backgroundRuns: 1 })).toMatchObject({
+      kind: 'background',
+      label: '1 background operation running',
+      tone: 'quiet',
+    });
+    const busy = resolveStatusSlot({
+      ...base,
+      sync: { kind: 'syncing', count: 2, lastSyncAt: null },
+      backgroundRuns: 2,
+    });
+    expect(busy).toMatchObject({ kind: 'syncing', folded: ['2 background operations running'] });
+  });
+
+  it('says No live updates instead of Synced for a refused role', () => {
+    const m = resolveStatusSlot({ ...base, liveRefused: true, syncedAt: '09:41' });
+    expect(m).toMatchObject({ kind: 'no-live', label: 'No live updates', tone: 'quiet', more: 0 });
+  });
+
+  it('says neither while offline', () => {
+    const m = resolveStatusSlot({
+      ...base,
+      online: false,
+      sync: { kind: 'offline', pending: 0, lastSyncAt: null },
+      liveRefused: true,
+      backgroundRuns: 3,
+    });
+    expect(m).toMatchObject({ kind: 'offline', more: 0 });
+  });
+});

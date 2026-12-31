@@ -16,6 +16,13 @@ vi.mock('@/hooks/useCurrentUser', () => ({
 vi.mock('@/features/me/MyWorkTaskRow', () => ({
   MyWorkTaskRow: ({ task }: { task: { name: string } }) => <li>{task.name}</li>,
 }));
+const saveSnapshot = vi.hoisted(() => vi.fn());
+vi.mock('@/features/pwa/useMyWorkWithOfflineSnapshot', () => ({
+  useSaveMyWorkSnapshot: saveSnapshot,
+}));
+vi.mock('@/features/pwa/OfflineChangesPanel', () => ({
+  OfflineChangesPanel: () => <div data-testid="offline-changes-slot" />,
+}));
 vi.mock('@/features/me/MyWorkEmptyState', () => ({
   MyWorkEmptyState: () => <div>empty-state</div>,
 }));
@@ -66,6 +73,14 @@ describe('ContributorHome', () => {
     set(page([]));
     renderWithRouter(<ContributorHome />);
     expect(screen.getByText('empty-state')).toBeInTheDocument();
+  });
+
+  it('keeps the offline copy current and lists unsaved offline changes', () => {
+    const loaded = page([task('1', 'today')]);
+    set(loaded);
+    renderWithRouter(<ContributorHome />);
+    expect(saveSnapshot).toHaveBeenLastCalledWith(loaded.data);
+    expect(screen.getByTestId('offline-changes-slot')).toBeInTheDocument();
   });
 
   it('leads with the greeting and grouped tasks, with no PM vocabulary', () => {

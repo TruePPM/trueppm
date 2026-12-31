@@ -281,6 +281,7 @@ export function MobileGroomingPage() {
   if (isLoading) {
     return (
       <div className="flex h-full flex-col bg-app-canvas">
+        <h1 className="sr-only">Product backlog</h1>
         <div className="border-b border-neutral-border bg-neutral-surface-raised px-4 py-3">
           <div
             aria-hidden
@@ -300,8 +301,11 @@ export function MobileGroomingPage() {
 
   if (isError || !data) {
     return (
-      <div className="flex h-full items-center justify-center bg-app-canvas p-6 text-center text-sm text-semantic-critical">
-        Could not load the product backlog.
+      <div className="flex h-full flex-col items-center justify-center gap-2 bg-app-canvas p-6 text-center">
+        <h1 className="text-base font-bold text-neutral-text-primary">Product backlog</h1>
+        <p role="alert" className="text-sm text-semantic-critical">
+          Could not load the product backlog.
+        </p>
       </div>
     );
   }

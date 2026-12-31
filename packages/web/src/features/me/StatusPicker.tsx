@@ -81,7 +81,7 @@ export function StatusPicker({ taskName, current, onSelect, onClose }: Props) {
                 ref={idx === 0 ? firstOptionRef : null}
                 onClick={() => onSelect(opt.value)}
                 disabled={selected}
-                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-sm text-left
+                className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-sm text-left md:min-h-0
                   text-neutral-text-primary hover:bg-neutral-surface-raised
                   disabled:cursor-default disabled:text-neutral-text-secondary
                   focus:outline-none focus:bg-brand-primary/10
@@ -102,7 +102,7 @@ export function StatusPicker({ taskName, current, onSelect, onClose }: Props) {
           onClick={onClose}
           className="text-xs text-neutral-text-secondary hover:text-neutral-text-primary
             focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1
-            rounded-control px-1"
+            rounded-control px-1 min-h-11 min-w-11 md:min-h-0 md:min-w-0"
         >
           Cancel
         </button>

@@ -4,7 +4,7 @@ description: A single project-wide "what changed" feed that aggregates every cha
 documentedFor: "0.5"
 ---
 
-Every project has an **Activity** tab — one screen that answers *"what changed in
+Every project has an **Activity** view — one screen that answers *"what changed in
 the last week?"* across the whole project. Where [Change History](/features/change-history)
 shows the history of a *single* task, project, or sprint, Activity **unifies every
 object type into one newest-first stream**: tasks, sprints, risks, dependencies,
@@ -19,8 +19,12 @@ signed audit trail are **Enterprise** features.
 
 ## Opening the Activity view
 
-Open a project and select the **Activity** tab (in the *Track* group of the view
-bar, alongside Today, Risks, and Reports). You'll see a reverse-chronological list:
+:::note[Ships in 0.5]
+The header tabs and the **More** menu ship in 0.5. In the current release, **Activity** is in the **Track** group of the left rail.
+:::
+
+Open a project, select **More** at the end of the tab row in its header, then
+**Activity**. You'll see a reverse-chronological list:
 each row shows the change type, the object it affected, its name, how long ago it
 happened, and — for project admins — who made it.
 

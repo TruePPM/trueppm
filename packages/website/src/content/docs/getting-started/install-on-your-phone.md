@@ -31,7 +31,7 @@ while it signs you back in.
 When you use TruePPM in Safari on an iPhone or iPad, a small **Install TruePPM** card
 offers these steps; tap **Show me how** to see them. Tap **Not now** and it stays away for
 30 days; tap it a second time and it does not come back. It never appears inside the
-installed app, on Android, or on a computer.
+installed app, on Android, on a computer, or while you are offline.
 
 Use Safari for these steps. Chrome, Firefox and the browsers built into other apps (for
 example, a link opened from a chat app) either lack **Add to Home Screen** or install the
@@ -46,8 +46,11 @@ menu (⋮), and may show an install banner on its own. Tap it and confirm.
 
 The installed app starts with no connection. What works offline is deliberately narrow:
 
-- **My Work** shows the copy saved on this device the last time you opened it while
-  connected, with the time it was saved. It refreshes as soon as you reconnect.
+- **My Work** shows the copy saved on this device the last time your work list loaded
+  while connected (on **My Work**, or on **Home** when it lists your tasks), with the
+  time it was saved. It refreshes as soon as you reconnect.
+- **Opening the app** from your Home Screen without a connection goes straight to that
+  copy.
 - **Boards** you opened while connected keep their last state, as in a browser tab.
 - **Every other page** says **This view isn't cached**, with a way back to My Work and a
   **Retry connection** button. The full schedule needs a connection.
@@ -59,13 +62,13 @@ the app cannot tell the difference from a signed-out session: it asks you to sig
 again, and does not show the saved My Work copy. Switching on airplane mode lets it open
 offline as described above.
 
-A banner says when you are offline. When you reconnect with changes still waiting to be
-sent, it shows **Back online — syncing** with their count until they are sent. In the
-redesigned shell the same states appear in the status pill at the top right instead of a
-banner: **Offline · 2 changes pending**, then **Syncing 2…**, then **Synced**.
+The status pill at the top right says when you are offline and how many changes are
+waiting: **Offline · 2 changes pending**, then **Syncing 2…**, then **Synced**. In the
+previous layout the same states appear as a banner.
 
-Two changes on **My Work** are saved on the device and sent when you reconnect, even if you
-close the app first: **logging time** and **checking off or changing the status of a task**.
+Two changes made on **My Work** (or on the task list on **Home**) are saved on the device
+and sent when you reconnect, even if you close the app first: **logging time** and
+**checking off or changing the status of a task**.
 While offline, My Work shows **You can still work** with a **Log time · saves offline**
 button for logging time to one of your saved tasks, and a task with a change waiting to be
 sent shows **Pending**. When the change reaches the server the task shows **Synced** for a
@@ -75,7 +78,8 @@ the app cannot tell whether the server received it, Undo says so instead, and yo
 the entry from your timesheet.
 
 Some offline changes cannot be applied when they are sent, and wait for you under **Offline
-changes that weren't saved** on My Work (the banner counts them while you are online):
+changes that weren't saved** on My Work, and on Home when it lists your tasks. The status
+pill counts them while you are online; select it to open My Work:
 
 - someone else changed the task's status first: their change stands, and you can discard
   yours;

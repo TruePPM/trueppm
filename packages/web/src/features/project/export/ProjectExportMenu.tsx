@@ -46,8 +46,9 @@ function errorText(err: unknown): string {
  *
  * The server chooses the content (the latest posted update, or the live plan when there
  * is none) and exporting never posts an update. Shown to project members only, the
- * audience the endpoint answers. Hidden on a phone; the default shell's one bar has room for
- * it only from `lg`, below which it would squeeze the location switcher and the health chip.
+ * audience the endpoint answers. Hidden on a phone; the previous layout's one top bar has
+ * room for it only from `lg`, below which it would squeeze the location switcher and the
+ * health chip.
  */
 export function ProjectExportMenu({
   projectId,

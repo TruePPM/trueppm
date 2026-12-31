@@ -1,6 +1,7 @@
 import type { Page, Route } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { openWorkDialog, searchButton } from './fixtures/shell2';
 
 /**
  * Project keys in URLs and on the create sheet (ADR-1237 §7, UX §1 and §3, #4148).
@@ -138,7 +139,7 @@ async function expectOverviewRendered(page: Page) {
   // says "Project unavailable" instead (#3469), so this cannot pass on the 404 body.
   const location = page.getByRole('navigation', { name: 'Location' });
   await expect(location).toContainText(NAME);
-  await expect(location).toContainText('Dashboard');
+  await expect(location).toContainText('Overview');
 }
 
 test.describe('Project key URLs (ADR-1237 UX §3)', () => {
@@ -191,7 +192,7 @@ test.describe('Project key URLs (ADR-1237 UX §3)', () => {
     const state = await setupRoutes(page);
     await page.goto('/me/work');
     // Page-rendered signal: the palette trigger only mounts once the shell is up.
-    await expect(page.getByRole('button', { name: /command palette/i })).toBeVisible();
+    await expect(searchButton(page)).toBeVisible();
 
     await context.setOffline(true);
     // A key no cached project carries (the palette would list the mocked project and
@@ -214,8 +215,7 @@ test.describe('Project key URLs (ADR-1237 UX §3)', () => {
 test.describe('Key field on the create sheet (ADR-1237 UX §1)', () => {
   async function openSheet(page: Page) {
     await page.goto('/');
-    await page.getByRole('button', { name: 'Browse projects and programs' }).click();
-    await page.getByRole('button', { name: '+ New project' }).click();
+    await openWorkDialog(page, 'project');
     const dialog = page.getByRole('dialog', { name: 'New project' });
     await expect(dialog).toBeVisible();
     return dialog;

@@ -8,6 +8,13 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { pinShellV1 } from './fixtures/shell-pin';
+
+// The v1 card popover. v2 logs time in the task drawer: task-detail-expand.spec.ts and
+// shell-v2-pin-coverage.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await pinShellV1(page);
+});
 
 const FIXTURE_PROJECT_ID = 'e2e-609-00000000-0000-0000-0000-000000000609';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}`;

@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import { MoreHorizontalIcon } from '@/components/Icons';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useViewBadges } from '@/hooks/useViewBadges';
 import { ViewBadge } from './ViewBadge';
@@ -49,6 +50,18 @@ export function BottomNav() {
   const toggleMobileViewPin = useShellStore((s) => s.toggleMobileViewPin);
   const [sheetOpen, setSheetOpen] = useState(false);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Publishes the rail's height so fixed controls (the install nudge, the toasts)
+  // sit above it, as `BottomBar2` does in shell v2. Phone only: the rail is
+  // `md:hidden`, and publishing it wider would lift those controls for nothing.
+  const phone = useBreakpoint() === 'sm';
+  const shown = phone && !!projectId && !projectUnavailable;
+  useEffect(() => {
+    if (!shown) return;
+    const root = document.documentElement;
+    root.style.setProperty('--bottom-bar-height', '3.5rem');
+    return () => void root.style.removeProperty('--bottom-bar-height');
+  }, [shown]);
 
   // Derive the active view from the segment immediately after the projectId —
   // identical to ViewTabs (ADR-0030). The last segment would misfire on nested

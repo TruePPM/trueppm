@@ -1,5 +1,7 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { breadcrumb } from './fixtures/shell2';
+import { pinShellV1 } from './fixtures/shell-pin';
 
 /**
  * Project Settings → Members E2E (#144).
@@ -149,9 +151,11 @@ async function setup(page: Page, { ownerCount = 1 }: { ownerCount?: number } = {
 // ---------------------------------------------------------------------------
 
 test.describe('Members Settings — golden path', () => {
+  // The previous layout's top bar. Shell v2's counterpart is the spec below.
   test('top-bar location switcher is suppressed on settings routes (ADR-0128 §C)', async ({
     page,
   }) => {
+    await pinShellV1(page);
     await setup(page);
     await page.goto(`/projects/${PROJECT_ID}/settings/members`);
     // The SettingsShell owns the scope switcher on settings routes (rule 123 /
@@ -160,6 +164,16 @@ test.describe('Members Settings — golden path', () => {
     // the top bar), so it is present on every route — it is no longer the proxy
     // for "settings chrome is active"; the `Location` switcher is.
     await expect(page.getByRole('navigation', { name: 'Location' })).toHaveCount(0);
+  });
+
+  test('the breadcrumb on a settings route is not a second scope switcher (ADR-0128 §C)', async ({
+    page,
+  }) => {
+    await setup(page);
+    await page.goto(`/projects/${PROJECT_ID}/settings/members`);
+    // The SettingsShell's own switcher is up, and the breadcrumb only names the place.
+    await expect(breadcrumb(page)).toContainText('Settings');
+    await expect(breadcrumb(page).getByRole('button')).toHaveCount(0);
   });
 
   test('settings shell chrome identifies the active project', async ({ page }) => {

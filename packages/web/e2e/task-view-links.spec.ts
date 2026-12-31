@@ -6,6 +6,7 @@
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { pinShellV1, pinShellV2 } from './fixtures/shell-pin';
 
 const PROJECT_ID = 'e2e-tvl-00000000-0000-0000-0000-000000005548';
 const BASE = `/projects/${PROJECT_ID}`;
@@ -88,11 +89,8 @@ const SPRINT = {
 };
 
 async function setup(page: Page, shellV2: boolean) {
-  if (shellV2) {
-    await page.addInitScript(() => {
-      localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: true }));
-    });
-  }
+  if (shellV2) await pinShellV2(page);
+  else await pinShellV1(page);
   await setupAuth(page);
   await setupCatchAll(page);
   await setupApiMocks(page, {

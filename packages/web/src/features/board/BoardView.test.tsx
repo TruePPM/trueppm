@@ -109,10 +109,15 @@ vi.mock('@/hooks/useBoardTasks', () => ({
   useUpdateTaskStatus: () => ({ mutate: updateMutate }),
 }));
 
+let mockBoardConfigFailed = false;
+let mockBoardConfigLoading = false;
+const retryBoardConfig = vi.fn();
 vi.mock('@/hooks/useBoardConfig', () => ({
   useBoardConfig: () => ({
     columns: mockColumns,
-    isLoading: false,
+    isLoading: mockBoardConfigLoading,
+    loadFailed: mockBoardConfigFailed,
+    retry: retryBoardConfig,
     save: vi.fn(),
   }),
 }));
@@ -391,6 +396,26 @@ describe('BoardView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetMocks();
+    mockBoardConfigFailed = false;
+    mockBoardConfigLoading = false;
+  });
+
+  it('will not open the column editor on the default columns after a failed read', async () => {
+    mockBoardConfigFailed = true;
+    const user = userEvent.setup();
+    renderBoard();
+    await user.click(screen.getByRole('button', { name: 'Board columns & WIP limits' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(retryBoardConfig).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not re-read the columns that are still loading', async () => {
+    mockBoardConfigLoading = true;
+    const user = userEvent.setup();
+    renderBoard();
+    await user.click(screen.getByRole('button', { name: 'Board columns & WIP limits' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(retryBoardConfig).not.toHaveBeenCalled();
   });
 
   it('renders column headers (BACKLOG lifted to the rail per ADR-0057)', () => {
