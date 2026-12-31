@@ -138,6 +138,9 @@ def test_sprint_capacity_credits_the_weekend(plan: dict[str, Any]) -> None:
         m["member_name"]: (m["committed_hours"], m["available_hours"]) for m in single["members"]
     }
     assert hours == {"Bot": (28.0, 56.0), "Ada": (20.0, 40.0)}
+    # Each row carries the days its hours were counted on.
+    basis = {m["member_name"]: (m["working_days"], m["hours_per_day"]) for m in single["members"]}
+    assert basis == {"Bot": (7, 8.0), "Ada": (5, 8.0)}
     batched = capacity_summaries_for_sprints([plan["sprint"]], EVERY_BASELINE)
     assert batched[plan["sprint"].pk] == single
 

@@ -684,6 +684,9 @@ export interface SprintCapacityMember {
   resource_kind?: ResourceKind;
   max_units?: string;
   max_units_source?: CapacitySource;
+  /** On the resource's own calendar, or the project's when it has none. */
+  working_days?: number;
+  hours_per_day?: number;
   committed_hours: number;
   available_hours: number;
   ratio: number;

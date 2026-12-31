@@ -615,12 +615,14 @@ def _capacity_summary_from_rows(
                 "member_name": data["name"],
                 "initials": _initials(data["name"]),
                 "resource_kind": data["kind"],
-                # available_hours = max_units × working_days × hours_per_day, the last
-                # two on the response's top level, unless the resource has a calendar of
-                # its own, which supplies them instead, or a dated baseline starts or ends
-                # inside the sprint: then max_units is the lowest day and the hours are
-                # summed day by day.
+                # available_hours = max_units × working_days × hours_per_day, all three on
+                # this row, unless a dated baseline starts or ends inside the sprint: then
+                # max_units is the lowest day and the hours are summed day by day.
                 **capacity_fields(data["capacity"].lowest(sprint.start_date, sprint.finish_date)),
+                "working_days": _layered_working_days(
+                    member_cal, sprint.start_date, sprint.finish_date
+                ),
+                "hours_per_day": member_hours_per_day,
                 "committed_hours": round(committed_hours, 2),
                 "available_hours": round(available_hours, 2),
                 "ratio": round(ratio, 4),

@@ -13957,11 +13957,21 @@ class SprintCapacityMemberSerializer(serializers.Serializer[dict[str, Any]]):
     resource_kind = serializers.ChoiceField(choices=ResourceKind.choices, read_only=True)
     max_units = DecimalStringField(read_only=True)
     max_units_source = max_units_source_field()
+    working_days = serializers.IntegerField(
+        read_only=True,
+        help_text=(
+            "The sprint's working days on this resource's own calendar, or on the "
+            "project's when it has none."
+        ),
+    )
+    hours_per_day = serializers.FloatField(
+        read_only=True, help_text="Hours in a working day, from the same calendar."
+    )
     committed_hours = serializers.FloatField(read_only=True)
     available_hours = serializers.FloatField(
         read_only=True,
         help_text=(
-            "`max_units` x the sprint's `working_days` x `hours_per_day`. When a dated "
+            "This member's `max_units` x `working_days` x `hours_per_day`. When a dated "
             "availability baseline starts or ends inside the sprint, `max_units` is the "
             "lowest day's and these hours are summed day by day."
         ),

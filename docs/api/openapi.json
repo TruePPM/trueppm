@@ -124806,7 +124806,7 @@
                 "properties": {
                     "ratio": {
                         "type": "string",
-                        "description": "Sprint capacity: committed hours on the sprint's tasks divided by available hours in the sprint window (units on this project times the sprint's working days times hours per day). One sprint on one project; not a person's load across projects."
+                        "description": "Sprint capacity: committed hours on the sprint's tasks divided by available hours in the sprint window (units on this project times the sprint's working days times hours per day, on the person's own calendar or else the project's). One sprint on one project; not a person's load across projects."
                     }
                 },
                 "required": [
@@ -124895,6 +124895,17 @@
                         "readOnly": true,
                         "description": "Which stored fact the capacity beside this field came from: `project_override` (the roster's units_override on this project), `resource_default` (the resource's own max_units), `assumed_full_time` (neither exists, so 1.0 is assumed) or `member_availability` (the person's workspace availability baseline is lower than that figure, so it is the capacity while it is in effect).\n\n* `project_override` - Roster override on this project\n* `resource_default` - The resource's own max units\n* `assumed_full_time` - No stored capacity; full time assumed\n* `member_availability` - The workspace member's availability baseline"
                     },
+                    "working_days": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "description": "The sprint's working days on this resource's own calendar, or on the project's when it has none."
+                    },
+                    "hours_per_day": {
+                        "type": "number",
+                        "format": "double",
+                        "readOnly": true,
+                        "description": "Hours in a working day, from the same calendar."
+                    },
                     "committed_hours": {
                         "type": "number",
                         "format": "double",
@@ -124904,7 +124915,7 @@
                         "type": "number",
                         "format": "double",
                         "readOnly": true,
-                        "description": "`max_units` x the sprint's `working_days` x `hours_per_day`. When a dated availability baseline starts or ends inside the sprint, `max_units` is the lowest day's and these hours are summed day by day."
+                        "description": "This member's `max_units` x `working_days` x `hours_per_day`. When a dated availability baseline starts or ends inside the sprint, `max_units` is the lowest day's and these hours are summed day by day."
                     },
                     "ratio": {
                         "type": "number",
@@ -124919,6 +124930,7 @@
                 "required": [
                     "available_hours",
                     "committed_hours",
+                    "hours_per_day",
                     "initials",
                     "is_over",
                     "max_units",
@@ -124926,7 +124938,8 @@
                     "member_id",
                     "member_name",
                     "ratio",
-                    "resource_kind"
+                    "resource_kind",
+                    "working_days"
                 ]
             },
             "SprintCapacityTotals": {
