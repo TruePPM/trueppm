@@ -314,3 +314,10 @@ describe('useLocationModel — WORKSPACE program the caller is not in (#558)', (
     expect(result.current.program?.options.map((o) => o.name)).toEqual(['Apollo', 'Open']);
   });
 });
+
+// These mocks have no QueryClient; the cut-off search itself is covered in
+// useSearchableProjects.test.tsx.
+vi.mock('@/hooks/useSearchableProjects', async () => {
+  const { useProjects } = await import('@/hooks/useProjects');
+  return { useSearchableProjects: () => ({ ...useProjects(), cutoff: null }) };
+});

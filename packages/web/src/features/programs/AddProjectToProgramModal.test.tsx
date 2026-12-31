@@ -109,3 +109,10 @@ describe('AddProjectToProgramModal candidate membership (ADR-1434)', () => {
     expect(screen.queryByText('Other Team')).not.toBeInTheDocument();
   });
 });
+
+// These mocks have no QueryClient; the cut-off search itself is covered in
+// useSearchableProjects.test.tsx.
+vi.mock('@/hooks/useSearchableProjects', async () => {
+  const { useProjects } = await import('@/hooks/useProjects');
+  return { useSearchableProjects: () => ({ ...useProjects(), cutoff: null }) };
+});

@@ -7,7 +7,7 @@ import { useProject } from '@/hooks/useProject';
 import { iterationLabelForms } from '@/lib/iterationLabel';
 import { usePrograms } from '@/hooks/usePrograms';
 import { isMemberProgram } from '@/lib/projectMembership';
-import { useProjects } from '@/hooks/useProjects';
+import { useSearchableProjects } from '@/hooks/useSearchableProjects';
 import {
   SettingsShell,
   SettingsSection,
@@ -75,7 +75,8 @@ export function ProjectSettingsPage() {
   if (projectErrored && !projectFailed) setProjectFailed(true);
   if (project !== undefined && projectFailed) setProjectFailed(false);
   const { data: programs } = usePrograms();
-  const { data: projects } = useProjects();
+  const [projectQuery, setProjectQuery] = useState('');
+  const { data: projects, cutoff } = useSearchableProjects(projectQuery);
   // The Workspace scope tab links to `/settings`, which RequireWorkspaceAdmin
   // bounces a non-workspace-admin away from (#2012). Disable the tab (rather than
   // render a dead link) when the user is positively not a workspace admin.
@@ -158,6 +159,7 @@ export function ProjectSettingsPage() {
         contextName={project?.name ?? 'Project settings'}
         contextHealth={projectHealthDot(activeProjectHealth)}
         contextOptions={contextOptions}
+        contextSearch={{ cutoff, onQueryChange: setProjectQuery }}
         contextActiveId={projectId}
         navGroups={navGroups}
         // No `anchorAliases` here on purpose: every retired anchor resolves to
@@ -209,6 +211,7 @@ export function ProjectSettingsPage() {
       contextName={project?.name ?? 'Project settings'}
       contextHealth={projectHealthDot(activeProjectHealth)}
       contextOptions={contextOptions}
+      contextSearch={{ cutoff, onQueryChange: setProjectQuery }}
       contextActiveId={projectId}
       navGroups={navGroups}
       anchorAliases={PROJECT_SETTINGS_ANCHOR_ALIASES}

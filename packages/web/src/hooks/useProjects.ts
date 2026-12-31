@@ -101,14 +101,16 @@ function mapProject(p: ApiProject, index: number): Project {
  * Shared by the page's hook and the intent prefetch so the key and params cannot
  * drift apart: a prefetch under another key adds a request and saves nothing.
  */
-export function projectsQueryOptions() {
+export function projectsQueryOptions(search = '') {
   return queryOptions({
-    queryKey: ['projects'],
+    // The search read shares the prefix, so a project write refreshes it too.
+    queryKey: search ? ['projects', 'search', search] : ['projects'],
     queryFn: async () => {
       // The server list defaults to page_size=200 (DirectoryPagination, ADR-0401),
       // so the sidebar/palette no longer truncate at the DRF-default 50 without the
       // client sending any param (which would break the `/projects/` route mocks).
-      const res = await apiClient.get<PaginatedResponse<ApiProject>>('/projects/');
+      const url = search ? `/projects/?search=${encodeURIComponent(search)}` : '/projects/';
+      const res = await apiClient.get<PaginatedResponse<ApiProject>>(url);
       return { items: res.data.results.map((p, i) => mapProject(p, i)), count: res.data.count };
     },
   });

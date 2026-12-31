@@ -2,7 +2,8 @@ import { reachablePath } from '@/lib/capabilities';
 import { useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router';
 
-import { useProjects } from '@/hooks/useProjects';
+import type { useProjects } from '@/hooks/useProjects';
+import { useSearchableProjects } from '@/hooks/useSearchableProjects';
 import { usePrograms } from '@/hooks/usePrograms';
 import { useCarriedFilters } from '@/features/shell/useCarriedFilters';
 import { useProjectId } from '@/hooks/useProjectId';
@@ -604,7 +605,7 @@ function buildActions(
  */
 export function useCommandItems(enabled = true, query = ''): CommandItem[] {
   const navigate = useNavigate();
-  const { data: projects } = useProjects();
+  const { data: projects } = useSearchableProjects(query);
   const { data: programs } = usePrograms();
   const theme = useThemeStore((s) => s.theme);
   const setTheme = useThemeStore((s) => s.setTheme);

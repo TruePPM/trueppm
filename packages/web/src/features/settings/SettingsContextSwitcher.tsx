@@ -9,6 +9,8 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
+import { ProjectCutoffNotice } from '@/components/ProjectCutoffNotice';
+import type { ListCutoff } from '@/hooks/useSearchableProjects';
 
 export type ContextHealth = 'onTrack' | 'atRisk' | 'critical';
 
@@ -85,6 +87,14 @@ interface Props {
   entityLabel: string;
   /** Routes through SettingsShell's dirty-form guard before navigating. */
   onSelect: (to: string) => void;
+  /** Set for a list the server read may cut off (#5619). */
+  search?: PickerSearch;
+}
+
+/** Reports the typed query so the caller can search past a cut-off list. */
+export interface PickerSearch {
+  cutoff: ListCutoff | null;
+  onQueryChange: (query: string) => void;
 }
 
 /**
@@ -104,10 +114,16 @@ export function SettingsContextSwitcher({
   activeId,
   entityLabel,
   onSelect,
+  search,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+
+  const onQueryChange = search?.onQueryChange;
+  useEffect(() => {
+    onQueryChange?.(query);
+  }, [query, onQueryChange]);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -219,7 +235,9 @@ export function SettingsContextSwitcher({
           focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
       >
         <HealthDot health={contextHealth} />
-        <span className="flex-1 min-w-0 truncate text-neutral-text-primary font-medium">{contextName}</span>
+        <span className="flex-1 min-w-0 truncate text-neutral-text-primary font-medium">
+          {contextName}
+        </span>
         <svg
           width="10"
           height="10"
@@ -287,6 +305,8 @@ export function SettingsContextSwitcher({
                 className="flex-1 min-w-0 bg-transparent text-[11px] text-neutral-text-primary placeholder:text-neutral-text-secondary focus:outline-none"
               />
             </div>
+
+            <ProjectCutoffNotice cutoff={search?.cutoff} searchable className="px-2 py-1" />
 
             <div
               id={listboxId}

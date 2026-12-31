@@ -16,6 +16,7 @@ import {
   type LabelCopyResult,
 } from '@/hooks/useLabels';
 import { useProjects } from '@/hooks/useProjects';
+import { ProjectCutoffNotice } from '@/components/ProjectCutoffNotice';
 import { isMemberProject } from '@/lib/projectMembership';
 import { LABEL_COLOR_KEYS, LABEL_COLOR_LABEL, labelDotStyle } from '@/lib/labelColors';
 
@@ -350,7 +351,7 @@ function copySummary({ created, skippedExisting, skippedOverLimit }: LabelCopyRe
 
 /** "Copy labels from another project" (#3802): the source is any project you belong to. */
 function CopyLabelsRow({ projectId, atCap }: { projectId: string | undefined; atCap: boolean }) {
-  const { data: projects, isLoading, error } = useProjects();
+  const { data: projects, count, isLoading, error } = useProjects();
   const copy = useCopyLabels(projectId);
   const [sourceId, setSourceId] = useState('');
   const sources = (projects ?? []).filter((p) => p.id !== projectId && isMemberProject(p));
@@ -362,6 +363,14 @@ function CopyLabelsRow({ projectId, atCap }: { projectId: string | undefined; at
       <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-text-secondary">
         Copy from another project
       </p>
+      <ProjectCutoffNotice
+        cutoff={
+          projects && count !== undefined && count > projects.length
+            ? { shown: projects.length, total: count }
+            : null
+        }
+        className="mb-2"
+      />
       {isLoading ? (
         <p className="text-sm text-neutral-text-disabled">Loading projects…</p>
       ) : error ? (

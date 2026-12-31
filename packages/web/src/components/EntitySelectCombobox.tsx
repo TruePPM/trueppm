@@ -47,6 +47,8 @@ interface EntitySelectComboboxProps {
    * hint-less to a screen reader (web-rule 269, WCAG 1.3.1 / 4.1.2).
    */
   describedBy?: string;
+  /** Reports what is typed, for a caller whose `options` are searched on the server. */
+  onQueryChange?: (query: string) => void;
 }
 
 function Avatar({ initials }: { initials: string }) {
@@ -71,10 +73,15 @@ export function EntitySelectCombobox({
   disabled = false,
   triggerLabel = { set: 'Change', unset: 'Assign' },
   describedBy,
+  onQueryChange,
 }: EntitySelectComboboxProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    onQueryChange?.(query);
+  }, [query, onQueryChange]);
 
   const baseId = useId();
   const listboxId = `${baseId}-listbox`;

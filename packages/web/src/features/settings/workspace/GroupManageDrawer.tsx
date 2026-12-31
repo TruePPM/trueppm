@@ -20,7 +20,8 @@ import { toast } from '@/components/Toast';
 import { EntitySelectCombobox, type EntityOption } from '@/components/EntitySelectCombobox';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
-import { useProjects } from '@/hooks/useProjects';
+import { useSearchableProjects } from '@/hooks/useSearchableProjects';
+import { ProjectCutoffNotice } from '@/components/ProjectCutoffNotice';
 import { ROLE_MEMBER } from '@/lib/roles';
 import { GRANTABLE_ROLES, roleLabel } from '@/lib/roleLabels';
 import type { WorkspaceGroup } from '@/api/types';
@@ -151,7 +152,8 @@ function GroupMembersSection({ group }: { group: WorkspaceGroup }) {
 }
 
 function GroupProjectAccessSection({ group }: { group: WorkspaceGroup }) {
-  const { data: projects = [], isLoading } = useProjects();
+  const [projectQuery, setProjectQuery] = useState('');
+  const { data: projects = [], isLoading, cutoff } = useSearchableProjects(projectQuery);
   const grant = useGrantGroupProject();
   const revoke = useRevokeGroupProject();
 
@@ -235,6 +237,7 @@ function GroupProjectAccessSection({ group }: { group: WorkspaceGroup }) {
         </ul>
       )}
 
+      <ProjectCutoffNotice cutoff={cutoff} searchable className="mt-2.5" />
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
         <EntitySelectCombobox
           value={pendingProjectId}
@@ -243,6 +246,7 @@ function GroupProjectAccessSection({ group }: { group: WorkspaceGroup }) {
           label="project"
           nullable={false}
           isLoading={isLoading}
+          onQueryChange={setProjectQuery}
           unassignLabel="Choose a project…"
           triggerLabel={{ set: 'Change', unset: 'Choose' }}
         />

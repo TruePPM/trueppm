@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { useLocation } from 'react-router';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useProgramId } from '@/hooks/useProgramId';
@@ -7,7 +7,8 @@ import { useProjectUnavailable } from '@/hooks/useProjectUnavailable';
 import { useProgram } from '@/hooks/useProgram';
 import { usePrograms } from '@/hooks/usePrograms';
 import { isMemberProgram } from '@/lib/projectMembership';
-import { useProjects } from '@/hooks/useProjects';
+import { useSearchableProjects } from '@/hooks/useSearchableProjects';
+import type { PickerSearch } from '@/features/settings/SettingsContextSwitcher';
 import { useGroupedProjectViews } from '@/features/shell/useGroupedProjectViews';
 import { methodologyStatusLabel } from '@/lib/methodologyLabel';
 import type { Program } from '@/api/types';
@@ -71,6 +72,8 @@ export interface ProjectSegmentModel {
    *  Only the current project carries a trustworthy value — the `useProjects()`
    *  list rows carry only the raw override — so it is absent for other options. */
   currentMethodologyLabel: string | undefined;
+  /** Searches past the first page of projects, and says when it is cut off (#5619). */
+  search?: PickerSearch;
 }
 
 /** The resolved location-switcher model for the current route. */
@@ -156,7 +159,8 @@ export function useLocationModel(): LocationModel {
   const projectUnavailable = useProjectUnavailable(projectId);
 
   const { data: programs } = usePrograms();
-  const { data: projects } = useProjects();
+  const [projectQuery, setProjectQuery] = useState('');
+  const { data: projects, cutoff } = useSearchableProjects(projectQuery);
 
   // A project's program drives the program segment; on a program route the program
   // is itself in context. Chained id keeps the hook call unconditional.
@@ -237,6 +241,7 @@ export function useLocationModel(): LocationModel {
         currentId: undefined,
         currentName: undefined,
         currentMethodologyLabel: undefined,
+        search: { cutoff, onQueryChange: setProjectQuery },
       };
     }
     const options: LocationSegmentOption[] = (projects ?? []).map((p) => ({
@@ -251,8 +256,10 @@ export function useLocationModel(): LocationModel {
       currentMethodologyLabel: project?.effective_methodology
         ? methodologyStatusLabel(project.effective_methodology, project.inherited_methodology)
         : undefined,
+      search: { cutoff, onQueryChange: setProjectQuery },
     };
   }, [
+    cutoff,
     projectId,
     projectUnavailable,
     routeProgramId,

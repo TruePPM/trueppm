@@ -65,3 +65,10 @@ it('disables the tab, with the reason, for a project Admin outside the program (
     disabledReason: 'Requires program membership',
   });
 });
+
+// These mocks have no QueryClient; the cut-off search itself is covered in
+// useSearchableProjects.test.tsx.
+vi.mock('@/hooks/useSearchableProjects', async () => {
+  const { useProjects } = await import('@/hooks/useProjects');
+  return { useSearchableProjects: () => ({ ...useProjects(), cutoff: null }) };
+});

@@ -14,7 +14,11 @@ import { useSettingsSaveStore, DEFAULT_SECTION_KEY } from './hooks/useSettingsSa
 import { useScrollSpy } from './hooks/useScrollSpy';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { ConfirmDiscardDialog } from './components/ConfirmDiscardDialog';
-import { SettingsContextSwitcher, type SettingsContextOption } from './SettingsContextSwitcher';
+import {
+  SettingsContextSwitcher,
+  type PickerSearch,
+  type SettingsContextOption,
+} from './SettingsContextSwitcher';
 import {
   SettingsSectionContext,
   SettingsScopeContext,
@@ -135,6 +139,7 @@ interface SettingsShellProps {
   contextOptions?: SettingsContextOption[];
   /** The current entity's id within `contextOptions` (gets the checkmark). */
   contextActiveId?: string;
+  contextSearch?: PickerSearch;
   /** Nav groups for the left rail */
   navGroups: SettingsNavGroup[];
   /**
@@ -303,6 +308,7 @@ export function SettingsShell({
   contextHealth,
   contextOptions,
   contextActiveId,
+  contextSearch,
   navGroups,
   exitTo,
   exitLabel,
@@ -860,6 +866,7 @@ export function SettingsShell({
               contextHealth={contextHealth}
               contextOptions={contextOptions}
               contextActiveId={contextActiveId}
+              contextSearch={contextSearch}
               onNavigate={navGuarded}
               onCopyLink={handleCopyLink}
               copyConfirmed={copyConfirmed}
@@ -1043,6 +1050,7 @@ export function SettingsShell({
               contextHealth={contextHealth}
               contextOptions={contextOptions}
               contextActiveId={contextActiveId}
+              contextSearch={contextSearch}
               onNavigate={navGuarded}
               onCopyLink={handleCopyLink}
               copyConfirmed={copyConfirmed}
@@ -1345,6 +1353,7 @@ function ContextRow({
   contextHealth,
   contextOptions,
   contextActiveId,
+  contextSearch,
   onNavigate,
   onCopyLink,
   copyConfirmed,
@@ -1354,6 +1363,7 @@ function ContextRow({
   contextHealth?: 'onTrack' | 'atRisk' | 'critical' | null;
   contextOptions?: SettingsContextOption[];
   contextActiveId?: string;
+  contextSearch?: PickerSearch;
   onNavigate: (to: string) => void;
   onCopyLink: () => void;
   copyConfirmed: boolean;
@@ -1365,6 +1375,7 @@ function ContextRow({
           contextName={contextName}
           contextHealth={contextHealth}
           options={contextOptions}
+          search={contextSearch}
           activeId={contextActiveId}
           entityLabel={scope}
           onSelect={onNavigate}

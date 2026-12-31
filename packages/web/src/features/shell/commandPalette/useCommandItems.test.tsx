@@ -1091,3 +1091,10 @@ describe('"Log time…" (shell v2)', () => {
     expect(openQuickLog).toHaveBeenCalled();
   });
 });
+
+// These mocks have no QueryClient; the cut-off search itself is covered in
+// useSearchableProjects.test.tsx.
+vi.mock('@/hooks/useSearchableProjects', async () => {
+  const { useProjects } = await import('@/hooks/useProjects');
+  return { useSearchableProjects: () => ({ ...useProjects(), cutoff: null }) };
+});

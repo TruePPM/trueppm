@@ -8,6 +8,7 @@ import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { QueryErrorState } from '@/components/QueryErrorState';
 import type { RailItem } from './railItems';
 import { WORK_PATH, useWorkModel } from './workModel';
+import { ProjectCutoffNotice } from '@/components/ProjectCutoffNotice';
 
 const FLYOUT_WIDTH = 300;
 const FLYOUT_HEIGHT = 420;
@@ -49,7 +50,7 @@ export function WorkFlyout({ item, intent }: { item: RailItem; intent?: IntentHa
     gap: 6,
     onDismiss: () => setOpen(false),
   });
-  const { rows, loading, failed, refetch } = useWorkModel(q);
+  const { rows, loading, failed, refetch, cutoff } = useWorkModel(q);
   const { Icon } = item;
 
   const cancelLeave = () => {
@@ -166,6 +167,7 @@ export function WorkFlyout({ item, intent }: { item: RailItem; intent?: IntentHa
                   className="h-full min-w-0 flex-1 bg-transparent text-sm text-p1-text-1 placeholder:text-p1-text-3 focus:outline-none"
                 />
               </label>
+              <ProjectCutoffNotice cutoff={cutoff} searchable className="mt-1 px-2.5" />
               <div className="mt-1 min-h-0 flex-1 overflow-y-auto">
                 {rows.pinned.length > 0 && (
                   <>

@@ -10,10 +10,14 @@ import {
 } from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { LocationSegmentOption } from './useLocationModel';
+import { ProjectCutoffNotice } from '@/components/ProjectCutoffNotice';
+import type { PickerSearch } from '@/features/settings/SettingsContextSwitcher';
 
 interface Props {
   /** Grammatical noun for the aria labels + empty row ("program" | "project"). */
   noun: string;
+  /** Set for the project list, which the server read may cut off (#5619). */
+  search?: PickerSearch;
   /** The switchable options; when fewer than two, the segment renders a static
    *  identity row (there is nothing to switch to — rule 124: no dead chevron). */
   options: LocationSegmentOption[];
@@ -193,12 +197,18 @@ export function LocationSegment({
   placeholder,
   placeholderAriaLabel,
   linkToCurrent = false,
+  search,
 }: Props) {
   const navigate = useNavigate();
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+
+  const onQueryChange = search?.onQueryChange;
+  useEffect(() => {
+    onQueryChange?.(query);
+  }, [query, onQueryChange]);
 
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -240,7 +250,9 @@ export function LocationSegment({
     inputRef.current?.focus();
     const idx = options.findIndex((o) => o.id === currentId);
     setActiveIndex(idx >= 0 ? idx : 0);
-  }, [open, options, currentId]);
+    // Seeded once per opening: server matches joining `options` must not move the highlight.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   // Keep the highlight in range as the filtered set shrinks; scroll it into view.
   useEffect(() => {
@@ -421,6 +433,8 @@ export function LocationSegment({
               className="flex-1 min-w-0 bg-transparent text-xs text-neutral-text-primary placeholder:text-neutral-text-secondary focus:outline-none"
             />
           </div>
+
+          <ProjectCutoffNotice cutoff={search?.cutoff} searchable className="px-2 py-1" />
 
           <div
             id={listboxId}
