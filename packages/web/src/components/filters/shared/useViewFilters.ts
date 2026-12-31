@@ -48,6 +48,19 @@ export interface FilterOption {
 }
 
 /** A view's own filters, cleared and undone together with the shared ones. */
+/** `current` with every key that differs between `before` and `after` put back to `before`. */
+function restoreKeys(current: string, before: URLSearchParams, after: URLSearchParams): string {
+  const next = new URLSearchParams(current);
+  for (const key of new Set([...before.keys(), ...after.keys()])) {
+    const values = before.getAll(key);
+    if (values.join() === after.getAll(key).join()) continue;
+    next.delete(key);
+    for (const value of values) next.append(key, value);
+  }
+  const query = next.toString();
+  return query ? `?${query}` : '';
+}
+
 export interface OwnFilters {
   /** How many are on, added to the toast's count. */
   count: number;
@@ -352,6 +365,13 @@ export function useViewFilters({
     [update],
   );
 
+  // Undo can be pressed after the view's other settings have changed, and the toast
+  // holds the callback from the moment of clearing.
+  const latestLocation = useRef(location);
+  useEffect(() => {
+    latestLocation.current = location;
+  }, [location]);
+
   const clearAll = useCallback(
     (own?: OwnFilters) => {
       const cleared = entries.length + (own?.count ?? 0);
@@ -359,17 +379,15 @@ export function useViewFilters({
       const before = { pathname: location.pathname, search: location.search, hash: location.hash };
       const hadMine = filters.owner.includes(OWNER_ME);
       if (hadMine) onMineChange?.(false);
-      setSearchParams(
-        (prev) => {
-          const next = withSharedFilters(
-            prev,
-            clearedFilters(parseSharedFilters(prev).filters, capability),
-          );
-          own?.clearParams(next);
-          return next;
-        },
-        { replace: true },
-      );
+      const withoutFilters = (prev: URLSearchParams) => {
+        const next = withSharedFilters(
+          prev,
+          clearedFilters(parseSharedFilters(prev).filters, capability),
+        );
+        own?.clearParams(next);
+        return next;
+      };
+      setSearchParams(withoutFilters, { replace: true });
       setAnnouncement(`Filters cleared. ${plural(total, 'task')}.`);
       toast.action(
         `${plural(cleared, 'filter')} cleared.`,
@@ -378,7 +396,14 @@ export function useViewFilters({
           onClick: () => {
             own?.restore();
             if (hadMine) onMineChange?.(true);
-            void navigate(before, { replace: true });
+            // Only the filter keys go back: a sort or column picked since stays.
+            const then = new URLSearchParams(before.search);
+            const current = latestLocation.current;
+            const search = restoreKeys(current.search, then, withoutFilters(then));
+            void navigate(
+              { pathname: before.pathname, search, hash: current.hash },
+              { replace: true },
+            );
           },
         },
         { durationMs: UNDO_MS },

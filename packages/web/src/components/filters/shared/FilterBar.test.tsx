@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { useLocation } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithRouter } from '@/test/utils';
 import type { Task } from '@/types';
@@ -55,11 +55,29 @@ const ROWS: Task[] = [
   row('Later', { status: 'BACKLOG' }),
 ];
 
+function SortButton() {
+  const [params, setParams] = useSearchParams();
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        const next = new URLSearchParams(params);
+        next.set('sort', 'name');
+        next.delete('task');
+        setParams(next, { replace: true });
+      }}
+    >
+      Sort by name
+    </button>
+  );
+}
+
 function Harness({ capability }: { capability: FilterViewCapability }) {
   const view = useViewFilters({ projectId: 'p1', capability, rows: ROWS });
   return (
     <>
       <FilterBar view={view} />
+      <SortButton />
       <output data-testid="url">{decodeURIComponent(useLocation().search)}</output>
     </>
   );
@@ -182,7 +200,21 @@ describe('FilterBar', () => {
       { durationMs: 10_000 },
     ]);
     act(() => action.onClick());
-    expect(url()).toBe('?owner=me&critical=1&task=t9');
+    expect(Object.fromEntries(new URLSearchParams(url() ?? ''))).toEqual({
+      owner: 'me',
+      critical: '1',
+      task: 't9',
+    });
+  });
+
+  it('Undo puts back the filters and leaves what changed since', () => {
+    open('?owner=me&critical=1&task=t9');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by name' }));
+    const [, action] = h.action.mock.calls[0] as [string, { onClick: () => void }];
+    act(() => action.onClick());
+    const restored = new URLSearchParams(url() ?? '');
+    expect(Object.fromEntries(restored)).toEqual({ owner: 'me', critical: '1', sort: 'name' });
   });
 
   it('shows a filter the view cannot apply as a dashed chip, counts it, and does not send it', () => {
