@@ -3,7 +3,7 @@ import { useBulkUpdateTasks, type TaskBulkResponse } from '@/hooks/useTaskMutati
 import { useUndoBulkEditOperation, type UndoSummary } from '@/hooks/useBatchOperations';
 import { describeWriteRefusal, type WriteRefusal, OFFLINE_WRITE_REFUSAL } from '@/lib/writeRefusal';
 import type { Task } from '@/types';
-import type { UseScheduleFocusReturn } from '../useScheduleFocus';
+import { selectionInView, type UseScheduleFocusReturn } from '../useScheduleFocus';
 import { buildBulkEditOperations, type BulkEditSpec, type ProjectionContext } from './bulkEditSpec';
 
 /**
@@ -90,7 +90,13 @@ export function useBulkEdit({
    */
   const selectedTasks = useMemo(() => {
     if (selectedIds && selectedIds.size > 0) {
-      return visibleTasks.filter((t) => selectedIds.has(t.id));
+      const inView = new Set(
+        selectionInView(
+          selectedIds,
+          visibleTasks.map((t) => t.id),
+        ),
+      );
+      return visibleTasks.filter((t) => inView.has(t.id));
     }
     if (rowId) {
       const single = visibleTasks.find((t) => t.id === rowId);

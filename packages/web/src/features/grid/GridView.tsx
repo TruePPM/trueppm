@@ -285,10 +285,11 @@ export function GridView() {
   // It happens at once and is one change with one Undo; nothing asks first.
   const selectAllRef = useRef<HTMLInputElement>(null);
   // A filter leaves the selection alone, so count and delete only the rows it shows.
-  const selectedInView = useMemo(
-    () => [...selectedIds].filter((id) => view.ids === null || view.ids.has(id)),
-    [selectedIds, view.ids],
-  );
+  // An id with no row (deleted along with its selected phase) is not on the list either.
+  const selectedInView = useMemo(() => {
+    const listed = new Set((tasks ?? []).map((t) => t.id));
+    return [...selectedIds].filter((id) => listed.has(id) && (view.ids?.has(id) ?? true));
+  }, [selectedIds, tasks, view.ids]);
   const handleDelete = useCallback(() => {
     if (selectedInView.length === 0 || isDeleting) return;
     const names = new Map((tasks ?? []).map((t) => [t.id, t.name]));
@@ -296,10 +297,13 @@ export function GridView() {
     // The rows, and the Delete button their selection shows, are about to go. Hand
     // focus to a control that stays, or it falls to the page (rule 368).
     selectAllRef.current?.focus();
-    clearSelection();
-    // A batch can be refused in part: keep just the rows that stayed selected.
-    deleteTasks(targets, { onRefused: selectAll });
-  }, [selectedInView, isDeleting, tasks, clearSelection, deleteTasks, selectAll]);
+    // Rows the filter hides are not part of this delete, so they stay selected.
+    const acted = new Set(selectedInView);
+    const hidden = [...selectedIds].filter((id) => !acted.has(id));
+    selectAll(hidden);
+    // A batch can be refused in part: select again the rows that stayed.
+    deleteTasks(targets, { onRefused: (ids) => selectAll([...hidden, ...ids]) });
+  }, [selectedInView, selectedIds, isDeleting, tasks, deleteTasks, selectAll]);
 
   const deleteKeyArmed = canEdit && mode !== 'outline' && selectedInView.length > 0;
   useEffect(() => {
