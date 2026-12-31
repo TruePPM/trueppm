@@ -140,7 +140,14 @@ templates carry a `checksum/secret` annotation computed from the rendered
 connection Secret and `ExternalSecret`. When a `helm upgrade` changes a value that
 lands in either, such as a datastore password or a URL, the annotation changes
 and those tiers roll. The web and PgBouncer pods already roll on their own
-ConfigMap checksums. With identical values the checksum is identical, so a
+ConfigMap checksums. When you set `valkey.auth.password` explicitly, the bundled
+single-node Valkey pod carries `checksum/password` and restarts with the app
+tiers. The replicated Valkey topology does not restart itself on a password
+change: run `kubectl rollout restart` on its StatefulSet after the upgrade. The
+bundled PostgreSQL reads `POSTGRES_PASSWORD` only when it initializes an empty
+volume, so restarting it cannot change the password. Change it with
+`ALTER ROLE` in the database first, then update `postgresql.auth.password`.
+With identical values the checksum is identical, so a
 GitOps sync that changes nothing restarts nothing. The exception is a bundled
 datastore with no password set: under `helm template` the chart generates a new
 password on every render, so every sync rolls the pods, and every sync also
