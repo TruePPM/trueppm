@@ -3879,6 +3879,10 @@ scheduler:mutation:shard:
   #
   # MEASURED, first sharded run (2026-12-26, pipeline 3249080457): beachhead job
   # 87 min, engine shards 22-74 min, so both limits below hold (#5377).
+  # Its verdict FAILED, though: beachhead 94.6% against the 95.0 floor (engine passed,
+  # 92.5%; job 19321719288). Until a weekly run is green, a scheduler-v* tag gets no
+  # conformance report: the fetch skips a failed job, and no earlier run has
+  # mutmut-engine-stats.json. Tracked in #5377.
   # engine/forward.py and backward.py stay out of scope: they add 1,467 mutants
   # (765 engine mutants today, 2,232 with them, mutmut 3.8.0), which at that run's
   # pace does not fit 4 shards, and no run has measured their score against the floor.

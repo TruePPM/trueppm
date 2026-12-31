@@ -6,7 +6,8 @@ documentedFor: "0.5"
 
 :::note[Ships in 0.5]
 The `appSecret`, `externalSecrets` and `podAnnotations` values, the
-`checksum/secret` rollout annotation, and the admin bootstrap Secret ship in 0.5
+`checksum/secret` and `checksum/password` rollout annotations, and the admin
+bootstrap Secret ship in 0.5
 ([#3405](https://gitlab.com/trueppm/trueppm/-/issues/3405),
 [#4043](https://gitlab.com/trueppm/trueppm/-/issues/4043)). In the current
 release you list your Secret under `envFrom`, write any `ExternalSecret` yourself,
@@ -142,11 +143,29 @@ lands in either, such as a datastore password or a URL, the annotation changes
 and those tiers roll. The web and PgBouncer pods already roll on their own
 ConfigMap checksums. When you set `valkey.auth.password` explicitly, the bundled
 single-node Valkey pod carries `checksum/password` and restarts with the app
-tiers. The replicated Valkey topology does not restart itself on a password
-change: run `kubectl rollout restart` on its StatefulSet after the upgrade. The
-bundled PostgreSQL reads `POSTGRES_PASSWORD` only when it initializes an empty
-volume, so restarting it cannot change the password. Change it with
-`ALTER ROLE` in the database first, then update `postgresql.auth.password`.
+tiers.
+
+**Changing the password of the replicated Valkey topology is untested.** Its
+StatefulSet does not restart on a password change, so after the upgrade the app
+tiers use the new password while the Valkey nodes still require the old one.
+TruePPM has not tested any way of moving the nodes across, including
+`kubectl rollout restart`: a restarted node cannot ask Sentinels that still hold
+the old password which node is the primary, and falls back to the first pod. Do
+not treat it as a routine operation on a production install.
+
+The bundled PostgreSQL reads `POSTGRES_PASSWORD` only when it initializes an
+empty volume, so neither a `helm upgrade` nor a restart changes the database's
+password. Change it in the database first, then give Helm the same value. New
+connections from the app fail between the two steps.
+
+```bash
+kubectl exec -it -n trueppm statefulset/trueppm-postgresql -- \
+  psql -U trueppm -d trueppm -c '\password trueppm'
+helm upgrade trueppm oci://ghcr.io/trueppm/charts/trueppm \
+  --version <version> --namespace trueppm -f my-values.yaml \
+  --set postgresql.auth.password="<the same password>"
+```
+
 With identical values the checksum is identical, so a
 GitOps sync that changes nothing restarts nothing. The exception is a bundled
 datastore with no password set: under `helm template` the chart generates a new

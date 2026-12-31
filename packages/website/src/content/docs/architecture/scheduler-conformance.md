@@ -100,16 +100,18 @@ Score floors: `MUTATION_MIN` 0.95 over the non-engine modules, enforced by `sche
 A release's report repeats the sections above and adds the numbers that exist only
 after a run: the engine version, git sha and date; the mutation score over the
 modules listed above; the `pytest-benchmark` timings for CPM and Monte Carlo; the
-Python/Rust parity corpus size; how many saved MS Project task dates the engine
+Python/Rust parity corpus size and the Rust test result on it; how many saved MS Project task dates the engine
 matched at day level; how many cases of each frozen result-stability corpus it now
 answers differently; and the job, pipeline and commit each downloaded artifact came
 from. The generator refuses to write a report
 when any of those inputs is missing rather than publishing a partial page.
 
-The mutation score and the benchmark timings are read from the newest successful run
-of each job on `main`, so they can predate the tagged commit. A newer weekly mutation
-run that failed its score floor is passed over for the last one that succeeded. The
-job log names the runs the report used.
+The mutation scores, the benchmark timings and the Rust parity result are each
+read from the newest successful run of their job on `main`, so any of them can
+predate the tagged commit. The mutation scores and the Rust result come from
+scheduled pipelines only. A newer weekly mutation run that failed its score floor
+is passed over for the last one that succeeded. The report's input table and the
+job log name the runs it used.
 
 ## What this page does not claim
 
