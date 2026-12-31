@@ -10,4 +10,4 @@ Rule 118's 10 to 11px settings exception does not cover a `<select>`.
 
 The closed control grows with its list, so check the row or cell that holds it.
 
-`src/test/nativeSelectSize.conformance.test.ts` reads the source and fails on a smaller or missing size. It excepts only selects reachable through the frozen v1 board.
+`src/test/nativeSelectSize.conformance.test.ts` reads the source and fails on a smaller or missing size. Its floor is 13px, so older 13px selects outside settings still pass; a new one there uses `text-sm`. It excepts only selects reachable through the frozen v1 board.
