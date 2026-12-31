@@ -78,8 +78,9 @@ the panel writes.
 
 ## Share the view itself
 
-The address bar will also carry how the view is set up, so a copied link opens the same
-view for the person you send it to:
+The address bar will also carry some of how the view is set up, so a copied link opens
+with those settings for the person you send it to. It does not carry every setting, so
+what they see can differ from what you see; the settings left out are listed below.
 
 | View | What the link will carry |
 |---|---|
@@ -87,12 +88,17 @@ view for the person you send it to:
 | Schedule | Grid or Timeline layout (`layout`) and zoom (`zoom`, in pixels per day) |
 | Board | Card sort (`sort`), and the WIP limits (`wip`), card fields (`fields`) and SPI (`spi`) switches |
 | Risk register | Segment (`segment`) and ordering (`order`) |
+| Calendar | Month or week (`calView`), the date shown (`calAnchor`), lanes by assignee in the week view (`calGroup`), and the mine-only switch (`calMine`), which shows the reader their own tasks, not yours |
 
 A value in a link applies to that visit and will not replace the reader's saved choice.
 
 A link will **not** carry what belongs to one person or one moment: the Grid's Outline,
 Flat or Grouped mode and its grouping, scroll position, which phases are expanded, column
-widths, card density, and the Schedule's Display menu choices.
+widths, card density, and the Schedule's Display menu choices. It will also not carry
+these, which change what is on screen:
+
+- On the **Board**, the lane grouping and the **Tech debt only** filter.
+- On the **Risk register**, **Hide low severity** and the selected matrix cell.
 An [external share link](/features/board-sharing/) is separate: it takes none of these
 settings and shows its own read-only page.
 

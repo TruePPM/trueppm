@@ -6,7 +6,9 @@ documentedFor: "0.5"
 
 :::note[Ships in 0.5]
 The forecast screenshot on this page shows the 0.5 **Forecast** page. In the current release
-the forecast is a bar along the bottom of the Schedule.
+the forecast is a bar along the bottom of the Schedule. The Sprints and program Schedule
+screenshots have not been retaken: they still show the previous layout of the navigation
+rail.
 :::
 
 The bundled [sample projects](/getting-started/sample-projects/) load as a
