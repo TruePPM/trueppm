@@ -16,6 +16,7 @@ import {
   useAssignmentChecks,
   type AssignmentCheckState,
 } from '@/hooks/useAllocation';
+import type { ResourceKind } from '@/api/types';
 import type { TaskAssignment } from '@/types';
 import { useReportComposerDirty } from './ComposerDirtyContext';
 import { AssignmentSkeleton } from './AssignmentSkeleton';
@@ -36,6 +37,8 @@ interface HeldAssignment {
   assignmentId?: string;
   resourceId: string;
   resourceName: string;
+  /** Set on a replacement, so the optimistic row draws the new resource's tile. */
+  resourceKind?: ResourceKind;
   units: number;
   /** Set when the assignment is being handed over: the name of who it leaves. */
   replaces?: string;
@@ -143,7 +146,14 @@ export function ResourceAssignmentSection({
     if (assignmentId) {
       const replacementName = change.replaces === undefined ? undefined : change.resourceName;
       updateAssignment.mutate(
-        { id: assignmentId, resourceId, units, replacementName, overageReason },
+        {
+          id: assignmentId,
+          resourceId,
+          units,
+          replacementName,
+          replacementKind: change.resourceKind,
+          overageReason,
+        },
         {
           onSuccess: () => {
             setHeld(null);
@@ -190,7 +200,12 @@ export function ResourceAssignmentSection({
   }
 
   /** Replacing a person is one pick: the new one takes over the same allocation (#5513). */
-  function handleReplace(assignment: TaskAssignment, resourceId: string, resourceName: string) {
+  function handleReplace(
+    assignment: TaskAssignment,
+    resourceId: string,
+    resourceName: string,
+    resourceKind?: ResourceKind,
+  ) {
     setReplacingId(null);
     setOverallocationWarning(null);
     setSkillMismatchWarning(null);
@@ -198,6 +213,7 @@ export function ResourceAssignmentSection({
       assignmentId: assignment.id,
       resourceId,
       resourceName,
+      resourceKind,
       units: assignment.units,
       replaces: assignment.resourceName,
     };
@@ -295,7 +311,7 @@ export function ResourceAssignmentSection({
                   <ResourceSearchCombobox
                     label={`Replacement for ${assignment.resourceName}`}
                     excludeIds={assignments.map((a) => a.resourceId)}
-                    onSelect={(id, name) => handleReplace(assignment, id, name)}
+                    onSelect={(id, name, kind) => handleReplace(assignment, id, name, kind)}
                     onDismiss={() => dismissReplace(assignment.id)}
                     taskId={taskId}
                   />

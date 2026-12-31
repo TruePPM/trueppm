@@ -118,7 +118,12 @@ export interface TaskScheduleRow {
   agent_state: string;
   server_version: number;
   /** `units` is a decimal string on the wire, e.g. `"0.50"`. */
-  assignments: Array<{ resource_id: string; resource_name: string; units: string }>;
+  assignments: Array<{
+    resource_id: string;
+    resource_name: string;
+    resource_kind?: ResourceKind;
+    units: string;
+  }>;
   labels: Array<{ id: string; name: string; color: string; position?: number }>;
 }
 
@@ -1790,6 +1795,13 @@ export interface ReviewLimit {
   review_minutes_per_unit: string | null;
   review_rate: string | null;
   effective_rate: string | null;
+}
+
+/** `POST /resources/preview/`: the verdict on a resource that is not saved. */
+export interface ResourcePreviewResult {
+  resource_kind: ResourceKind;
+  /** Null for a person. */
+  review: ReviewLimit | null;
 }
 
 export interface RosterLoadPerson {

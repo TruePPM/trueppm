@@ -1,4 +1,5 @@
 import type { ProjectResource } from '@/types';
+import { kindLabel, tileKind } from '@/features/resources/resourceKind';
 import type { TokenSuggestion } from './TokenAutocomplete';
 import {
   DELIVERY_MODE_WORDS,
@@ -86,7 +87,13 @@ export function durationSuggestions(query: string): TokenSuggestion[] {
 export function ownerSuggestions(query: string, pool: ProjectResource[]): TokenSuggestion[] {
   return pool
     .filter((p) => matches(p.resource.name, query))
-    .map((p) => ({ id: p.resourceId, label: p.resource.name, hint: p.roleTitle ?? undefined }));
+    .map((p) => ({
+      id: p.resourceId,
+      label: p.resource.name,
+      hint: tileKind(p.resource.kind)
+        ? [kindLabel(p.resource.kind!), p.roleTitle].filter(Boolean).join(' · ')
+        : (p.roleTitle ?? undefined),
+    }));
 }
 
 /** Tasks offered for a `>` fragment, matched on WBS path or name. */

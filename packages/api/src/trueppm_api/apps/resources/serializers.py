@@ -44,7 +44,11 @@ from trueppm_api.apps.resources.profile_rules import (
     override_error,
     profile_errors,
 )
-from trueppm_api.apps.resources.services import MAX_ASSIGNMENT_UNITS, MIN_ASSIGNMENT_UNITS
+from trueppm_api.apps.resources.services import (
+    MAX_ASSIGNMENT_UNITS,
+    MIN_ASSIGNMENT_UNITS,
+    always_on_calendar,
+)
 from trueppm_api.apps.workspace.permissions import is_workspace_admin
 from trueppm_api.core.schema_fields import DECIMAL_STRING_SCHEMA
 
@@ -369,6 +373,16 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
         default=None,
         help_text="Present to the same readers as `agent`.",
     )
+    calendar_preset = serializers.ChoiceField(
+        choices=["always_on"],
+        required=False,
+        write_only=True,
+        help_text=(
+            "Sets `calendar` without its id. `always_on`: a shared calendar with seven "
+            "working days a week and no exceptions, created the first time it is asked "
+            "for. Not with a `calendar`."
+        ),
+    )
     review = serializers.SerializerMethodField(
         help_text="The review verdict and effective rate. Null for a person."
     )
@@ -383,6 +397,7 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
             "job_role",
             "employee_id",
             "calendar",
+            "calendar_preset",
             "max_units",
             "resource_kind",
             "throughput",
@@ -697,7 +712,22 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
             code="resource_has_current_work",
         )
 
+    @staticmethod
+    def _resolve_calendar_preset(validated_data: dict[str, Any]) -> None:
+        """Swap the preset for its calendar.
+
+        On save and not in ``validate``: the preview validates the same body and must
+        write nothing.
+        """
+        if validated_data.pop("calendar_preset", None) is not None:
+            validated_data["calendar"] = always_on_calendar()
+
+    def create(self, validated_data: dict[str, Any]) -> Resource:
+        self._resolve_calendar_preset(validated_data)
+        return super().create(validated_data)
+
     def update(self, instance: Resource, validated_data: dict[str, Any]) -> Resource:
+        self._resolve_calendar_preset(validated_data)
         was_non_human = instance.resource_kind in NON_HUMAN_KINDS
         updated = super().update(instance, validated_data)
         if was_non_human != (updated.resource_kind in NON_HUMAN_KINDS):
@@ -749,6 +779,14 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
             raise serializers.ValidationError(
                 {"employee_id": "Only a workspace admin may set a resource's employee ID."}
             )
+        if "calendar_preset" in attrs and attrs.get("calendar") is not None:
+            raise serializers.ValidationError(
+                {
+                    "calendar_preset": ErrorDetail(
+                        "Send calendar or calendar_preset, not both.", code="calendar_conflict"
+                    )
+                }
+            )
         self._validate_profile(attrs)
         return attrs
 
@@ -759,6 +797,26 @@ _OVERAGE_FIELDS = (
     "overage_accepted_by",
     "overage_accepted_at",
 )
+
+
+class ResourcePreviewSerializer(ResourceSerializer):
+    """The create body, checked before anything is saved.
+
+    A subclass so that the preview refuses exactly what the create refuses. The name is
+    the one exception: the form asks while it is still being typed.
+    """
+
+    name = serializers.CharField(required=False, allow_blank=True, max_length=255)
+
+
+class ResourcePreviewResultSerializer(serializers.Serializer[dict[str, Any]]):
+    """What the server would say about a resource that is not saved."""
+
+    resource_kind = serializers.ChoiceField(choices=ResourceKind.choices)
+    review = ReviewLimitSerializer(
+        allow_null=True,
+        help_text="As `review` would read after the save. Null for a person.",
+    )
 
 
 class ProjectResourceSerializer(serializers.ModelSerializer[ProjectResource]):
@@ -944,6 +1002,9 @@ class TaskResourceSerializer(serializers.ModelSerializer[TaskResource]):
 
     resource = _active_resource_field()
     resource_name = serializers.CharField(source="resource.name", read_only=True)
+    resource_kind = serializers.ChoiceField(
+        source="resource.resource_kind", choices=ResourceKind.choices, read_only=True
+    )
     # No default: a request that leaves it out is told apart from one that sends false.
     accept_overage = serializers.BooleanField(
         write_only=True,
@@ -970,11 +1031,12 @@ class TaskResourceSerializer(serializers.ModelSerializer[TaskResource]):
             "task",
             "resource",
             "resource_name",
+            "resource_kind",
             "units",
             "accept_overage",
             "reason",
         ]
-        read_only_fields = ["id", "resource_name"]
+        read_only_fields = ["id", "resource_name", "resource_kind"]
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if attrs.get("accept_overage") and not attrs.get("reason", "").strip():

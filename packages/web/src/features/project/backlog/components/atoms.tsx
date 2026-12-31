@@ -5,6 +5,8 @@
  * "refining/partial", neutral-text-secondary for "idea/none".
  */
 
+import { KindTile } from '@/features/resources/KindTile';
+import { nameWithKind, tileKind } from '@/features/resources/resourceKind';
 import type { DorState, Task } from '@/types';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { PendingAcceptanceChip } from '@/features/board/PendingAcceptanceChip';
@@ -126,7 +128,7 @@ export function AssigneeAvatar({ assignees }: { assignees: Task['assignees'] }) 
       </span>
     );
   }
-  const names = assignees.map((a) => a.name).join(', ');
+  const names = assignees.map((a) => nameWithKind(a.name, a.kind)).join(', ');
   const extra = assignees.length - 1;
   return (
     <span
@@ -135,12 +137,18 @@ export function AssigneeAvatar({ assignees }: { assignees: Task['assignees'] }) 
       aria-label={`Assigned to ${names}`}
       title={names}
     >
-      <span
-        aria-hidden
-        className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-primary/10 text-xs font-semibold text-brand-primary"
-      >
-        {initials(assignees[0].name)}
-      </span>
+      {tileKind(assignees[0].kind) ? (
+        <span aria-hidden className="flex">
+          <KindTile kind={assignees[0].kind} size={22} />
+        </span>
+      ) : (
+        <span
+          aria-hidden
+          className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-primary/10 text-xs font-semibold text-brand-primary"
+        >
+          {initials(assignees[0].name)}
+        </span>
+      )}
       {extra > 0 && (
         <span
           aria-hidden

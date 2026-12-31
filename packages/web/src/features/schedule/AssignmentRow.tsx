@@ -1,3 +1,4 @@
+import { KindTile } from '@/features/resources/KindTile';
 import { useState, type KeyboardEvent } from 'react';
 import type { TaskAssignment } from '@/types';
 import { useReportComposerDirty } from './ComposerDirtyContext';
@@ -72,6 +73,7 @@ export function AssignmentRow({
 
   return (
     <div className="flex items-center gap-2 py-1.5 border-b border-neutral-border/40 last:border-b-0">
+      <KindTile kind={assignment.resourceKind} size={22} />
       {/* Resource name */}
       <span
         className="flex-1 min-w-0 text-sm text-neutral-text-primary truncate"

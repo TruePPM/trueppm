@@ -85,6 +85,27 @@ async function setup(page: Page) {
   let created = false;
   await page.route('**/api/v1/resources/**', async (route) => {
     const request = route.request();
+    if (new URL(request.url()).pathname.endsWith('/resources/preview/')) {
+      const body = request.postDataJSON() as Record<string, unknown>;
+      if (body.throughput === '13') {
+        await route.abort();
+        return;
+      }
+      if (body.throughput === undefined) {
+        const review = {
+          ...BOT.review,
+          status: 'not_computable',
+          reason: 'no_throughput',
+          throughput: null,
+          review_rate: null,
+          effective_rate: null,
+        };
+        await route.fulfill({ json: { resource_kind: 'ai_agent', review } });
+        return;
+      }
+      await route.fulfill({ json: { resource_kind: 'ai_agent', review: BOT.review } });
+      return;
+    }
     if (request.method() === 'POST') {
       posted.push(request.postDataJSON() as Record<string, unknown>);
       if (posted.length === 1) {
@@ -131,8 +152,17 @@ for (const viewport of [
       await page.getByRole('radio', { name: 'AI agent' }).check();
       await expect(page.getByRole('textbox', { name: 'Email' })).toHaveCount(0);
       await page.getByRole('textbox', { name: 'Name' }).fill('Planner bot');
-      await page.getByRole('spinbutton', { name: /Throughput/ }).fill('12');
-      await expect(page.getByText('The review limit is worked out when you save.')).toBeVisible();
+      // The preview is the server's: a missing input, then no answer, then the rate.
+      await expect(page.getByText(/can’t be computed: no throughput is set/)).toBeVisible();
+      const throughput = page.getByRole('spinbutton', { name: /Throughput/ });
+      await throughput.fill('13');
+      await expect(page.getByText(/Couldn’t work out the review limit/)).toBeVisible();
+      await expect(page.getByText(/effective rate/)).toHaveCount(0);
+      const retry = page.getByRole('button', { name: 'Try again' });
+      expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await throughput.fill('12');
+      await expect(page.getByText(/limits the effective rate to 8.00 units a day/)).toBeVisible();
+      expect(posted).toHaveLength(0);
 
       // WCAG rules only: the v1 Directory page has no level-one heading of its own.
       const scan = await new AxeBuilder({ page })
@@ -146,12 +176,15 @@ for (const viewport of [
       ).toBeVisible();
 
       await page.getByRole('spinbutton', { name: /Concurrency/ }).fill('3');
+      await page.getByRole('combobox', { name: 'Calendar' }).selectOption('Always on');
       await page.getByRole('button', { name: 'Create resource' }).click();
 
       await expect(page.getByText(/Review-bound: review limits the effective rate/)).toBeVisible();
       await expect(page.getByTestId('not-costed')).toBeVisible();
       expect(posted[1]).toMatchObject({ resource_kind: 'ai_agent', concurrency: 3 });
       expect(posted[1]).not.toHaveProperty('max_units');
+      expect(posted[1]).toMatchObject({ calendar_preset: 'always_on' });
+      expect(posted[1]).not.toHaveProperty('calendar');
     });
   });
 }

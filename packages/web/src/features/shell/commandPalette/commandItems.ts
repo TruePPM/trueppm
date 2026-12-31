@@ -5,6 +5,7 @@
  * The live items (which close over `navigate` and the data hooks) are assembled
  * in `useCommandItems`.
  */
+import type { ResourceKind } from '@/api/types';
 
 /**
  * Result sections (ADR-0138, issue 647; `sprint` added issue 1594; `person` added
@@ -86,6 +87,8 @@ export interface CommandItem {
   /** Hex color for a leading swatch (label rows, #2334). The name is always the
    *  primary text, so the swatch is decoration — color never carries meaning alone. */
   swatch?: string;
+  /** Set on a resource row that is not a person: the row leads with its kind tile. */
+  resourceKind?: ResourceKind;
   /** Present on rows naming a pinnable project or program (#2390). Drives the
    *  in-place pin accelerator; absent rows simply ignore it. */
   pinTarget?: PinTarget;

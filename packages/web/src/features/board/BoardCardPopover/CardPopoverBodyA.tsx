@@ -1,3 +1,5 @@
+import { KindTile } from '@/features/resources/KindTile';
+import { tileKind } from '@/features/resources/resourceKind';
 import type { ReactNode } from 'react';
 import type { Task } from '@/types';
 import { isTaskScheduled } from '@/lib/task';
@@ -203,17 +205,21 @@ export function CardPopoverBodyA({ task, sprintName }: CardPopoverBodyAProps) {
             <span className="text-xs italic text-neutral-text-disabled">Unassigned</span>
           ) : (
             <div className="flex gap-1 flex-wrap">
-              {task.assignees.map((a) => (
-                <span
-                  role="img"
-                  key={a.resourceId}
-                  className="inline-flex items-center px-1 py-px rounded-chip text-xs text-brand-primary bg-brand-primary/10 font-bold"
-                  title={`${a.name} (${Math.round(a.units * 100)}%)`}
-                  aria-label={a.name}
-                >
-                  {initials(a.name)}
-                </span>
-              ))}
+              {task.assignees.map((a) =>
+                tileKind(a.kind) ? (
+                  <KindTile key={a.resourceId} kind={a.kind} name={a.name} size={22} />
+                ) : (
+                  <span
+                    role="img"
+                    key={a.resourceId}
+                    className="inline-flex items-center px-1 py-px rounded-chip text-xs text-brand-primary bg-brand-primary/10 font-bold"
+                    title={`${a.name} (${Math.round(a.units * 100)}%)`}
+                    aria-label={a.name}
+                  >
+                    {initials(a.name)}
+                  </span>
+                ),
+              )}
             </div>
           )}
         </MetaRow>

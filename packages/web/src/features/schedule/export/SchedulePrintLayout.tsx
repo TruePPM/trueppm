@@ -28,6 +28,8 @@
  * content-fingerprint stamp. Layout B (issue 1439) arranges the same projection in `ScheduleReportSheets`; week-boundary banding
  * + dense-arrow routing is issue 1440.
  */
+import { KindTile } from '@/features/resources/KindTile';
+import { tileKind } from '@/features/resources/resourceKind';
 import { countRows } from '../rowVocabulary';
 import { Fragment, forwardRef, useMemo } from 'react';
 import {
@@ -761,7 +763,10 @@ export const SchedulePrintLayout = forwardRef<HTMLDivElement, SchedulePrintLayou
                     {/* Owner initials at text-xs (rule-50 floor) — the PDF is a zoom-less
                       paper artifact, so sub-12px initials are unreadable in print
                       (#2043). h-5 fits the 22px ROW_H with 1px clearance. */}
-                    {includeOwnerColumn && row.ownerInitials && (
+                    {includeOwnerColumn && tileKind(row.ownerKind) && (
+                      <KindTile kind={row.ownerKind} name={row.owner ?? undefined} size={16} />
+                    )}
+                    {includeOwnerColumn && !tileKind(row.ownerKind) && row.ownerInitials && (
                       <span className="inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-neutral-surface-sunken text-xs font-medium text-neutral-text-primary">
                         {row.ownerInitials}
                       </span>

@@ -48,7 +48,8 @@ const row = (id: string, over: Partial<Task> = {}): Task =>
 const ROWS: Task[] = [
   row('Pour slab', { assignees: [{ resourceId: AISHA, name: 'Aisha N.', units: 100 }] }),
   row('Order steel', {
-    assignees: [{ resourceId: KAY, name: 'Kay', units: 100 }],
+    // `kind` is read only when Kay is off the roster; a roster entry wins.
+    assignees: [{ resourceId: KAY, name: 'Kay', units: 100, kind: 'ai_agent' }],
     isCritical: true,
   }),
   row('Later', { status: 'BACKLOG' }),
@@ -94,6 +95,16 @@ describe('FilterBar', () => {
     expect(
       screen.getByRole('button', { name: 'Remove Owner: Aisha N. filter' }),
     ).toBeInTheDocument();
+  });
+
+  it('names a non-human in the owner facet, from the roster and from a loaded row', () => {
+    h.pool = [{ resourceId: AISHA, resource: { name: 'Aisha N.', isMe: false, kind: 'ai_agent' } }];
+    open();
+    fireEvent.click(button());
+    const owners = within(screen.getByRole('group', { name: 'Owner' }));
+    expect(owners.getByRole('checkbox', { name: /^Aisha N\. \(AI agent\)/ })).toBeInTheDocument();
+    // Kay is on a loaded row but not on the roster, so the kind comes from the assignment.
+    expect(owners.getByRole('checkbox', { name: /^Kay \(AI agent\)/ })).toBeInTheDocument();
   });
 
   it('lists the signed-in person once, as Me', () => {

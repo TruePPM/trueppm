@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { toast } from '@/components/Toast/toast';
 import type { TaskAssignment } from '@/types';
-import type { AssignmentCheck } from '@/api/types';
+import type { AssignmentCheck, ResourceKind } from '@/api/types';
 import type { CapacitySource } from '@/features/resource/resourceUtils';
 import {
   allocationRefusalVerdict,
@@ -14,6 +14,7 @@ interface ApiTaskResource {
   id: string;
   resource: string;
   resource_name: string;
+  resource_kind?: ResourceKind;
   /** DRF serializes the decimal column as a string ("1.00"). */
   units: string;
 }
@@ -51,6 +52,7 @@ function mapAssignment(a: ApiTaskResource): TaskAssignment {
     id: a.id,
     resourceId: a.resource,
     resourceName: a.resource_name,
+    resourceKind: a.resource_kind,
     units: Number(a.units),
   };
 }
@@ -149,6 +151,8 @@ export interface UpdateAssignmentPayload {
   units: number;
   /** Set to hand the assignment to `resourceId`, who is called this (#5513). */
   replacementName?: string;
+  /** The new resource's kind. The old row's kind is never carried over to them. */
+  replacementKind?: TaskAssignment['resourceKind'];
   /** Why this may go over the person's ceiling. Without it, such a save is refused. */
   overageReason?: string;
 }
@@ -178,11 +182,13 @@ export function useUpdateAssignment(taskId: string, projectId: string) {
       });
       return mapAssignment(res.data);
     },
-    onMutate: async ({ id, resourceId, units, replacementName }) => {
+    onMutate: async ({ id, resourceId, units, replacementName, replacementKind }) => {
       await queryClient.cancelQueries({ queryKey: ['task-assignments', taskId] });
       const snapshot = queryClient.getQueryData<TaskAssignment[]>(['task-assignments', taskId]);
       const person =
-        replacementName === undefined ? {} : { resourceId, resourceName: replacementName };
+        replacementName === undefined
+          ? {}
+          : { resourceId, resourceName: replacementName, resourceKind: replacementKind };
       queryClient.setQueryData<TaskAssignment[]>(['task-assignments', taskId], (prev) =>
         prev?.map((a) => (a.id === id ? { ...a, ...person, units } : a)),
       );

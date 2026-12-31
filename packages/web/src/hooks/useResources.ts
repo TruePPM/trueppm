@@ -233,6 +233,16 @@ export function useResource(id: string | null) {
 // useCreateResource — POST /api/v1/resources/
 // ---------------------------------------------------------------------------
 
+/**
+ * Stands in for a calendar id: the server's calendar with no days off, which it creates
+ * when the workspace has none yet (`calendar_preset`).
+ */
+export const ALWAYS_ON = 'always_on';
+
+function calendarBody(calendarId: string | null): Record<string, string | null> {
+  return calendarId === ALWAYS_ON ? { calendar_preset: ALWAYS_ON } : { calendar: calendarId };
+}
+
 export interface CreateResourcePayload {
   name: string;
   email?: string;
@@ -244,22 +254,30 @@ export interface CreateResourcePayload {
   profile?: ProfileBody;
 }
 
+/** The create body, shared with the preview so both send the server the same thing. */
+export function createBody(payload: CreateResourcePayload): Record<string, unknown> {
+  return {
+    name: payload.name,
+    email: payload.email ?? '',
+    job_role: payload.jobRole ?? '',
+    ...(payload.kind && payload.kind !== 'person'
+      ? { resource_kind: payload.kind, ...payload.profile }
+      : { max_units: payload.maxUnits ?? 1.0 }),
+    ...(payload.calendarId && calendarBody(payload.calendarId)),
+  };
+}
+
 export function useCreateResource() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: CreateResourcePayload) => {
-      const res = await apiClient.post<ApiResource>('/resources/', {
-        name: payload.name,
-        email: payload.email ?? '',
-        job_role: payload.jobRole ?? '',
-        ...(payload.kind && payload.kind !== 'person'
-          ? { resource_kind: payload.kind, ...payload.profile }
-          : { max_units: payload.maxUnits ?? 1.0 }),
-        ...(payload.calendarId && { calendar: payload.calendarId }),
-      });
+      const res = await apiClient.post<ApiResource>('/resources/', createBody(payload));
       return mapResource(res.data);
     },
-    onSuccess: (created) => {
+    onSuccess: (created, { calendarId }) => {
+      if (calendarId === ALWAYS_ON) {
+        void queryClient.invalidateQueries({ queryKey: ['calendars'] });
+      }
       // The new person may sort past the loaded page; the page renders them from here.
       queryClient.setQueryData(['org-resource', created.id], created);
       void queryClient.invalidateQueries({ queryKey: ['org-resources'] });
@@ -291,12 +309,15 @@ export function useUpdateResource() {
       if (payload.email !== undefined) body.email = payload.email;
       if (payload.jobRole !== undefined) body.job_role = payload.jobRole;
       if (payload.maxUnits !== undefined) body.max_units = payload.maxUnits;
-      if (payload.calendarId !== undefined) body.calendar = payload.calendarId;
+      if (payload.calendarId !== undefined) Object.assign(body, calendarBody(payload.calendarId));
       Object.assign(body, payload.profile);
       const res = await apiClient.patch<ApiResource>(`/resources/${id}/`, body);
       return mapResource(res.data);
     },
-    onSuccess: (updated) => {
+    onSuccess: (updated, { calendarId }) => {
+      if (calendarId === ALWAYS_ON) {
+        void queryClient.invalidateQueries({ queryKey: ['calendars'] });
+      }
       queryClient.setQueryData(['org-resource', updated.id], updated);
       void queryClient.invalidateQueries({ queryKey: ['org-resources'] });
       void queryClient.invalidateQueries({ queryKey: ['resource-rates'] });

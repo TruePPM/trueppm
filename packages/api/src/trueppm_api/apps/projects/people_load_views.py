@@ -194,6 +194,7 @@ class PeopleLoadWeekSerializer(serializers.Serializer[dict[str, Any]]):
     resource_id = serializers.UUIDField()
     name = serializers.CharField()
     initials = serializers.CharField()
+    resource_kind = serializers.ChoiceField(choices=ResourceKind.choices)
     cell = _PeopleLoadCellSerializer(help_text="The same cell `/me/people-load/` serves.")
     booked_days = serializers.FloatField(
         help_text=(

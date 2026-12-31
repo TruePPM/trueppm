@@ -119,11 +119,20 @@ linked to its entry on the Agents page. The link is a label and gives the agent 
 
 A workspace Admin will add one from the Directory: **+ Add resource**, then pick the **Kind**.
 The form will show only the fields that kind has, and a **How it appears** card with the
-numbers entered so far. The review limit is worked out when you save. There is no "Always on"
-calendar preset: pick an existing calendar, or keep the workspace default.
+numbers entered so far. The card will also give the server's verdict on them, before you save:
+the effective rate, whether review limits it, or which number is missing. While you type, the
+earlier verdict will stay up, marked as from the earlier numbers. If the server cannot be
+reached, the card will say so and show no rate.
+
+For the **Calendar**, pick an existing one, keep the workspace default, or pick **Always on**:
+a calendar with seven working days a week and no days off, for a resource that works every
+day. The first use will add it to the workspace's calendars, and later uses will share it. If
+someone gives it a holiday, the next use will add a fresh one.
 
 In the Directory, on the Team tab, in the load grids and on the allocation views, these
-resources will be drawn as a square tile with a tool icon instead of initials. On the Team tab
+resources will be drawn as a square tile with a tool icon instead of initials. So will the
+owner of a task on the board, the backlog, the sprint pages, the Schedule and their printed
+sheets, and the results of an assignee or command palette search. On the Team tab
 a review-bound resource will read **◆ review-bound** in place of its peak percent. Headcount
 figures will count people only, and the Rates list will not include these resources.
 

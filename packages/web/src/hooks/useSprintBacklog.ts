@@ -1,3 +1,4 @@
+import type { ResourceKind } from '@/api/types';
 import { useQuery } from '@tanstack/react-query';
 import { fetchAllPages } from '@/api/pagination';
 import type { TaskStatus, TaskType } from '@/types';
@@ -5,6 +6,7 @@ import type { TaskStatus, TaskType } from '@/types';
 export interface SprintBacklogAssignee {
   resource_id: string;
   resource_name: string;
+  resource_kind?: ResourceKind;
   units: number;
 }
 

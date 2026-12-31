@@ -1,3 +1,4 @@
+import { nameWithKind } from '@/features/resources/resourceKind';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { WarningIcon } from '@/components/Icons';
 import { formatChord } from '@/lib/platform';
@@ -915,7 +916,7 @@ function OwnerField({
               <option value="">Choose someone…</option>
               {resourcePool.map((r) => (
                 <option key={r.resourceId} value={r.resourceId}>
-                  {r.resource.name}
+                  {nameWithKind(r.resource.name, r.resource.kind)}
                 </option>
               ))}
             </select>

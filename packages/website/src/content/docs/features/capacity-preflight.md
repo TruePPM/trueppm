@@ -27,6 +27,14 @@ Step 3 ([Capacity preflight](/the-story/#3-capacity-preflight--the-resource-mana
   they stand out in the list
 
 :::note[Ships in 0.5]
+An AI agent, machine or crew will show a square tile for its kind instead of initials. The
+tile will not change color: when one is over-allocated, its hours will turn red. Anyone with a
+calendar of their own will be counted on it, so an always-on agent will keep its hours in a
+sprint that falls on a weekend or a project shutdown, and everyone on the project calendar
+will read 0 hours there.
+:::
+
+:::note[Ships in 0.5]
 When hours are committed but nobody on them has any capacity in the sprint, for example
 because everyone is at 0% availability, the panel will say *"No capacity, 24 h committed"*
 with the over-capacity label instead of a percentage. My Work will say **No capacity** for
@@ -99,8 +107,13 @@ For everyone assigned to a task in the sprint, TruePPM works out:
 — which days of the week count as working, and how many hours make up a working
 day (8 hours by default).
 
+From 0.5, a person or other resource with a calendar of its own will be counted on that
+calendar instead, for committed and available hours alike, as on the load grids. An agent
+or machine on an [Always on](/features/resources/) calendar will be credited with weekends.
+
 Time off isn't factored in yet — it counts as zero hours until a dedicated
-time-off feature ships.
+time-off feature ships. Days off entered on a person's own calendar are the exception: from
+0.5 they will be left out of both figures.
 
 ## Related ADRs
 

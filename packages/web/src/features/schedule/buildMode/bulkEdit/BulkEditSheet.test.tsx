@@ -261,6 +261,19 @@ describe('BulkEditSheet — sprint (#3152)', () => {
 });
 
 describe('BulkEditSheet — owner, at its final size (#3153, S9–S12)', () => {
+  it('names a non-human in the owner options, and no kind for a person (rule 471)', async () => {
+    const bot = {
+      ...ANA,
+      id: 'pr-2',
+      resourceId: 'r-bot',
+      resource: { ...ANA.resource, id: 'r-bot', name: 'Planner Bot', kind: 'ai_agent' },
+    } as ProjectResource;
+    renderSheet({ resourcePool: [ANA, bot] });
+    await userEvent.click(screen.getByTestId('bulk-owner-add'));
+    expect(screen.getByRole('option', { name: 'Planner Bot (AI agent)' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Ana Rivera' })).toBeInTheDocument();
+  });
+
   it('renders four arms in Leave · Add · Remove · Replace order, in ONE radio group', () => {
     renderSheet();
     const inputs = OWNER_ARMS.map((a) => screen.getByTestId(`bulk-owner-${a.mode}-input`));

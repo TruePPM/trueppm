@@ -144,3 +144,12 @@ were decided first. On acceptance the maintainer also decided:
 5. Seed schema 2.3 leaves out the reviewer and the agent.
 6. Changing a person to a non-human, or back, is refused while the resource has current
    bookings or task assignments.
+
+## Amendment (2026-12-31, #5620)
+
+`POST` and `PATCH /resources/` accept a write-only `calendar_preset: "always_on"`, refused
+beside a non-null `calendar`. It sets `calendar` to a shared library calendar with seven
+working days, 8 hours and no exceptions, created under an advisory lock on first use. It is an
+ordinary calendar, not a flag on the resource, so every load read that already lets a
+resource's own calendar win needs no new rule. The sprint capacity read did not do that and
+now does.

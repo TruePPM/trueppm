@@ -339,8 +339,8 @@ METRIC_DEFINITIONS: dict[str, str] = {
     "sprint_capacity.ratio": (
         "Sprint capacity: committed hours on the sprint's tasks divided by available "
         "hours in the sprint window (units on this project times the sprint's working "
-        "days times hours per day). One sprint on one project; not a person's load "
-        "across projects."
+        "days times hours per day, on the person's own calendar or else the project's). "
+        "One sprint on one project; not a person's load across projects."
     ),
     "my_work_utilization.ratio": (
         "Your committed hours on your soonest-ending active sprint divided by your "

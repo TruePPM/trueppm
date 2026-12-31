@@ -10,7 +10,12 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from django.db import connection
 
 from trueppm_api.apps.access.models import ProjectMembership
-from trueppm_api.apps.projects.models import Project, TaskActivityEvent, TaskActivityEventType
+from trueppm_api.apps.projects.models import (
+    Calendar,
+    Project,
+    TaskActivityEvent,
+    TaskActivityEventType,
+)
 from trueppm_api.apps.resources.models import ProjectResource, Resource, ResourceKind, TaskResource
 
 if TYPE_CHECKING:
@@ -21,6 +26,42 @@ if TYPE_CHECKING:
 #: deliberate overtime.
 MIN_ASSIGNMENT_UNITS = Decimal("0.01")
 MAX_ASSIGNMENT_UNITS = Decimal("2.0")
+
+
+ALWAYS_ON_CALENDAR_NAME = "Always on"
+_EVERY_WEEKDAY = 127
+
+
+def always_on_calendar() -> Calendar:
+    """The shared calendar on which every day is a working day, created on first use.
+
+    An ordinary library calendar, so an admin can edit it. One that no longer works every
+    day is passed over and a new one is made, because the caller asked for no days off. The
+    advisory lock keeps two first uses from making two: a calendar name is not unique, so
+    no constraint would refuse the second.
+    """
+    from django.db import transaction
+
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                ["always-on-calendar"],
+            )
+        found = (
+            Calendar.objects.filter(
+                name=ALWAYS_ON_CALENDAR_NAME,
+                working_days=_EVERY_WEEKDAY,
+                hours_per_day=8.0,
+                is_deleted=False,
+                exceptions__isnull=True,
+            )
+            .order_by("pk")
+            .first()
+        )
+        return found or Calendar.objects.create(
+            name=ALWAYS_ON_CALENDAR_NAME, working_days=_EVERY_WEEKDAY
+        )
 
 
 def ensure_project_resource(project: Project, resource: Resource) -> ProjectResource:

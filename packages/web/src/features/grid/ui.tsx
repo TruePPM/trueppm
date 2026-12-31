@@ -1,6 +1,9 @@
+import type { ResourceKind } from '@/api/types';
 import type { Task, TaskStatus } from '@/types';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { Tooltip } from '@/components/Tooltip';
+import { NonHumanTile } from '@/components/page2/NonHumanTile';
+import { nameWithKind, tileKind } from '@/features/resources/resourceKind';
 
 /**
  * Fill color for a task's progress bar: critical tasks read red, completed
@@ -106,7 +109,16 @@ export function initials(name: string): string {
  * `describe={false}` because the tooltip restates the `aria-label` verbatim —
  * wiring `aria-describedby` too would announce the name twice.
  */
-export function OwnerAvatar({ name }: { name: string }) {
+export function OwnerAvatar({ name, kind }: { name: string; kind?: ResourceKind }) {
+  const tile = tileKind(kind);
+  if (tile) {
+    const label = nameWithKind(name, kind);
+    return (
+      <Tooltip content={label} describe={false}>
+        <NonHumanTile kind={tile} label={label} size={22} />
+      </Tooltip>
+    );
+  }
   return (
     <Tooltip content={name} describe={false}>
       <span

@@ -22,6 +22,7 @@ import type {
   PaginatedResponse,
   TaskScheduleBootstrap,
   TaskScheduleRow,
+  ResourceKind,
 } from '@/api/types';
 import type { ExternalLinkStatus } from '@/lib/linkStatus';
 import type { CapacitySource } from '@/features/resource/resourceUtils';
@@ -286,6 +287,7 @@ export interface ApiTask {
   assignments?: Array<{
     resource_id: string;
     resource_name: string;
+    resource_kind?: ResourceKind;
     /** A decimal string on the wire; {@link mapTask} reads it as a number. */
     units: string;
   }>;
@@ -558,6 +560,7 @@ export function mapTask(t: ApiTask): Task {
       (a): TaskAssignee => ({
         resourceId: a.resource_id,
         name: a.resource_name,
+        kind: a.resource_kind,
         units: Number(a.units),
       }),
     ),

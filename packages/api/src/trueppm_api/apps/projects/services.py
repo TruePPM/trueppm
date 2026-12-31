@@ -382,7 +382,8 @@ def capacity_summary(sprint: Any, access: BaselineAccess) -> dict[str, Any]:
     capacity here; reading the raw default told a half-time person they had twice the
     hours the heat map credited them with.
 
-    Hours-per-day and working days come from the project's *composed* calendar
+    Hours-per-day and working days come from the resource's own calendar when it has
+    one, else from the project's *composed* calendar
     (#3004): the inherited base, overlay layers and every holiday exception, the
     same fold CPM and sprint generation use (8.0 default hours). ``pto_days`` is a
     placeholder zero until a dedicated time-off model lands.
@@ -405,6 +406,7 @@ def capacity_summary(sprint: Any, access: BaselineAccess) -> dict[str, Any]:
             "units",
             "task__early_start",
             "task__early_finish",
+            "resource__resource_kind",
         )
     )
     return _capacity_summary_from_rows(
@@ -412,6 +414,7 @@ def capacity_summary(sprint: Any, access: BaselineAccess) -> dict[str, Any]:
         assignment_rows,
         CapacityLookup([sprint.project_id], access),
         sched_calendar=project_sched_calendars([sprint.project_id]).get(str(sprint.project_id)),
+        resource_calendars=_resource_sched_calendars(row[0] for row in assignment_rows),
     )
 
 
@@ -457,6 +460,7 @@ def capacity_summaries_for_sprints(
                 "units",
                 "task__early_start",
                 "task__early_finish",
+                "resource__resource_kind",
                 "task__sprint_id",
             )
         ):
@@ -467,15 +471,35 @@ def capacity_summaries_for_sprints(
     project_ids = {s.project_id for s in sprint_list}
     capacities = CapacityLookup(project_ids, access)
     calendars_by_project = project_sched_calendars(project_ids)
+    resource_calendars = _resource_sched_calendars(
+        row[0] for rows in rows_by_sprint.values() for row in rows
+    )
     return {
         sprint.pk: _capacity_summary_from_rows(
             sprint,
             rows_by_sprint.get(sprint.pk, []),
             capacities,
             sched_calendar=calendars_by_project.get(str(sprint.project_id)),
+            resource_calendars=resource_calendars,
         )
         for sprint in sprint_list
     }
+
+
+def _resource_sched_calendars(resource_ids: Iterable[Any]) -> dict[Any, Any]:
+    """``{resource_id: scheduler Calendar}`` for the resources that have a calendar of their own."""
+    from trueppm_api.apps.resources.models import Resource
+    from trueppm_api.apps.scheduling.services import build_sched_calendar
+
+    ids = set(resource_ids)
+    if not ids:
+        return {}
+    rows = (
+        Resource.objects.filter(pk__in=ids, calendar__isnull=False)
+        .select_related("calendar")
+        .prefetch_related("calendar__exceptions")
+    )
+    return {r.pk: build_sched_calendar(r.calendar, skip_malformed=True) for r in rows}
 
 
 def _capacity_summary_from_rows(
@@ -484,12 +508,13 @@ def _capacity_summary_from_rows(
     capacities: CapacityLookup | None = None,
     *,
     sched_calendar: Any | None = None,
+    resource_calendars: Mapping[Any, Any] | None = None,
 ) -> dict[str, Any]:
     """Shared capacity math for :func:`capacity_summary` and its batched twin.
 
     ``assignment_rows`` is an iterable of ``(resource_id, resource_name,
-    user_id, max_units, units, task_early_start, task_early_finish)`` tuples for the
-    sprint. Extracting it keeps the single-sprint and batched paths computing
+    user_id, max_units, units, task_early_start, task_early_finish, resource_kind)``
+    tuples for the sprint. Extracting it keeps the single-sprint and batched paths computing
     identical totals from one source of truth (#1012).
 
     ``capacities`` resolves each resource's capacity on the sprint's project (#3574,
@@ -503,6 +528,10 @@ def _capacity_summary_from_rows(
     made the panel disagree with the sprint window it sits beside on any project
     with a holiday or inherited calendar. Batched callers pass one per project;
     when omitted it is composed here from ``sprint.project``.
+
+    ``resource_calendars`` holds the calendars of the resources that have their own. As
+    on the load grids (ADR-0031) a resource's own calendar wins, for its commitment and
+    its availability alike, so an always-on agent is credited with the weekend.
     """
     cal = sched_calendar
     if cal is None:
@@ -517,21 +546,10 @@ def _capacity_summary_from_rows(
         capacity_fields,
     )
 
-    if working_days <= 0:
-        return {
-            "members": [],
-            "totals": {
-                "committed_hours": 0.0,
-                "available_hours": 0.0,
-                "ratio": 0.0,
-                "buffer_hours": 0.0,
-                "label": "on_track",
-                "pto_days": 0,
-            },
-            "working_days": 0,
-            "hours_per_day": hours_per_day,
-        }
-
+    # No early return when the project calendar has no working day in the window (a weekend
+    # sprint, a shutdown): a resource with its own calendar may still work in it. Everyone
+    # else comes out at zero hours below.
+    own_calendars = resource_calendars or {}
     lookup = capacities if capacities is not None else CapacityLookup([], BaselineAccess())
     by_resource: dict[Any, dict[str, Any]] = {}
     for (
@@ -542,7 +560,9 @@ def _capacity_summary_from_rows(
         units,
         task_start,
         task_end,
+        resource_kind,
     ) in assignment_rows:
+        member_cal = own_calendars.get(resource_id, cal)
         # Compute working-day overlap between the task window and the sprint.
         # Fall back to the full sprint when CPM dates are not yet available.
         t_start = task_start or sprint.start_date
@@ -550,7 +570,7 @@ def _capacity_summary_from_rows(
         overlap_start = max(t_start, sprint.start_date)
         overlap_end = min(t_end, sprint.finish_date)
         task_days = (
-            _layered_working_days(cal, overlap_start, overlap_end)
+            _layered_working_days(member_cal, overlap_start, overlap_end)
             if overlap_start <= overlap_end
             else 0
         )
@@ -558,6 +578,7 @@ def _capacity_summary_from_rows(
             resource_id,
             {
                 "name": resource_name,
+                "kind": resource_kind,
                 "capacity": lookup.profile(sprint.project_id, resource_id, user_id, max_units),
                 "committed": Decimal("0"),
             },
@@ -569,9 +590,11 @@ def _capacity_summary_from_rows(
     total_available = 0.0
     for resource_id, data in by_resource.items():
         # data["committed"] already encodes units × task_working_days per assignment.
-        committed_hours = float(data["committed"]) * hours_per_day
-        available_hours = hours_per_day * data["capacity"].unit_days(
-            sprint.start_date, sprint.finish_date, partial(_layered_working_days, cal)
+        member_cal = own_calendars.get(resource_id, cal)
+        member_hours_per_day = float(member_cal.hours_per_day)
+        committed_hours = float(data["committed"]) * member_hours_per_day
+        available_hours = member_hours_per_day * data["capacity"].unit_days(
+            sprint.start_date, sprint.finish_date, partial(_layered_working_days, member_cal)
         )
         ratio = committed_hours / available_hours if available_hours > 0 else 0.0
         members.append(
@@ -579,11 +602,15 @@ def _capacity_summary_from_rows(
                 "member_id": str(resource_id),
                 "member_name": data["name"],
                 "initials": _initials(data["name"]),
-                # available_hours = max_units × working_days × hours_per_day, the last
-                # two on the response's top level, unless a dated baseline starts or ends
-                # inside the sprint: then max_units is the lowest day and the hours are
-                # summed day by day.
+                "resource_kind": data["kind"],
+                # available_hours = max_units × working_days × hours_per_day, all three on
+                # this row, unless a dated baseline starts or ends inside the sprint: then
+                # max_units is the lowest day and the hours are summed day by day.
                 **capacity_fields(data["capacity"].lowest(sprint.start_date, sprint.finish_date)),
+                "working_days": _layered_working_days(
+                    member_cal, sprint.start_date, sprint.finish_date
+                ),
+                "hours_per_day": member_hours_per_day,
                 "committed_hours": round(committed_hours, 2),
                 "available_hours": round(available_hours, 2),
                 "ratio": round(ratio, 4),

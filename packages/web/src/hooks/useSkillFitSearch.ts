@@ -5,7 +5,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import type { PaginatedResponse } from '@/api/types';
+import type { PaginatedResponse, ResourceKind } from '@/api/types';
 import type { Proficiency, ResourceWithSkillFit } from '@/types';
 
 interface ApiResourceSkillFit {
@@ -23,6 +23,7 @@ interface ApiResourceSkillFit {
   email?: string;
   job_role: string;
   max_units: string;
+  resource_kind?: ResourceKind;
   calendar: string | null;
   skills: Array<{
     id: string;
@@ -49,6 +50,7 @@ function mapResource(r: ApiResourceSkillFit): ResourceWithSkillFit {
     email: r.email,
     jobRole: r.job_role,
     maxUnits: Number.parseFloat(r.max_units),
+    kind: r.resource_kind,
     calendarId: r.calendar,
     skills: (r.skills ?? []).map((s) => ({
       id: s.id,

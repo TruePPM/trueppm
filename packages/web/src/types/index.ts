@@ -95,6 +95,8 @@ export interface TaskAssignee {
   resourceId: string;
   name: string;
   units: number;
+  /** Absent on a payload that predates the field; read it as a person. */
+  kind?: import('@/api/types').ResourceKind;
 }
 
 /**
@@ -647,6 +649,8 @@ export interface TaskAssignment {
   id: string;
   resourceId: string;
   resourceName: string;
+  /** Absent on a payload that predates the field; read it as a person. */
+  resourceKind?: import('@/api/types').ResourceKind;
   /** Decimal allocation: 1.0 = 100% */
   units: number;
 }

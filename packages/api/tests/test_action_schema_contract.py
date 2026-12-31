@@ -287,6 +287,7 @@ _NON_USER_UUID_ALLOWLIST = frozenset(
         "Resource.reviewer",  # a Resource id: the person who reviews a non-human's work
         "PatchedResourceRequest.reviewer",  # same field, PATCH body
         "ResourceRequest.reviewer",  # same field, request body
+        "ResourcePreviewRequest.reviewer",  # same field, preview body
     }
 )
 

@@ -7,6 +7,8 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
+import { KindTile } from '@/features/resources/KindTile';
+import { tileKind } from '@/features/resources/resourceKind';
 import { SearchIcon } from '@/components/Icons';
 import { altKeyLabel, modifierKeyLabel } from '@/lib/platform';
 import { useTogglePin } from '@/hooks/usePins';
@@ -277,6 +279,12 @@ function PaletteOption({
             className="size-2 shrink-0 self-center rounded-sm"
             style={{ backgroundColor: item.swatch }}
           />
+        )}
+        {tileKind(item.resourceKind) && (
+          // Hidden: the row's own tag already says the kind in words.
+          <span aria-hidden="true" className="self-center">
+            <KindTile kind={item.resourceKind} size={22} />
+          </span>
         )}
         <span className="min-w-0 truncate">{item.label}</span>
         {item.detail && (

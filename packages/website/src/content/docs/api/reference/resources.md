@@ -10,6 +10,7 @@ documentedFor: "0.5"
 |--------|------|-------------|
 | GET | `/api/v1/resources/` | List (per-user throttle: 60 req/min) |
 | POST | `/api/v1/resources/` | Create |
+| POST | `/api/v1/resources/preview/` | Work out `review` for a resource that is not saved. Writes nothing — **workspace Admin**. See [Preview before saving](#preview-before-saving) |
 | GET | `/api/v1/resources/{id}/` | Retrieve |
 | PUT / PATCH | `/api/v1/resources/{id}/` | Update |
 | DELETE | `/api/v1/resources/{id}/` | Soft-delete (deactivate) — also removes the resource from every project roster; **workspace Admin only from 0.4** |
@@ -95,10 +96,38 @@ and `reason` names it: `no_throughput`, `no_review_minutes` or `no_review_hours`
   `agent_name` are returned to a workspace Admin in a signed-in session, not to an API token.
   Otherwise the keys are omitted.
 - **Writing** needs workspace Admin.
+- **Calendar.** Send `calendar` with an id, or `calendar_preset: "always_on"` for a shared
+  calendar with seven working days a week and no exceptions. It is created on first use. The
+  response carries its id in `calendar`. Sending both is refused with `calendar_conflict`.
 - A non-human resource takes no user account and no hourly rate.
 - A roster `units_override` for one is a whole number of tasks at once on that project, `0`
   or more.
 - `GET /api/v1/resources/?resource_kind=person` returns one kind.
+
+#### Preview before saving
+
+`POST /api/v1/resources/preview/` takes the body of a create, with `name` optional, and
+returns the verdict the create would. It refuses the same values with the same errors, needs
+the same role, and saves nothing. The limit is 60 requests a minute for each user, counted
+apart from the Directory's.
+
+```json
+{
+  "resource_kind": "ai_agent",
+  "review": {
+    "status": "review_bound",
+    "reason": null,
+    "throughput": "12.00",
+    "review_hours_per_day": "2.00",
+    "review_minutes_per_unit": "15.00",
+    "review_rate": "8.00",
+    "effective_rate": "8.00"
+  }
+}
+```
+
+`review` is `null` for a person. An API token with full scope may call it; a read-only MCP
+token may not, as it may not create the resource.
 
 #### Changing the kind
 
@@ -136,7 +165,9 @@ They are kept as entered and read in the new unit afterwards. A change between t
 kinds is not refused for current work.
 
 `resource_kind` is also on each row of the roster load, resource allocation, utilization, heat
-map, people load and program contention reads. Roster load carries `review` as well.
+map, people load and program contention reads, on `GET /me/people-load/{resource_id}/`, on
+each of a task's `assignments`, on every `/task-resources/` row, and on each of the
+`members` of `GET /sprints/{id}/capacity/`. Roster load carries `review` as well.
 `headcount` in the resources summary counts people only; `over_allocated_count` and
 `under_utilized_count` count every kind. The capacity what-if models people only.
 
@@ -390,7 +421,7 @@ A verdict about one person will also carry the figures it was computed from:
 | `GET /projects/{id}/resources/heatmap/` | `util[]` | `util_hours[]` ÷ `util_capacity_hours[]` × 100, one entry per week. `util_overallocated[]` is the verdict. |
 | `GET /projects/{id}/attention/`, `overallocation` items | the item | `peak_units` on `peak_date`, over `max_units`. All four keys are `null` on other item types. |
 | `POST /task-resources/`, `resource_overallocated` warning | the warning | `peak_units` on `peak_date`, over `max_units` |
-| `GET /sprints/{id}/capacity/` | `members[].is_over` | `committed_hours` over `available_hours`, which is `hours_per_day` × the capacity in effect on each working day, summed |
+| `GET /sprints/{id}/capacity/` | `members[].is_over` | `committed_hours` over `available_hours`, which is `hours_per_day` × the capacity in effect on each working day, summed. From 0.5, both are counted on the resource's own calendar when it has one, and each member will carry its `working_days` and `hours_per_day` |
 | Task `assignee_is_overallocated` | the flag | Over `assignee_max_units`, which is `null` when the flag is `false` |
 
 `peak_date` is `null` when the load comes only from tasks with no schedule dates. A day or
@@ -638,9 +669,9 @@ behind one cell of that view. Parameters: `week_start` (any date in the week; de
 week) and `program`, as above. Send the same `program` you read the grid with, or the two
 figures count different projects.
 
-The response carries `as_of`, `window`, `resource_id`, `name`, `initials`, `cell` (the same
-object as in `people[].cells[]`), `booked_days`, `capacity_days`, `task_count`, `projects`,
-`scope` and `definitions`. Each project has `id`, `name`, `code`, `booked_days`, `task_count`
+The response carries `as_of`, `window`, `resource_id`, `name`, `initials`, `resource_kind`,
+`cell` (the same object as in `people[].cells[]`), `booked_days`, `capacity_days`,
+`task_count`, `projects`, `scope` and `definitions`. Each project has `id`, `name`, `code`, `booked_days`, `task_count`
 and `tasks[]`. Each task has `id`, `name`, `status`, `start`, `finish`, `units`,
 `working_days`, `booked_days` and `is_estimate`.
 

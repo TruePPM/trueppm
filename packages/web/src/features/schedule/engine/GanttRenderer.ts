@@ -16,6 +16,7 @@
  *   arrows (no critical-red), summary rollups excluded as endpoints. SS/FF/SF Bézier.
  */
 
+import type { ResourceKind } from '@/api/types';
 import { isNearCriticalByFloat } from '../nearCritical';
 import type { DeliveryMode, ExternalLinkStatus, Task, TaskLink } from '@/types';
 import type { CadenceSegment, SprintBand } from '../sprintBands';
@@ -1992,9 +1993,11 @@ export function drawTaskBar(
     drawTaskBarChip(ctx, task, barLeft, barTop, barWidth);
   }
 
-  // Assignee initials — right-aligned inside bar, only when bar is wide enough (>= 48px)
+  // Assignee mark — right-aligned inside bar, only when bar is wide enough (>= 48px)
   if (barWidth >= 48 && task.assignees.length > 0) {
-    drawAssigneeInitials(ctx, task.assignees[0].name, barLeft, barTop, barWidth);
+    const { name, kind } = task.assignees[0];
+    if (kind && kind !== 'person') drawNonHumanMark(ctx, kind, barLeft + barWidth, barTop);
+    else drawAssigneeInitials(ctx, name, barLeft, barTop, barWidth);
   }
 
   ctx.restore();
@@ -2294,6 +2297,45 @@ const SELECTION_RING_AT_REST_DASH: number[] = [2, 2];
 
 /** Narrowest bar that carries the near-critical ◆ glyph (#5106). */
 const NEAR_CRITICAL_GLYPH_MIN_BAR = 24;
+
+/** Side of the square non-human mark drawn inside a bar. */
+const NON_HUMAN_MARK_PX = 12;
+
+/**
+ * A square outline holding a glyph for the kind, where a person's initials would sit
+ * (rule 471). The same shape language as `NonHumanTile`, reduced to what reads at 12px.
+ */
+function drawNonHumanMark(
+  ctx: CanvasRenderingContext2D,
+  kind: Exclude<ResourceKind, 'person'>,
+  barRight: number,
+  barTop: number,
+): void {
+  const x = barRight - 4 - NON_HUMAN_MARK_PX;
+  const y = barTop + (BAR_HEIGHT - NON_HUMAN_MARK_PX) / 2;
+  const mid = x + NON_HUMAN_MARK_PX / 2;
+  ctx.strokeStyle = _palette.chipTextOnSurface;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.rect(x + 0.5, y + 0.5, NON_HUMAN_MARK_PX - 1, NON_HUMAN_MARK_PX - 1);
+  if (kind === 'ai_agent') {
+    // Two eyes.
+    ctx.moveTo(x + 4, y + 4);
+    ctx.lineTo(x + 4, y + 8);
+    ctx.moveTo(x + 8, y + 4);
+    ctx.lineTo(x + 8, y + 8);
+  } else if (kind === 'machine') {
+    // The die inside the chip.
+    ctx.rect(x + 3.5, y + 3.5, 5, 5);
+  } else {
+    // A hard hat: brim and dome.
+    ctx.moveTo(x + 2.5, y + 8.5);
+    ctx.lineTo(x + 9.5, y + 8.5);
+    ctx.moveTo(x + 9, y + 8);
+    ctx.arc(mid, y + 8, 3, 0, Math.PI, true);
+  }
+  ctx.stroke();
+}
 
 /** Assignee initials, right-aligned inside the bar. */
 function drawAssigneeInitials(

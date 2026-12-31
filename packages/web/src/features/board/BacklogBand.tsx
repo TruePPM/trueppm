@@ -16,6 +16,8 @@
  * Sibling layouts (drawer, queue) are filed as #383 / #384 and consume the
  * same `BACKLOG_BAND_DROPPABLE_ID`.
  */
+import { KindTile } from '@/features/resources/KindTile';
+import { tileKind } from '@/features/resources/resourceKind';
 import {
   useCallback,
   useEffect,
@@ -67,6 +69,8 @@ function useBacklogRailCollapsed(): [boolean, (next: boolean) => void] {
 
 interface AvatarProps {
   initials: string | null;
+  /** The task's first assignee, so a non-human draws its tile instead of initials. */
+  owner?: Task['assignees'][number];
   size?: number;
 }
 
@@ -78,7 +82,10 @@ function colorForInitials(initials: string): string {
 
 // 24px is the smallest circle that holds two initials at the text-xs floor (rule 50);
 // a smaller one carried 9-10px glyphs the size gate could not see (#3506).
-function Avatar({ initials, size = 24 }: AvatarProps) {
+function Avatar({ initials, owner, size = 24 }: AvatarProps) {
+  if (tileKind(owner?.kind)) {
+    return <KindTile kind={owner?.kind} name={owner?.name} size={22} />;
+  }
   if (!initials) {
     return (
       <span
@@ -548,7 +555,7 @@ export function BacklogCard({
             {task.name}
           </span>
           <PhaseDot color={phaseColor} />
-          <Avatar initials={initials} />
+          <Avatar initials={initials} owner={task.assignees[0]} />
         </button>
         <BacklogCardMenu
           task={task}
@@ -590,7 +597,7 @@ export function BacklogCard({
           {/* Reserve room for the absolutely-positioned ··· so the avatar
               doesn't sit under it. */}
           <span className={hasMenu ? 'pr-6' : ''}>
-            <Avatar initials={initials} />
+            <Avatar initials={initials} owner={task.assignees[0]} />
           </span>
         </div>
 

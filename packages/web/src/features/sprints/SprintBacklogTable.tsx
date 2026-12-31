@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import type { TaskStatus } from '@/types';
-import type { SprintBacklogTask } from '@/hooks/useSprintBacklog';
+import { KindTile } from '@/features/resources/KindTile';
+import { tileKind } from '@/features/resources/resourceKind';
+import type { SprintBacklogAssignee, SprintBacklogTask } from '@/hooks/useSprintBacklog';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { CarryoverLane } from './CarryoverLane';
 import { sprintPoints } from './sprintMath';
@@ -411,7 +413,7 @@ function Chevron({ expanded }: { expanded: boolean }) {
   );
 }
 
-function OwnerAvatars({ assignments }: { assignments: { resource_name: string }[] }) {
+function OwnerAvatars({ assignments }: { assignments: SprintBacklogAssignee[] }) {
   if (assignments.length === 0) {
     return (
       <span
@@ -424,17 +426,26 @@ function OwnerAvatars({ assignments }: { assignments: { resource_name: string }[
   }
   return (
     <div className="flex -space-x-1">
-      {assignments.slice(0, 3).map((a, idx) => (
-        <span
-          key={`${a.resource_name}-${idx}`}
-          role="img"
-          aria-label={a.resource_name}
-          title={a.resource_name}
-          className="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-medium tppm-mono bg-neutral-surface-sunken text-neutral-text-secondary border border-neutral-surface"
-        >
-          {initials(a.resource_name)}
-        </span>
-      ))}
+      {assignments.slice(0, 3).map((a, idx) =>
+        tileKind(a.resource_kind) ? (
+          <KindTile
+            key={`${a.resource_name}-${idx}`}
+            kind={a.resource_kind}
+            name={a.resource_name}
+            size={22}
+          />
+        ) : (
+          <span
+            key={`${a.resource_name}-${idx}`}
+            role="img"
+            aria-label={a.resource_name}
+            title={a.resource_name}
+            className="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-medium tppm-mono bg-neutral-surface-sunken text-neutral-text-secondary border border-neutral-surface"
+          >
+            {initials(a.resource_name)}
+          </span>
+        ),
+      )}
       {assignments.length > 3 && (
         <span
           className="tppm-mono text-xs text-neutral-text-disabled pl-2"

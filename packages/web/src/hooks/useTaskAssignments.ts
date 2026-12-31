@@ -1,3 +1,4 @@
+import type { ResourceKind } from '@/api/types';
 import { useQuery } from '@tanstack/react-query';
 import { fetchAllPages } from '@/api/pagination';
 import type { TaskAssignment } from '@/types';
@@ -6,6 +7,7 @@ interface ApiTaskResource {
   id: string;
   resource: string;
   resource_name: string;
+  resource_kind?: ResourceKind;
   /** DRF serializes the decimal column as a string ("1.00"). */
   units: string;
 }
@@ -15,6 +17,7 @@ function mapAssignment(a: ApiTaskResource): TaskAssignment {
     id: a.id,
     resourceId: a.resource,
     resourceName: a.resource_name,
+    resourceKind: a.resource_kind,
     units: Number(a.units),
   };
 }

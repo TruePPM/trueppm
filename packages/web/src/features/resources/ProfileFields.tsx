@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { ResourceKind, UsageCeilingUnit } from '@/api/types';
-import { useCalendars } from '@/hooks/useCalendars';
-import { useAllPeople } from '@/hooks/useResources';
+import { isAlwaysOnCalendar, useCalendars } from '@/hooks/useCalendars';
+import { ALWAYS_ON, useAllPeople } from '@/hooks/useResources';
 import { useAgents } from '@/features/agents/useAgents';
 import { FOCUS_RING } from '@/components/page2/classes';
 import { FIELDS_BY_KIND, type ProfileValues } from './resourceKind';
@@ -148,7 +148,7 @@ export function ProfileFields({
           </p>
         )}
       </Row>
-      <Row label="Calendar" id="profile-calendar" error={errors.calendar}>
+      <Row label="Calendar" id="profile-calendar" error={errors.calendar ?? errors.calendar_preset}>
         <select
           id="profile-calendar"
           value={calendarId}
@@ -156,6 +156,19 @@ export function ProfileFields({
           className={INPUT}
         >
           <option value="">Workspace default</option>
+          {/* Kept while picked: a refetch can list an always-on calendar under another id. */}
+          {(calendarId === ALWAYS_ON || !calendars.calendars.some(isAlwaysOnCalendar)) && (
+            <option value={ALWAYS_ON}>
+              {calendars.calendars.some((c) => c.name === 'Always on')
+                ? 'Always on (no days off)'
+                : 'Always on'}
+            </option>
+          )}
+          {calendarId &&
+            calendarId !== ALWAYS_ON &&
+            !calendars.calendars.some((c) => c.id === calendarId) && (
+              <option value={calendarId}>Current calendar</option>
+            )}
           {calendars.calendars.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}

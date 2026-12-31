@@ -88,6 +88,10 @@
 # schedule and writes no domain row and no outbox entry. An `mcp:read` token may not send
 # it; a full-scope token may.
 #
+# `resources/preview/` (#5623) is listed for the same reason: a POST that works out the
+# review limit of a resource nobody has saved and writes no row. Same gate as the create;
+# an `mcp:read` token may not send it.
+#
 # Every successful token write on these routes appends one hash-chained AgentAction
 # row, in the same transaction as the write (#4193, the choke point in
 # apps/agents/middleware.py; one row per request, so a bulk write is one row). The
@@ -165,6 +169,7 @@ api/v1/^resources/$
 api/v1/^resources/(?P<pk>[^/.]+)/$
 api/v1/^resources/(?P<pk>[^/.]+)/link-user/$
 api/v1/^resources/(?P<pk>[^/.]+)/restore/$
+api/v1/^resources/preview/$
 api/v1/^skills/$
 api/v1/^skills/(?P<pk>[^/.]+)/$
 api/v1/^slip-conflicts/(?P<pk>[^/.]+)/acknowledge/$

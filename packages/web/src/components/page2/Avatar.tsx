@@ -1,4 +1,5 @@
 import { UserPlusIcon } from '@/components/Icons';
+import { NonHumanTile, type NonHumanKind } from './NonHumanTile';
 import { STATUS_GLYPH } from './StatusChip';
 
 /** The three Pass 2 avatar sizes, in px: dense rows, default rows, people cards. */
@@ -90,7 +91,8 @@ export function UnassignedAvatar({ size = 28 }: { size?: AvatarSize }) {
 }
 
 export interface AvatarStackProps {
-  people: ReadonlyArray<{ name: string }>;
+  /** `tile` marks an entry that is not a person: a square tile replaces its circle (rule 471). */
+  people: ReadonlyArray<{ name: string; tile?: { kind: NonHumanKind; label: string } }>;
   size?: AvatarSize;
 }
 
@@ -106,19 +108,31 @@ const STACK_MAX = 3;
 export function AvatarStack({ people, size = 28 }: AvatarStackProps) {
   if (people.length === 0) return <UnassignedAvatar size={size} />;
   const shown = people.slice(0, STACK_MAX);
-  const rest = people.length - shown.length;
+  const hidden = people.slice(STACK_MAX);
+  const rest = hidden.length;
+  const noun = hidden.some((p) => p.tile) ? 'assignee' : rest === 1 ? 'person' : 'people';
   return (
     <span data-testid="avatar-stack" className="inline-flex items-center -space-x-1.5">
-      {shown.map((p, i) => (
-        <Avatar key={`${p.name}-${i}`} name={p.name} size={size} />
-      ))}
+      {shown.map((p, i) =>
+        p.tile ? (
+          <span
+            key={`${p.name}-${i}`}
+            title={p.tile.label}
+            className="inline-flex rounded ring-2 ring-p1-surface-1"
+          >
+            <NonHumanTile kind={p.tile.kind} label={p.tile.label} size={size} />
+          </span>
+        ) : (
+          <Avatar key={`${p.name}-${i}`} name={p.name} size={size} />
+        ),
+      )}
       {rest > 0 && (
         <span
           className={`${CIRCLE} ${SIZE_CLASS[size]} bg-p1-surface-2 font-mono tabular-nums text-p1-text-2 ring-2 ring-p1-surface-1`}
         >
           <span aria-hidden="true">+{rest}</span>
           <span className="sr-only">
-            {rest} more {rest === 1 ? 'person' : 'people'}
+            {rest} more {noun === 'assignee' && rest > 1 ? 'assignees' : noun}
           </span>
         </span>
       )}

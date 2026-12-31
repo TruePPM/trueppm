@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import type { ResourceKind } from '@/api/types';
+import { nameWithKind } from '@/features/resources/resourceKind';
 import { useLocation, useNavigate } from 'react-router';
 import { usePageSearchParams } from '@/hooks/usePageSearchParams';
 import { toast } from '@/components/Toast/toast';
@@ -149,18 +151,19 @@ export function useViewFilters({
 
   // The roster, plus anyone still assigned to a loaded row after leaving it.
   const people = useMemo(() => {
-    const byId = new Map<string, { id: string; name: string; isMe: boolean }>();
+    const byId = new Map<string, { id: string; name: string; isMe: boolean; kind?: ResourceKind }>();
     for (const r of pool ?? []) {
       byId.set(r.resourceId, {
         id: r.resourceId,
         name: r.resource.name,
         isMe: r.resource.isMe === true,
+        kind: r.resource.kind,
       });
     }
     for (const row of rows ?? []) {
       for (const a of row.assignees) {
         if (!byId.has(a.resourceId)) {
-          byId.set(a.resourceId, { id: a.resourceId, name: a.name, isMe: false });
+          byId.set(a.resourceId, { id: a.resourceId, name: a.name, isMe: false, kind: a.kind });
         }
       }
     }
@@ -308,7 +311,7 @@ export function useViewFilters({
     // "Me" stands in for the signed-in person's own roster rows, unless a link names one.
     const others = [...people.values()]
       .filter((p) => !p.isMe || filters.owner.includes(p.id))
-      .map((p) => ({ id: p.id, name: p.name, count: byOwner.get(p.id) ?? 0 }))
+      .map((p) => ({ id: p.id, name: nameWithKind(p.name, p.kind), count: byOwner.get(p.id) ?? 0 }))
       .sort((a, b) => Number(b.count > 0) - Number(a.count > 0) || a.name.localeCompare(b.name));
     return {
       owner: [

@@ -3,7 +3,8 @@ import axios from 'axios';
 import { WarningIcon } from '@/components/Icons';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import type { OrgResource } from '@/hooks/useResources';
+import type { CreateResourcePayload, OrgResource } from '@/hooks/useResources';
+import { useResourcePreview } from '@/hooks/useResourcePreview';
 import {
   useUpdateResource,
   useDeactivateResource,
@@ -13,7 +14,8 @@ import {
 } from '@/hooks/useResources';
 import { EntitySelectCombobox, type EntityOption } from '@/components/EntitySelectCombobox';
 import { useWorkspaceMembers } from '@/features/settings/hooks/useWorkspaceMembers';
-import { extractValidationMessage } from '@/lib/apiError';
+import { extractValidationMessage, isClientRejection } from '@/lib/apiError';
+import { FOCUS_RING } from '@/components/page2/classes';
 import { isSameUser } from '@/lib/userId';
 import {
   useResourceSkills,
@@ -616,28 +618,28 @@ function CreatePanel({ onCreated, onCancel }: Omit<CreateProps, 'mode'>) {
     nameRef.current?.focus();
   }, []);
 
+  const payload: CreateResourcePayload =
+    kind === 'person'
+      ? { name: name.trim(), email, jobRole, maxUnits }
+      : {
+          name: name.trim(),
+          jobRole,
+          kind,
+          calendarId: calendarId || null,
+          profile: profileBody(kind, profile),
+        };
+
   function handleCreate() {
     if (!name.trim()) return;
     setError(null);
     setErrors({});
-    createMutation.mutate(
-      kind === 'person'
-        ? { name: name.trim(), email, jobRole, maxUnits }
-        : {
-            name: name.trim(),
-            jobRole,
-            kind,
-            calendarId: calendarId || null,
-            profile: profileBody(kind, profile),
-          },
-      {
-        onSuccess: (created) => onCreated(created.id),
-        onError: (err) => {
-          setErrors(errorsFrom(err));
-          setError(extractValidationMessage(err, err.message ?? 'Failed to create resource.'));
-        },
+    createMutation.mutate(payload, {
+      onSuccess: (created) => onCreated(created.id),
+      onError: (err) => {
+        setErrors(errorsFrom(err));
+        setError(extractValidationMessage(err, err.message ?? 'Failed to create resource.'));
       },
-    );
+    });
   }
 
   return (
@@ -720,7 +722,7 @@ function CreatePanel({ onCreated, onCancel }: Omit<CreateProps, 'mode'>) {
               onCalendarChange={setCalendarId}
               errors={errors}
             />
-            <Preview name={name.trim()} kind={kind} profile={profile} />
+            <Preview payload={payload} kind={kind} profile={profile} />
           </>
         )}
       </div>
@@ -751,15 +753,15 @@ function CreatePanel({ onCreated, onCancel }: Omit<CreateProps, 'mode'>) {
 }
 
 /**
- * "How it appears": the row and the entered numbers only. There is no saved row yet,
- * so there is no verdict, and the client must not work one out.
+ * "How it appears": the row, the entered numbers and the server's review verdict on them.
+ * The client never works the verdict out: with no answer it says so and shows no rate.
  */
 function Preview({
-  name,
+  payload,
   kind,
   profile,
 }: {
-  name: string;
+  payload: CreateResourcePayload;
   kind: Exclude<ResourceKind, 'person'>;
   profile: ProfileValues;
 }) {
@@ -781,12 +783,59 @@ function Preview({
       <div className="flex items-center gap-3">
         <NonHumanTile kind={tileKind(kind)!} label={kindLabel(kind)} />
         <span className="min-w-0 break-words text-sm font-medium text-p1-text-1">
-          {name || 'Unnamed'}
+          {payload.name || 'Unnamed'}
         </span>
       </div>
       {notes.length > 0 && <p className="m-0 text-sm text-p1-text-1">{notes.join(' ')}</p>}
-      <p className="m-0 text-xs text-p1-text-2">The review limit is worked out when you save.</p>
+      <PreviewVerdict payload={payload} />
     </section>
+  );
+}
+
+function PreviewVerdict({ payload }: { payload: CreateResourcePayload }) {
+  const { review, isStale, error, isOffline, retry } = useResourcePreview(payload);
+  if (error) {
+    const refused = isClientRejection(error);
+    return (
+      <div className="flex flex-col items-start gap-2">
+        <p role="status" className="m-0 text-sm text-p1-text-1">
+          {refused
+            ? `No review limit yet: ${extractValidationMessage(error, 'the server refused these values.')}`
+            : 'Couldn’t work out the review limit. You can still create the resource.'}
+        </p>
+        {!refused && (
+          <button
+            type="button"
+            onClick={retry}
+            className={`min-h-[44px] rounded-md border border-p1-hairline bg-p1-surface-1 px-3 text-sm text-p1-text-1 ${FOCUS_RING}`}
+          >
+            Try again
+          </button>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div role="status" className="flex flex-col gap-1">
+      {isOffline ? (
+        <p className="m-0 text-sm text-p1-text-2">
+          You’re offline. The review limit needs a connection.
+        </p>
+      ) : (
+        <>
+          {review && (
+            <div data-stale={isStale || undefined} className={isStale ? 'italic' : undefined}>
+              <ReviewVerdict review={review} />
+            </div>
+          )}
+          {(isStale || review === undefined) && (
+            <p className="m-0 text-xs text-p1-text-2">
+              {review ? 'From the earlier numbers. Updating…' : 'Working out the review limit…'}
+            </p>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 

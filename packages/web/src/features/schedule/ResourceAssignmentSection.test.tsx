@@ -74,7 +74,7 @@ vi.mock('./ResourceSearchCombobox', () => ({
     excludeIds,
     label = 'Search resources',
   }: {
-    onSelect: (id: string, name: string) => void;
+    onSelect: (id: string, name: string, kind?: string) => void;
     onDismiss: () => void;
     excludeIds?: readonly string[];
     label?: string;
@@ -82,7 +82,7 @@ vi.mock('./ResourceSearchCombobox', () => ({
     pickerExcludes = excludeIds;
     return (
       <div role="group" aria-label={label}>
-        <button onClick={() => onSelect('r1', 'Alice')}>Select Alice</button>
+        <button onClick={() => onSelect('r1', 'Alice', 'machine')}>Select Alice</button>
         <button onClick={onDismiss}>Dismiss</button>
       </div>
     );
@@ -94,9 +94,7 @@ vi.mock('./ResourceSearchCombobox', () => ({
 // ---------------------------------------------------------------------------
 
 function renderSection(taskId = 'task-1', projectId = 'proj-1') {
-  return renderWithProviders(
-    <ResourceAssignmentSection taskId={taskId} projectId={projectId} />,
-  );
+  return renderWithProviders(<ResourceAssignmentSection taskId={taskId} projectId={projectId} />);
 }
 
 // ---------------------------------------------------------------------------
@@ -151,7 +149,9 @@ describe('ResourceAssignmentSection — overallocation warning (#97)', () => {
     fireEvent.click(screen.getByRole('button', { name: /add resource/i }));
     fireEvent.click(screen.getByRole('button', { name: /select alice/i }));
 
-    act(() => { capturedOnSuccess?.({ warnings: [] }); });
+    act(() => {
+      capturedOnSuccess?.({ warnings: [] });
+    });
 
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -210,7 +210,14 @@ describe('ResourceAssignmentSection — overallocation warning (#97)', () => {
     fireEvent.click(screen.getByRole('button', { name: /select alice/i }));
     act(() => {
       capturedOnSuccess?.({
-        warnings: [{ code: 'skill_mismatch', resource_id: 'r1', resource_name: 'Alice', detail: 'Mismatch.' }],
+        warnings: [
+          {
+            code: 'skill_mismatch',
+            resource_id: 'r1',
+            resource_name: 'Alice',
+            detail: 'Mismatch.',
+          },
+        ],
       });
     });
     fireEvent.click(screen.getByRole('button', { name: /dismiss skill mismatch warning/i }));
@@ -254,9 +261,7 @@ describe('ResourceAssignmentSection — overallocation warning (#97)', () => {
   });
 
   it('renders AssignmentRow for each assignment', () => {
-    mockAssignments = [
-      { id: 'a1', resourceId: 'r1', resourceName: 'Alice', units: 1.0 },
-    ];
+    mockAssignments = [{ id: 'a1', resourceId: 'r1', resourceName: 'Alice', units: 1.0 }];
     renderSection();
     // AssignmentRow is the real component so we can't easily query it by name,
     // but the section should render without crashing.
@@ -264,9 +269,7 @@ describe('ResourceAssignmentSection — overallocation warning (#97)', () => {
   });
 
   it('clears overallocation warning when the associated resource is removed', () => {
-    mockAssignments = [
-      { id: 'a1', resourceId: 'r1', resourceName: 'Alice', units: 1.0 },
-    ];
+    mockAssignments = [{ id: 'a1', resourceId: 'r1', resourceName: 'Alice', units: 1.0 }];
     renderSection();
 
     // Trigger an overallocation warning for resource r1
@@ -274,10 +277,19 @@ describe('ResourceAssignmentSection — overallocation warning (#97)', () => {
     fireEvent.click(screen.getByRole('button', { name: /select alice/i }));
     act(() => {
       capturedOnSuccess?.({
-        warnings: [{ code: 'resource_overallocated', resource_id: 'r1', resource_name: 'Alice', detail: 'Overloaded' }],
+        warnings: [
+          {
+            code: 'resource_overallocated',
+            resource_id: 'r1',
+            resource_name: 'Alice',
+            detail: 'Overloaded',
+          },
+        ],
       });
     });
-    act(() => { capturedOnSettled?.(); });
+    act(() => {
+      capturedOnSettled?.();
+    });
 
     expect(screen.getByRole('alert')).toBeInTheDocument();
 
@@ -291,9 +303,7 @@ describe('ResourceAssignmentSection — overallocation warning (#97)', () => {
   });
 
   it('clears skill mismatch warning when the associated resource is removed', () => {
-    mockAssignments = [
-      { id: 'a1', resourceId: 'r1', resourceName: 'Alice', units: 1.0 },
-    ];
+    mockAssignments = [{ id: 'a1', resourceId: 'r1', resourceName: 'Alice', units: 1.0 }];
     renderSection();
 
     // Trigger a skill mismatch warning for resource r1
@@ -301,10 +311,19 @@ describe('ResourceAssignmentSection — overallocation warning (#97)', () => {
     fireEvent.click(screen.getByRole('button', { name: /select alice/i }));
     act(() => {
       capturedOnSuccess?.({
-        warnings: [{ code: 'skill_mismatch', resource_id: 'r1', resource_name: 'Alice', detail: 'Missing skill' }],
+        warnings: [
+          {
+            code: 'skill_mismatch',
+            resource_id: 'r1',
+            resource_name: 'Alice',
+            detail: 'Missing skill',
+          },
+        ],
       });
     });
-    act(() => { capturedOnSettled?.(); });
+    act(() => {
+      capturedOnSettled?.();
+    });
 
     expect(screen.getByRole('alert')).toBeInTheDocument();
 
@@ -327,10 +346,19 @@ describe('ResourceAssignmentSection — overallocation warning (#97)', () => {
     fireEvent.click(screen.getByRole('button', { name: /select alice/i }));
     act(() => {
       capturedOnSuccess?.({
-        warnings: [{ code: 'resource_overallocated', resource_id: 'r1', resource_name: 'Alice', detail: 'Overloaded' }],
+        warnings: [
+          {
+            code: 'resource_overallocated',
+            resource_id: 'r1',
+            resource_name: 'Alice',
+            detail: 'Overloaded',
+          },
+        ],
       });
     });
-    act(() => { capturedOnSettled?.(); });
+    act(() => {
+      capturedOnSettled?.();
+    });
 
     expect(screen.getByRole('alert')).toBeInTheDocument();
 
@@ -344,9 +372,7 @@ describe('ResourceAssignmentSection — overallocation warning (#97)', () => {
   });
 
   it('calls updateAssignment.mutate when onUnitsChange is triggered from AssignmentRow', () => {
-    mockAssignments = [
-      { id: 'a1', resourceId: 'r1', resourceName: 'Alice', units: 1.0 },
-    ];
+    mockAssignments = [{ id: 'a1', resourceId: 'r1', resourceName: 'Alice', units: 1.0 }];
     renderSection();
 
     // Change the units input from 100 to 80
@@ -360,7 +386,6 @@ describe('ResourceAssignmentSection — overallocation warning (#97)', () => {
     );
   });
 });
-
 
 describe('ResourceAssignmentSection — a held change is unsaved work', () => {
   beforeEach(() => {
@@ -430,6 +455,7 @@ describe('ResourceAssignmentSection — replacing a person (#5513)', () => {
       resourceId: 'r1',
       units: 0.5,
       replacementName: 'Alice',
+      replacementKind: 'machine',
       overageReason: undefined,
     });
     expect(mutateMock).not.toHaveBeenCalled();

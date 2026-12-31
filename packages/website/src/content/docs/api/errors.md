@@ -458,6 +458,7 @@ When one request trips several of these, `code` names the first.
 | `field_not_for_kind` | `400` | Ships in 0.5. On a resource: the field does not apply to its `resource_kind`; send `null` to clear it ([Resource kinds](/api/reference/resources/#resource-kinds)) |
 | `concurrency_required` | `400` | Ships in 0.5. `concurrency` was `null` on a non-human resource |
 | `concurrency_conflict` | `400` | Ships in 0.5. `concurrency` and `max_units` were both sent and disagree |
+| `calendar_conflict` | `400` | Ships in 0.5. `calendar` and `calendar_preset` were both sent |
 | `concurrency_not_whole` | `400` | Ships in 0.5. `max_units` on a non-human resource is not a whole number of 1 or more, or a roster `units_override` for one is not a whole number |
 | `capacity_not_restated` | `400` | Ships in 0.5. A kind change would give the stored `max_units` a new meaning (send `concurrency` or `max_units` with it), or would do so to a roster `units_override` (change that override first) |
 | `usage_ceiling_incomplete` | `400` | Ships in 0.5. `usage_ceiling` and `usage_ceiling_unit` go together |

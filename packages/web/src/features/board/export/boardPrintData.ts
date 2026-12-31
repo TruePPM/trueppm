@@ -8,6 +8,7 @@
  * live board renders from, so the export honors the current saved view, sprint
  * scope, and quiet-toggle filters without re-deriving any of that logic.
  */
+import type { ResourceKind } from '@/api/types';
 import type { Task, TaskStatus } from '@/types';
 import { initialsOf } from '@/lib/initials';
 
@@ -26,6 +27,8 @@ export interface BoardPrintCard {
   /** Up-to-two-letter initials for the assignee, or null. Avatars are never
    *  rasterized — cross-origin images can silently drop from html-to-image. */
   assigneeInitials: string | null;
+  /** A non-human prints its kind tile, never initials. */
+  assigneeKind?: ResourceKind;
   /** ISO finish date, or null. The layout formats it. */
   due: string | null;
   storyPoints: number | null;
@@ -85,6 +88,7 @@ function toPrintCard(task: Task): BoardPrintCard {
     status: task.status,
     assignee,
     assigneeInitials: assignee ? initialsOf(assignee) : null,
+    assigneeKind: task.assignees[0]?.kind,
     due: task.finish || null,
     storyPoints: task.storyPoints ?? null,
     isCritical: task.isCritical,

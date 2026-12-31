@@ -284,6 +284,7 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
           resourceId={opened.person.resource_id}
           name={opened.person.name}
           initials={opened.person.initials}
+          resourceKind={opened.person.resource_kind}
           weekStart={opened.week}
           programId={data.scope.program_id}
           withheld={withheld}

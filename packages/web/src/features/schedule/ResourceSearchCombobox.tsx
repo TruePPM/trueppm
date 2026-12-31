@@ -2,10 +2,12 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useResourceSearch } from '@/hooks/useResourceSearch';
 import { useSkillFitSearch } from '@/hooks/useSkillFitSearch';
 import { SkillChip } from '@/features/roster/SkillChip';
+import { KindTile } from '@/features/resources/KindTile';
+import type { ResourceKind } from '@/api/types';
 import type { ResourceWithSkillFit } from '@/types';
 
 export interface ResourceSearchComboboxProps {
-  onSelect: (resourceId: string, resourceName: string) => void;
+  onSelect: (resourceId: string, resourceName: string, resourceKind?: ResourceKind) => void;
   onDismiss: () => void;
   /**
    * When provided, the combobox fetches skill-fit annotations for this task
@@ -99,10 +101,10 @@ export function ResourceSearchCombobox({
         if (activeIndex >= 0) {
           if (isSkillMode) {
             const r = flatSkillItems[activeIndex];
-            if (r) onSelect(r.id, r.name);
+            if (r) onSelect(r.id, r.name, r.kind);
           } else {
             const r = flatResults[activeIndex];
-            if (r) onSelect(r.id, r.name);
+            if (r) onSelect(r.id, r.name, r.kind);
           }
         }
         break;
@@ -165,16 +167,17 @@ export function ResourceSearchCombobox({
                 aria-selected={i === activeIndex}
                 onPointerDown={(e) => {
                   e.preventDefault();
-                  onSelect(r.id, r.name);
+                  onSelect(r.id, r.name, r.kind);
                 }}
                 className={[
-                  'px-2 py-1.5 text-xs cursor-pointer',
+                  'flex items-center gap-2 px-2 py-1.5 text-xs cursor-pointer',
                   'text-neutral-text-primary',
                   i === activeIndex
                     ? 'bg-brand-primary/10 text-brand-primary'
                     : 'hover:bg-neutral-surface',
                 ].join(' ')}
               >
+                <KindTile kind={r.kind} size={22} />
                 {r.name}
               </li>
             ))
@@ -199,7 +202,7 @@ interface SkillGroupedOptionsProps {
   flatItems: ResourceWithSkillFit[];
   activeIndex: number;
   listboxId: string;
-  onSelect: (id: string, name: string) => void;
+  onSelect: (id: string, name: string, kind?: ResourceKind) => void;
 }
 
 function SkillGroupedOptions({
@@ -237,7 +240,7 @@ function SkillGroupedOptions({
                   aria-selected={isActive}
                   onPointerDown={(e) => {
                     e.preventDefault();
-                    onSelect(r.id, r.name);
+                    onSelect(r.id, r.name, r.kind);
                   }}
                   className={[
                     'px-2 py-1.5 text-xs cursor-pointer flex flex-col gap-1',
@@ -245,7 +248,10 @@ function SkillGroupedOptions({
                     isActive ? 'bg-brand-primary/10' : 'hover:bg-neutral-surface',
                   ].join(' ')}
                 >
-                  <span className="font-medium">{r.name}</span>
+                  <span className="flex items-center gap-2 font-medium">
+                    <KindTile kind={r.kind} size={22} />
+                    {r.name}
+                  </span>
                   <div className="flex flex-wrap gap-1">
                     {r.skills.slice(0, 4).map((s) => (
                       <SkillChip key={s.id} name={s.skill.name} proficiency={s.proficiency} />

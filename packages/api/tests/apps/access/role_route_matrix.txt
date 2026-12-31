@@ -542,6 +542,7 @@
 -------  POST api/v1/^resources/(?P<pk>[^/.]+)/link-user/$::link_user
 -------  POST api/v1/^resources/(?P<pk>[^/.]+)/rate/$::rate
 -------  POST api/v1/^resources/(?P<pk>[^/.]+)/restore/$::restore
+-------  POST api/v1/^resources/preview/$::preview
 -------  POST api/v1/^skills/$::create
 -++++++  POST api/v1/^slip-conflicts/(?P<pk>[^/.]+)/acknowledge/$::acknowledge
 -++++++  POST api/v1/^structural-operations/(?P<pk>[^/.]+)/undo/$::undo
