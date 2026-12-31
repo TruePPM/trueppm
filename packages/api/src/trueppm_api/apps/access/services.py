@@ -436,29 +436,26 @@ def transfer_project_ownership(
     # the actor is not actually the OWNER, a naive ``.update()`` is a silent
     # no-op that would promote the target without removing anyone — creating
     # an unauthorized OWNER. Assert and fail loudly before any state changes.
-    try:
-        actor_row = ProjectMembership.objects.select_for_update().get(
-            project=project,
-            user=actor,
-            is_deleted=False,
-        )
-    except ProjectMembership.DoesNotExist as exc:
-        raise ValidationError("Only an existing project Owner can transfer ownership.") from exc
-    if actor_row.role != Role.OWNER:
+    # Both rows are locked in one statement, ascending pk (see the
+    # "Lock-acquisition order" comment in access/views.py). ``of=("self",)``
+    # keeps the lock off the joined auth_user rows.
+    rows = {
+        row.user_id: row
+        for row in ProjectMembership.objects.select_for_update(of=("self",))
+        .select_related("user")
+        .filter(project=project, user__in=[actor, new_owner], is_deleted=False)
+        .order_by("pk")
+    }
+    actor_row = rows.get(actor.pk)
+    if actor_row is None or actor_row.role != Role.OWNER:
         raise ValidationError("Only an existing project Owner can transfer ownership.")
 
-    try:
-        # ``user__is_active=True`` closes the email-harvest class (#4575): a
-        # deactivated user must be refused identically to one who was never a
-        # member, not promoted to OWNER on an account nobody can log into.
-        target = ProjectMembership.objects.select_for_update().get(
-            project=project,
-            user=new_owner,
-            user__is_active=True,
-            is_deleted=False,
-        )
-    except ProjectMembership.DoesNotExist as exc:
-        raise ValidationError(PROJECT_OWNER_NOT_MEMBER_DETAIL) from exc
+    # ``is_active`` closes the email-harvest class (#4575): a deactivated user
+    # must be refused identically to one who was never a member, not promoted to
+    # OWNER on an account nobody can log into.
+    target = rows.get(new_owner.pk)
+    if target is None or not target.user.is_active:
+        raise ValidationError(PROJECT_OWNER_NOT_MEMBER_DETAIL)
 
     if new_owner == actor:
         return target
@@ -514,29 +511,26 @@ def transfer_program_sponsorship(
     # — the actor must currently hold the OWNER row, otherwise the demote
     # ``.update()`` is a no-op and the target gets promoted without anyone
     # being removed.
-    try:
-        actor_row = ProgramMembership.objects.select_for_update().get(
-            program=program,
-            user=actor,
-            is_deleted=False,
-        )
-    except ProgramMembership.DoesNotExist as exc:
-        raise ValidationError("Only an existing Program Admin can transfer sponsorship.") from exc
-    if actor_row.role != Role.OWNER:
+    # Both rows are locked in one statement, ascending pk (see the
+    # "Lock-acquisition order" comment in access/views.py). ``of=("self",)``
+    # keeps the lock off the joined auth_user rows.
+    rows = {
+        row.user_id: row
+        for row in ProgramMembership.objects.select_for_update(of=("self",))
+        .select_related("user")
+        .filter(program=program, user__in=[actor, new_owner], is_deleted=False)
+        .order_by("pk")
+    }
+    actor_row = rows.get(actor.pk)
+    if actor_row is None or actor_row.role != Role.OWNER:
         raise ValidationError("Only an existing Program Admin can transfer sponsorship.")
 
-    try:
-        # ``user__is_active=True`` closes the email-harvest class (#4575): a
-        # deactivated user must be refused identically to one who was never a
-        # member, not promoted to OWNER on an account nobody can log into.
-        target = ProgramMembership.objects.select_for_update().get(
-            program=program,
-            user=new_owner,
-            user__is_active=True,
-            is_deleted=False,
-        )
-    except ProgramMembership.DoesNotExist as exc:
-        raise ValidationError(PROGRAM_OWNER_NOT_MEMBER_DETAIL) from exc
+    # ``is_active`` closes the email-harvest class (#4575): a deactivated user
+    # must be refused identically to one who was never a member, not promoted to
+    # OWNER on an account nobody can log into.
+    target = rows.get(new_owner.pk)
+    if target is None or not target.user.is_active:
+        raise ValidationError(PROGRAM_OWNER_NOT_MEMBER_DETAIL)
 
     # ``new_lead`` previously flowed straight into ``program.lead`` with no
     # membership check at all — unlike ``new_owner`` above, which has always

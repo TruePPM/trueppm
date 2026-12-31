@@ -34,6 +34,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.conf import settings as django_settings
 from django.db import transaction
+from django.db.models import QuerySet
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
@@ -138,9 +139,11 @@ def get_or_create_policy(project: Project) -> ProjectSignalPrivacyPolicy:
     The single entry point every read/write path uses to obtain the policy, so the
     default-posture seam runs exactly once (at creation) and nowhere else.
     """
-    policy, created = ProjectSignalPrivacyPolicy.objects.get_or_create(project=project)
-    if created:
-        _seed_initial_visibility(policy, project)
+    # The row and its seeded posture commit together.
+    with transaction.atomic():
+        policy, created = ProjectSignalPrivacyPolicy.objects.get_or_create(project=project)
+        if created:
+            _seed_initial_visibility(policy, project)
     return policy
 
 
@@ -441,6 +444,39 @@ def _emit_consent_changed(
     )
 
 
+def _lock_current(policy: ProjectSignalPrivacyPolicy) -> None:
+    """Lock the policy row and reload ``policy`` in place.
+
+    Every writer computes the next ``signal_visibility`` from the current one and
+    saves the whole row, so it works from the row as read under its lock.
+    Lock order: ceiling-raise proposal rows (when the caller needs them) before
+    the policy row. Must run inside a transaction.
+    """
+    policy.refresh_from_db(from_queryset=ProjectSignalPrivacyPolicy.objects.select_for_update())
+
+
+def _lock_proposals_then_policy(
+    policy: ProjectSignalPrivacyPolicy,
+    open_proposals: QuerySet[SignalCeilingRaiseProposal],
+) -> None:
+    """Lock the open proposals, then the policy row, in that order.
+
+    Returns once every open proposal was locked ahead of the policy row; until
+    then a savepoint rollback releases both locks and takes them again.
+    Proposals are only opened under the policy lock, so the set is stable on
+    return. Must run inside a transaction.
+    """
+    while True:
+        savepoint = transaction.savepoint()
+        held = {proposal.pk for proposal in open_proposals.select_for_update()}
+        _lock_current(policy)
+        if set(open_proposals.values_list("pk", flat=True)) <= held:
+            transaction.savepoint_commit(savepoint)
+            return
+        transaction.savepoint_rollback(savepoint)
+
+
+@transaction.atomic
 def set_signal_audience(
     policy: ProjectSignalPrivacyPolicy,
     signal_key: str,
@@ -460,6 +496,7 @@ def set_signal_audience(
     if new_audience not in SignalAudience.values:
         raise ValidationError({"audience": f"Invalid audience '{new_audience}'."})
 
+    _lock_current(policy)
     resolved = policy.resolved(signal_key)
     old_audience = resolved["audience"]
     ceiling = resolved["ceiling"]
@@ -484,6 +521,7 @@ def set_signal_audience(
     return policy
 
 
+@transaction.atomic
 def raise_signal_ceiling(
     policy: ProjectSignalPrivacyPolicy,
     signal_key: str,
@@ -502,6 +540,7 @@ def raise_signal_ceiling(
     if new_ceiling not in SignalAudience.values:
         raise ValidationError({"ceiling": f"Invalid ceiling '{new_ceiling}'."})
 
+    _lock_current(policy)
     resolved = policy.resolved(signal_key)
     old_ceiling = resolved["ceiling"]
     audience = resolved["audience"]
@@ -532,6 +571,7 @@ def raise_signal_ceiling(
     return policy
 
 
+@transaction.atomic
 def ratchet_down_to_team(
     policy: ProjectSignalPrivacyPolicy, *, actor: Any = None
 ) -> ProjectSignalPrivacyPolicy:
@@ -540,9 +580,9 @@ def ratchet_down_to_team(
     Never touches ceilings (it is the convenience form of set-audience). Idempotent;
     writes one audited history entry only for signals that actually changed.
     """
+    _lock_current(policy)
     changed = False
     new_map = dict(policy.signal_visibility)
-    reasons: list[str] = []
     moves: list[tuple[str, str]] = []
     for signal_key in SIGNAL_KEYS:
         old_audience = policy.audience_of(signal_key)
@@ -551,13 +591,15 @@ def ratchet_down_to_team(
         entry = dict(new_map.get(signal_key, {}))
         entry["audience"] = SignalAudience.TEAM
         new_map[signal_key] = entry
-        reasons.append(f"{signal_key} audience: {old_audience} -> team")
         moves.append((signal_key, old_audience))
         changed = True
     if not changed:
         return policy
     policy.signal_visibility = new_map
-    policy._change_reason = "ratchet to team-only: " + "; ".join(reasons)  # type: ignore[attr-defined]
+    # history_change_reason holds 100 characters: name the signals only. The old
+    # audiences are in the previous history row.
+    reason = "ratchet to team-only: " + ", ".join(key for key, _old in moves)
+    policy._change_reason = reason[:100]  # type: ignore[attr-defined]
     policy.save()
     for signal_key, old_audience in moves:
         _emit_consent_changed(
@@ -749,6 +791,7 @@ def _resolve_proposal(
     proposal.save(update_fields=["status", "resolved_at", "resolution_tally"])
     if new_status == CeilingRaiseStatus.RATIFIED:
         policy = get_or_create_policy(proposal.project)
+        _lock_current(policy)
         current = policy.ceiling_of(proposal.signal_key)
         if signal_audience_rank(proposal.to_ceiling) > signal_audience_rank(current):
             raise_signal_ceiling(
@@ -874,27 +917,25 @@ def propose_or_apply_ceiling_change(
     _validate_signal_key(signal_key)
     if new_ceiling not in SignalAudience.values:
         raise ValidationError({"ceiling": f"Invalid ceiling '{new_ceiling}'."})
-    current = policy.ceiling_of(signal_key)
-    if signal_audience_rank(new_ceiling) <= signal_audience_rank(current):
-        # Lower or no-op: immediate single action. A lower supersedes any open raise
-        # proposal for this signal (its baseline just moved).
-        if signal_audience_rank(new_ceiling) < signal_audience_rank(current):
-            _supersede_open_proposals(policy.project_id, signal_key)
-        raise_signal_ceiling(policy, signal_key, new_ceiling, actor=actor)
-        return None
-    # Raise — the team-owned act: open a ratification proposal.
     project_id = policy.project_id
     with transaction.atomic():
-        expire_stale_proposals(project_id, signal_key)
-        existing = (
-            SignalCeilingRaiseProposal.objects.select_for_update()
-            .filter(
-                project_id=project_id,
-                signal_key=signal_key,
-                status=CeilingRaiseStatus.OPEN,
-            )
-            .first()
+        # Lower or raise is decided on the ceiling as read under the row lock.
+        # Open proposals are locked first, the order the vote path uses.
+        open_proposals = SignalCeilingRaiseProposal.objects.filter(
+            project_id=project_id, signal_key=signal_key, status=CeilingRaiseStatus.OPEN
         )
+        _lock_proposals_then_policy(policy, open_proposals)
+        current = policy.ceiling_of(signal_key)
+        if signal_audience_rank(new_ceiling) <= signal_audience_rank(current):
+            # Lower or no-op: immediate single action. A lower supersedes any open
+            # raise proposal for this signal (its baseline just moved).
+            if signal_audience_rank(new_ceiling) < signal_audience_rank(current):
+                _supersede_open_proposals(project_id, signal_key)
+            raise_signal_ceiling(policy, signal_key, new_ceiling, actor=actor)
+            return None
+        # Raise — the team-owned act: open a ratification proposal.
+        expire_stale_proposals(project_id, signal_key)
+        existing = open_proposals.first()
         if existing is not None:
             raise CeilingProposalConflict(
                 "proposal_already_open",

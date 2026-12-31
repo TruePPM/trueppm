@@ -1421,7 +1421,9 @@ def accept_invite(*, token: str, username: str = "", password: str = "") -> Any:
             )
 
         now = timezone.now()
-        membership, created = WorkspaceMembership.objects.get_or_create(
+        # Lock order: the invite row, then the membership row. The checks below use
+        # the locked row.
+        membership, created = WorkspaceMembership.objects.select_for_update().get_or_create(
             workspace=invite.workspace,
             user=user,
             defaults={"role": invite.role, "status": MemberStatus.ACTIVE},

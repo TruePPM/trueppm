@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from typing import Any
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import Count, IntegerField, OuterRef, Q, QuerySet, Subquery
 from django.db.models.functions import Coalesce
+from django.http import Http404
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
@@ -158,7 +160,7 @@ def _revive_revoked_membership(
 # ---------------------------------------------------------------------------
 # Lock-acquisition order (#3438)
 # ---------------------------------------------------------------------------
-# `create`, `partial_update` and `destroy` (another member's removal, #3687) on both
+# `create`, `partial_update` and `destroy` (removal, including self-removal) on both
 # membership viewsets, `_check_last_owner_
 # guard` (both viewsets), and `workspace.services.reconcile_group_access` all
 # take `SELECT ... FOR UPDATE` locks on ProjectMembership / ProgramMembership
@@ -175,6 +177,8 @@ def _revive_revoked_membership(
 # Ordering by an intrinsic, row-level key instead of a role means every
 # transaction agrees on which row to lock first regardless of which side of
 # the request it is on, so the two requests serialize instead of deadlocking.
+# `transfer_project_ownership` and `transfer_program_sponsorship`
+# (access/services.py) lock the actor's row and the target's row the same way.
 # `_check_last_owner_guard` and `reconcile_group_access` each already take a
 # single multi-row lock; `order_by("pk")` there keeps them inside the same
 # convention rather than leaving their row order database-defined.
@@ -196,6 +200,23 @@ class MembershipGrantThrottle(UserRateThrottle):
 
     scope = "membership_grant"
     rate = "60/min"
+
+
+def _reload_locked_member(
+    instance: ProjectMembership | ProgramMembership,
+    locked_rows: Sequence[ProjectMembership | ProgramMembership],
+) -> None:
+    """Copy the locked row's column values onto ``instance``.
+
+    Copying, unlike ``refresh_from_db()``, keeps the cached relations and the
+    queryset's annotations for the response and costs no query. Raises the same
+    404 as ``get_object()`` when the locked row is soft-deleted or absent.
+    """
+    row = next((r for r in locked_rows if r.pk == instance.pk and not r.is_deleted), None)
+    if row is None:
+        raise Http404(f"No {type(instance).__name__} matches the given query.")
+    for field in instance._meta.concrete_fields:
+        setattr(instance, field.attname, getattr(row, field.attname))
 
 
 class ProjectMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[ProjectMembership]):
@@ -676,7 +697,6 @@ class ProjectMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Project
     def partial_update(self, request: Request, pk: object = None, **kwargs: object) -> Response:
         project = self._get_project_or_404()
         instance = self.get_object()
-        old_role = instance.role  # snapshot before serializer.save() mutates it in place
 
         serializer = ProjectMembershipUpdateSerializer(
             instance, data=request.data, partial=True, context={"request": request}
@@ -728,6 +748,10 @@ class ProjectMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Project
             actor_role = actor_membership.role
             if actor_role < Role.OWNER:
                 raise PermissionDenied(_PERMISSION_DENIED_DETAIL)
+
+            # Decide and save from the row as read under its lock.
+            _reload_locked_member(instance, locked_rows)
+            old_role = instance.role
 
             if new_role is not None:
                 # Cannot assign role >= actor's own.
@@ -826,39 +850,34 @@ class ProjectMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Project
         # Owner row is folded into the same statement for the same reason
         # `partial_update` does it: `_check_last_owner_guard` then only re-locks rows
         # already held, instead of reaching for a second lock set in a different order.
-        if not is_self:
-            with transaction.atomic():
-                locked_rows = list(
-                    ProjectMembership.objects.select_for_update()
-                    .filter(
-                        Q(pk=instance.pk)
-                        | Q(project=project, user=request.user, is_deleted=False)
-                        | Q(project=project, role=Role.OWNER, is_deleted=False)
-                    )
-                    .order_by("pk")
+        #
+        # Self-removal takes the same path, so the last-Owner guard and
+        # soft_delete() use the row as read under its lock.
+        with transaction.atomic():
+            locked_rows = list(
+                ProjectMembership.objects.select_for_update()
+                .filter(
+                    Q(pk=instance.pk)
+                    | Q(project=project, user=request.user, is_deleted=False)
+                    | Q(project=project, role=Role.OWNER, is_deleted=False)
                 )
-                actor_membership = next(
-                    (m for m in locked_rows if m.user_id == request.user.pk and not m.is_deleted),
-                    None,
+                .order_by("pk")
+            )
+            actor_membership = next(
+                (m for m in locked_rows if m.user_id == request.user.pk and not m.is_deleted),
+                None,
+            )
+            if actor_membership is None:
+                raise PermissionDenied(_NOT_PROJECT_MEMBER_DETAIL)
+            if not is_self and actor_membership.role < Role.OWNER:
+                raise PermissionDenied(_PERMISSION_DENIED_DETAIL)
+            _reload_locked_member(instance, locked_rows)
+            if not is_self and instance.role >= actor_membership.role:
+                raise PermissionDenied(
+                    "You can only remove members with a role lower than your own."
                 )
-                if actor_membership is None:
-                    raise PermissionDenied(_NOT_PROJECT_MEMBER_DETAIL)
-                if actor_membership.role < Role.OWNER:
-                    raise PermissionDenied(_PERMISSION_DENIED_DETAIL)
-                locked_target = next(m for m in locked_rows if m.pk == instance.pk)
-                if locked_target.role >= actor_membership.role:
-                    raise PermissionDenied(
-                        "You can only remove members with a role lower than your own."
-                    )
-                if locked_target.role == Role.OWNER:
-                    self._check_last_owner_guard(project.pk, exclude_pk=instance.pk)
-                instance.role = locked_target.role
-                instance.soft_delete()
-        elif instance.role == Role.OWNER:
-            with transaction.atomic():
+            if instance.role == Role.OWNER:
                 self._check_last_owner_guard(project.pk, exclude_pk=instance.pk)
-                instance.soft_delete()
-        else:
             instance.soft_delete()
 
         # Audit the revocation (#3645) — written synchronously after the
@@ -1736,6 +1755,9 @@ class ProgramMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Program
     ) -> None:
         """Raise unless the actor may make this change; run the last-owner guard if needed.
 
+        Updates `instance` in place from its locked row, which the checks here
+        and the caller's save both use.
+
         `locked_rows` must come from the SAME SELECT FOR UPDATE statement
         `partial_update` issues — see its lock-acquisition-order comment for why
         this cannot re-query.
@@ -1750,6 +1772,8 @@ class ProgramMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Program
         actor_role = actor_membership.role
         if actor_role < required_role:
             raise PermissionDenied(_PERMISSION_DENIED_DETAIL)
+
+        _reload_locked_member(instance, locked_rows)
 
         if new_role is not None:
             if new_role >= actor_role:
@@ -2030,8 +2054,6 @@ class ProgramMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Program
     def partial_update(self, request: Request, pk: object = None, **kwargs: object) -> Response:
         program = self._get_program_or_404()
         instance = self.get_object()
-        old_role = instance.role  # snapshot before serializer.save() mutates it in place
-        old_title = instance.role_title
 
         serializer = ProgramMembershipUpdateSerializer(
             instance, data=request.data, partial=True, context={"request": request}
@@ -2072,9 +2094,12 @@ class ProgramMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Program
             locked_rows = list(
                 ProgramMembership.objects.select_for_update().filter(lock_filter).order_by("pk")
             )
+            # Also updates `instance` from its locked row, after the actor checks.
             self._authorize_program_role_change(
                 locked_rows, request, required_role, new_role, instance, program
             )
+            old_role = instance.role
+            old_title = instance.role_title
 
             # Stamp role_changed_at only on an actual role change (#878) so a
             # no-op PATCH that re-sends the same role does not falsely advance
@@ -2143,39 +2168,34 @@ class ProgramMembershipViewSet(IdempotencyMixin, viewsets.GenericViewSet[Program
         # Owner row is folded into the same statement for the same reason
         # `partial_update` does it: `_check_last_owner_guard` then only re-locks rows
         # already held, instead of reaching for a second lock set in a different order.
-        if not is_self:
-            with transaction.atomic():
-                locked_rows = list(
-                    ProgramMembership.objects.select_for_update()
-                    .filter(
-                        Q(pk=instance.pk)
-                        | Q(program=program, user=request.user, is_deleted=False)
-                        | Q(program=program, role=Role.OWNER, is_deleted=False)
-                    )
-                    .order_by("pk")
+        #
+        # Self-removal takes the same path, so the last-Owner guard and
+        # soft_delete() use the row as read under its lock.
+        with transaction.atomic():
+            locked_rows = list(
+                ProgramMembership.objects.select_for_update()
+                .filter(
+                    Q(pk=instance.pk)
+                    | Q(program=program, user=request.user, is_deleted=False)
+                    | Q(program=program, role=Role.OWNER, is_deleted=False)
                 )
-                actor_membership = next(
-                    (m for m in locked_rows if m.user_id == request.user.pk and not m.is_deleted),
-                    None,
+                .order_by("pk")
+            )
+            actor_membership = next(
+                (m for m in locked_rows if m.user_id == request.user.pk and not m.is_deleted),
+                None,
+            )
+            if actor_membership is None:
+                raise PermissionDenied(_NOT_PROGRAM_MEMBER_DETAIL)
+            if not is_self and actor_membership.role < Role.OWNER:
+                raise PermissionDenied(_PERMISSION_DENIED_DETAIL)
+            _reload_locked_member(instance, locked_rows)
+            if not is_self and instance.role >= actor_membership.role:
+                raise PermissionDenied(
+                    "You can only remove members with a role lower than your own."
                 )
-                if actor_membership is None:
-                    raise PermissionDenied(_NOT_PROGRAM_MEMBER_DETAIL)
-                if actor_membership.role < Role.OWNER:
-                    raise PermissionDenied(_PERMISSION_DENIED_DETAIL)
-                locked_target = next(m for m in locked_rows if m.pk == instance.pk)
-                if locked_target.role >= actor_membership.role:
-                    raise PermissionDenied(
-                        "You can only remove members with a role lower than your own."
-                    )
-                if locked_target.role == Role.OWNER:
-                    self._check_last_owner_guard(program.pk, exclude_pk=instance.pk)
-                instance.role = locked_target.role
-                instance.soft_delete()
-        elif instance.role == Role.OWNER:
-            with transaction.atomic():
+            if instance.role == Role.OWNER:
                 self._check_last_owner_guard(program.pk, exclude_pk=instance.pk)
-                instance.soft_delete()
-        else:
             instance.soft_delete()
 
         # Audit the revocation (#3645) — see the project twin's destroy() for the
