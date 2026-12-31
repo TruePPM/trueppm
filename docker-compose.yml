@@ -36,6 +36,12 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+      # After an unclean stop PostgreSQL rejects connections until crash
+      # recovery ends, and that can outlast interval x retries: `up` then
+      # aborts on a healthy database. Failures inside start_period do not
+      # count against retries, and the first success ends it early, so a
+      # normal start is no slower.
+      start_period: 300s
 
   # Valkey is the BSD-licensed Linux Foundation fork of Redis (March 2024
   # license change). Wire-compatible with Redis 7 — REDIS_URL stays as-is.
