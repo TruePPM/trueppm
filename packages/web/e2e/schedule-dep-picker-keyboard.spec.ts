@@ -294,7 +294,7 @@ test.describe('Dependency picker — direction is a field (#3113)', () => {
         const ctx = document.createElement('canvas').getContext('2d')!;
         ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
         const need = Math.max(...[...el.options].map((o) => ctx.measureText(o.text).width));
-        return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - need;
+        return el.clientWidth - Number.parseFloat(cs.paddingLeft) - Number.parseFloat(cs.paddingRight) - need;
       });
       // What is left over has to hold the native chevron, about 20px in Chromium.
       expect(spare).toBeGreaterThanOrEqual(20);

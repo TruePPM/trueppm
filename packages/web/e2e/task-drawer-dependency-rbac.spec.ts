@@ -136,7 +136,7 @@ test.describe('Task drawer dependency writes are role-gated (#3143)', () => {
         const ctx = document.createElement('canvas').getContext('2d')!;
         ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
         const need = ctx.measureText(el.options[0].text).width;
-        return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - need;
+        return el.clientWidth - Number.parseFloat(cs.paddingLeft) - Number.parseFloat(cs.paddingRight) - need;
       });
     expect(spare).toBeGreaterThanOrEqual(20);
     await expect(region.getByRole('button', { name: 'Add successor' })).toBeVisible();
