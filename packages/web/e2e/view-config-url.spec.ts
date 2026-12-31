@@ -107,6 +107,25 @@ test('a copied Schedule URL opens the same layout and zoom in a fresh context', 
   await context.close();
 });
 
+test('a zoom in a link outranks the stored zoom and is not saved over it', async ({ page }) => {
+  // The key the Schedule remembers a zoom under: the signed-in mock user, this project.
+  const key = `trueppm.schedule.layout.e2e-user.${PROJECT_ID}`;
+  const stored = JSON.stringify({ pxPerDay: 3 });
+  await page.addInitScript(
+    ([k, v]) => {
+      localStorage.setItem(k, v);
+    },
+    [key, stored] as const,
+  );
+  await open(page, `${SCHEDULE}?zoom=30`);
+  await expect(tier(page, 'Day')).toBeVisible();
+  // The URL is written only once the opening zoom has settled, so give a wrong save that long.
+  await page.waitForTimeout(1_000);
+  await expect(tier(page, 'Day')).toBeVisible();
+  expect(param(page, 'zoom')).toBe('30');
+  expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBe(stored);
+});
+
 test('an unreadable zoom or layout in a link is ignored', async ({ page }) => {
   await open(page, `${SCHEDULE}?layout=sideways&zoom=huge`);
   await expect(columns(page)).toHaveCount(4);

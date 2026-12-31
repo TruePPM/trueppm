@@ -14,6 +14,10 @@ export type ViewConfigParams = Record<string, string | null | undefined>;
  * changes, because a sibling's write in the same commit overwrites it; the reverse also
  * holds, so pass `undefined` during the mount pass if a sibling writes once there.
  *
+ * The write builds on the address bar, not on the rendered location: React Router renders
+ * a navigation in a transition, so the rendered one can lag a write that already landed,
+ * and building on it would erase that write.
+ *
  * Reading the keys back is the view's job: a value from a link applies to that
  * visit and must not be saved over the reader's own stored preference.
  */
@@ -29,7 +33,15 @@ export function useViewConfigUrl(params: ViewConfigParams): void {
   const wanted = JSON.stringify(params);
   useEffect(() => {
     if (window.location.pathname !== ownPath.current) return;
-    const current = new URLSearchParams(location.search);
+    // A browser history marks its entries with `idx` and keeps the location state under
+    // `usr`. A memory router never reaches the address bar, so reading it there would
+    // repeat the same write forever.
+    const entry = window.history.state as { idx?: number; usr?: unknown } | null;
+    const live =
+      typeof entry?.idx === 'number'
+        ? { search: window.location.search, hash: window.location.hash, state: entry.usr }
+        : location;
+    const current = new URLSearchParams(live.search);
     const next = new URLSearchParams(current);
     for (const [key, value] of Object.entries(JSON.parse(wanted) as ViewConfigParams)) {
       // `undefined` does not survive the JSON round trip, which is what "leave it" needs.
@@ -38,8 +50,8 @@ export function useViewConfigUrl(params: ViewConfigParams): void {
     }
     if (next.toString() === current.toString()) return;
     void navigate(
-      { search: `?${next.toString()}`, hash: location.hash },
-      { replace: true, state: location.state as unknown },
+      { search: `?${next.toString()}`, hash: live.hash },
+      { replace: true, state: live.state as unknown },
     );
   }, [wanted, location, navigate]);
 }

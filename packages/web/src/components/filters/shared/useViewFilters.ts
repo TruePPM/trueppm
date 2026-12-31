@@ -47,7 +47,6 @@ export interface FilterOption {
   color?: string;
 }
 
-/** A view's own filters, cleared and undone together with the shared ones. */
 /** `current` with every key that differs between `before` and `after` put back to `before`. */
 function restoreKeys(current: string, before: URLSearchParams, after: URLSearchParams): string {
   const next = new URLSearchParams(current);
@@ -61,6 +60,7 @@ function restoreKeys(current: string, before: URLSearchParams, after: URLSearchP
   return query ? `?${query}` : '';
 }
 
+/** A view's own filters, cleared and undone together with the shared ones. */
 export interface OwnFilters {
   /** How many are on, added to the toast's count. */
   count: number;
