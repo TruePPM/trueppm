@@ -1400,10 +1400,13 @@ rollout_checksum_snapshot() {
 }
 
 # $1 = workload name suffix, $2 = annotation key, $3 = snapshot
+# Prints nothing and returns 0 when the annotation is absent (the drill installs
+# with no valkey.auth.password, so Valkey starts without one). A grep miss would
+# otherwise end the script under `set -e` before the caller could say anything.
 rollout_checksum_of() {
   local line
-  line="$(grep -E -m 1 -- "[-]$1 " <<<"$3")"
-  grep -oE "\"checksum/$2\":\"[0-9a-f]+\"" <<<"$line" | cut -d'"' -f4
+  line="$(grep -E -m 1 -- "[-]$1 " <<<"$3" || true)"
+  grep -oE "\"checksum/$2\":\"[0-9a-f]+\"" <<<"$line" | cut -d'"' -f4 || true
 }
 
 check_secret_change_rolls() {

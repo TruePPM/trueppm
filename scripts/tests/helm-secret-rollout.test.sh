@@ -23,7 +23,9 @@ done
 STUB_DIR="$(mktemp -d)"
 trap 'rm -rf "$STUB_DIR"' EXIT
 # `helm upgrade` bumps a generation counter; $STUB_STUCK never changes checksum,
-# and $STUB_NOISY=1 makes even the no-op upgrade move every checksum.
+# $STUB_BARE never carries one, and $STUB_NOISY=1 makes even the no-op upgrade
+# move every checksum. Like the real chart, Valkey has no checksum/password until
+# an explicit password is set (generation 2).
 cat >"$STUB_DIR/helm" <<'EOS'
 #!/usr/bin/env bash
 [ "$1" = upgrade ] || exit 0
@@ -44,17 +46,22 @@ case "$*" in
     gen="$(cat "$STUB_STATE")"
     [ "$name" = "${STUB_STUCK:-}" ] && gen=0
     case "$name" in web) key=nginx-conf ;; valkey-primary) key=password ;; *) key=secret ;; esac
-    printf '{"checksum/%s":"a%s"}' "$key" "$gen" ;;
+    if [ "$name" = "${STUB_BARE:-}" ] || { [ "$name" = valkey-primary ] && [ "$gen" != 2 ]; }; then
+      echo '{}'
+    else
+      printf '{"checksum/%s":"a%s"}' "$key" "$gen"
+    fi ;;
 esac
 exit 0
 EOS
 chmod +x "$STUB_DIR/helm" "$STUB_DIR/kubectl"
 
 failed=0
-# $1 = label, $2 = expected exit code, rest = env assignments
+# $1 = label, $2 = expected exit code, $3 = expected output substring ("" = any),
+# rest = env assignments
 run_case() {
-  local label="$1" want="$2" out rc
-  shift 2
+  local label="$1" want="$2" msg="$3" out rc
+  shift 3
   echo 0 >"$STUB_DIR/state"
   out="$(env PATH="$STUB_DIR:$PATH" STUB_STATE="$STUB_DIR/state" "$@" bash -c '
     set -euo pipefail
@@ -64,18 +71,23 @@ run_case() {
     '"$FUNCS"'
     check_secret_change_rolls' 2>&1)"
   rc=$?
-  if [ "$rc" = "$want" ]; then
+  if [ "$rc" = "$want" ] && [[ "$out" == *"$msg"* ]]; then
     echo "ok: $label"
   else
-    echo "FAIL: $label (exit $rc, wanted $want): $out" >&2
+    echo "FAIL: $label (exit $rc, wanted $want with '$msg'): $out" >&2
     failed=1
   fi
 }
 
-run_case "every affected tier rolls" 0 STUB_STUCK=
-for tier in api celery-worker celery-beat web valkey-primary; do
-  run_case "$tier keeping its old checksum fails" 1 STUB_STUCK="$tier"
+run_case "every affected tier rolls" 0 "" STUB_STUCK=
+for tier in api celery-worker celery-beat web; do
+  run_case "$tier keeping its old checksum fails" 1 "checksum/" STUB_STUCK="$tier"
 done
-run_case "a no-op upgrade that rolls pods fails" 1 STUB_NOISY=1
+# Stuck Valkey is what the chart does without the fix: no annotation at all.
+run_case "valkey-primary gaining no checksum fails by name" 1 \
+  "valkey-primary pod template carries no checksum/password" STUB_STUCK=valkey-primary
+run_case "a missing annotation fails by name" 1 \
+  "api pod template carries no checksum/secret" STUB_BARE=api
+run_case "a no-op upgrade that rolls pods fails" 1 "identical values" STUB_NOISY=1
 
 exit "$failed"
