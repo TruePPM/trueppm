@@ -17199,6 +17199,14 @@ class _DecisionTaskContextSerializer(serializers.Serializer[Any]):
 
     id = serializers.UUIDField(source="task_id", read_only=True)
     name = serializers.CharField(source="task.name", read_only=True)
+    qualified_id = serializers.SerializerMethodField(
+        help_text="Citable reference (``PLAT-T-10``) that ``GET /resolve/`` accepts back."
+    )
+
+    def get_qualified_id(self, obj: TaskNote) -> str:
+        return format_qualified_ref(
+            obj.task.project.code, format_short_id_display(obj.task.short_id, "T")
+        )
 
 
 @extend_schema_serializer(component_name="DecisionSprintContext")

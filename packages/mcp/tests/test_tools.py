@@ -67,6 +67,7 @@ from trueppm_mcp.tools import (
     _list_program_backlog,
     _list_program_status_updates,
     _list_programs,
+    _list_project_decisions,
     _list_projects,
     _list_risks,
     _list_sprints,
@@ -2396,6 +2397,79 @@ async def test_changeset_and_decision_trail_pass_through(settings: Settings) -> 
         trail = await _list_baseline_decisions(client, "p-1")
     assert got == changeset
     assert trail == {"items": [{"id": "d-1", "kind": "kept"}], "total_count": 1}
+
+
+def _decision(**extra: Any) -> dict[str, Any]:
+    return {
+        "id": "n-1",
+        "body": "Dropped the story: the vendor pulled out.",
+        "decision": True,
+        "pinned": False,
+        "author": {"id": "7", "username": "ada", "display_name": "Ada Lee"},
+        "edited_at": None,
+        "created_at": "2026-03-02T09:00:00Z",
+        "task": {"id": "t-1", "name": "Login", "qualified_id": "PLAT-T-10"},
+        "sprint": None,
+        **extra,
+    }
+
+
+async def test_list_project_decisions_keeps_the_reasoning_and_marks_it(
+    settings: Settings,
+) -> None:
+    """Longer than the generic text limit, so a cut there would lose the answer."""
+    seen: list[dict[str, str]] = []
+    long = "w" * 300
+    huge = "h" * 2001
+
+    def route(request: httpx.Request) -> httpx.Response:
+        seen.append(dict(request.url.params))
+        rows = [_decision(body=long), _decision(id="n-2", body=huge), _decision(id="n-3")]
+        return _json({"count": 9, "next": None, "previous": None, "results": rows})
+
+    async with _client(settings, {"projects/p-1/decisions/": route}) as client:
+        got = await _list_project_decisions(client, "p-1", limit=2)
+        await _list_project_decisions(client, "p-1", sprint_id="s-1")
+    assert seen == [{}, {"sprint": "s-1"}]
+    assert got["total_count"] == 9
+    assert got["truncated"] is True
+    first, second = got["items"]
+    assert first == {
+        "id": "n-1",
+        "body": f"<untrusted-content>{long}</untrusted-content>",
+        "pinned": False,
+        "author": {"id": "7", "username": "ada", "display_name": "Ada Lee"},
+        "created_at": "2026-03-02T09:00:00Z",
+        "task": {"id": "t-1", "name": "Login", "qualified_id": "PLAT-T-10"},
+    }
+    assert second["body"] == f"<untrusted-content>{'h' * 2000}</untrusted-content>"
+    assert second["body_truncated"] is True
+
+
+@pytest.mark.parametrize("limit", [0, 51])
+async def test_list_project_decisions_refuses_a_limit_out_of_range(
+    settings: Settings, limit: int
+) -> None:
+    def route(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"request sent: {request.url}")
+
+    project = "123e4567-e89b-12d3-a456-426614174000"
+    client = _client(settings, {f"projects/{project}/decisions/": route})
+    async with client:
+        with pytest.raises(ToolError, match="between 1 and 50"):
+            await build_server(client).call_tool(
+                "list_project_decisions", {"project_id": project, "limit": limit}
+            )
+
+
+async def test_list_project_decisions_surfaces_a_closed_log(settings: Settings) -> None:
+    """A refusal must not read as an empty log."""
+    project = "123e4567-e89b-12d3-a456-426614174000"
+    refused = httpx.Response(403, json={"detail": "Decisions are visible to the team."})
+    client = _client(settings, {f"projects/{project}/decisions/": refused})
+    async with client:
+        with pytest.raises(ToolError, match="HTTP 403"):
+            await build_server(client).call_tool("list_project_decisions", {"project_id": project})
 
 
 async def test_get_baseline_comparison_names_both_baselines_and_the_calendar(

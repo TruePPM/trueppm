@@ -176,6 +176,7 @@ async def test_server_registers_read_tool_surface(settings: Settings) -> None:
         "get_sprint_scope_changes",
         "get_changeset",
         "list_baseline_decisions",
+        "list_project_decisions",
         "list_phases",
         "list_calendars",
         "list_sprints",

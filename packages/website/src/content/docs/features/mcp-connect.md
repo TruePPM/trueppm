@@ -153,7 +153,7 @@ clear message rather than letting every later query fail.
 
 ## What you can ask
 
-The server exposes **19 read-only tools** (twenty-nine more are planned for 0.5: `get_project_cost`, `get_schedule_driving_chain`, `get_task_classification`, `get_unscheduled`, `get_project_history`, `get_project_views`, `get_workspace_capabilities`, `list_dependencies`, `list_baselines`, `get_changeset`, `list_baseline_decisions`, `list_phases`, `list_calendars`, `get_baseline_variance`, `get_baseline_comparison`, `get_schedule_whatif`, `get_sprint_commitment_status`, `get_sprint_scope_changes`, `get_sprint_velocity`, `get_sprint_burndown`, `get_resource_allocation`, `get_resource_contention`, `get_resource_utilization`, `get_allocation_check`, `resolve_reference`, `list_my_assets`, `list_my_time_entries`, `list_status_updates`, and `list_program_status_updates`), each mapping to one existing REST
+The server exposes **19 read-only tools** (thirty more are planned for 0.5: `get_project_cost`, `get_schedule_driving_chain`, `get_task_classification`, `get_unscheduled`, `get_project_history`, `get_project_views`, `get_workspace_capabilities`, `list_dependencies`, `list_baselines`, `get_changeset`, `list_baseline_decisions`, `list_project_decisions`, `list_phases`, `list_calendars`, `get_baseline_variance`, `get_baseline_comparison`, `get_schedule_whatif`, `get_sprint_commitment_status`, `get_sprint_scope_changes`, `get_sprint_velocity`, `get_sprint_burndown`, `get_resource_allocation`, `get_resource_contention`, `get_resource_utilization`, `get_allocation_check`, `resolve_reference`, `list_my_assets`, `list_my_time_entries`, `list_status_updates`, and `list_program_status_updates`), each mapping to one existing REST
 endpoint and returning only what your role permits:
 
 - **Projects & programs** — `list_projects`, `get_project`, `list_programs`,
@@ -180,7 +180,7 @@ endpoint and returning only what your role permits:
   with no planned start, split by what each is waiting for).
 - **Cost** — `get_project_cost` (planned for 0.5; project Admins and Owners only,
   anyone else gets a structured `cost_restricted` result with no figures).
-- **Sprints** — `list_sprints`, `get_sprint` (aggregates and health bands only), `get_sprint_close_request` (why a sprint asked to close is still open). Planned for 0.5: `get_sprint_velocity` (the team's velocity trend and forecast range, suppressed unless the team's velocity audience includes you), `get_sprint_burndown`, and `get_sprint_commitment_status` (committed tasks at risk of missing the sprint end, and scope changes awaiting a decision), and `get_sprint_scope_changes` (the full scope-change trail, removals included).
+- **Sprints** — `list_sprints`, `get_sprint` (aggregates and health bands only), `get_sprint_close_request` (why a sprint asked to close is still open). Planned for 0.5: `get_sprint_velocity` (the team's velocity trend and forecast range, suppressed unless the team's velocity audience includes you), `get_sprint_burndown`, `get_sprint_commitment_status` (committed tasks at risk of missing the sprint end, and scope changes awaiting a decision), `get_sprint_scope_changes` (the full scope-change trail, removals included), and `list_project_decisions` (what the team decided, and why).
 - **Identity and references** — `whoami`. Planned for 0.5: `resolve_reference`
   (turns a key or citation such as `PLAT-T-10` into the UUIDs the other tools take).
 

@@ -92,6 +92,16 @@ _UNTRUSTED_CLOSE = "</untrusted-content>"
 _STATUS_UPDATE_DEFAULT = 5
 _STATUS_UPDATE_MAX = 20
 
+#: How many decisions ``list_project_decisions`` returns by default and at most. The
+#: most is one API page, so the tool never makes a second request.
+_DECISION_DEFAULT = 20
+_DECISION_MAX = 50
+
+#: Longest decision text returned whole. A decision is the answer being asked for, so the
+#: generic limit would cut most of them; a note may run to 10,000 characters, though,
+#: and a list of those would fill a model's context.
+_DECISION_TEXT_LIMIT = 2000
+
 #: The only id shape a tool argument may take (#4302). Every TruePPM primary key is a
 #: UUID, and the arguments are chosen by the calling *model*, which may have read a
 #: prompt-injected task or comment. An unvalidated id is interpolated into a REST
@@ -1255,6 +1265,35 @@ async def _list_baseline_decisions(client: TruePPMClient, project_id: str) -> di
     rows = await client.get(f"projects/{project_id}/baseline-decisions/")
     items = list(rows) if isinstance(rows, list) else []
     return _list_result(items, len(items), False)
+
+
+def _decision_result(row: Mapping[str, Any]) -> dict[str, Any]:
+    """Compact one decision note, keeping its text and marking it as user text (#2763).
+
+    ``decision`` is dropped: it is true on every row this endpoint returns.
+    """
+    out = _compact_mapping({k: v for k, v in row.items() if k not in ("body", "decision")})
+    body = row.get("body")
+    if isinstance(body, str) and body:
+        out["body"] = f"{_UNTRUSTED_OPEN}{body[:_DECISION_TEXT_LIMIT]}{_UNTRUSTED_CLOSE}"
+        if len(body) > _DECISION_TEXT_LIMIT:
+            out["body_truncated"] = True
+    return out
+
+
+async def _list_project_decisions(
+    client: TruePPMClient,
+    project_id: str,
+    *,
+    sprint_id: str | None = None,
+    limit: int = _DECISION_DEFAULT,
+) -> dict[str, Any]:
+    """The project's decision log, or one sprint's, in the server's order."""
+    params = {} if sprint_id is None else {"sprint": sprint_id}
+    rows, total, truncated = await client.get_paginated(
+        f"projects/{project_id}/decisions/", params=params, max_rows=limit
+    )
+    return _list_result(rows, total, truncated, compact=_decision_result)
 
 
 async def _list_phases(client: TruePPMClient, project_id: str) -> dict[str, Any]:
@@ -2465,6 +2504,43 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         """
         _require_uuid("project_id", project_id)
         return await _list_baseline_decisions(client, project_id)
+
+    @tool()
+    async def list_project_decisions(
+        project_id: str, sprint_id: str | None = None, limit: int = _DECISION_DEFAULT
+    ) -> dict[str, Any]:
+        """The team's decision log: what was decided on this project, by whom, and why.
+
+        Answers "why did we drop that story?" or "why did this slip?". Each item is one
+        decision: ``body`` is the reasoning as its ``author`` wrote it, with
+        ``created_at``, the ``task`` it is about and that task's current ``sprint``
+        (absent for backlog work). Reasons given for moving committed work past a
+        sprint's end, or for accepting or rejecting a scope change, are recorded here
+        too. Newest sprint first, then newest decision; backlog decisions come last.
+
+        Not here: why the baseline changed (``list_baseline_decisions``), changes made
+        or proposed without a reason (``get_sprint_scope_changes``), and retrospective
+        action items. An empty list means nothing was recorded, not that nothing was
+        decided.
+
+        ``truncated: true`` means the log holds more (``total_count``) than were
+        returned; narrow by ``sprint_id``. ``body_truncated: true`` marks a text cut
+        short. The team decides who may read its log, so HTTP 403 means this token's
+        owner may not, and says nothing about what the log holds. Read-only.
+
+        Cite an item's task by ``task.qualified_id`` (``PLAT-T-10``).
+
+        Args:
+            project_id: The project's UUID.
+            sprint_id: Only decisions on tasks now in this sprint. Default: all.
+            limit: How many to return, 1 to 50. Default 20.
+        """
+        _require_uuid("project_id", project_id)
+        if sprint_id is not None:
+            _require_uuid("sprint_id", sprint_id)
+        if not 1 <= limit <= _DECISION_MAX:
+            raise ToolError(f"limit must be between 1 and {_DECISION_MAX}.")
+        return await _list_project_decisions(client, project_id, sprint_id=sprint_id, limit=limit)
 
     @tool()
     async def list_phases(project_id: str) -> dict[str, Any]:

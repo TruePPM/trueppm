@@ -91377,11 +91377,17 @@
                     "name": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "qualified_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "Citable reference (``PLAT-T-10``) that ``GET /resolve/`` accepts back."
                     }
                 },
                 "required": [
                     "id",
-                    "name"
+                    "name",
+                    "qualified_id"
                 ]
             },
             "DecisionsPolicyRead": {

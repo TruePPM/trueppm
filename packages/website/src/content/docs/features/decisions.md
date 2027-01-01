@@ -55,6 +55,11 @@ oversight viewer sees an explanatory message rather than the log. The team contr
 its decisions are shared upward — the switch is enforced on the server, not just hidden in
 the UI.
 
+From 0.5 an AI assistant you connect with your own read-only token will be able to read
+the log too ([`list_project_decisions`](/features/mcp-server/)). It will see what you can
+see and no more: a viewer's assistant is refused until the switch is on, and a project
+closed to agents is not read at all.
+
 This is single-project, team-level consent. Rolling decisions up *across* projects for a
 portfolio view is part of the enterprise edition.
 

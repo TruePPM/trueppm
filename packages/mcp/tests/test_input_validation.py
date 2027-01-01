@@ -76,6 +76,7 @@ _ID_TOOLS: list[tuple[str, dict[str, Any]]] = [
     ("get_schedule_whatif", {"project_id": _UUID, "moves": [{"task_id": _UUID}]}),
     ("get_changeset", {"project_id": _UUID}),
     ("list_baseline_decisions", {"project_id": _UUID}),
+    ("list_project_decisions", {"project_id": _UUID, "sprint_id": _UUID}),
     ("list_phases", {"project_id": _UUID}),
 ]
 
