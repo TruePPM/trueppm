@@ -112,7 +112,7 @@ async function visit(page, step, url, { signedIn = false, landmark = null } = {}
           'FAIL',
           gone
             ? 'the page rendered "This project isn\'t available" instead of the page'
-            : `the "${landmark}" toolbar never appeared; the page did not render`,
+            : `the toolbar named ${landmark} never appeared; the page did not render`,
         );
         return;
       }
@@ -309,7 +309,8 @@ async function main() {
       });
       await visit(page, 'board', `${base}/projects/${projectId}/board`, {
         signedIn: true,
-        landmark: 'Board toolbar',
+        // The redesigned board (default) and the classic board name it differently.
+        landmark: /^Board (controls|toolbar)$/,
       });
       if (process.env.TRUEPPM_SMOKE_ATTACHMENTS !== '1') {
         record('attachment upload / download', 'SKIP', 'writes to the install; set TRUEPPM_SMOKE_ATTACHMENTS=1');
