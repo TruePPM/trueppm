@@ -189,8 +189,8 @@ export function demotedCommands(
  * How many commands the overflow menu holds right now — counted from what it
  * renders, never from `ALWAYS_OVERFLOW`'s length. Group is offered only with
  * edit rights, and Columns and Export only when they have a row to show, so a
- * fixed count would name items a reader cannot find. Expand all, Collapse all
- * and Dependency links are always present on the desktop.
+ * fixed count would name items a reader cannot find. Expand all, Collapse all,
+ * Dependency links and All links and labels are always present on the desktop.
  */
 export function overflowCommandCount(present: {
   group: boolean;
@@ -199,13 +199,13 @@ export function overflowCommandCount(present: {
   demoted: number;
   /** The v1 acts carried into the overflow (#5106), one per row rendered. */
   actions?: number;
-  /** Expand all, Collapse all and Dependency links; absent on the phone list (#5106). */
+  /** The four rows that act on the desktop outline and chart; absent on the phone list (#5106). */
   outlineControls?: boolean;
 }): number {
   return (
     (present.group ? 1 : 0) +
     (present.columns ? 1 : 0) +
-    (present.outlineControls === false ? 0 : 3) +
+    (present.outlineControls === false ? 0 : 4) +
     (present.exportItems ? 1 : 0) +
     present.demoted +
     (present.actions ?? 0)

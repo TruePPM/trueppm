@@ -553,6 +553,12 @@ export interface ChartRenderOptions {
    * dashed critical frame of #4397 stands.
    */
   criticalAtRest?: { nearCriticalDays: number | null } | null;
+  /**
+   * Shell v2 density rules (`resolveDensity`, ADR-1485). Present, the engine thins
+   * links and drops on-bar labels on a crowded chart, unless the reader chose
+   * `showAll`. Absent (v1, the program schedule), everything always draws.
+   */
+  density?: { showAll: boolean } | null;
 }
 
 // Active chart options — swapped by GanttEngineImpl before each paint pass,
@@ -3624,6 +3630,14 @@ function ancestorIdsOf(nodes: Map<string, DepNode>, id: string): ReadonlySet<str
 
 const isFsLink = (l: TaskLink): boolean => l.type !== 'SS' && l.type !== 'FF' && l.type !== 'SF';
 
+/** Whether a row draws a bar an arrow can attach to. */
+export function canAnchorLink(
+  t: Pick<Task, 'start' | 'finish' | 'isSummary' | 'plannedStart' | 'sprintId'>,
+): boolean {
+  if (!t.start || !t.finish) return false;
+  return t.isSummary || Boolean(t.plannedStart) || Boolean(t.sprintId);
+}
+
 /**
  * Arrow-endpoint anchors, canvas-origin.
  *
@@ -3640,8 +3654,7 @@ function buildAnchorNodes(
   const nodes = new Map<string, DepNode>();
   for (let i = 0; i < tasks.length; i++) {
     const t = tasks[i];
-    if (!t.start || !t.finish) continue;
-    if (!t.isSummary && !t.plannedStart && !t.sprintId) continue;
+    if (!canAnchorLink(t)) continue;
     const cx = dateToLeft(t.start, scales);
     // finish is inclusive — arrows attach at the true (exclusive) bar edge (#950).
     const rectRight = dateToRight(t.finish, scales);
@@ -3861,6 +3874,11 @@ interface DepPaintContext {
    */
   isCriticalLink: (link: TaskLink) => boolean;
   /**
+   * Whether the density rules let this link draw at all. Critical links always do,
+   * and so do the chain links the engine passed and the hovered item's chain.
+   */
+  linkDrawn: (link: TaskLink) => boolean;
+  /**
    * Project a cached canvas-origin node into screen space. Called only for tasks
    * touched by a link, so the paint stays O(visible) rather than rebuilding an
    * N-entry map per frame. The projected node is memoized per id for this
@@ -3997,8 +4015,16 @@ export function makeDepPaintContext(
   hoverChain: DepArrowHoverChain | null,
   visibleFirstRow: number,
   visibleLastRow: number,
+  onlyChainLinkIds: ReadonlySet<string> | null = null,
 ): DepPaintContext {
   const { nodes, barByRow, anyDriving } = layout;
+
+  const isCriticalLink = (link: TaskLink): boolean =>
+    _chartOptions.criticalAtRest != null &&
+    nodes.get(link.sourceId)?.isCritical === true &&
+    nodes.get(link.targetId)?.isCritical === true;
+  const inHoverChain = (link: TaskLink): boolean =>
+    hoverChain !== null && arrowRole(link.sourceId, link.targetId, hoverChain) !== 'dim';
 
   const boxesInRows = (lo: number, hi: number, skip?: (id: string) => boolean): RoutingBox[] => {
     const out: RoutingBox[] = [];
@@ -4045,10 +4071,12 @@ export function makeDepPaintContext(
     selectedTaskIds,
     hoverChain,
     effectiveDriving: (link) => !anyDriving || link.isDriving === true,
-    isCriticalLink: (link) =>
-      _chartOptions.criticalAtRest != null &&
-      nodes.get(link.sourceId)?.isCritical === true &&
-      nodes.get(link.targetId)?.isCritical === true,
+    isCriticalLink,
+    linkDrawn: (link) =>
+      onlyChainLinkIds === null ||
+      onlyChainLinkIds.has(link.id) ||
+      isCriticalLink(link) ||
+      inHoverChain(link),
     getScreen: (id) => {
       const cached = screenCache.get(id);
       if (cached) return cached;
@@ -4305,7 +4333,9 @@ function collectFSPaths(
     _lastFSGroupsEvaluated++;
     const tgt = pc.getScreen(targetId);
     if (!tgt) continue;
-    collectFSGroup(pc, targetId, tgt, group, pendingPaths, pendingJunctions);
+    const drawn = group.filter(pc.linkDrawn);
+    if (drawn.length === 0) continue;
+    collectFSGroup(pc, targetId, tgt, drawn, pendingPaths, pendingJunctions);
   }
 }
 
@@ -4397,6 +4427,7 @@ function collectNonFSPaths(
     const rowMin = Math.min(srcNode.rowIndex, tgtNode.rowIndex);
     const rowMax = Math.max(srcNode.rowIndex, tgtNode.rowIndex);
     if (rowMax < lo || rowMin > hi) continue;
+    if (!pc.linkDrawn(link)) continue;
 
     const src = pc.getScreen(link.sourceId);
     const tgt = pc.getScreen(link.targetId);
@@ -4475,6 +4506,7 @@ export function paintDependencyLayout(
   selectedTaskIds: ReadonlySet<string> = EMPTY_SELECTION,
   hoverChain: DepArrowHoverChain | null = null,
   visibleRowRange?: { firstRow: number; lastRow: number },
+  onlyChainLinkIds: ReadonlySet<string> | null = null,
 ): void {
   // #4087: reset every per-frame test-only counter before the `empty` early
   // return, not after — an empty-layout frame (e.g. every link just got
@@ -4497,6 +4529,7 @@ export function paintDependencyLayout(
     hoverChain,
     visibleFirstRow,
     visibleLastRow,
+    onlyChainLinkIds,
   );
 
   // PHASE 1 — collect every drawable path without stroking. The collect-then-draw
@@ -4525,6 +4558,12 @@ export function paintDependencyLayout(
   // Captured right after collection, before hop detection/stroking add nothing
   // further to either array.
   _lastPendingPathCount = pendingPaths.length;
+  // Critical links (L5) paint over the others (L4). The sort is stable, and without
+  // `criticalAtRest` no path is critical, so v1's order does not change.
+  if (_chartOptions.criticalAtRest) {
+    const layer = (p: PendingPath): number => (p.stroke === _palette.barCritical ? 1 : 0);
+    pendingPaths.sort((a, b) => layer(a) - layer(b));
+  }
   _lastPendingJunctionCount = pendingJunctions.length;
   collectLabelKeepouts(pendingPaths, scrollTop);
 

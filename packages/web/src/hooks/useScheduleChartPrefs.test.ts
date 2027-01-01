@@ -20,6 +20,7 @@ describe('useScheduleChartPrefs (#2097, per-view placement #2107)', () => {
     const { result } = renderHook(() => useScheduleChartPrefs());
     expect(result.current.prefs).toEqual({
       baselineBarsVisible: true,
+      showAllAtAnyDensity: false,
       dependencyLinesVisible: true,
       taskNamePlacementByView: { grid: 'hidden', timeline: 'hidden' },
       progressPillsVisible: true,
@@ -191,6 +192,7 @@ describe('hiddenChartCountForView (#2107)', () => {
     progressPillsVisible: true,
     sprintBandsVisible: true,
     baselineBarsVisible: true,
+    showAllAtAnyDensity: false,
   };
 
   it('counts hidden baseline ghost bars only when a baseline is active (#3821)', () => {

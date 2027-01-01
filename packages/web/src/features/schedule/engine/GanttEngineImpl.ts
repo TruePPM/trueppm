@@ -72,6 +72,7 @@ import {
   drawScheduleVarianceBadge,
 } from './GanttRenderer';
 import type { BaselineDates, ChartRenderOptions, DependencyLayout } from './GanttRenderer';
+import { resolveDensity, selectionChainLinkIds, type DensityRules } from './ganttLayers';
 import type { CadenceSegment, SprintBand } from '../sprintBands';
 import type { RowMode } from '../deliveryModePresentation';
 import { CHART_HEADER_HEIGHT, subscribeCadenceRail } from '../scheduleConstants';
@@ -179,6 +180,11 @@ export class GanttEngineImpl implements GanttEngine {
   private _viewportWidth = 0;
   private _viewportHeight = 0;
   private _selectedTaskIds: Set<string> = new Set();
+  private _chainCache: {
+    links: readonly TaskLink[];
+    selected: ReadonlySet<string>;
+    ids: ReadonlySet<string>;
+  } | null = null;
   // Hover chain — set from the React side (#475). When non-null, the canvas
   // dims out-of-chain bars (globalAlpha 0.25) and recolors in-chain dep
   // arrows (predecessor chain blue, successor chain green). React owns the
@@ -1479,6 +1485,35 @@ export class GanttEngineImpl implements GanttEngine {
   // Private — Paint: bars
   // ---------------------------------------------------------------------------
 
+  /** The chain links drawn while L4 is thinned, cached until the links or selection change. */
+  private _chainLinkIds(): ReadonlySet<string> {
+    const cached = this._chainCache;
+    if (cached?.links === this._links && cached.selected === this._selectedTaskIds) {
+      return cached.ids;
+    }
+    const ids = selectionChainLinkIds(this._links, this._selectedTaskIds);
+    this._chainCache = { links: this._links, selected: this._selectedTaskIds, ids };
+    return ids;
+  }
+
+  /** What the density rules take off this frame; nothing when the host sets no density. */
+  private _density(): DensityRules {
+    const density = this._chartOptions.density;
+    const zoom = this.pxPerDay;
+    if (!density || zoom === null) return { linksReduced: false, labelsOff: false };
+    return resolveDensity({
+      rows: this._tasks.length,
+      pxPerDay: zoom,
+      showAll: density.showAll,
+    });
+  }
+
+  /** The chart options as this frame draws them: the reader's, less the labels density drops. */
+  private _paintedChartOptions(density: DensityRules = this._density()): ChartRenderOptions {
+    if (!density.labelsOff) return this._chartOptions;
+    return { ...this._chartOptions, taskNamePlacement: 'hidden', showProgressPills: false };
+  }
+
   private _paintAllBars(): void {
     const ctx = this._barsCtx;
     const w = this._viewportWidth;
@@ -1486,7 +1521,8 @@ export class GanttEngineImpl implements GanttEngine {
 
     // Apply Chart menu toggles (name placement / progress pills) for this pass —
     // the bars layer reads them from module state, same as the palette (#2097).
-    setRendererChartOptions(this._chartOptions);
+    const density = this._density();
+    setRendererChartOptions(this._paintedChartOptions(density));
     setRendererRowModes(this._rowModes);
 
     ctx.clearRect(0, 0, w, h);
@@ -1528,6 +1564,7 @@ export class GanttEngineImpl implements GanttEngine {
       this._selectedTaskIds,
       this._hoverChain,
       { firstRow, lastRow },
+      density.linksReduced ? this._chainLinkIds() : null,
     );
 
     for (let i = firstRow; i <= lastRow; i++) {
@@ -1625,7 +1662,7 @@ export class GanttEngineImpl implements GanttEngine {
 
   private _paintRow(rowIndex: number): void {
     setRendererColorMode(this._isDark, this._forcedColors);
-    setRendererChartOptions(this._chartOptions);
+    setRendererChartOptions(this._paintedChartOptions());
     setRendererRowModes(this._rowModes);
     if (!this._scales) return;
     const ctx = this._barsCtx;

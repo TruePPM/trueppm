@@ -3,7 +3,9 @@ import { Tooltip } from '@/components/Tooltip';
 import type { DeliveryMode } from '@/types';
 import { deliveryModeLabel, modePresentation, type RowMode } from '../deliveryModePresentation';
 import { COLOR, COLOR_DARK } from '../engine/GanttRenderer';
+import { LABELS_MAX_ROWS, LINKS_MAX_ROWS } from '../engine/ganttLayers';
 import { SprintBandSwatch } from '../ScheduleLegend';
+import { densityPhrase, type DensityDisclosure } from '../useScheduleDensity';
 
 /**
  * The shell v2 Schedule legend (#4796): persistent, never folded, never behind a
@@ -90,6 +92,8 @@ export interface ScheduleLegendV2Props {
   /** The project's word for a sprint ("Sprint"), while its windows are painted behind the bars. */
   sprintWindowWord?: string | null;
   /** What a blank Mode cell stands for, and the other modes this plan contains. */
+  /** What the chart is not drawing because it is crowded or zoomed out; null when nothing. */
+  density?: DensityDisclosure | null;
   modes?: {
     defaultMode: DeliveryMode;
     present: RowMode[];
@@ -97,6 +101,12 @@ export interface ScheduleLegendV2Props {
     blankShown?: boolean;
   };
 }
+
+/** Says when the rules apply, and the way out. The numbers are `ganttLayers.ts`'s. */
+const DENSITY_HELP =
+  `Above ${LINKS_MAX_ROWS} rows, or zoomed out from Day, only critical links and the selected ` +
+  `item's links are drawn. Above ${LABELS_MAX_ROWS} rows, bar labels are off. ` +
+  'To draw everything, turn on All links and labels in the More menu.';
 
 const MODE_ENTRY_CLASS =
   'min-h-6 shrink-0 whitespace-nowrap rounded-chip focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1';
@@ -146,6 +156,7 @@ export function ScheduleLegendV2({
   baselineLabel,
   baselineSlipShown = false,
   sprintWindowWord,
+  density,
   modes,
 }: ScheduleLegendV2Props) {
   const entries = LEGEND_ENTRIES.filter(
@@ -187,6 +198,15 @@ export function ScheduleLegendV2({
             <SprintBandSwatch />
           </span>
           <span>{sprintWindowWord} window</span>
+        </li>
+      )}
+      {density && (
+        <li data-legend="density" className="flex shrink-0 items-center">
+          <Tooltip content={DENSITY_HELP}>
+            <button type="button" className={MODE_ENTRY_CLASS}>
+              {densityPhrase(density)}
+            </button>
+          </Tooltip>
         </li>
       )}
       {modes && <ModeEntries {...modes} />}

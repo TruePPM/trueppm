@@ -116,3 +116,25 @@ describe('ScheduleLegendV2 baseline slip (#5065)', () => {
     expect(screen.getByRole('button', { name: 'Milestone' })).toBeInTheDocument();
   });
 });
+
+describe('ScheduleLegendV2 density entry (ADR-1485)', () => {
+  it('says what is not drawn, and how to draw it', async () => {
+    render(
+      <ScheduleLegendV2
+        placement="bar"
+        baselineShown={false}
+        density={{ hiddenLinks: 12, labelsOff: true }}
+      />,
+    );
+    const entry = screen.getByRole('button', { name: '12 links not drawn · Bar labels off' });
+    await userEvent.hover(entry);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'turn on All links and labels in the More menu',
+    );
+  });
+
+  it('has no density entry while everything is drawn', () => {
+    render(<ScheduleLegendV2 placement="bar" baselineShown={false} density={null} />);
+    expect(document.querySelector('[data-legend="density"]')).toBeNull();
+  });
+});

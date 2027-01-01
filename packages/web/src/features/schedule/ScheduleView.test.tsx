@@ -259,6 +259,7 @@ vi.mock('@/components/Toast', () => ({
 
 // Fake canvas engine handed to onEngineReady by the CanvasScheduleTimeline stub.
 const fakeEngine = {
+  selectedTaskIds: new Set<string>(),
   on: vi.fn(() => vi.fn()),
   setHoverChain: vi.fn(),
   setFilterHighlight: vi.fn(),

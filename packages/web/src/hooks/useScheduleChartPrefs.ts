@@ -58,6 +58,11 @@ export interface ScheduleChartPrefs {
    * comparison the capture was done for.
    */
   baselineBarsVisible: boolean;
+  /**
+   * Draw every link and on-bar label however crowded the chart is, overriding the
+   * shell v2 density rules (ADR-1485). Default OFF.
+   */
+  showAllAtAnyDensity: boolean;
 }
 
 // Defaults (#2107, revised #2422, revised again #2960): both views hide the
@@ -76,6 +81,7 @@ const DEFAULT_PREFS: ScheduleChartPrefs = {
   progressPillsVisible: true,
   sprintBandsVisible: true,
   baselineBarsVisible: true,
+  showAllAtAnyDensity: false,
 };
 
 function defaults(): ScheduleChartPrefs {
@@ -144,6 +150,7 @@ function loadPrefs(): ScheduleChartPrefs {
         typeof parsed.baselineBarsVisible === 'boolean'
           ? parsed.baselineBarsVisible
           : DEFAULT_PREFS.baselineBarsVisible,
+      showAllAtAnyDensity: parsed.showAllAtAnyDensity === true,
     };
   } catch {
     return defaults();
@@ -213,6 +220,7 @@ export interface UseScheduleChartPrefs {
   setProgressPillsVisible: (v: boolean) => void;
   setSprintBandsVisible: (v: boolean) => void;
   setBaselineBarsVisible: (v: boolean) => void;
+  setShowAllAtAnyDensity: (v: boolean) => void;
 }
 
 /**
@@ -266,8 +274,14 @@ export function useScheduleChartPrefs(): UseScheduleChartPrefs {
     [persist],
   );
 
+  const setShowAllAtAnyDensity = useCallback(
+    (v: boolean) => setPrefs((prev) => persist({ ...prev, showAllAtAnyDensity: v })),
+    [persist],
+  );
+
   return {
     prefs,
+    setShowAllAtAnyDensity,
     setBaselineBarsVisible,
     setDependencyLinesVisible,
     setTaskNamePlacement,

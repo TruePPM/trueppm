@@ -357,6 +357,9 @@ export interface ScheduleToolbarV2Props {
   foldDisabled?: boolean;
   dependencyLinesShown: boolean;
   onToggleDependencyLines: () => void;
+  /** Draw every link and on-bar label however crowded the chart is. */
+  showAllAtAnyDensity: boolean;
+  onToggleShowAll: () => void;
   exportItems: { label: string; onSelect: () => void; disabled?: boolean }[];
   /** Rendered in the bar while the ladder keeps it there. */
   legend: (placement: 'bar') => ReactNode;
@@ -529,6 +532,12 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
       label: 'Dependency links',
       checked: props.dependencyLinesShown,
       onSelect: props.onToggleDependencyLines,
+    },
+    {
+      kind: 'checkbox',
+      label: 'All links and labels',
+      checked: props.showAllAtAnyDensity,
+      onSelect: props.onToggleShowAll,
     },
   ];
   const columns = props.phone ? [] : props.columns;

@@ -63,6 +63,7 @@ import { ancestorIdsOf } from './unscheduledSelection';
 import type { GanttEngine, GanttScaleData } from './engine';
 import { dateToLeft, leftToDate, milestoneX, ZOOM_CONFIGS, ZOOM_STEP_FACTOR } from './engine';
 import { computeInitialFraming, type RowBar } from './scheduleUtils';
+import { densityPhrase, useScheduleDensity } from './useScheduleDensity';
 import {
   resolveOutlineInsertReserve,
   resolveOutlineLeftReserve,
@@ -1542,6 +1543,7 @@ export function ScheduleView() {
     setProgressPillsVisible,
     setSprintBandsVisible,
     setBaselineBarsVisible,
+    setShowAllAtAnyDensity,
   } = useScheduleChartPrefs();
 
   // Ghost bars need a baseline to draw (#3821, #5609). The menu item follows
@@ -2057,9 +2059,11 @@ export function ScheduleView() {
       criticalAtRest: shellV2
         ? { nearCriticalDays: projectDetail?.effective_near_critical_threshold_days ?? null }
         : null,
+      density: shellV2 ? { showAll: chartPrefs.showAllAtAnyDensity } : null,
     }),
     [
       shellV2,
+      chartPrefs.showAllAtAnyDensity,
       projectDetail?.effective_near_critical_threshold_days,
       activeNamePlacement,
       chartPrefs.progressPillsVisible,
@@ -2212,6 +2216,15 @@ export function ScheduleView() {
   // Reactive scales — updated via scales-change so totalCanvasWidth stays in sync
   // when setTasks rebuilds the scale after a project switch or task edit (issue #96).
   const [scheduleScales, setScheduleScales] = useState<GanttScaleData | null>(null);
+  const density = useScheduleDensity({
+    enabled: shellV2,
+    engine,
+    tasks: visibleTasks,
+    links,
+    scales: scheduleScales,
+    showAll: chartPrefs.showAllAtAnyDensity,
+    chart: chartOptions,
+  });
   // Fetched HERE, ahead of `useColumnWidths` and of the two preview hooks far
   // below, because three things need it and the earliest wins: the float
   // columns' default visibility is methodology-dependent (#3344) and a hook
@@ -5520,7 +5533,7 @@ export function ScheduleView() {
                   )
               : undefined
           }
-          readoutsKey={`${hasEditRights}|${authorMode.mode}|${modeWord}|${activeBaselineName}|${dependenciesReadOnly}|${trailEntries.length}`}
+          readoutsKey={`${hasEditRights}|${authorMode.mode}|${modeWord}|${activeBaselineName}|${dependenciesReadOnly}|${trailEntries.length}|${densityPhrase(density)}`}
           insertTarget={isMobile ? undefined : insertTarget}
           moreButtonRef={displayTriggerRef}
           onFit={() => engine?.fitToProject()}
@@ -5570,6 +5583,8 @@ export function ScheduleView() {
           onToggleDependencyLines={() =>
             setDependencyLinesVisible(!chartPrefs.dependencyLinesVisible)
           }
+          showAllAtAnyDensity={chartPrefs.showAllAtAnyDensity}
+          onToggleShowAll={() => setShowAllAtAnyDensity(!chartPrefs.showAllAtAnyDensity)}
           exportItems={[
             {
               label: exportBlocked ? `Export PDF… (${exportBlocked.short})` : 'Export PDF…',
@@ -5598,6 +5613,7 @@ export function ScheduleView() {
               baselineLabel={baselineLabel}
               baselineSlipShown={baselineSlipShown}
               sprintWindowWord={sprintWindowsDrawn ? itl.singular : null}
+              density={density}
               modes={columnLegendModes}
             />
           )}

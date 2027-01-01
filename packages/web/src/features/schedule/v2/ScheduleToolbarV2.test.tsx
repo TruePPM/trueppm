@@ -72,6 +72,8 @@ function props(over: Partial<ScheduleToolbarV2Props> = {}): ScheduleToolbarV2Pro
     onAddTask: vi.fn(),
     createPending: false,
     onToday: vi.fn(),
+    showAllAtAnyDensity: false,
+    onToggleShowAll: vi.fn(),
     baselineAvailable: true,
     baselineShown: false,
     baselineBarsDrawn: false,
@@ -106,7 +108,7 @@ describe('ScheduleToolbarV2 (#4796)', () => {
     );
     // Critical is a filter key now, not a second control beside the filter.
     expect(screen.queryByRole('button', { name: 'Critical only' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'More schedule actions, 6 items' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'More schedule actions, 7 items' })).toHaveAttribute(
       'aria-haspopup',
       'menu',
     );
@@ -130,7 +132,7 @@ describe('ScheduleToolbarV2 (#4796)', () => {
     expect(document.activeElement).toHaveTextContent('Zoom');
     expect(stops()).toHaveLength(1);
     fireEvent.keyDown(document.activeElement!, { key: 'End' });
-    expect(document.activeElement).toHaveAccessibleName('More schedule actions, 6 items');
+    expect(document.activeElement).toHaveAccessibleName('More schedule actions, 7 items');
     fireEvent.keyDown(document.activeElement!, { key: 'Home' });
     expect(document.activeElement).toBe(filter);
   });
@@ -138,9 +140,9 @@ describe('ScheduleToolbarV2 (#4796)', () => {
   it('opens the overflow menu, moves focus into it, and Escape returns focus', () => {
     const p = props();
     render(<ScheduleToolbarV2 {...p} />);
-    const trigger = screen.getByRole('button', { name: 'More schedule actions, 6 items' });
+    const trigger = screen.getByRole('button', { name: 'More schedule actions, 7 items' });
     fireEvent.click(trigger);
-    const menu = screen.getByRole('menu', { name: 'More schedule actions, 6 items' });
+    const menu = screen.getByRole('menu', { name: 'More schedule actions, 7 items' });
     expect(menu).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Group' })).toHaveAttribute(
       'aria-disabled',
@@ -158,7 +160,7 @@ describe('ScheduleToolbarV2 (#4796)', () => {
   it('runs a menu item and closes', () => {
     const p = props();
     render(<ScheduleToolbarV2 {...p} />);
-    fireEvent.click(screen.getByRole('button', { name: 'More schedule actions, 6 items' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More schedule actions, 7 items' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Expand all' }));
     expect(p.onExpandAll).toHaveBeenCalledOnce();
     expect(screen.queryByRole('menu')).toBeNull();
@@ -186,15 +188,17 @@ describe('ScheduleToolbarV2 (#4796)', () => {
 
   it('counts only the commands it renders: no Group for a reader without edit rights', () => {
     render(<ScheduleToolbarV2 {...props({ onGroup: undefined, canAddTask: false })} />);
-    const trigger = screen.getByRole('button', { name: 'More schedule actions, 5 items' });
+    const trigger = screen.getByRole('button', { name: 'More schedule actions, 6 items' });
     fireEvent.click(trigger);
-    const menu = screen.getByRole('menu', { name: 'More schedule actions, 5 items' });
+    const menu = screen.getByRole('menu', { name: 'More schedule actions, 6 items' });
     expect(menu).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Group' })).toBeNull();
-    // The five it names: Columns, Expand all, Collapse all, Dependency links, Export.
+    // The six it names: Columns, Expand all, Collapse all, Dependency links,
+    // All links and labels, Export.
     expect(screen.getByRole('menuitemcheckbox', { name: 'Owner' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Expand all' })).toBeInTheDocument();
     expect(screen.getByRole('menuitemcheckbox', { name: 'Dependency links' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitemcheckbox', { name: 'All links and labels' })).not.toBeChecked();
     expect(screen.getByRole('menuitem', { name: 'Export PDF…' })).toBeInTheDocument();
   });
 
@@ -317,7 +321,7 @@ describe('ScheduleToolbarV2 v1 action parity and phone (#5106)', () => {
     );
     // 6 base commands + 2 structure extras + 2 section items.
     expect(
-      screen.getByRole('button', { name: 'More schedule actions, 10 items' }),
+      screen.getByRole('button', { name: 'More schedule actions, 11 items' }),
     ).toBeInTheDocument();
     open();
     const names = screen.getAllByRole('menuitem').map((el) => el.textContent);

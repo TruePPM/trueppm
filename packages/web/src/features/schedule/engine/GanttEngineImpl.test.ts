@@ -40,6 +40,8 @@ import {
   drawBaselineMilestoneGhost,
   prepareDependencyLayout,
   SPRINT_BAND_FADE_MS,
+  getLastPendingPathCount,
+  getRendererChartOptions,
 } from './GanttRenderer';
 import type { CadenceSegment, SprintBand } from '../sprintBands';
 
@@ -3021,5 +3023,86 @@ describe('GanttEngineImpl — touch tap (#481)', () => {
     t.internals._onPointerDown(ptr({ clientX: t.barX, clientY: y }));
     t.internals._onPointerUp(ptr({ clientX: t.barX, clientY: y }));
     expect(t.taps).not.toHaveBeenCalled();
+  });
+});
+
+describe('GanttEngineImpl — density rules (ADR-1485)', () => {
+  const OPTS = {
+    taskNamePlacement: 'next' as const,
+    showProgressPills: true,
+    showSprintBands: true,
+    criticalAtRest: { nearCriticalDays: 2 },
+  };
+  const link = (sourceId: string, targetId: string) => ({
+    id: `${sourceId}>${targetId}`,
+    sourceId,
+    targetId,
+    type: 'FS' as const,
+    lag: 0,
+    isCritical: false,
+  });
+
+  /** Rows 0 and 1 are critical; 2 to 5 chain on; the rest pad the outline. */
+  function paint(opts: {
+    rows: number;
+    zoom: 'day' | 'week';
+    density?: { showAll: boolean } | null;
+    select?: string;
+  }) {
+    const { engine, flushFrame, barsCtx } = setup({ initialZoom: opts.zoom });
+    engine.setChartOptions({ ...OPTS, density: opts.density });
+    engine.setTasks(
+      Array.from({ length: opts.rows }, (_, i) => ({
+        ...makeTask(`t${i}`, '2026-04-01', '2026-04-01'),
+        plannedStart: '2026-04-01',
+        isCritical: i < 2,
+      })),
+    );
+    engine.setLinks([
+      link('t0', 't1'),
+      link('t1', 't2'),
+      link('t2', 't3'),
+      link('t3', 't4'),
+      link('t4', 't5'),
+    ]);
+    if (opts.select) engine.selectTask(opts.select);
+    // The arrow cull reads the canvas size, which jsdom leaves at 0.
+    barsCtx.canvas.width = 1400;
+    barsCtx.canvas.height = 800;
+    flushFrame();
+    const painted = { links: getLastPendingPathCount(), options: getRendererChartOptions() };
+    engine.destroy();
+    return painted;
+  }
+  const on = { showAll: false };
+
+  it('draws every link at 150 rows and only critical ones at 151', () => {
+    expect(paint({ rows: 150, zoom: 'day', density: on }).links).toBe(5);
+    expect(paint({ rows: 151, zoom: 'day', density: on }).links).toBe(1);
+  });
+
+  it('draws every link at Day zoom (40 px per day) and only critical ones at Week', () => {
+    expect(paint({ rows: 10, zoom: 'day', density: on }).links).toBe(5);
+    expect(paint({ rows: 10, zoom: 'week', density: on }).links).toBe(1);
+  });
+
+  it("adds the selected item's chain: two links up, one down", () => {
+    // t4's chain is t2>t3, t3>t4 and t4>t5; t0>t1 is the critical link.
+    expect(paint({ rows: 151, zoom: 'day', density: on, select: 't4' }).links).toBe(4);
+  });
+
+  it('drops on-bar names and progress labels at 401 rows, not at 400', () => {
+    const at400 = paint({ rows: 400, zoom: 'day', density: on }).options;
+    expect(at400).toMatchObject({ taskNamePlacement: 'next', showProgressPills: true });
+    const at401 = paint({ rows: 401, zoom: 'day', density: on }).options;
+    expect(at401).toMatchObject({ taskNamePlacement: 'hidden', showProgressPills: false });
+  });
+
+  it('draws everything with the override, and on a host that sets no density', () => {
+    for (const density of [{ showAll: true }, null, undefined]) {
+      const { links, options } = paint({ rows: 401, zoom: 'week', density });
+      expect(links).toBe(5);
+      expect(options.taskNamePlacement).toBe('next');
+    }
   });
 });
