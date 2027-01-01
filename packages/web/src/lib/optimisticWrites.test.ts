@@ -95,7 +95,7 @@ describe('beginRowWrite with overlapping writes', () => {
     const a = move('A');
     beginRowWrite<Row>(qc, KEY, 't1', { start: 'd5' }).commit();
     move('B', 't2').commit();
-    qc.setQueryData<Row[]>(KEY, (old) => [...(old ?? []), { id: 't3', status: 'N', start: 'd0' }]);
+    qc.setQueryData<Row[]>(KEY, (old) => old && [...old, { id: 't3', status: 'N', start: 'd0' }]);
     a.rollback();
     expect(row()).toEqual({ id: 't1', status: 'TODO', start: 'd5' });
     expect(row('t2')?.status).toBe('B');
