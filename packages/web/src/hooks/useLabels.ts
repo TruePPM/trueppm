@@ -145,6 +145,11 @@ interface LabelContext {
   write: OptimisticWrite;
 }
 
+/** The server's pill order: palette position, then name. */
+function sortsAfter(a: TaskLabel, b: TaskLabel): boolean {
+  return ((a.position ?? 0) - (b.position ?? 0) || a.name.localeCompare(b.name)) > 0;
+}
+
 /**
  * Optimistic cache edit: add `label` to `taskId`'s pills (de-duped by id), leaving
  * every other task untouched. Extracted from the mutation `onMutate` so the
@@ -154,12 +159,13 @@ function addLabelToTasks(
   tasks: Task[] | undefined,
   taskId: string,
   label: TaskLabel,
-  at: number,
+  ordered: boolean,
 ): Task[] | undefined {
   return tasks?.map((t) => {
     if (t.id !== taskId) return t;
     const labels = (t.labels ?? []).filter((l) => l.id !== label.id);
-    labels.splice(at, 0, label);
+    const next = ordered ? labels.findIndex((l) => sortsAfter(l, label)) : -1;
+    labels.splice(next < 0 ? labels.length : next, 0, label);
     return { ...t, labels };
   });
 }
@@ -191,9 +197,9 @@ function beginLabelWrite(
 ): OptimisticWrite {
   const key = tasksKey(projectId);
   const field = `label:${labelId}`;
-  // A detached pill and its place, so a refused detach can put it back.
+  // The detached pill, so a refused detach can put it back. Its place comes from the
+  // server's order, not an index: a second detach in flight has already shifted those.
   let known = label;
-  let at = Number.MAX_SAFE_INTEGER;
   return beginOptimisticWrite<Record<string, unknown>>(
     qc,
     {
@@ -203,16 +209,13 @@ function beginLabelWrite(
         const task = qc.getQueryData<Task[]>(key)?.find((t) => t.id === taskId);
         if (!task) return undefined;
         const index = (task.labels ?? []).findIndex((l) => l.id === labelId);
-        if (index >= 0 && !label) {
-          known = task.labels?.[index] ?? null;
-          at = index;
-        }
+        if (index >= 0 && !label) known = task.labels?.[index] ?? null;
         return { [field]: index >= 0 };
       },
       write: (patch) =>
         qc.setQueryData<Task[]>(key, (old) =>
           patch[field] && known
-            ? addLabelToTasks(old, taskId, known, at)
+            ? addLabelToTasks(old, taskId, known, label === null)
             : removeLabelFromTasks(old, taskId, labelId),
         ),
     },

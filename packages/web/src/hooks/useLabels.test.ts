@@ -12,7 +12,7 @@
  *    the target task, de-duping by label id — and roll the whole list back when
  *    the write fails.
  */
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement, type ReactNode } from 'react';
@@ -72,8 +72,9 @@ function makeTask(overrides: Partial<Task> = {}): Task {
   };
 }
 
-const RED: TaskLabel = { id: 'l-red', name: 'Red', color: '#DC2626' };
-const BLUE: TaskLabel = { id: 'l-blue', name: 'Blue', color: '#0EA5E9' };
+const RED: TaskLabel = { id: 'l-red', name: 'Red', color: '#DC2626', position: 0 };
+const BLUE: TaskLabel = { id: 'l-blue', name: 'Blue', color: '#0EA5E9', position: 1 };
+const GREEN: TaskLabel = { id: 'l-green', name: 'Green', color: '#16A34A', position: 2 };
 
 beforeEach(() => {
   getMock.mockReset();
@@ -302,7 +303,7 @@ describe('useAttachLabel', () => {
     ]);
   });
 
-  it('rolls the whole task list back when the attach fails', async () => {
+  it('removes the refused pill when the attach fails', async () => {
     postMock.mockRejectedValue(new Error('500'));
     const qc = freshClient();
     const before = [makeTask({ id: 't1', labels: [] }), makeTask({ id: 't2', labels: [BLUE] })];
@@ -355,7 +356,7 @@ describe('useDetachLabel', () => {
     expect(qc.getQueryData<Task[]>(TASKS_KEY)?.[0].labels).toEqual([]);
   });
 
-  it('rolls the whole task list back when the detach fails', async () => {
+  it('puts the pill back in place when the detach fails', async () => {
     deleteMock.mockRejectedValue(new Error('500'));
     const qc = freshClient();
     const before = [makeTask({ id: 't1', labels: [RED, BLUE] })];
@@ -380,6 +381,89 @@ describe('useDetachLabel', () => {
     const { result } = renderHook(() => useDetachLabel(PROJECT), { wrapper: makeWrapper(qc) });
     await result.current.mutateAsync({ taskId: 't1', labelId: RED.id });
     await waitFor(() => expect(qc.getQueryState(TASKS_KEY)?.isInvalidated).toBe(true));
+  });
+});
+
+describe('overlapping label writes', () => {
+  const pills = (qc: QueryClient) =>
+    qc.getQueryData<Task[]>(TASKS_KEY)?.[0].labels?.map((l) => l.name);
+
+  /** A request held open until the test refuses it. */
+  function held() {
+    let refuse: () => void = () => {};
+    const promise = new Promise((_resolve, reject) => {
+      refuse = () => reject(new Error('500'));
+    });
+    return { promise, refuse };
+  }
+
+  /** Start two writes, then refuse them in the order given. */
+  async function refuseBoth(
+    start: (() => Promise<unknown>)[],
+    requests: ReturnType<typeof held>[],
+    order: number[],
+  ) {
+    const runs: Promise<unknown>[] = [];
+    for (const [i, run] of start.entries()) {
+      runs.push(run().catch(() => undefined));
+      const mocks = () => postMock.mock.calls.length + deleteMock.mock.calls.length;
+      await waitFor(() => expect(mocks()).toBe(i + 1));
+    }
+    for (const i of order) {
+      requests[i].refuse();
+      await act(async () => {
+        await runs[i];
+      });
+    }
+  }
+
+  beforeEach(() => {
+    postMock.mockReset();
+    deleteMock.mockReset();
+  });
+
+  it.each([
+    ['detach first', [0, 1]],
+    ['attach first', [1, 0]],
+  ])('restores the pills when a detach and an attach are refused, %s', async (_name, order) => {
+    const requests = [held(), held()];
+    deleteMock.mockReturnValueOnce(requests[0].promise);
+    postMock.mockReturnValueOnce(requests[1].promise);
+    const qc = freshClient();
+    qc.setQueryData(TASKS_KEY, [makeTask({ id: 't1', labels: [RED, BLUE] })]);
+    const { result } = renderHook(
+      () => ({ detach: useDetachLabel(PROJECT), attach: useAttachLabel(PROJECT) }),
+      { wrapper: makeWrapper(qc) },
+    );
+    await refuseBoth(
+      [
+        () => result.current.detach.mutateAsync({ taskId: 't1', labelId: RED.id }),
+        () => result.current.attach.mutateAsync({ taskId: 't1', label: GREEN }),
+      ],
+      requests,
+      order,
+    );
+    expect(pills(qc)).toEqual(['Red', 'Blue']);
+  });
+
+  it.each([
+    ['older first', [0, 1]],
+    ['newer first', [1, 0]],
+  ])('keeps the pill order when two detaches are refused, %s', async (_name, order) => {
+    const requests = [held(), held()];
+    deleteMock.mockReturnValueOnce(requests[0].promise).mockReturnValueOnce(requests[1].promise);
+    const qc = freshClient();
+    qc.setQueryData(TASKS_KEY, [makeTask({ id: 't1', labels: [RED, BLUE, GREEN] })]);
+    const { result } = renderHook(() => useDetachLabel(PROJECT), { wrapper: makeWrapper(qc) });
+    await refuseBoth(
+      [
+        () => result.current.mutateAsync({ taskId: 't1', labelId: RED.id }),
+        () => result.current.mutateAsync({ taskId: 't1', labelId: BLUE.id }),
+      ],
+      requests,
+      order,
+    );
+    expect(pills(qc)).toEqual(['Red', 'Blue', 'Green']);
   });
 });
 

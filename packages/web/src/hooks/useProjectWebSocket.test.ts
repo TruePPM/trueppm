@@ -660,6 +660,8 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
     'dependency_deleted',
     'dependency_accepted',
     'dependency_bulk_created',
+    'tasks_restructured',
+    'tasks_bulk_mutated',
   ])('re-reads the header forecasts on %s, which may move no date', (eventType) => {
     const keys = ['forecast', 'sprint-forecast'].map((read) => ['project', 'proj-1', read]);
     for (const key of keys) qc.setQueryData(key, {});

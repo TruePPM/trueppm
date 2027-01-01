@@ -120,6 +120,21 @@ describe('beginRowWrite with overlapping writes', () => {
     expect(qc.getQueryData<Row[]>(KEY)?.map((r) => r.id)).toEqual(['t2']);
   });
 
+  it('refetches when an accepted write settles after a refused one', () => {
+    const { qc, move } = setup();
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    const a = move('A');
+    const b = move('B');
+    a.rollback();
+    expect(spy).not.toHaveBeenCalled();
+    b.commit();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith({ queryKey: KEY });
+    // The refusal is spent: a later accepted write owes no refetch.
+    move('C').commit();
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
   it('refetches only once the last in-flight write has settled', () => {
     const { qc, move } = setup();
     const spy = vi.spyOn(qc, 'invalidateQueries');

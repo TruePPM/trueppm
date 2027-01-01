@@ -1,4 +1,4 @@
-import { reinsertRows } from '@/lib/optimisticWrites';
+import { beginRowRemoval } from '@/lib/optimisticWrites';
 import { refusedOffline, whenOnline } from '@/lib/offlineUndo';
 import { useCallback, useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -75,7 +75,7 @@ async function sendDelete(projectId: string, targets: DeleteTarget[]): Promise<D
 }
 
 /** `ids` and everything under them, by the parent links the views draw from. */
-function withDescendants(tasks: Task[], ids: Iterable<string>): Set<string> {
+function withDescendants(tasks: readonly Task[], ids: Iterable<string>): Set<string> {
   const gone = new Set(ids);
   let grew = true;
   while (grew) {
@@ -126,27 +126,16 @@ export function useTaskDelete(projectId: string | null) {
       sendDelete(project, targets),
     onMutate: async ({ project, targets }) => {
       await queryClient.cancelQueries({ queryKey: ['tasks', project] });
-      const before = queryClient.getQueryData<Task[]>(['tasks', project]);
-      let gone = new Set<string>();
-      if (Array.isArray(before)) {
-        gone = withDescendants(
-          before,
+      const write = beginRowRemoval<Task>(queryClient, ['tasks', project], (rows) =>
+        withDescendants(
+          rows,
           targets.map((t) => t.id),
-        );
-        queryClient.setQueryData<Task[]>(
-          ['tasks', project],
-          before.filter((t) => !gone.has(t.id)),
-        );
-      }
-      return { before, gone };
-    },
-    onError: (_error, { project }, context) => {
-      const before = context?.before;
-      if (!Array.isArray(before)) return;
-      queryClient.setQueryData<Task[]>(['tasks', project], (current) =>
-        current ? reinsertRows(before, context?.gone ?? new Set<string>(), current) : before,
+        ),
       );
+      return { write };
     },
+    onSuccess: (_data, _vars, context) => context?.write.commit(),
+    onError: (_error, _vars, context) => context?.write.rollback(),
     onSettled: (_data, _error, { project, targets }) =>
       refresh(
         project,

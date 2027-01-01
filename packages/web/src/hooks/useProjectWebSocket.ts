@@ -1016,7 +1016,12 @@ function registerBulkAndBacklogHandlers(on: OnFn, deps: WsHandlerDeps): void {
       // The ids do not say which rows were deleted, so the poker card refreshes too.
       // It can also move tasks into or out of a sprint, which changes the sprint totals.
       if (event_type === 'tasks_bulk_mutated') {
-        scheduleInvalidate('project-resource-pool', 'sprints', ...POKER_CARD_KEYS);
+        scheduleInvalidate(
+          'project-resource-pool',
+          'sprints',
+          'project-forecasts',
+          ...POKER_CARD_KEYS,
+        );
       }
     },
   );
@@ -1033,7 +1038,7 @@ function registerBulkAndBacklogHandlers(on: OnFn, deps: WsHandlerDeps): void {
   on('tasks_restructured', () => {
     scheduleInvalidate('tasks');
     scheduleInvalidate('dependencies');
-    scheduleInvalidate(...OVERVIEW_KEYS);
+    scheduleInvalidate(...OVERVIEW_KEYS, 'project-forecasts');
     scheduleInvalidate(...POKER_CARD_KEYS);
   });
 

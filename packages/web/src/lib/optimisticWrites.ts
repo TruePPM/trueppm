@@ -28,6 +28,8 @@ interface FieldRecord {
 /** cache key -> row and field -> record. A record lives only while a write is in flight. */
 const ledgers = new WeakMap<QueryClient, Map<string, Map<string, FieldRecord>>>();
 let sequence = 0;
+/** Cache entries that had a write refused while others were still in flight. */
+const refused = new WeakSet<Map<string, FieldRecord>>();
 
 /** Where the optimistically written row lives, in any cache shape. */
 export interface OptimisticTarget<T extends object> {
@@ -44,8 +46,9 @@ export interface OptimisticWrite {
   /** The server accepted this write. */
   commit: () => void;
   /**
-   * The server refused it. Puts back only what this write changed and, once no other
-   * write on the cache entry is in flight, refetches it as a backstop.
+   * The server refused it. Puts back only what this write changed. Once no write on
+   * the cache entry is in flight any more, the entry is refetched as a backstop,
+   * whether the last one to settle was accepted or refused.
    */
   rollback: () => void;
 }
@@ -119,15 +122,15 @@ export function beginOptimisticWrite<T extends object>(
       if (field in restore && now) record.painted = now[field];
       if (record.pending.length === 0) records.delete(key);
     }
+    if (!accepted) refused.add(records);
+    // A later accepted write can rest on a refused one (it was built from the painted
+    // value), so the refetch a refusal owes waits for the last settle, of either kind.
+    if (records.size === 0 && refused.delete(records)) {
+      void queryClient.invalidateQueries({ queryKey });
+    }
   };
 
-  return {
-    commit: () => settle(true),
-    rollback: () => {
-      settle(false);
-      if (records.size === 0) void queryClient.invalidateQueries({ queryKey });
-    },
-  };
+  return { commit: () => settle(true), rollback: () => settle(false) };
 }
 
 /** {@link beginOptimisticWrite} for a row of a flat list cache such as `['tasks', projectId]`. */
@@ -197,4 +200,52 @@ export function reinsertRows<T extends { id: string }>(
     }
   }
   return next;
+}
+
+/** cache key -> the list order as it was before the removals still in flight. */
+type Removals = Map<string, { order: { id: string }[]; open: number }>;
+const removals = new WeakMap<QueryClient, Removals>();
+
+/**
+ * Take `removed` rows out of a list cache and return the handle that settles it. A
+ * removal started while another is in flight never saw that one's rows, so restoring
+ * from its own snapshot alone would put them back out of order.
+ */
+export function beginRowRemoval<T extends { id: string }>(
+  queryClient: QueryClient,
+  queryKey: QueryKey,
+  removed: (rows: readonly T[]) => ReadonlySet<string>,
+): OptimisticWrite {
+  const before = queryClient.getQueryData<T[]>(queryKey);
+  if (!Array.isArray(before)) return { commit: () => {}, rollback: () => {} };
+  const gone = removed(before);
+
+  let caches = removals.get(queryClient);
+  if (!caches) removals.set(queryClient, (caches = new Map() as Removals));
+  const cacheId = JSON.stringify(queryKey);
+  const held = caches.get(cacheId) ?? { order: before, open: 0 };
+  caches.set(cacheId, held);
+  const earlier = held.order as T[];
+  held.order = reinsertRows(earlier, new Set(earlier.map((r) => r.id)), before);
+  held.open += 1;
+
+  queryClient.setQueryData<T[]>(
+    queryKey,
+    before.filter((r) => !gone.has(r.id)),
+  );
+
+  let settled = false;
+  const settle = (accepted: boolean) => {
+    if (settled) return;
+    settled = true;
+    if (!accepted) {
+      queryClient.setQueryData<T[]>(queryKey, (current) =>
+        current ? reinsertRows(held.order as T[], gone, current) : before,
+      );
+    }
+    held.open -= 1;
+    if (held.open === 0) caches.delete(cacheId);
+  };
+
+  return { commit: () => settle(true), rollback: () => settle(false) };
 }
