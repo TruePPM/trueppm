@@ -233,10 +233,22 @@ function sprintFilterParams({ assignee, statuses }: SprintFilterValue): UrlChang
 
 const isSprintFilterOn = (f: SprintFilterValue) => f.assignee !== 'anyone' || f.statuses.size > 0;
 
+const sprintFilterSig = (f: SprintFilterValue) =>
+  `${f.assignee}|${STATUS_FACET_ORDER.filter((s) => f.statuses.has(s)).join()}`;
+
+/** The filter keys in the address bar when they are one sprint's remembered filter. */
+interface RememberedInUrl {
+  sprintId: string;
+  sig: string;
+}
+
 /**
  * The per-sprint backlog filter (#299), remembered in sessionStorage under the active
  * sprint id, so a sprint rollover starts fresh. The URL carries it with the shared filter's
  * `owner` and `status` keys; a link outranks the remembered filter and is not saved over it.
+ *
+ * Keys that say what a sprint's own filter says are not a link's: they go with that sprint.
+ * Compared by value, so this also holds after a reload, when nothing else tells them apart.
  */
 function useSprintFilter(activeSprint: ApiSprint | null) {
   const [searchParams, write] = useUrlWriter();
@@ -250,8 +262,19 @@ function useSprintFilter(activeSprint: ApiSprint | null) {
     if (chosen?.sprintId === sprintId) return chosen.filter;
     return readStoredFilter(sprintId) ?? EMPTY_FILTER;
   }, [sprintId, chosen]);
-  const linked = useMemo(() => linkedSprintFilter(searchParams), [searchParams]);
-  const mirror = linked === null && isSprintFilterOn(remembered);
+  const inUrl = useMemo(() => linkedSprintFilter(searchParams), [searchParams]);
+  const urlSig = inUrl && sprintFilterSig(inUrl);
+
+  const [own, setOwn] = useState<RememberedInUrl | null>(null);
+  let nextOwn = own?.sig === urlSig ? own : null;
+  if (sprintId !== null && urlSig !== null && urlSig === sprintFilterSig(remembered)) {
+    nextOwn = own?.sig === urlSig && own.sprintId === sprintId ? own : { sprintId, sig: urlSig };
+  }
+  if (nextOwn !== own) setOwn(nextOwn);
+  const leftOver = nextOwn !== null && nextOwn.sprintId !== sprintId;
+
+  const linked = leftOver ? null : inUrl;
+  const mirror = linked === null && (leftOver || isSprintFilterOn(remembered));
   useViewConfigUrl(mirror ? sprintFilterParams(remembered) : {});
 
   const handleFilter = useCallback(() => setFilterOpen((open) => !open), []);

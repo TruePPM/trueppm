@@ -1,4 +1,6 @@
-import { screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterProvider, createMemoryRouter } from 'react-router';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderWithRouter } from '@/test/utils';
 import { SprintsView } from './SprintsView';
@@ -1146,6 +1148,108 @@ describe('SprintsView — surfaces, lifecycle, and gates', () => {
       within(dialog).getByRole('button', { name: /In Progress/i, pressed: false }),
     ).toBeInTheDocument();
     expect(window.sessionStorage.getItem('trueppm.sprintFilter.sp-active')).toBe(stored);
+  });
+
+  describe('when the active sprint changes in the same visit', () => {
+    const NEXT = makeSprint({ id: 'sp-next', name: 'Next', state: 'ACTIVE' });
+    const show = (active: ApiSprint | null) => {
+      useSprintsMock.mockReturnValue({ sprints: [ACTIVE, NEXT], isLoading: false, error: null });
+      useSprintsByStateMock.mockReturnValue({
+        closed: [],
+        active,
+        planned: [],
+        isLoading: false,
+        error: null,
+      });
+    };
+    function setup(search = '') {
+      const router = createMemoryRouter([{ path: '*', element: <SprintsView /> }], {
+        initialEntries: [`/projects/proj-1/sprints${search}`],
+      });
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+      return {
+        params: () => new URLSearchParams(router.state.location.search),
+        rollTo: async (active: ApiSprint | null) => {
+          show(active);
+          // A new hash renders the mounted page again, so it reads the changed mocks.
+          await act(() =>
+            router.navigate(
+              { search: router.state.location.search, hash: `#${active?.id ?? 'none'}` },
+              { replace: true },
+            ),
+          );
+        },
+      };
+    }
+    const pressed = () =>
+      within(screen.getByRole('dialog', { name: /Filter sprint backlog/i }))
+        .queryAllByRole('button', { pressed: true })
+        .map((b) => b.textContent);
+
+    beforeEach(() => {
+      window.sessionStorage.clear();
+      window.sessionStorage.setItem(
+        'trueppm.sprintFilter.sp-active',
+        JSON.stringify({ assignee: 'me', statuses: ['IN_PROGRESS'] }),
+      );
+    });
+    afterEach(() => window.sessionStorage.clear());
+
+    it.each([
+      ['directly', []],
+      ['after a gap with none active', [null]],
+    ])("drops the last sprint's remembered filter, %s", async (_name, gap) => {
+      show(ACTIVE);
+      const { params, rollTo } = setup('?sprint=sp-active');
+      await waitFor(() => expect(params().get('status')).toBe('IN_PROGRESS'));
+      expect(params().get('owner')).toBe('me');
+
+      for (const active of [...gap, NEXT]) await rollTo(active);
+
+      await waitFor(() => expect(params().get('status')).toBeNull());
+      expect(params().get('owner')).toBeNull();
+      expect(params().get('sprint')).toBe('sp-active');
+      fireEvent.click(screen.getByRole('button', { name: /^Filter$/i }));
+      expect(pressed()).not.toContainEqual(expect.stringMatching(/In Progress/i));
+      expect(window.sessionStorage.getItem('trueppm.sprintFilter.sp-next')).toBeNull();
+    });
+
+    it("drops a filter picked on this visit and shows the new sprint's own", async () => {
+      window.sessionStorage.setItem(
+        'trueppm.sprintFilter.sp-next',
+        JSON.stringify({ assignee: 'anyone', statuses: ['REVIEW'] }),
+      );
+      show(ACTIVE);
+      const { params, rollTo } = setup();
+      await waitFor(() => expect(params().get('status')).toBe('IN_PROGRESS'));
+      fireEvent.click(screen.getByRole('button', { name: /^Filter$/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^Backlog$/i }));
+      await waitFor(() => expect(params().get('status')).toContain('BACKLOG'));
+
+      await rollTo(NEXT);
+
+      await waitFor(() => expect(params().get('status')).toBe('REVIEW'));
+      expect(params().get('owner')).toBeNull();
+    });
+
+    it("keeps a link's filter, on the first load and after the change", async () => {
+      show(ACTIVE);
+      const { params, rollTo } = setup('?status=REVIEW');
+      fireEvent.click(await screen.findByRole('button', { name: /^Filter$/i }));
+      expect(pressed()).toContainEqual(expect.stringMatching(/Review/i));
+      expect(pressed()).not.toContainEqual(expect.stringMatching(/In Progress/i));
+      expect(params().get('status')).toBe('REVIEW');
+      expect(params().get('owner')).toBeNull();
+
+      await rollTo(NEXT);
+
+      expect(params().get('status')).toBe('REVIEW');
+      expect(pressed()).toContainEqual(expect.stringMatching(/Review/i));
+    });
   });
 
   it('opens the add-task modal targeting the active sprint on the "c" shortcut', () => {

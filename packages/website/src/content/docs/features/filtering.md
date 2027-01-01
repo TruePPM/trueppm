@@ -99,6 +99,9 @@ A value in a link applies to that visit and will not replace the reader's saved 
 exception is `baseline`: a link that carries it will turn baseline bars back on for a reader
 who had switched them off, and they stay on after the visit.
 
+The Sprints filter belongs to one sprint. When another sprint becomes the active one while
+the page is open, your own filter will reset, and a different filter from a link will stay.
+
 The Team dates and week are left out while they are the current ones, so that link keeps
 opening on today.
 
