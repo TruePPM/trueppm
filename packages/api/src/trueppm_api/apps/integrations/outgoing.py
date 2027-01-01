@@ -146,7 +146,46 @@ _SLACK_FIELDS_BY_EVENT: dict[str, tuple[tuple[str, str], ...]] = {
         ("Kind", "kind"),
         ("Goal impact", "goal_impact"),
     ),
+    # ids and counts only, so these three share no key with the task family default.
+    "task.deleted": (("Subtasks deleted with it", "subtree_count"),),
+    "task.restored": (("Restored from", "via"),),
+    "schedule.change_undone": (
+        ("Change undone", "operation_kind"),
+        ("Project finish before undo", "project_finish_before"),
+    ),
 }
+
+# ``operation_kind`` on ``schedule.change_undone``: the outline gestures and the batch
+# ledgers, as a reader would say them.
+_SLACK_OPERATION_KINDS: dict[str, str] = {
+    "indent": "Indent",
+    "outdent": "Outdent",
+    "reparent": "Move to another parent",
+    "reorder": "Reorder",
+    "group": "Group",
+    "ungroup": "Ungroup",
+    "paste": "Paste",
+    "bulk_edit": "Bulk edit",
+    "classification": "Classification change",
+    "template": "Template",
+    "csv_import": "Spreadsheet import",
+}
+
+# ``restored_from.via`` on ``task.restored``.
+_SLACK_RESTORE_SOURCES: dict[str, str] = {"undo": "Undo", "trash": "Trash"}
+
+
+def _slack_values(event_type: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """The payload with its enum and nested values made readable, for display only."""
+    if event_type == "schedule.change_undone":
+        kind = str(payload.get("operation_kind") or "")
+        words = _SLACK_OPERATION_KINDS.get(kind, kind)
+        # The payload carries no name, so the act itself is the subject.
+        return {**payload, "operation_kind": words, "name": words}
+    if event_type == "task.restored":
+        via = str((payload.get("restored_from") or {}).get("via") or "")
+        return {**payload, "via": _SLACK_RESTORE_SOURCES.get(via, via)}
+    return payload
 
 
 def _slack_field_specs(event_type: str) -> tuple[tuple[str, str], ...]:
@@ -191,7 +230,7 @@ class SlackOutgoingChannelProvider(OutgoingChannelProvider):
     label: ClassVar[str] = "Slack"
 
     def render(self, event: OutgoingChannelEvent) -> dict[str, Any]:
-        payload = event.payload
+        payload = _slack_values(event.event_type, event.payload)
         title, color = _SLACK_EVENT_META.get(
             event.event_type, (event.event_type, _SLACK_COLOR_NEUTRAL)
         )
