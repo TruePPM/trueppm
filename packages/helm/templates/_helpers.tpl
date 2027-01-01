@@ -1290,7 +1290,8 @@ not a second, contradictory notice here.
 !! TRUEPPM_FRONTEND_BASE_URL ({{ $frontend }}) and TRUEPPM_PUBLIC_API_BASE_URL
 !! ({{ $api }}) are different origins, and env.CSRF_TRUSTED_ORIGINS is unset.
 !! SSO login will complete and set the refresh cookie, then the SPA's
-!! post-login refresh request will fail with a 403 CSRF error. Set:
+!! post-login refresh request will fail with a 403 CSRF error. From 0.5,
+!! password sign-in applies the same check and is refused too. Set:
 !!
 !!   env.CSRF_TRUSTED_ORIGINS: "{{ $frontend }}"
 !!

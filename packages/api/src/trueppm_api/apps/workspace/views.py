@@ -118,7 +118,11 @@ from trueppm_api.core.dateparse import parse_date, parse_datetime
 from trueppm_api.core.export_downloads import stream_export_job_or_error
 from trueppm_api.core.extension_signals import dispatch_extension_signal
 from trueppm_api.core.image_metadata import ImageFormatError, clean_uploaded_image
-from trueppm_api.core.openapi import CURSOR_PAGINATION_PARAMETERS, state_refusal_400
+from trueppm_api.core.openapi import (
+    CURSOR_PAGINATION_PARAMETERS,
+    state_refusal_400,
+    validation_envelope_400,
+)
 from trueppm_api.core.query_params import normalize_instant
 
 # Typed-confirmation header for the destructive workspace delete (ADR-0174). Its
@@ -1773,6 +1777,9 @@ class WorkspaceLogoView(IdempotencyMixin, APIView):
         },
         responses={
             200: WorkspaceSettingsSerializer,
+            400: validation_envelope_400(
+                "No file was uploaded, or the image is incomplete or damaged."
+            ),
             401: OpenApiResponse(description="Not authenticated."),
             403: OpenApiResponse(description="Caller is not a workspace admin."),
             413: OpenApiResponse(

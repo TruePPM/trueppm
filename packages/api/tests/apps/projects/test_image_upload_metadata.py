@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from io import StringIO
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -11,11 +14,13 @@ from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
+from django.db import transaction
 from rest_framework.test import APIClient
 
 from tests import image_samples as samples
 from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.projects.management.commands import strip_image_metadata
 from trueppm_api.apps.projects.models import Calendar, Project, Task, TaskAttachment
 from trueppm_api.apps.projects.throttles import TaskAttachmentUploadThrottle
 from trueppm_api.apps.workspace.models import Workspace
@@ -218,3 +223,86 @@ def test_command_keeps_the_original_when_no_row_points_at_it_any_more(
     _run("--commit")
     assert default_storage.exists(name)
     assert len(default_storage.listdir(str(Path(name).parent))[1]) == 1
+
+
+def test_command_reports_a_failed_delete_and_carries_on(
+    task: Task, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = _row(task, UPLOADS["image/jpeg"])
+    second = _row(task, UPLOADS["image/jpeg"])
+    names = sorted([first.file.name, second.file.name])
+    backend = type(default_storage._wrapped)
+    original_delete = backend.delete
+
+    def delete(self: Any, name: str) -> None:
+        if name == names[0]:
+            raise RuntimeError("storage unavailable")
+        original_delete(self, name)
+
+    monkeypatch.setattr(backend, "delete", delete)
+    out, err = StringIO(), StringIO()
+    with pytest.raises(CommandError, match="1 file"):
+        call_command("strip_image_metadata", "--commit", stdout=out, stderr=err)
+
+    assert "Cleaned: 2." in out.getvalue()
+    assert names[0] in err.getvalue()
+    assert names[1] not in err.getvalue()
+    assert default_storage.exists(names[0])
+    assert not default_storage.exists(names[1])
+    for row in TaskAttachment.objects.all():
+        assert row.file.name not in names
+        assert not _has_metadata(_stored(row.file.name))
+
+
+def test_command_repoints_a_row_added_under_the_old_key_during_the_run(
+    task: Task, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A recurrence sweep can copy the template's key after the rows are repointed."""
+    attachment = _row(task, UPLOADS["image/jpeg"])
+    old_name = attachment.file.name
+
+    @contextmanager
+    def atomic_then_copy() -> Iterator[None]:
+        with transaction.atomic():
+            yield
+        TaskAttachment.objects.create(
+            task=task, file=old_name, file_name="copy.jpg", file_mime="image/jpeg", file_size=1
+        )
+
+    monkeypatch.setattr(
+        strip_image_metadata, "transaction", SimpleNamespace(atomic=atomic_then_copy)
+    )
+    _run("--commit")
+
+    rows = list(TaskAttachment.objects.all())
+    assert len(rows) == 2
+    assert {row.file.name for row in rows} != {old_name}
+    assert len({row.file.name for row in rows}) == 1
+    assert default_storage.exists(rows[0].file.name)
+    assert not default_storage.exists(old_name)
+
+
+def test_command_on_storage_that_overwrites_in_place(
+    task: Task, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    attachment = _row(task, UPLOADS["image/jpeg"])
+    workspace = Workspace.load()
+    workspace.logo.save("logo.png", ContentFile(UPLOADS["image/png"]))
+    names = (attachment.file.name, workspace.logo.name)
+    version = workspace.updated_at
+
+    def overwrite(self: Any, name: str, content: Any, max_length: int | None = None) -> str:
+        data = content.read()
+        Path(self.path(name)).write_bytes(data)
+        return name
+
+    monkeypatch.setattr(type(default_storage._wrapped), "save", overwrite)
+    _run("--commit")
+
+    attachment.refresh_from_db()
+    workspace.refresh_from_db()
+    assert (attachment.file.name, workspace.logo.name) == names
+    assert attachment.file_size == len(_stored(names[0]))
+    assert not _has_metadata(_stored(names[0]))
+    assert not _has_metadata(_stored(names[1]))
+    assert workspace.updated_at > version

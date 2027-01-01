@@ -505,10 +505,16 @@ These exist for specific operational situations and are not part of routine use:
   [image metadata rules](/administration/attachment-policy/#image-metadata) for new uploads to
   the image attachments and workspace logo that are already in storage, including deleted
   attachments. It is a **dry run by default**: it reads every stored image and prints how
-  many it would rewrite. Pass `--commit` to rewrite them. Each cleaned file is saved under a
-  new storage key before the original is deleted, the file name shown in the app does not
-  change, and the command can be stopped and run again. Files it cannot read are named on
-  stderr and left as they are. Deleting an original is irreversible, so take a
+  many it would rewrite. Pass `--commit` to rewrite them, after stopping the Celery workers
+  and beat: recurring-task generation reuses a template's stored file, and should not run at
+  the same time. Each cleaned file is saved under a new storage key before the original is
+  deleted (a storage backend that overwrites in place keeps the key), the file name shown in
+  the app does not change, and the command can be stopped and run again. Files it cannot read
+  are named on stderr and left as they are. If an original cannot be deleted, its key is
+  printed on stderr, the remaining files are still processed and the command exits non-zero;
+  remove that object from storage by hand. A hard kill (`SIGKILL`, out of memory) can leave
+  one original in storage that nothing refers to, and a second run will not report it.
+  Deleting an original is irreversible, so take a
   [backup](/administration/backup-restore/) first. Backups, bucket versions and export
   archives made earlier are not changed.
 - **`diagnostics dump`** (ships in 0.5) — prints a [diagnostics file](/administration/diagnostics/)

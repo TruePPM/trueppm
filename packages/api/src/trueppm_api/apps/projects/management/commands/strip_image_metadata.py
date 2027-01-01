@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from collections.abc import Iterator
 from typing import Any
 
 from django.core.files.storage import Storage
-from django.core.management.base import BaseCommand, CommandParser
+from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import models, transaction
 from django.utils import timezone
 
@@ -15,13 +16,20 @@ from trueppm_api.apps.projects.models import TaskAttachment
 from trueppm_api.apps.workspace.models import Workspace
 from trueppm_api.core.image_metadata import ImageFormatError, clean_uploaded_image
 
+logger = logging.getLogger(__name__)
+
 
 class Command(BaseCommand):
     """Apply the upload-time image cleaning to stored attachments and the workspace logo.
 
-    A cleaned copy is stored under a new key, the rows are pointed at it, and only then
-    is the original deleted. No row ever names a file that does not exist, and a run
+    A cleaned copy is stored (under a new key, unless the storage backend overwrites in
+    place), the rows are pointed at it, and only then is the original deleted. A run
     that is interrupted can be started again: a cleaned image has nothing left to remove.
+
+    A hard kill between the repoint and the delete can leave one original in storage
+    that no row names, and a rerun does not find it. A failed delete is reported on
+    stderr with its key and the run exits non-zero. Stop the workers and beat while it
+    runs: recurring-task generation copies a template's file key into new rows.
     """
 
     help = (
@@ -39,8 +47,9 @@ class Command(BaseCommand):
     def handle(self, *args: Any, **options: Any) -> None:
         commit = bool(options["commit"])
         totals: Counter[str] = Counter()
+        leftovers: list[str] = []
         for field, name in _stored_images():
-            outcome = _process(field, name, commit=commit)
+            outcome = _process(field, name, commit=commit, leftovers=leftovers)
             totals[outcome] += 1
             if outcome in ("unreadable", "missing"):
                 self.stderr.write(f"skipped ({outcome}): {name}")
@@ -51,6 +60,10 @@ class Command(BaseCommand):
         )
         if not commit and totals["cleaned"]:
             self.stdout.write("No file was changed. Run again with --commit to rewrite them.")
+        if leftovers:
+            for key in leftovers:
+                self.stderr.write(f"could not delete, remove it from storage by hand: {key}")
+            raise CommandError(f"{len(leftovers)} file(s) could not be deleted from storage.")
 
 
 def _stored_images() -> Iterator[tuple[models.FileField, str]]:
@@ -74,7 +87,7 @@ def _stored_images() -> Iterator[tuple[models.FileField, str]]:
         yield field, name
 
 
-def _process(field: models.FileField, name: str, *, commit: bool) -> str:
+def _process(field: models.FileField, name: str, *, commit: bool, leftovers: list[str]) -> str:
     """Clean one stored file and say what happened to it."""
     storage = field.storage
     try:
@@ -91,18 +104,35 @@ def _process(field: models.FileField, name: str, *, commit: bool) -> str:
         with cleaned:
             if commit:
                 new_name = storage.save(name, cleaned, max_length=field.max_length)
-                _repoint(storage, name, new_name, int(cleaned.size))
+                leftover = _repoint(storage, name, new_name, int(cleaned.size))
+                if leftover:
+                    leftovers.append(leftover)
     return "cleaned"
 
 
-def _repoint(storage: Storage, old: str, new: str, size: int) -> None:
-    """Point every row at the cleaned file, then delete whichever file is now unused."""
+def _repoint(storage: Storage, old: str, new: str, size: int) -> str | None:
+    """Point every row at the cleaned file, then delete whichever file is now unused.
+
+    Returns the key of a file that could not be deleted, otherwise ``None``.
+    """
     if new == old:
-        # A custom backend that overwrites in place: only the recorded size changes.
+        # A custom backend that overwrites in place: the rows already name the file.
         TaskAttachment.objects.filter(file=old).update(file_size=size)
-        return
+        # ``updated_at`` is the publicly cached logo URL's cache key.
+        Workspace.objects.filter(logo=old).update(updated_at=timezone.now())
+        return None
     with transaction.atomic():
         moved = TaskAttachment.objects.filter(file=old).update(file=new, file_size=size)
         # ``updated_at`` is the logo URL's cache key, so browsers fetch the new copy.
         moved += Workspace.objects.filter(logo=old).update(logo=new, updated_at=timezone.now())
-    storage.delete(old if moved else new)
+    if moved:
+        # A recurrence sweep that read the template before the repoint may have added
+        # rows under the old key since.
+        TaskAttachment.objects.filter(file=old).update(file=new, file_size=size)
+    unused = old if moved else new
+    try:
+        storage.delete(unused)
+    except Exception:  # storage backends raise their own error types, not only OSError
+        logger.exception("strip_image_metadata could not delete %s", unused)
+        return unused
+    return None

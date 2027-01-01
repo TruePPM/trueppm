@@ -154,11 +154,10 @@ def _is_same_origin(request: Request, origin: str) -> bool:
 def _is_cross_site_auth_request(request: Request) -> bool:
     """Whether a login/refresh/logout POST carries a browser-supplied cross-site signal.
 
-    ``SameSite`` on the refresh cookie governs when a browser *sends* the cookie, so
-    it covers refresh and logout (and is operator-configurable:
-    ``TRUEPPM_AUTH_REFRESH_COOKIE_SAMESITE`` can be relaxed to ``Lax`` or ``None``
-    for a split-origin/framed deploy). This check is independent of that setting and
-    is the same for all three endpoints. It reads two signals, in order:
+    Applies to all three endpoints: sign-in, refresh and logout. It is independent of
+    the refresh cookie's ``SameSite`` setting, which an operator can relax with
+    ``TRUEPPM_AUTH_REFRESH_COOKIE_SAMESITE`` (to ``Lax`` or ``None``, for a
+    split-origin/framed deploy). It reads two signals, in order:
 
     1. ``Sec-Fetch-Site: cross-site`` — the Fetch Metadata header every current
        mainstream browser sends, and unambiguous: the browser itself is
