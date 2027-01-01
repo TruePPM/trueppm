@@ -183,13 +183,6 @@ function withinResultCaps(
 }
 
 /**
- * Apply the caps and keep one row per task (#5363). The project-scoped tier and the
- * global omni-search tier both match a task of the current project; the
- * project-scoped row wins (it carries WBS and status). Only a project row that
- * actually survived its cap suppresses the omni row — a task truncated out of the
- * project tier must still be reachable through the global one.
- */
-/**
  * Drop the other rows that open the object a resolved reference (#3888) already
  * names, so each object has one row. The reference row takes the dropped row's
  * name as its detail, which keeps the title on screen.
@@ -206,6 +199,13 @@ function foldIntoRefRow(items: CommandItem[]): CommandItem[] {
     .map((i) => (i === ref ? { ...i, detail: i.detail ?? twins[0].label } : i));
 }
 
+/**
+ * Apply the caps and keep one row per task (#5363). The project-scoped tier and the
+ * global omni-search tier both match a task of the current project; the
+ * project-scoped row wins (it carries WBS and status). Only a project row that
+ * actually survived its cap suppresses the omni row — a task truncated out of the
+ * project tier must still be reachable through the global one.
+ */
 function applyResultCaps(
   items: CommandItem[],
   query: string,
