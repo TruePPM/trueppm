@@ -436,7 +436,8 @@ Product Owner, and any project Admin or Owner. The audit recorded *who* decided 
 what capacity*, so an Admin deciding alone read exactly like the team deciding. The finding
 came from a simulated persona panel, not a user report.
 
-**Decision.** Admin keeps the ability to decide. `SprintScopeChange.decided_via` records the
+**Decision.** Admin keeps the ability to decide (narrowed 2027-01-01 for their own requests,
+see the next amendment). `SprintScopeChange.decided_via` records the
 capacity, and the scope-change drawer and the shell v2 sprint card show it.
 
 | `decided_via` | Meaning |
@@ -503,12 +504,16 @@ of it alone.
    the sprint.
 5. **A token's request counts as its owner's.** Otherwise an Admin could ask through a token
    and accept in the browser.
-6. **Slips follow the same rule** (ADR-1485 D1, amended the same day).
+6. **Slips follow the same rule** (ADR-1485 D1, amended the same day). Requests made by
+   resource leveling are stricter: there the requester can never accept, whatever facet they
+   hold and even when rules 2 or 3 would allow it.
 
 **Known limit.** A project Admin can give themselves the Scrum Master or Product Owner facet
-(`IsTeamFacetEditor`) and then decide as the team. The rule makes skipping the team a
+(`IsTeamFacetEditor`) and then decide as the team, or clear those facets and decide under
+rule 3. The rule makes skipping the team a
 separate, deliberate step. It does not make it impossible.
 
-**Compatibility.** A client that accepts its own additions today will get a 403. That needs an
+**Compatibility.** None of this is built. Once it is, a client that accepts its own additions
+will get a 403 where it succeeds today. That needs an
 API changelog entry and one release of notice, in which the accept still works and returns a
 deprecation warning.

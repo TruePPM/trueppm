@@ -68,7 +68,10 @@ set every subsystem keeps reasoning against. Transitions follow in a second step
    columns work today, and also the Scrum Master of the project's default team, because the
    board belongs to the team. That covers adding, renaming, ordering, hiding, and removing a
    state, and its color and WIP limit. Changing an existing state's `canonical` stays with a
-   Scheduler or above, because it moves rollups and the forecast.
+   Scheduler or above, because it moves rollups and the forecast. Adding a state means
+   choosing its `canonical`, and a Scrum Master may, since no task is in it yet. Open for the
+   implementation issue: whether a Scrum Master may remove a state when its tasks would land
+   in one with a different `canonical`, which has the same effect by another route.
 
 4. **Semantic contract for every consumer.** Anything that needs to know "is this
    done / active / not started / backlog / in review" reads `Task.status`. Anything
