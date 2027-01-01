@@ -174,7 +174,7 @@ const EVENT_LABELS: Record<string, { title: string; example: string }> = {
   },
   'task.status_changed': {
     title: 'When a card moves, in projects where you turned this on',
-    example: '“Cards moved in Harbor Tower”',
+    example: '“Card moves in Harbor Tower”',
   },
   'milestone.reached': {
     title: 'When a milestone is reached, in projects where you turned this on',

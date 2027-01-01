@@ -1,6 +1,6 @@
 ---
 title: Project notifications
-description: Per-project notification routing — pick which events reach you on which channel, set quiet hours, or pause a project's mention, assignment, risk and sprint notices.
+description: Per-project notification routing — pick which events reach you on which channel, set quiet hours, or pause the notices it routes.
 documentedFor: "0.5"
 ---
 
@@ -22,7 +22,7 @@ The matrix has one row per event. These are the events a project can notify you 
 |-------|-----------|:---------------:|
 | Mention (@) in a comment | Someone `@`-mentions you (or a group you belong to) in a comment | **Yes** |
 | Task assigned to me | Someone sets you as the task's assignee, or adds you as an assigned resource to a task that has no assignee yet. Deleting or repointing a resource assignment so that you become the task's assignee also sends one. Adding you to a task that already has an assignee, adding you as an owner while editing the task, creating a task with you already assigned, and a bulk assignee update (`tasks/bulk`) do not send a notice | From 0.5 |
-| Task I own is overdue | A task assigned to you finishes before today on the schedule and is not Complete. Checked hourly | From 0.5 |
+| Task I own is overdue | A task assigned to you is not Complete, and its scheduled finish or its deadline is before today. Checked hourly | From 0.5 |
 | Task moves to another column | Someone else changes the status of a task | From 0.5 |
 | Budget threshold crossed | Actual cost passes the project budget. Project Managers and Project Admins only. Checked hourly | From 0.5 |
 | Risk created or escalated | Someone logs a risk in the *Open* state, or an edit raises a risk's severity (probability × impact). A CSV import sends one notice for the whole file | From 0.5 |
@@ -55,10 +55,21 @@ sent from the inbox row.
 From 0.5 these four rows will be delivered. Like the risk and sprint rows they will be off
 until you turn them on, and you will not be told about something you did yourself.
 
-- **Task I own is overdue.** One notice to the assignee each time a task becomes overdue.
-  It is not repeated while the task stays overdue. Turning the row on does not send notices
-  for tasks that are already overdue, and a finish date more than three days in the past
-  sends none. Draft and archived projects send none.
+- **Task I own is overdue.** One notice to the assignee when a task becomes overdue: it is
+  not Complete, and its scheduled finish or its deadline is before today. The notice names
+  the deadline when that is what passed.
+  - It will not repeat while the task stays late, however often the schedule is
+    recalculated. You can get another one only after the task was completed and reopened, or
+    after someone changed its planned start, deadline or duration so that it was no longer
+    late. A new finish caused only by a change to another task does not count.
+  - **Set a deadline on work that must not slip unnoticed.** Recalculating moves the
+    unfinished part of a task to today or later, so in a project that is recalculated every
+    day a task with several days of work left never has a finish in the past. Only its
+    deadline can show that it is late. A task late by its deadline alone is not in the
+    project's count of late tasks, which reads the scheduled finish.
+  - Turning the row on does not send notices for tasks that are already overdue, and a task
+    that was already more than three days late when it is first checked sends none. Draft and
+    archived projects send none.
 - **Task moves to another column.** At most one notice per project per hour. Later moves in
   the same hour update that notice and mark it unread again, and no second email is sent.
   Changes made by background jobs, such as closing a sprint or importing tasks, send none.

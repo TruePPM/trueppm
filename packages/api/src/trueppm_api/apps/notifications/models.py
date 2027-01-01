@@ -24,6 +24,7 @@ import datetime
 import uuid
 
 from django.conf import settings
+from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models
 
 # Lazy FK target — Django resolves the string, so no migration is produced.
@@ -1025,12 +1026,11 @@ class ProjectNotificationPreference(models.Model):
     )
 
     # Per-user-per-project kill-switch. When True, the events the project matrix
-    # routes (comment mentions, task assignments, risk and sprint notices) are
-    # suppressed for this user
-    # on this project regardless of the matrix cells — an opt-out path for members
-    # who haven't dialed in their routing yet. Events the matrix does not route
-    # never consult it, so pause does not silence them. The matrix remains
-    # preserved so unpausing restores prior preferences exactly.
+    # routes (every row, PROJECT_MATRIX_ROW_FOR_EVENT plus comment mentions) are
+    # suppressed for this user on this project regardless of the matrix cells — an
+    # opt-out path for members who haven't dialed in their routing yet. Events the
+    # matrix does not route never consult it, so pause does not silence them. The
+    # matrix remains preserved so unpausing restores prior preferences exactly.
     paused = models.BooleanField(default=False)
 
     quiet_hours_enabled = models.BooleanField(default=True)
@@ -1395,6 +1395,9 @@ class NotificationEpisode(models.Model):
     #: subject is gone.
     subject_id = models.UUIDField()
     project = models.ForeignKey("projects.Project", on_delete=models.CASCADE, related_name="+")
+    #: The task's own plan when its episode opened, so the sweep can tell a re-plan
+    #: from a recalculation moving the finish. Empty for ``budget_exceeded``.
+    plan = models.JSONField(default=dict, encoder=DjangoJSONEncoder)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

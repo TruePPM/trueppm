@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import date, timedelta
+from contextlib import contextmanager
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -19,6 +20,7 @@ from trueppm_api.apps.notifications.models import (
     Notification,
     NotificationEpisode,
     NotificationEpisodeKind,
+    NotificationPreference,
     ProjectNotificationPreference,
     _default_matrix,
 )
@@ -37,6 +39,7 @@ from trueppm_api.apps.projects.project_event_sweeps import (
 )
 from trueppm_api.apps.projects.tasks import sweep_project_event_notices
 from trueppm_api.apps.scheduling.services import project_today
+from trueppm_api.apps.scheduling.tasks import _run_schedule
 from trueppm_api.apps.workspace.models import Workspace
 
 User = get_user_model()
@@ -85,6 +88,12 @@ def _member(project: Project, name: str, role: int = Role.MEMBER, *, follows: bo
     if follows:
         _follow(project, user)
     return user
+
+
+def _email_on(user: Any, event: str) -> None:
+    NotificationPreference.objects.update_or_create(
+        user=user, event_type=event, channel="email", defaults={"enabled": True}
+    )
 
 
 def _lose_access(project: Project, user: Any) -> None:
@@ -137,20 +146,40 @@ def test_a_move_reaches_only_live_members_who_opted_in_and_not_the_mover(
 def test_moves_in_one_hour_collapse_to_one_notice_and_one_email(project: Project) -> None:
     dana = _member(project, "dana", Role.ADMIN)
     sam = _member(project, "sam")
+    _email_on(sam, MOVED)
     client = _client(dana)
     first, second = _task(project, "Pour"), _task(project, "Cure")
 
     _patch(client, first, TaskStatus.IN_PROGRESS)
     [note] = _notes(MOVED, sam)
     assert (note.subject, note.task_id) == ("Card moved: Pour", first.pk)
-    Notification.objects.filter(pk=note.pk).update(is_read=True)
+    assert note.email_pending is True
+    # As the drain leaves it once the email is sent.
+    Notification.objects.filter(pk=note.pk).update(is_read=True, email_pending=False)
     _patch(client, second, TaskStatus.IN_PROGRESS)
 
     [note] = _notes(MOVED, sam)
-    assert note.subject == "Cards moved in Apollo"
+    assert note.subject == "Card moves in Apollo"
+    assert note.body.startswith("More than one move in the last hour. Latest: ")
     assert "Cure" in note.body
     assert note.task_id is None
     assert note.is_read is False
+    assert note.email_pending is False
+
+
+def test_one_card_moved_twice_is_not_described_as_several_cards(project: Project) -> None:
+    dana = _member(project, "dana", Role.ADMIN)
+    sam = _member(project, "sam")
+    client, task = _client(dana), _task(project, "Pour")
+
+    _patch(client, task, TaskStatus.IN_PROGRESS)
+    _patch(client, task, TaskStatus.REVIEW)
+
+    [note] = _notes(MOVED, sam)
+    assert note.subject == "Card moves in Apollo"
+    assert note.body == (
+        'More than one move in the last hour. Latest: Dana moved "Pour" to Review in Apollo.'
+    )
 
 
 def test_a_member_who_turns_the_row_off_has_no_notice_rewritten(project: Project) -> None:
@@ -204,7 +233,7 @@ def test_the_agile_area_switch_stops_card_notices(project: Project) -> None:
     assert _recipients(MOVED) == set()
 
 
-def test_a_move_costs_one_query_when_nobody_follows_it(project: Project) -> None:
+def test_a_move_reads_preferences_once_when_nobody_follows_it(project: Project) -> None:
     dana = _member(project, "dana", Role.ADMIN, follows=False)
     client = _client(dana)
     task = _task(project)
@@ -246,6 +275,7 @@ def test_completing_an_ordinary_task_is_not_a_milestone(project: Project) -> Non
 def test_reopen_and_batch_completion_stay_one_notice_in_the_hour(project: Project) -> None:
     dana = _member(project, "dana", Role.ADMIN)
     sam = _member(project, "sam")
+    _email_on(sam, MILESTONE)
     client = _client(dana)
     first = _task(project, "Permit", is_milestone=True)
     second = _task(project, "Roof", is_milestone=True)
@@ -253,10 +283,13 @@ def test_reopen_and_batch_completion_stay_one_notice_in_the_hour(project: Projec
     _patch(client, first, TaskStatus.COMPLETE)
     _patch(client, first, TaskStatus.IN_PROGRESS)
     _patch(client, first, TaskStatus.COMPLETE)
-    assert [n.subject for n in _notes(MILESTONE, sam)] == ["Milestone reached: Permit"]
+    [note] = _notes(MILESTONE, sam)
+    assert (note.subject, note.email_pending) == ("Milestone reached: Permit", True)
+    Notification.objects.filter(pk=note.pk).update(email_pending=False)
 
     _patch(client, second, TaskStatus.COMPLETE)
     [note] = _notes(MILESTONE, sam)
+    assert note.email_pending is False
     assert note.subject == "2 milestones reached in Apollo"
     assert "Roof" in note.body and "Permit" in note.body
 
@@ -322,6 +355,111 @@ def test_overdue_batches_are_bounded_and_query_count_is_flat(project: Project) -
         assert [sweep_overdue_tasks() for _ in range(3)] == [2, 1, 0]
 
 
+@contextmanager
+def _on(day: date) -> Iterator[None]:
+    """Run the block with the real clock on ``day``, as the sweep and CPM both read it."""
+    with patch(
+        "django.utils.timezone.now", return_value=datetime(*day.timetuple()[:3], 12, tzinfo=UTC)
+    ):
+        yield
+
+
+def _daily(project: Project, start: date, days: int) -> list[int]:
+    """Notices per day when each day runs the sweep, a recalculation, then the sweep."""
+    sent = []
+    for offset in range(days):
+        with _on(start + timedelta(days=offset)):
+            count = sweep_overdue_tasks()
+            _run_schedule(str(project.pk))
+            sent.append(count + sweep_overdue_tasks())
+    return sent
+
+
+@pytest.fixture
+def daily_project(project: Project) -> Project:
+    """A project that works every day, so each recalculation moves late work by one day."""
+    Calendar.objects.filter(pk=project.calendar_id).update(working_days=127)
+    project.refresh_from_db()
+    return project
+
+
+DAY = date(2026, 6, 1)
+
+
+def test_recalculations_do_not_repeat_the_notice_for_one_late_task(
+    daily_project: Project,
+) -> None:
+    sam = _member(daily_project, "sam")
+    task = _task(daily_project, assignee=sam, status=TaskStatus.IN_PROGRESS)
+
+    assert _daily(daily_project, DAY, 6) == [0, 1, 0, 0, 0, 0]
+
+    task.refresh_from_db()
+    assert task.early_finish == DAY + timedelta(days=5)  # CPM moved it every day
+    [note] = _notes(OVERDUE, sam)
+    assert note.body == '"Pour" in Apollo is not complete and its scheduled finish has passed.'
+
+
+def test_several_days_of_remaining_work_are_late_once_the_deadline_passes(
+    daily_project: Project,
+) -> None:
+    """Its computed finish is always ahead of today, so only the deadline can show it."""
+    sam = _member(daily_project, "sam")
+    task = _task(
+        daily_project, assignee=sam, status=TaskStatus.IN_PROGRESS, deadline=DAY + timedelta(days=1)
+    )
+    Task.objects.filter(pk=task.pk).update(duration=5)
+
+    assert _daily(daily_project, DAY, 6) == [0, 0, 1, 0, 0, 0]
+
+    [note] = _notes(OVERDUE, sam)
+    assert note.body == '"Pour" in Apollo is not complete and its deadline was 2026-06-02.'
+
+
+@pytest.mark.parametrize("field", ["planned_start", "deadline", "duration"])
+def test_a_replan_ends_the_episode_and_the_next_one_notifies(
+    daily_project: Project, field: str
+) -> None:
+    sam = _member(daily_project, "sam")
+    task = _task(daily_project, assignee=sam, status=TaskStatus.NOT_STARTED)
+    assert _daily(daily_project, DAY, 3) == [0, 1, 0]
+
+    new_plan = {
+        "planned_start": DAY + timedelta(days=5),
+        "deadline": DAY + timedelta(days=5),
+        "duration": 3,
+    }[field]
+    Task.objects.filter(pk=task.pk).update(**{field: new_plan})
+    assert _daily(daily_project, DAY + timedelta(days=3), 1) == [0]
+    assert not NotificationEpisode.objects.exists()
+
+    with _on(DAY + timedelta(days=6)):
+        assert sweep_overdue_tasks() == 1
+        assert sweep_overdue_tasks() == 0
+
+
+def test_a_replan_that_leaves_the_task_late_does_not_repeat_the_notice(project: Project) -> None:
+    sam = _member(project, "sam")
+    task = _late(project, sam, deadline=project_today(project) - timedelta(days=1))
+    assert sweep_overdue_tasks() == 1
+
+    Task.objects.filter(pk=task.pk).update(duration=9)
+    assert sweep_overdue_tasks() == 0
+
+
+def test_archiving_and_restoring_a_project_repeats_no_notice(project: Project) -> None:
+    sam = _member(project, "sam", Role.ADMIN)
+    _late(project, sam)
+    Project.objects.filter(pk=project.pk).update(budget=Decimal("1"))
+    _spend(project, "5")
+    assert (sweep_overdue_tasks(), sweep_budget_alerts()) == (1, 1)
+
+    Project.objects.filter(pk=project.pk).update(is_archived=True)
+    assert (sweep_overdue_tasks(), sweep_budget_alerts()) == (0, 0)
+    Project.objects.filter(pk=project.pk).update(is_archived=False)
+    assert (sweep_overdue_tasks(), sweep_budget_alerts()) == (0, 0)
+
+
 def test_an_overlapping_run_cannot_send_twice(project: Project) -> None:
     task = _late(project, _member(project, "sam"))
     sweep_overdue_tasks()
@@ -359,6 +497,13 @@ def test_over_budget_tells_project_managers_once_per_crossing(project: Project) 
     assert sweep_budget_alerts() == 0
     assert _recipients(BUDGET) == {"dana"}
     assert "100" not in Notification.objects.get(event_type=BUDGET).body
+
+    # Neither a recalculation nor the passage of time changes what was spent.
+    _task(project)
+    for offset in range(1, 4):
+        with _on(project_today(project) + timedelta(days=offset)):
+            _run_schedule(str(project.pk))
+            assert sweep_budget_alerts() == 0
 
     extra.delete()
     sweep_budget_alerts()

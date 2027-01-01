@@ -796,9 +796,9 @@ class ProjectNotificationPreferenceSerializer(
 #: which rows a client can expect, which is the half a client actually indexes into.
 #:
 #: The booleans themselves are deliberately NOT pinned to today's classification.
-#: Which rows are wired is runtime state that moves as dispatchers land
-#:; baking ``comment_mention: true`` into the schema would turn the
-#: contract into a lie on the day the next dispatcher ships.
+#: Which rows are wired is runtime state: baking ``comment_mention: true`` into the
+#: schema would turn the contract into a lie on the day a row is added before its
+#: dispatcher.
 #:
 #: ``propertyNames`` is JSON Schema and not OpenAPI 3.0 — see
 #: :data:`_PROJECT_NOTIFICATION_MATRIX_SCHEMA` for why this project cannot use it.

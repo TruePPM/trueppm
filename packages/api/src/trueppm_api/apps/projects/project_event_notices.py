@@ -185,13 +185,14 @@ def notify_card_moved(task: Task, *, actor: Any) -> None:
             f'{_actor_name(actor)} moved "{task.name}" to '
             f"{TaskStatus(task.status).label} in {task.project.name}."
         )
-        # Worded for "more than one" once any member's notice for this hour exists.
+        # Worded for "more than one move" once any member's notice for this hour exists.
+        # It may be one card moved twice, so the text counts moves, not cards.
         if Notification.objects.filter(
             recipient_id__in=recipients, event_type=event_type, group_key=group_key
         ).exists():
             return (
-                f"Cards moved in {task.project.name}",
-                f"Several cards moved in the last hour. Latest: {move}",
+                f"Card moves in {task.project.name}",
+                f"More than one move in the last hour. Latest: {move}",
                 None,
             )
         return (f"Card moved: {task.name}", move, task.pk)

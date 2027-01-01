@@ -38,7 +38,7 @@ User = get_user_model()
 # ---------------------------------------------------------------------------
 
 
-def test_matrix_surface_registered_at_version_three() -> None:
+def test_matrix_surface_registered_at_version_four() -> None:
     assert sm.current_version(SURFACE_PROJECT_NOTIFICATION_MATRIX) == 4
 
 

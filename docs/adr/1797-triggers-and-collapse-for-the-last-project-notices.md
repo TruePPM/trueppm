@@ -32,19 +32,51 @@ only live members are addressed, and the person who acted is left out.
   So a member receives at most one notice and one email per project per hour per event. A
   clock hour, not a rolling window, keeps the key a string with no stored state. Two
   concurrent first moves can write two rows.
-- **Overdue** is `scheduling.services.overdue_q` over the leaf rows the project summary counts
-  as late. Drafts and archived projects are skipped.
+- **Overdue** means not complete and either `scheduling.services.overdue_q` (the computed
+  finish is before the project's today, what every page counts as late) or a `deadline`
+  before today, over leaf rows. CPM never forecasts remaining work into the past, so with no
+  status date each recalculation moves a late task's `early_finish` to today or later. A
+  project recalculated daily can then hold a task that is weeks late and never matches
+  `overdue_q`. The deadline is the one date on the task that says when it is due and that CPM
+  does not move. No page's late count changes. Drafts and archived projects are skipped.
+- **The overdue text** names a date only when a person set it, the deadline. The computed
+  finish may already have been moved, so it is not presented as the date the task was due.
 - **Budget threshold** is actual cost, as the cost endpoint serves it, strictly above
   `Project.budget`. A warning below 100 % or on a forecast would need a stored threshold and
   is not decided here. The budget is readable at Project Manager and up, so nobody below is
   told, and the notice carries no figures.
-- **Episodes.** `NotificationEpisode` (kind, subject, project, unique on kind and subject) is
-  written when a sweep first sees a condition, whether or not anyone asked, and deleted when
-  the condition ends. Turning a row on therefore sends no backlog.
-- **First run.** An overdue finish more than 3 days old is recorded without a notice. Budget
+- **Episodes.** `NotificationEpisode` (kind, subject, project, plan, unique on kind and
+  subject) is written when a sweep first sees a condition, whether or not anyone asked, and
+  deleted when the condition ends. Turning a row on therefore sends no backlog. An archived
+  or draft project's rows are kept, so restoring it repeats nothing.
+- **When an overdue episode ends.** When the task is complete, deleted or back in the backlog,
+  or when a person re-planned it: its `planned_start`, `deadline` or `duration` differs from
+  the copy in `plan`, and the task is no longer late. A finish that merely stopped being in
+  the past does not end it, because a recalculation does that every day.
+- **A budget episode cannot flap the same way.** Actual cost is logged time and expenses dated
+  today or earlier. Neither a recalculation nor the passing of a day lowers it, so it drops
+  back only when someone edits time, an expense, a rate or the budget.
+- **First run.** A task late for more than 3 days is recorded without a notice. Budget
   needs no age rule: at upgrade every row reads as off, so projects already over budget are
   recorded silently.
 - **Area switches.** Card moves follow the Agile area and budget alerts the Time & cost area.
+
+## Open: late work that no stable date shows
+
+**Not decided.** With no deadline, a task with several days of work left in a project that is
+recalculated daily sends no overdue notice, and no page counts it as late. The first option is
+built because it never says something false and never repeats.
+
+| Option | Effect | Cost |
+|---|---|---|
+| **A. Scheduled finish or deadline** (built) | Notices are true under any plan | Misses the case above |
+| **B. Also the active baseline's finish** | Covers every baselined task | After a re-plan without a new baseline, every moved task reads as overdue |
+| **C. Also actual start plus duration** | Covers started work | A task started early and running long inside its float is not late |
+| **D. Record the first computed finish after each re-plan** | Covers every task | A stored date per task, and a rule for a finish moved by another task |
+
+Also open: a finish moved by another task's change, such as a longer predecessor, does not end
+an episode, because the stored dates cannot tell that from the daily move. The next time such a
+task is late it sends nothing.
 
 ## Alternatives considered
 
@@ -52,12 +84,15 @@ only live members are addressed, and the person who acted is left out.
 - **Repeat overdue notices daily.** Noise that teaches members to turn the row off.
 - **Keying episodes on existing `Notification` rows.** They cannot say whether the condition
   ended in between, and rows for members who did not opt in do not exist.
+- **End an overdue episode when `overdue_q` stops matching.** With a daily recalculation it sent
+  the same notice every day.
 
 ## Consequences
 
 - A member reassigned to a task that is already overdue is not told until a new episode.
-- A finish date moved far into the past sends nothing.
-- An overdue sweep handles 500 new tasks an hour, newest finish first.
+- A deadline set more than 3 days in the past sends nothing.
+- A phase's deadline does not make the tasks inside it overdue here.
+- An overdue sweep handles 500 new tasks an hour, most recently late first.
 - `PROJECT_NOTIFICATION_UNDISPATCHED_EVENTS` is now empty.
 
 ## Implementation notes
@@ -67,8 +102,10 @@ only live members are addressed, and the person who acted is left out.
 - **Migration:** `notifications.0016` creates `NotificationEpisode`. Additive.
 - **API:** no new endpoint or field. Four account events are added, and four
   `event_delivery` flags become `true`.
-- **Query cost:** one query per status change in a project nobody follows. The sweeps use a
-  fixed number of queries per batch.
+- **Query cost:** in a project nobody follows, a status change made in a request costs one
+  `Workspace` read (the Agile area switch), one preference read and a savepoint. Completing a
+  milestone adds a second preference read and savepoint. The sweeps use a fixed number of
+  queries per batch.
 
 ### Durable execution
 
