@@ -84,9 +84,9 @@ class WhatIfLoadItemSerializer(serializers.Serializer[dict[str, Any]]):
     load_pct = serializers.IntegerField(
         allow_null=True,
         help_text=(
-            "Booked units over capacity that week, as /utilization/ computes it, summing "
-            "TaskResource.units plus a full-time estimate for open tasks whose assignee has no "
-            "resource row on them. Null when the person has no working time that week."
+            "Load over capacity that week: on each project the larger of the booked share and "
+            "the TaskResource.units (with a full-time estimate for open tasks whose assignee "
+            "has no resource row on them). Null when the person has no working time that week."
         ),
     )
 

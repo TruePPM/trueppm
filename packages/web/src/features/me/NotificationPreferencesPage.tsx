@@ -109,7 +109,7 @@ const EVENT_LABELS: Record<string, { title: string; example: string }> = {
   },
   'resource.overallocation_digest': {
     title: 'Weekly resource overallocation digest',
-    example: 'Sunday evening: who is booked over 100% in the week ahead',
+    example: 'Sunday evening: whose assigned work is over 100% next week, bookings not counted',
   },
   // #4814: one of my agents was refused because it is paused or outside its scope.
   'agent.refused': {

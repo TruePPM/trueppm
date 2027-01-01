@@ -130,6 +130,7 @@ class TestTaskResourceCreateWarnings:
         assert len(r.data["warnings"]) == 1
         warning = r.data["warnings"][0]
         assert warning["code"] == "resource_overallocated"
+        assert warning["detail"].endswith("Bookings made on the Team tab are not counted here.")
         assert warning["resource_id"] == str(resource_50.pk)
         assert warning["resource_name"] == resource_50.name
 

@@ -383,8 +383,9 @@ The redesigned Board page is rebuilt so the work is on screen first:
   A **◆** marks what to watch: overdue, later than the baseline, a high risk, or a card that has
   stalled or sat in its column past the age limit. Time in the column shows only then. A card
   added mid-sprint reads **Pending acceptance**, and a move made offline reads **Waiting to
-  sync**. Schedulers and above also see **▲ Booked 1.4× capacity** when an assignee is
-  over-allocated. A done card drops the fields about work left to do. Turning **Card fields**
+  sync**. Schedulers and above also see **▲ Assigned 1.4× capacity** when an assignee is
+  over-allocated. The figure reads assigned task units; from 0.5, bookings made on the Team tab
+  will not be counted in it, and its tooltip will say so. A done card drops the fields about work left to do. Turning **Card fields**
   off leaves the title.
 - **SPI on cards** will add each task's Schedule Performance Index and what it means, such as
   "SPI 0.82, behind schedule". It is off until you turn it on, and needs a baseline.

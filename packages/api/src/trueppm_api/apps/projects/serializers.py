@@ -18188,7 +18188,9 @@ class ProjectResourceHeatmapResourceSerializer(serializers.Serializer[dict[str, 
         help_text="Whole percent per week: `util_hours` / `util_capacity_hours` x 100.",
     )
     util_hours = serializers.ListField(
-        child=serializers.FloatField(), read_only=True, help_text="Booked hours, per week."
+        child=serializers.FloatField(),
+        read_only=True,
+        help_text="Assigned task hours, per week. Bookings are not counted.",
     )
     util_capacity_hours = serializers.ListField(
         child=serializers.FloatField(),

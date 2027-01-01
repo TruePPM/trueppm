@@ -979,6 +979,7 @@ describe('SprintsView — surfaces, lifecycle, and gates', () => {
 
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(/Sprint activated with 1 capacity warning/i);
+    expect(alert).toHaveTextContent('Bookings made on the Team tab are not counted here.');
     expect(alert).toHaveTextContent(/Alice: 60h committed of 40h available/);
 
     await userEvent.click(screen.getByRole('button', { name: /^Dismiss$/i }));

@@ -1213,7 +1213,8 @@ describe('Board2Page', () => {
       expect(details.getAttribute('aria-hidden')).toBe('true');
       expect(c.textContent).toContain('Pending acceptance');
       expect(c.textContent).toContain('2 people');
-      expect(c.textContent).toContain('Booked 1.4× capacity');
+      expect(c.textContent).toContain('Assigned 1.4× capacity');
+      expect(c.textContent).toContain('Bookings made on the Team tab are not counted here.');
     });
 
     it('draws non-humans in the owner stack as named tiles and does not count them as people', () => {

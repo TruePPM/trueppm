@@ -3663,7 +3663,11 @@ describe('resource overallocation on cards (#2459)', () => {
     // Alice (r1) is 1.4x allocated during Discovery & Design (t2) only.
     mockOverallocByPair = new Map([['r1:t2', 1.4]]);
     renderBoard();
-    expect(screen.getByLabelText('Alice Chen, overallocated')).toBeInTheDocument();
+    expect(
+      screen.getByLabelText(
+        /^Alice Chen, overallocated\. Bookings made on the Team tab are not counted/,
+      ),
+    ).toBeInTheDocument();
     // Alice is also on Backend Implementation (t3) — that pairing is not flagged.
     expect(screen.getAllByLabelText('Alice Chen').length).toBeGreaterThan(0);
   });

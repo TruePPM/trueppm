@@ -75,6 +75,11 @@ _DEFAULT_HOURS_PER_DAY = 8.0
 _Draw = TypeVar("_Draw", Decimal, float)
 
 
+#: Said with every server sentence that judges assigned task units only, so a person
+#: booked with no task yet does not read as free (ADR-1500). Mirrors the web constant.
+BOOKINGS_NOT_COUNTED_HERE = "Bookings made on the Team tab are not counted here."
+
+
 def project_draw(booked: _Draw, assigned: _Draw) -> _Draw:
     """What one project draws on a person on one day (ADR-1500 decision 3).
 
@@ -637,7 +642,7 @@ def aggregate_utilization_weekly(
           "max_units": str,         # lowest capacity on this project in the window
           "max_units_source": str,  # which stored fact it is (CapacitySource)
           "util": [80, 90, 100, 110, 120, ...],  # integer percent per week
-          "util_hours": [32.0, ...],             # booked hours, the numerator
+          "util_hours": [32.0, ...],             # assigned task hours, the numerator
           "util_capacity_hours": [40.0, ...],    # capacity hours, the denominator
           "util_overallocated": [false, ...],    # over 100, or booked with no capacity
           # per week, whether a bare-assignee estimate is part of that percent

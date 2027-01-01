@@ -8,6 +8,8 @@ task assignment. Amended 2027-01-01 (#5669): decision 8 is replaced by decisions
 which count bookings in People load and the hire what-if. Amended 2027-01-01 (#3463):
 decisions 17 to 20 judge and save one allocation on several assignments.
 
+2027-01-01: the "workshop mode" that #330 asked for was not built; no decision here provides it.
+
 ## Context
 
 The Pass 3 design checks an allocation before it is saved and assumes
@@ -116,7 +118,10 @@ The Pass 3 design checks an allocation before it is saved and assumes
 14. **Project utilization, team utilization and sprint capacity do not count bookings.**
     They keep task units and say so beside the figure and in their definitions. So do the
     surfaces on the same engine: the allocation timeline, program resource contention, the
-    My Work `signals.utilization` figure and the weekly over-allocation digest. The reason is that these
+    My Work `signals.utilization` figure and the weekly over-allocation digest, and the
+    places that only warn or flag from task units: the board card's capacity figure and
+    assignee chip, the task's over-allocated chip, the Overview's over-allocation attention
+    items, the warning after an assignment is saved, and the sprint activation warnings. The reason is that these
     figures say how much *work* is assigned on a project or committed to a sprint, and
     counting a reservation would move them with no change in the work.
     *Alternative, not taken:* count the booking here as well, which would make one person

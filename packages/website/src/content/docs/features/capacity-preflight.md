@@ -27,6 +27,12 @@ Step 3 ([Capacity preflight](/the-story/#3-capacity-preflight--the-resource-mana
   they stand out in the list
 
 :::note[Ships in 0.5]
+The committed hours count assigned task units. Bookings made on the Team tab will not be
+counted, in the panel, in the warnings shown when a sprint is activated or on My Work's
+**Load vs target** card, and each will say so.
+:::
+
+:::note[Ships in 0.5]
 An AI agent, machine or crew will show a square tile for its kind instead of initials. The
 tile will not change color: when one is over-allocated, its hours will turn red. Anyone with a
 calendar of their own will be counted on it, so an always-on agent will keep its hours in a

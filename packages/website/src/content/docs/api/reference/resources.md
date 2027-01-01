@@ -472,7 +472,7 @@ A verdict about one person will also carry the figures it was computed from:
 |---|---|---|
 | `GET /projects/{id}/utilization/` | `days[].load_pct` | `days[].hours` ÷ `days[].capacity_hours` × 100. `capacity_hours` is `hours_per_day` × the capacity in effect that day. |
 | `GET /projects/{id}/resources/heatmap/` | `util[]` | `util_hours[]` ÷ `util_capacity_hours[]` × 100, one entry per week. `util_overallocated[]` is the verdict. |
-| `GET /projects/{id}/attention/`, `overallocation` items | the item | `peak_units` on `peak_date`, over `max_units`. All four keys are `null` on other item types. |
+| `GET /projects/{id}/attention/`, `overallocation` items | the item | `peak_units` on `peak_date`, over `max_units`, from assigned task units; bookings are not counted, and from 0.5 the `detail` will say so. All four keys are `null` on other item types. |
 | `POST /task-resources/`, `resource_overallocated` warning | the warning | `peak_units` on `peak_date`, over `max_units` |
 | `GET /sprints/{id}/capacity/` | `members[].is_over` | `committed_hours` over `available_hours`, which is `hours_per_day` × the capacity in effect on each working day, summed. From 0.5, both are counted on the resource's own calendar when it has one, and each member will carry its `working_days` and `hours_per_day` |
 | Task `assignee_is_overallocated` | the flag | Over `assignee_max_units`, which is `null` when the flag is `false` |

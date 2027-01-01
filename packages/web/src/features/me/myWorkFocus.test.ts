@@ -262,7 +262,7 @@ describe('utilizationCard (#1912)', () => {
     // The raw hours + window make the ratio auditable; neutral so it never
     // competes with the value color (a11y — text carries the meaning).
     expect(card?.detail).toEqual({
-      text: '32h of 40h · Sprint 9 · assignments only',
+      text: '32h of 40h · Sprint 9 · assignments only. Bookings made on the Team tab are not counted here.',
       tone: 'neutral',
     });
   });
@@ -288,7 +288,9 @@ describe('utilizationCard (#1912)', () => {
       value: 'No capacity',
       delta: 'over capacity',
       variant: 'critical',
-      detail: { text: '32h committed · Sprint 9 · assignments only' },
+      detail: {
+        text: '32h committed · Sprint 9 · assignments only. Bookings made on the Team tab are not counted here.',
+      },
     });
   });
 

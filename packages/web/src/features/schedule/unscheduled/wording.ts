@@ -56,7 +56,7 @@ export function dryRunResult(answer: LinkDryRun): string | null {
   }
   for (const person of answer.over_allocated) {
     const load =
-      person.load_pct === null ? 'is booked with no capacity' : `reaches ${person.load_pct}%`;
+      person.load_pct === null ? 'has load with no capacity' : `reaches ${person.load_pct}%`;
     parts.push(`${person.resource_name} ${load} in the week of ${fmtUtcShort(person.week)}.`);
   }
   const unnamed = answer.over_allocated_count - answer.over_allocated.length;

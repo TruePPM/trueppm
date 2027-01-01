@@ -424,7 +424,7 @@ What you *can* verify today is project-scoped:
    100% — with a non-default working calendar on at least one person.
 2. Open **Deliver → Sprints** and read **capacity preflight** in the top half of
    the metrics row's right column: over-allocation within the project is flagged
-   before the sprint starts.
+   before the sprint starts. From 0.5, bookings made on the Team tab will not be counted there.
 
 See the [resource managers guide](/guides/resource-managers/) for what lands when.
 

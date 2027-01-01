@@ -747,7 +747,9 @@ Bookings count in this check, the assignment check, the roster load below,
 over-allocated count on a project's Overview. Project and team utilization, the allocation
 timeline, program resource contention, sprint capacity and the weekly over-allocation digest
 read assigned task units only, so a booking with no tasks behind it does not show there. Each
-of those says so beside its figures.
+of those says so beside its figures. So do the over-allocation items in a project's attention
+feed, the warning after an assignment is saved, the warnings at sprint activation, My Work's
+**Load vs target** card, the board card's capacity figure and the task's over-allocated chip.
 
 Saving a booking that is over the ceiling is refused unless you accept the overage
 **with a reason**. The reason, the week it first breaks and who accepted it are kept

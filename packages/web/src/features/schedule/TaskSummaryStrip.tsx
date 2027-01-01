@@ -8,6 +8,7 @@ import { baselineFinishVariance } from '@/lib/baselineFinishVariance';
 import { Tooltip } from '@/components/Tooltip';
 import { BaselineVarianceHelp } from './BaselineVarianceHelp';
 import { TaskFlagsSection } from './TaskFlagsSection';
+import { BOOKINGS_NOT_COUNTED } from '@/features/resource/BookingsNotCounted';
 
 /**
  * At-a-glance summary strip for the task-detail drawer (#2315, revised #2424).
@@ -163,7 +164,7 @@ export function TaskSummaryStrip({ task }: { task: Task }) {
                     task.assigneeLoadIncludesEstimate
                       ? ' Includes tasks with no tracked units, assumed full-time.'
                       : ''
-                  } Open the resource view to investigate.`}
+                  } ${BOOKINGS_NOT_COUNTED} Open the resource view to investigate.`}
                 >
                   <span
                     role="note"

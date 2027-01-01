@@ -12,8 +12,12 @@ one they have unless the surface says so.
   (`includes_booking`, `booking_only`, `busiest_day_over`); never compare a percentage to
   decide one. △ is never drawn on a cell that carries ▲.
 - **It does not** (utilization, the allocation timeline, resource contention, sprint capacity,
-  team utilization): show `BOOKINGS_NOT_COUNTED` from `features/resource/BookingsNotCounted.tsx`
-  beside the figure, as visible text and not only in a help popover.
+  team utilization, My Work's load card, sprint activation warnings): show
+  `BOOKINGS_NOT_COUNTED` from `features/resource/BookingsNotCounted.tsx` beside the figure, as
+  visible text and not only in a help popover. A compact mark (the board card's capacity
+  figure and assignee chip, the task's over-allocated chip) carries it in its tooltip and
+  accessible text. A sentence the server writes (attention items, the assignment warning)
+  ends with `BOOKINGS_NOT_COUNTED_HERE`. Task units are "assigned", never "booked".
 - "Booked" and "booking" mean the Team tab's share. Call the sum of work and bookings "load".
 - A write that changes a booking or removes a roster row calls `invalidateBookingLoad`.
 

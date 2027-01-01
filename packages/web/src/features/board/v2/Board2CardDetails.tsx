@@ -4,6 +4,7 @@ import { Avatar, AvatarStack, UnassignedAvatar } from '@/components/page2/Avatar
 import { STATUS_GLYPH } from '@/components/page2/StatusChip';
 import { KindTile } from '@/features/resources/KindTile';
 import { nameWithKind, tileKind } from '@/features/resources/resourceKind';
+import { BOOKINGS_NOT_COUNTED } from '@/features/resource/BookingsNotCounted';
 import type { Task } from '@/types';
 import { CustomFieldMarks, populatedCardFields } from '../CustomFieldMarks';
 import { cardFacts, useBoardCardContext } from './boardCardFacts';
@@ -110,9 +111,12 @@ export function Board2CardOwners({ task }: { task: Task }) {
         </>
       )}
       {peak > 0 && (
-        <OverallocBadge
-          value={peak === Infinity ? 'No capacity' : `Booked ${peak.toFixed(1)}× capacity`}
-        />
+        <span title={BOOKINGS_NOT_COUNTED}>
+          <OverallocBadge
+            value={peak === Infinity ? 'No capacity' : `Assigned ${peak.toFixed(1)}× capacity`}
+          />
+          <span className="sr-only">. {BOOKINGS_NOT_COUNTED}</span>
+        </span>
       )}
     </span>
   );

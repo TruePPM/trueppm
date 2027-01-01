@@ -2438,9 +2438,9 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         """Who is over-allocated on one project, as computed by the server. Read-only.
 
         Each resource has ``overallocated`` (any day above 100% of capacity, or
-        with work booked and no capacity, where ``load_pct`` reads 0) and,
+        with work assigned and no capacity, where ``load_pct`` reads 0) and,
         for those, ``overallocated_days`` with ``load_pct``, the arithmetic behind it
-        (``hours`` booked against ``capacity_hours``, which is ``hours_per_day`` times
+        (``hours`` assigned against ``capacity_hours``, which is ``hours_per_day`` times
         the capacity in effect that day) and the task ids. ``resource_kind`` other than
         ``person`` is an AI agent, machine or crew, not a member of staff: do not count
         it as a person, and read its ``max_units`` as tasks held at once. ``max_units`` is the

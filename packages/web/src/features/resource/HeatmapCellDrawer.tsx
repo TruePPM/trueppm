@@ -211,7 +211,7 @@ export function HeatmapCellDrawer({
           <div className="px-5 py-3 border-t border-neutral-border bg-semantic-critical-bg shrink-0">
             <p className="text-xs text-semantic-critical tppm-mono">
               {noCapacity
-                ? 'Booked with no capacity this week'
+                ? 'Assigned with no capacity this week'
                 : `${utilPct - 100}% above capacity this week`}
             </p>
           </div>

@@ -46,6 +46,7 @@ from trueppm_api.apps.projects.models import (
     is_agent_token,
 )
 from trueppm_api.apps.projects.utilization import (
+    BOOKINGS_NOT_COUNTED_HERE,
     Allocation,
     resolve_working_calendar,
     worst_capacity_breach,
@@ -1127,7 +1128,7 @@ def _check_overallocation(
                 "resource_name": resource.name,
                 "detail": (
                     f"{resource.name} is allocated {peak:.0%} {when} "
-                    f"(capacity: {capacity.units:.0%})."
+                    f"(capacity: {capacity.units:.0%}). {BOOKINGS_NOT_COUNTED_HERE}"
                 ),
                 "peak_units": f"{peak:.2f}",
                 "peak_date": peak_day.isoformat() if peak_day is not None else None,

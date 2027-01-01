@@ -32619,7 +32619,7 @@
                                 }
                             }
                         },
-                        "description": "Prioritised attention list, ordered by severity bucket (critical > warning > info). An overallocation item is raised when a resource's committed units on open tasks exceed their capacity ON THIS PROJECT: the roster's units_override when one is set (0 included), else Resource.max_units, capped by the member's workspace availability baseline on the days it covers. The load on a day is the resource's TaskResource.units on open tasks plus an estimated 1.0 for each open task assigned to the linked user with no TaskResource row of theirs; when such an estimate covers the peak day the detail says so ('includes N task(s) with no tracked units, assumed full-time'). The item also carries the arithmetic: peak_units (the load) on peak_date, against max_units from max_units_source. All four are null on every other type."
+                        "description": "Prioritised attention list, ordered by severity bucket (critical > warning > info). An overallocation item is raised when a resource's committed units on open tasks exceed their capacity ON THIS PROJECT: the roster's units_override when one is set (0 included), else Resource.max_units, capped by the member's workspace availability baseline on the days it covers. Bookings made on the Team tab are not counted. The load on a day is the resource's TaskResource.units on open tasks plus an estimated 1.0 for each open task assigned to the linked user with no TaskResource row of theirs; when such an estimate covers the peak day the detail says so ('includes N task(s) with no tracked units, assumed full-time'). The item also carries the arithmetic: peak_units (the load) on peak_date, against max_units from max_units_source. All four are null on every other type."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -116130,7 +116130,7 @@
                             "format": "double"
                         },
                         "readOnly": true,
-                        "description": "Booked hours, per week."
+                        "description": "Assigned task hours, per week. Bookings are not counted."
                     },
                     "util_capacity_hours": {
                         "type": "array",
@@ -140401,7 +140401,7 @@
                     "load_pct": {
                         "type": "integer",
                         "nullable": true,
-                        "description": "Booked units over capacity that week, as /utilization/ computes it, summing TaskResource.units plus a full-time estimate for open tasks whose assignee has no resource row on them. Null when the person has no working time that week."
+                        "description": "Load over capacity that week: on each project the larger of the booked share and the TaskResource.units (with a full-time estimate for open tasks whose assignee has no resource row on them). Null when the person has no working time that week."
                     }
                 },
                 "required": [

@@ -234,7 +234,7 @@ your own digest settings are separate and stay as they are. See
 The two digest rows above are the only notifications that arrive **on a
 clock** rather than in response to an event: a program-health digest (which
 programs are at risk or critical, and what is driving it) and a
-resource-overallocation digest (who is booked over 100% next week, for the
+resource-overallocation digest (whose assigned work is over 100% next week, for the
 callers who are Resource Manager or above on the relevant projects). Neither
 computes a health value of its own — each links to the same rolled-up numbers the
 program overview and the resource heat map already show, so a digest line and
@@ -247,6 +247,9 @@ weighting is applied only for a viewer allowed to see every project's budget, so
 someone who may see every budget can find the overview showing a different,
 budget-weighted band than their digest. A week with nothing to report
 still sends, with a subject line saying so, rather than going silent.
+
+From 0.5, bookings made on the Team tab will not be counted in the overallocation digest, and the
+email will say so. The People page counts them.
 
 :::note[Ships in 0.5]
 The program-health digest's cost line ships in 0.5. In the current release a

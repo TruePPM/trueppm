@@ -18,6 +18,7 @@
 import type { OverviewMetricVariant } from '@/features/project/overviewMetrics';
 import type { MyWorkTask, MyWorkActiveSprint, MyWorkSignals } from '@/hooks/useMyWork';
 import { HEALTH_BAND_LABEL } from '@/lib/healthBand';
+import { BOOKINGS_NOT_COUNTED } from '@/features/resource/BookingsNotCounted';
 import { fmtLocalParts } from '@/lib/formatUtcDate';
 
 /** A single focus card on the My Work home. */
@@ -220,7 +221,7 @@ export function utilizationCard(
         noCapacity
           ? `${committed}h committed`
           : `${committed}h of ${Math.round(utilization.available_hours)}h`
-      } · ${utilization.sprint_name} · assignments only`,
+      } · ${utilization.sprint_name} · assignments only. ${BOOKINGS_NOT_COUNTED}`,
       tone: 'neutral',
     },
   };

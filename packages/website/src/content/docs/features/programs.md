@@ -227,7 +227,8 @@ The program header ships in 0.5. In the current release the program's views are 
 - **Resources** — *(added in 0.3)* within-program resource contention. Surfaces
   resources assigned across more than one of the program's projects in overlapping
   windows, broken down by project, with an over-allocation flag when one is
-  above its capacity. Read-only and visible to Schedulers and above. It shows
+  above its capacity. From 0.5, bookings made on the Team tab will not be counted here.
+  Read-only and visible to Schedulers and above. It shows
   contention; it does not level resources or cross a program boundary —
   cross-program leveling and the portfolio heat map remain TruePPM Enterprise.
   Each task's contention window is its **span** (`scheduled_start` through
