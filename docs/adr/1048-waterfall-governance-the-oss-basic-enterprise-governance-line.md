@@ -67,6 +67,14 @@ Applied per surface:
 | **(d) Resource leveling, single program** | Leveling (#1442) and smoothing (#2625) **within one program**: delay non-critical tasks inside float, manual trigger, preview before apply, per-activity derivation (#2624). Rule 8 in the boundary table (core scheduling algorithm) and `CLAUDE.md` ("*cross-program* resource leveling" is Enterprise) both place this in OSS. | Cross-program leveling, the cross-portfolio heat map, scenario comparison across programs. |
 | **(e) Status / variance reporting** | A **project status update**: PM-chosen RAG, written narrative, and a computed snapshot (milestones with baseline variance, CPM finish vs baseline, P50 / P80, top risks, completed and slipped counts, open decisions), with history, a program-level rollup, a one-page PDF, and a read-only share render (#3425, #147, #1200, #1596). A generated draft narrative from that snapshot (#370) is also OSS — it is the PM's own report, drafted. | A report builder, scheduled delivery to arbitrary audiences, narrative forensics across periods, cross-program status packs, regulator-shaped evidence bundles. |
 
+*Amended 2027-01-01 (#2983), decided by Kelly:* row (b) is narrowed on one point. Every gate
+keeps a **basic record** in OSS: each result and change, who made it, when, and the reason.
+Entries are only ever added, and the PM can export them. That is the PM's own record, which the
+principle above already places in OSS. An audit trail across the organization, and sign-off by
+mandated approvers with evidence, stay Enterprise. The gate review is still sent from the
+`PhaseGateConfig` template, as row (b) says; the Redesign Pass 7 frames that only copy the
+invite do not change that. Not built yet.
+
 The `services.py` comments #3337 flagged (lines 1473 and 1636 at audit time) say the
 sprint-capacity read is "NOT cross-program resource leveling or a cross-portfolio heat
 map (those are Enterprise)". That is exactly ruling (d). No reconciliation edit is

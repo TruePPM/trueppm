@@ -34,6 +34,9 @@ These were settled later on 2027-01-01. The frames are left as drawn, so **these
 - **7B · D2 (#1442).** When the person who ran leveling is the team's only Scrum Master or Product
   Owner, another Admin decides. The design says the request is a scope change of kind `slip`.
   ADR-1485 leaves the kind open.
+- **7B · D1 (#2983).** The design fills in the gate review invite for the PM to copy and says it is
+  not sent. TruePPM sends it instead, as ADR-1048 already had it. Each gate's basic record stays in
+  the Community edition, as drawn. An organization-wide audit trail is Enterprise.
 
 Where a note says an ADR "needs a line", that line has been added to ADR-0102, ADR-1485 and
 ADR-1050, except the status-order rule in 7B · A, which is still to be added to ADR-1050 (#3165).
