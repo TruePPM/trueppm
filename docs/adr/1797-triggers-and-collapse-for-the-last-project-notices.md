@@ -1,6 +1,6 @@
 # ADR-1797: Triggers and collapse rules for the last four project notices
 
-- **Status:** Proposed
+- **Status:** Accepted, effective when the MR for #3016 merges
 - **Date:** 2027-01-01
 - **Issues:** #3016, #5679 (the open question below)
 - **Relates to:** ADR-1696 (the project matrix suppresses, it never enables), ADR-0075
