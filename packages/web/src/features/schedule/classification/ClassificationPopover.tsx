@@ -25,7 +25,7 @@ import {
   resolveUserDatePrefs,
 } from '@/lib/formatUserDateTime';
 import {
-  GOVERNANCE_CLASSES,
+  governanceChoices,
   WORK_MODES,
   governanceLabel,
   modeCountsText,
@@ -68,7 +68,9 @@ function governanceOptions(
 ): AxisOption<GovernanceChoice>[] {
   return [
     { value: null, label: cascade ? "Keep each task's current class" : 'Keep the current class' },
-    ...GOVERNANCE_CLASSES.map((g) => ({
+    // These are writes to apply, so no current value is passed: a `hybrid` task shows it
+    // in the Now block, and "Keep the current class" leaves it alone.
+    ...governanceChoices().map((g) => ({
       value: g,
       label: `Set ${cascade ? 'all ' : ''}to ${governanceLabel(g)}`,
       changes: counts?.[g],

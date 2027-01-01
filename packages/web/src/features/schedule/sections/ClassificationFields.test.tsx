@@ -89,6 +89,21 @@ describe('for the person who plans the work', () => {
     expect(screen.getByText(/It doesn't block anything/)).toBeInTheDocument();
   });
 
+  it('does not offer Hybrid to a task that does not hold it (ADR-1794)', () => {
+    setup();
+    expect(screen.queryByRole('option', { name: 'Hybrid' })).not.toBeInTheDocument();
+  });
+
+  it('shows a stored Hybrid as itself and writes nothing until it is changed', async () => {
+    setup({ governanceClass: 'hybrid' });
+    const governance = screen.getByRole('combobox', { name: 'Governance' });
+    expect(governance).toHaveValue('hybrid');
+    expect(screen.queryByRole('option', { name: /Unknown/ })).not.toBeInTheDocument();
+    expect(mutate).not.toHaveBeenCalled();
+    await userEvent.selectOptions(governance, 'Flow');
+    expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ governance_class: 'flow' }));
+  });
+
   it('says who last changed a field, with a way to its history', async () => {
     useState_.mockReturnValue({
       data: classificationState({

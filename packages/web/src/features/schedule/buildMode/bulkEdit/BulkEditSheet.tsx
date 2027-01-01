@@ -93,7 +93,6 @@ const GOVERNANCE_OPTIONS: Array<{ value: GovernanceClass | null; label: string }
   { value: null, label: 'Leave' },
   { value: 'gated', label: 'gated' },
   { value: 'flow', label: 'flow' },
-  { value: 'hybrid', label: 'hybrid' },
 ];
 
 const DELIVERY_OPTIONS: Array<{ value: DeliveryMode | null; label: string; disabled?: boolean }> = [

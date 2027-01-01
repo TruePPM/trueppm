@@ -4,7 +4,7 @@ ADR-0790, #2735. Applies the two orthogonal hybrid axes — ``governance_class``
 ``delivery_mode`` — across a task subtree in one call.
 
 The two axes are **not** one choice, and the difference is load-bearing rather than
-cosmetic. ``governance_class`` selects which overlay governs the subtree and carries an
+cosmetic. ``governance_class`` is a label naming which overlay governs the subtree and carries an
 inherit bit (``parent_governance_inherited``); ``delivery_mode`` selects how work is
 executed, estimated and rolled up, and carries none. ``scrum`` and ``kanban`` are not
 interchangeable either — the rollup engine reads point burndown for one and item

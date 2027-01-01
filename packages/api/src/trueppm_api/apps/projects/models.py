@@ -3681,11 +3681,12 @@ class DorState(models.TextChoices):
 
 
 class GovernanceClass(models.TextChoices):
-    """Which overlay governs a task's subtree in the hybrid model (ADR-0036, #407).
+    """A label naming which overlay governs a task's subtree (ADR-0036, ADR-1794).
 
-    ``FLOW`` (the default) is sprint/kanban-governed agile work; ``GATED`` is
-    phase-gate-governed waterfall work; ``HYBRID`` mixes both within the subtree.
-    This selects *which governance overlay* applies — distinct from
+    It is descriptive and blocks nothing: no gate, sprint or workflow code reads
+    it. ``FLOW`` (the default) labels sprint or kanban work; ``GATED`` labels
+    phase-gated waterfall work; ``HYBRID`` labels a mix, is still accepted and
+    stored, and is no longer offered by the web pickers. Distinct from
     ``delivery_mode``, which selects *how the work is executed and estimated*.
     Default FLOW keeps every pre-existing row purely additive.
     """
@@ -4997,8 +4998,9 @@ class Task(VersionedModel):
     #   `type` — board lane, work-item badge, schedulable-effort rule.
     #   `governance_class` — stored, cascaded, imported and exported faithfully,
     #     but exactly ONE place branches on its value: the template gate count in
-    #     `project_templates.extract_structure`. Whether it grows real consumers is
-    #     #3299; until it does, do not describe it as one.
+    #     `project_templates.extract_structure`. It stays a descriptive label that
+    #     blocks nothing (ADR-1794); real gating is #2983. Do not describe it as
+    #     more than that.
     # All carry defaults so every pre-existing row keeps its current waterfall/flow
     # semantics — purely additive, no behavioral change. db_index on the two choice
     # fields because the rollup queries filter subtrees by them, and because a

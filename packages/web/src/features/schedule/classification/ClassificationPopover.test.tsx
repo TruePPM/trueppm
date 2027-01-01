@@ -153,6 +153,12 @@ describe('ClassificationPopover', () => {
     );
   });
 
+  it('offers no Set to Hybrid write, even though the server still counts it (ADR-1794)', () => {
+    setup();
+    expect(screen.queryByRole('radio', { name: /Hybrid/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /to Gated/ })).toBeInTheDocument();
+  });
+
   it('disables the milestone delivery mode — a cascade cannot create gates', () => {
     setup();
     expect(screen.getByRole('radio', { name: 'Milestone' })).toBeDisabled();

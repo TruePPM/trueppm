@@ -73,7 +73,7 @@ Epic is special: it changes hierarchy rather than adding schedulable work, so ch
 
 ## Governance class — which overlay governs the subtree
 
-Governance class records *which* governance model applies to a task and everything beneath it in the plan. It is distinct from delivery mode: governance is about oversight, delivery is about execution.
+Governance class is a label that records *which* governance model you mean to apply to a task and everything beneath it in the plan. It does not block or enforce anything. It is distinct from delivery mode: governance is about oversight, delivery is about execution.
 
 **What it affects today.** One thing: a template's **gates** count, which tallies the milestones marked **Gated** in the shape you are about to publish or adopt. Everything else about this field is stored and carried along faithfully — setting it on a whole branch of the plan at once keeps track of any tasks that were deliberately set differently, an MS Project or seed import/export round-trips the value, and it comes back from the API — but no board lane, rollup figure, forecast, or schedule display currently changes just because a task is **Gated** rather than **Flow**. Set it to describe your plan and to drive the template gate count; don't expect a different number to show up anywhere else yet.
 
@@ -82,6 +82,12 @@ Governance class records *which* governance model applies to a task and everythi
 | **Flow** | Agile work, governed by the sprint or kanban board. |
 | **Gated** | Phase-gate–governed waterfall work. |
 | **Hybrid** | Mixes flow and gated within the same subtree. |
+
+:::note[Ships in 0.5]
+**Hybrid** will no longer be offered when you create or edit a task. A task that already
+holds it will keep showing **Hybrid** until you choose another value, and the API,
+imports and exports will keep accepting it.
+:::
 
 ## Delivery mode — how the work executes and rolls up
 

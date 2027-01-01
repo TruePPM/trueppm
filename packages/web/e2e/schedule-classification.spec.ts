@@ -123,6 +123,17 @@ test.describe('Hybrid classification — declare it once, then see it (#2736/#27
     await expect(popover.getByTestId('classification-undo-floor')).toHaveCount(0);
   });
 
+  test('offers Flow and Gated, never Hybrid (ADR-1794)', async ({ page }) => {
+    await page.goto(BASE_URL);
+    await page.getByText('Build & integration').click();
+    await page.keyboard.press('ControlOrMeta+Shift+KeyM');
+
+    const popover = page.getByTestId('classification-popover');
+    await expect(popover.getByRole('radio', { name: /to Flow/ })).toBeVisible();
+    await expect(popover.getByRole('radio', { name: /to Gated/ })).toBeVisible();
+    await expect(popover.getByRole('radio', { name: /Hybrid/ })).toHaveCount(0);
+  });
+
   test('the row menu reaches the same popover without knowing the shortcut', async ({ page }) => {
     await page.goto(BASE_URL);
     await page.getByText('Control software').click({ button: 'right' });
@@ -234,7 +245,9 @@ test.describe('Hybrid classification — declare it once, then see it (#2736/#27
     await expect(leafBar).toHaveAttribute('aria-label', /Scrum delivery/);
   });
 
-  test('a plan in the default mode carries no mode chips, and says what blank means', async ({ page }) => {
+  test('a plan in the default mode carries no mode chips, and says what blank means', async ({
+    page,
+  }) => {
     // The baseline draws nothing, matching the canvas. A 400-row waterfall plan
     // must not carry 400 identical marks.
     await page.goto(BASE_URL);
