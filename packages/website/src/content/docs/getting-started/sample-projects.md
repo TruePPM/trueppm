@@ -65,6 +65,11 @@ know you are in demo data. **Remove sample data** (program owner only) tears the
 whole demo down when you are ready to start your own work — it also removes any
 changes you made to the demo, but never touches your own projects.
 
+Ships in 0.5: before your first program or project exists, you can also load the
+demo data from Settings. Select the empty **Program** or **Project** tab in the
+scope switcher and choose **Use demo data**. The same menu offers **Create** and
+**Import a project**.
+
 ### Keeping a demo current
 
 A sample's dates are anchored on the day you load it, so it looks live

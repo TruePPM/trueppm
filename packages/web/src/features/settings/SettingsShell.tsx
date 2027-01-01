@@ -43,6 +43,8 @@ import { formatRelative } from '../../lib/formatRelative';
 import { useFeatureFlag } from '../../lib/featureFlags';
 import { ChevronRightIcon } from '../../components/Icons';
 import { FOCUS_RING, PAGE_BUTTON } from '../../components/page2/classes';
+import { CreateWorkModals, type WorkCreateDialog } from '@/features/shell/CreateWorkModals';
+import { ScopeLaunchpad } from './ScopeLaunchpad';
 
 /**
  * The shell v2 client flag (`?ff=shell_v2`). Mirrors `SHELL_V2_FLAG` in
@@ -113,6 +115,12 @@ export interface SettingsScopeLink {
   to: string | null;
   /** Tooltip shown on the disabled segment when `to` is null, e.g. "No programs yet". */
   disabledReason?: string;
+  /**
+   * Set only when `to` is null because no program/project exists yet (#2256): the
+   * segment then opens a Create / Import / Use demo data menu instead of sitting
+   * disabled. Leave unset while loading and for permission refusals.
+   */
+  onboard?: 'program' | 'project';
   /**
    * Hide this segment entirely instead of rendering it disabled. Used on the
    * workspace-only tool pages (System Health, Observability, Trash) where a
@@ -1264,6 +1272,7 @@ function ScopeSwitcher({
   // rather than a lone segmented "tab" (which reads as a broken control and, as
   // a one-item tablist, confuses screen readers).
   const reasonIdBase = useId();
+  const [createDialog, setCreateDialog] = useState<WorkCreateDialog | null>(null);
   const visibleLinks = scopeLinks.filter((sl) => !sl.hidden);
   // Shell v2 puts Personal first. It is a segment, not a scope of this shell:
   // /me/settings/* are flat pages with their own subnav, so it only navigates.
@@ -1293,6 +1302,23 @@ function ScopeSwitcher({
         >
           {visible.map((sl) => {
             const isActive = scope === sl.scope;
+            const segmentClass = [
+              'py-1.5 px-1 rounded-control text-xs font-medium text-center transition-colors',
+              v2
+                ? `[@media(pointer:coarse)]:min-h-11 max-md:min-h-11 ${FOCUS_RING}`
+                : 'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1',
+            ].join(' ');
+            if (!isActive && sl.to == null && sl.onboard) {
+              return (
+                <ScopeLaunchpad
+                  key={sl.scope}
+                  scope={sl.onboard}
+                  label={sl.label}
+                  onOpenDialog={setCreateDialog}
+                  triggerClassName={`${segmentClass} text-neutral-text-secondary hover:text-neutral-text-primary`}
+                />
+              );
+            }
             const isDisabled = !isActive && sl.to == null;
             const reasonId =
               isDisabled && sl.disabledReason ? `${reasonIdBase}-${sl.scope}` : undefined;
@@ -1309,10 +1335,7 @@ function ScopeSwitcher({
                     onNavigate(sl.to);
                   }}
                   className={[
-                    'py-1.5 px-1 rounded-control text-xs font-medium text-center transition-colors',
-                    v2
-                      ? `[@media(pointer:coarse)]:min-h-11 max-md:min-h-11 ${FOCUS_RING}`
-                      : 'focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1',
+                    segmentClass,
                     isActive
                       ? 'bg-neutral-surface text-neutral-text-primary'
                       : isDisabled
@@ -1333,6 +1356,9 @@ function ScopeSwitcher({
             );
           })}
         </div>
+      )}
+      {createDialog && (
+        <CreateWorkModals dialog={createDialog} onClose={() => setCreateDialog(null)} />
       )}
     </div>
   );

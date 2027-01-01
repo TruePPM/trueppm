@@ -88,6 +88,7 @@ export function ProgramSettingsPage() {
           label: 'Project',
           to: projectTarget ? `/projects/${projectTarget}/settings` : null,
           disabledReason: 'Scoped settings appear once you create a project',
+          onboard: projects?.length === 0 ? 'project' : undefined,
         },
       ]}
       contextName={program?.name ?? 'Program settings'}

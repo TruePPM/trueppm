@@ -179,18 +179,30 @@ test.describe('Settings shell — scrollbar-gutter layout shift (#776)', () => {
   });
 
   // #776: the SCOPE switcher must not navigate to a blank page. With no programs
-  // in the workspace, the Program scope segment is disabled rather than falling
-  // back to a non-settings landing — with guiding, non-imperative copy (#2251).
-  test('Program scope segment is disabled when the workspace has no programs', async ({ page }) => {
-    await setup(page); // no programs mocked → usePrograms() resolves empty
+  // in the workspace, the Program segment opens a menu instead of routing (#2256).
+  test('Program scope segment offers ways in when the workspace has no programs', async ({
+    page,
+  }) => {
+    await setup(page);
+    // An empty list, not the catch-all 404: a list that failed to load offers nothing.
+    await page.route('**/api/v1/programs/', (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+      }),
+    );
     await page.goto(`/projects/${PROJECT_ID}/settings/general`);
 
-    // exact: true so we hit the scope segment, not the sidebar's "New program" button.
-    const program = page.getByRole('button', { name: 'Program', exact: true });
-    await expect(program).toBeDisabled();
-    // Guiding copy, never an imperative the user can't obey (#2251).
-    await expect(program).toHaveAttribute('title', 'Scoped settings appear once you create a program');
+    await page.getByRole('button', { name: 'Program: create, import, or use demo data' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Import a project' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Use demo data' })).toBeVisible();
+    // The menu does not route: still on the project's settings.
+    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/settings`));
+    await page.getByRole('menuitem', { name: 'Create a program' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
     // Workspace and the active Project scope remain usable.
+    await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: 'Workspace', exact: true })).toBeEnabled();
   });
 
