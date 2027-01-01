@@ -19,7 +19,9 @@ from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.agents.models import AgentAction, AgentActionVerdict
+from trueppm_api.apps.notifications.models import Notification, NotificationEventType
 from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
+from trueppm_api.apps.projects.commitment_risk import notify_scope_change_requested
 from trueppm_api.apps.projects.models import (
     ApiToken,
     Calendar,
@@ -353,6 +355,20 @@ def _pending_slip(project: Project, sprint: Sprint, member: Any) -> tuple[Task, 
     res = _patch(_client(member), task, {"duration": 15})
     assert res.status_code == 409
     return task, SprintScopeChange.objects.get(pk=res.data["scope_change_id"])
+
+
+def test_a_further_row_in_a_batch_brings_the_archived_request_notice_back(
+    project: Project, sprint: Sprint, member: Any, admin: Any
+) -> None:
+    _task, row = _pending_slip(project, sprint, member)
+    notes = Notification.objects.filter(
+        recipient=admin, event_type=NotificationEventType.SPRINT_SCOPE_CHANGE_REQUESTED
+    )
+    notes.update(is_archived=True)
+
+    notify_scope_change_requested(row)
+
+    assert [n.is_archived for n in notes.all()] == [False]
 
 
 def test_accept_applies_the_stored_dates_and_double_accept_is_a_noop(

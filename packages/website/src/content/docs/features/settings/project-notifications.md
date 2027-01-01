@@ -1,6 +1,6 @@
 ---
 title: Project notifications
-description: Per-project notification routing — pick which events reach you on which channel, set quiet hours, or pause a project's mention, assignment, risk and sprint notices.
+description: Per-project notification routing — pick which events reach you on which channel, set quiet hours, or pause the notices it routes.
 documentedFor: "0.5"
 ---
 
@@ -8,7 +8,7 @@ The **Project Settings → Notifications** page controls how a single project's 
 
 The page has three parts:
 
-1. A **pause-all** switch that stops the notices this page routes: comment mentions and, from 0.5, task assignments, risks and sprints. Other events are not affected.
+1. A **pause-all** switch that stops the notices this page routes: comment mentions and, from 0.5, the other rows of the matrix. Other events are not affected.
 2. An **event × channel matrix** — one toggle per (event, channel) pair.
 3. A **quiet-hours** window that holds back mention email overnight.
 
@@ -22,11 +22,11 @@ The matrix has one row per event. These are the events a project can notify you 
 |-------|-----------|:---------------:|
 | Mention (@) in a comment | Someone `@`-mentions you (or a group you belong to) in a comment | **Yes** |
 | Task assigned to me | Someone sets you as the task's assignee, or adds you as an assigned resource to a task that has no assignee yet. Deleting or repointing a resource assignment so that you become the task's assignee also sends one. Adding you to a task that already has an assignee, adding you as an owner while editing the task, creating a task with you already assigned, and a bulk assignee update (`tasks/bulk`) do not send a notice | From 0.5 |
-| Task I own is overdue | A task you own passes its planned date without completing | Not yet |
-| Task moves to another column | A task changes status / board column | Not yet |
-| Budget threshold crossed | A project budget threshold is exceeded | Not yet |
+| Task I own is overdue | A task assigned to you is not Complete, and its scheduled finish or its deadline is before today. Checked hourly | From 0.5 |
+| Task moves to another column | Someone else changes the status of a task | From 0.5 |
+| Budget threshold crossed | Actual cost passes the project budget. Project Managers and Project Admins only. Checked hourly | From 0.5 |
 | Risk created or escalated | Someone logs a risk in the *Open* state, or an edit raises a risk's severity (probability × impact). A CSV import sends one notice for the whole file | From 0.5 |
-| Milestone reached | A milestone is reached | Not yet |
+| Milestone reached | Someone else sets a milestone to Complete | From 0.5 |
 | Sprint started | A sprint is activated | From 0.5 |
 | Sprint closed | A sprint finishes closing. Canceling a sprint does not send one | From 0.5 |
 
@@ -35,8 +35,7 @@ In the current release **Task assigned to me** is not routed by this matrix eith
 assignment notices follow only your personal preference, and the row's toggles do
 nothing. From 0.5 the row will gate assignment notices as described in
 [Relationship to your personal preferences](#relationship-to-your-personal-preferences).
-The **Risk created or escalated**, **Sprint started** and **Sprint closed** rows send
-nothing in the current release either.
+The other rows marked *From 0.5* send nothing in the current release either.
 :::
 
 ### Risk and sprint notices
@@ -51,15 +50,38 @@ and its dates, and the close notice names the sprint. Both leave out points and 
 Turn **In-app** on to follow an event. **Email** alone sends nothing, because the email is
 sent from the inbox row.
 
-**"Not yet" means exactly that: nothing dispatches these four events, so no
-notification is sent for them on any channel, whatever their toggles say.** The
-page marks each one **not delivered yet**, and the API reports it as a server fact
-so the label can never drift from the truth. Your setting is still saved and will
-apply once the event is wired up — you do not need to come back and re-enable it.
+### Overdue, card move, milestone and budget notices
 
-The "Fires when" column above describes what each event will mean once it is
-delivered, not something happening today. In the current release only **Mention (@) in a
-comment** is routed by this matrix; the rows marked *From 0.5* will join it.
+From 0.5 these four rows will be delivered. Like the risk and sprint rows they will be off
+until you turn them on, and you will not be told about something you did yourself.
+
+- **Task I own is overdue.** One notice to the assignee when a task becomes overdue: it is
+  not Complete, and its scheduled finish or its deadline is before today. The notice names
+  the deadline when that is what passed.
+  - It will not repeat while the task stays late, however often the schedule is
+    recalculated. You can get another one only after the task was completed and reopened,
+    moved to the backlog and back, or deleted and restored, or after someone changed its
+    planned start, deadline or duration so that it was no longer late. A new finish caused
+    only by a change to another task does not count.
+  - **Set a deadline on work that must not slip unnoticed.** Recalculating moves the
+    unfinished part of a task to today or later, so in a project that is recalculated every
+    day a task with several days of work left never has a finish in the past. Only its
+    deadline can show that it is late. A task late by its deadline alone is not in the
+    project's count of late tasks, which reads the scheduled finish.
+  - Turning the row on does not send notices for tasks that are already overdue, and a task
+    that was already more than three days late when it is first checked sends none. Draft and
+    archived projects send none.
+- **Task moves to another column.** At most one notice per project per hour. Later moves in
+  the same hour update that notice and mark it unread again, and no second email is sent.
+  If you had archived it, it returns to the inbox. A snoozed notice stays snoozed.
+  Changes made by background jobs, such as closing a sprint or importing tasks, send none.
+  The row also sends nothing while the workspace's Agile area is off.
+- **Milestone reached.** At most one notice per project per hour, listing the milestones
+  completed in that hour. A later one updates the notice in the same way as for card moves.
+- **Budget threshold crossed.** Sent once when actual cost (labor and expenses) goes above the
+  budget, and again only after it has dropped back and passed it again. The threshold is the
+  budget itself. Nothing is sent while the Time & cost area is off. The notice carries no
+  figures.
 
 ## Channels
 
@@ -94,9 +116,9 @@ never drift from what the server actually does.
 When you first open the page, the matrix is seeded with defaults rather than
 everything-on. **An event defaults on only if it is actually delivered** — a
 default of "on" is a promise that something will arrive, and TruePPM will not make
-that promise for an event it does not yet dispatch. The risk and sprint rows will stay off
-by default once they are delivered in 0.5, because they go to anyone in the project who
-turns them on.
+that promise for an event it does not yet dispatch. The risk, sprint, overdue, card move,
+budget and milestone rows will stay off by default once they are delivered in 0.5, so that
+nobody gets a notice they did not ask for.
 
 | Event | In-app | Email | Slack | Mobile push |
 |-------|:------:|:-----:|:-----:|:-----------:|
@@ -130,9 +152,9 @@ upgrading.** A row with In-app on will be kept as-is. Once you save the page fro
 onward your choice will be stored and never reset: turning In-app off then will turn
 assignment notices off, email included.
 
-From 0.5, a saved risk or sprint row will be read as off if it still holds exactly its
+From 0.5, a saved risk, sprint, overdue, card move, budget or milestone row will be read as off if it still holds exactly its
 original "on" seed. Releases 0.2 and 0.3 seeded these rows on for in-app, email and Slack,
-plus mobile push for the risk row. Nothing read them, so an untouched seed is not a request
+plus mobile push for the risk, overdue and budget rows. The card move row was seeded on for in-app only. Nothing read them, so an untouched seed is not a request
 for notices. A row you had
 edited in any cell will be kept. **If you left such a row on because you wanted the notices,
 turn it on again after upgrading.**
@@ -146,8 +168,8 @@ If you have used TruePPM before 0.4, whatever you had stored is kept as-is —
 including a Slack or mobile-push toggle you already had on. These defaults apply to
 a preference row the first time it is created, not to one you already have, and
 nothing rewrites a choice you made, with two exceptions coming in 0.5, both described
-above: a *Task assigned to me* row that is off on every channel or off only in-app, and a
-risk or sprint row that still equals its original seed. From 0.4 the column is labeled **not delivered
+above: a *Task assigned to me* row that is off on every channel or off only in-app, and any
+other row named above that still equals its original seed. From 0.4 the column is labeled **not delivered
 yet** either way, so a stored `on` no longer reads as a promise.
 
 Defaults are applied lazily the first time you open the page — there is no per-member backfill when you join a project. If TruePPM adds a new event type later, your saved preferences are merged with the new defaults on read, so a row that predates the new event still routes correctly.
@@ -160,7 +182,7 @@ In-app notifications are deliberately **exempt** from quiet hours. The in-app in
 
 A zero-width window (from equals until) means "no quiet hours".
 
-**Quiet hours do not hold back assignment email, and will not hold back risk or sprint email in 0.5.** If you opted in to email for
+**Quiet hours do not hold back assignment email, and will not hold back the other project notices added in 0.5.** If you opted in to email for
 **When a task is assigned to you** in your personal preferences, it is sent at any hour. That will stay
 true in 0.5, when this project's *Task assigned to me* row and the pause switch start to
 apply to it: turning off the row's **Email** cell or pausing the project will stop the
@@ -232,7 +254,7 @@ Quiet hours hold back only comment-mention email today. The [schedule notices](/
 
 ## Pause all notifications
 
-The **Pause all notifications** switch at the top of the page stops the notices this page routes, on every channel, regardless of the matrix: comment mentions and, from 0.5, task assignments. It is useful while you are still dialing in your routing.
+The **Pause all notifications** switch at the top of the page stops the notices this page routes, on every channel, regardless of the matrix: comment mentions and, from 0.5, the other rows of the matrix. It is useful while you are still dialing in your routing.
 
 Pause does not silence every event. Events that this page does not route, such as a task you own becoming blocked, ignore it and still reach you under your personal preferences.
 
@@ -242,14 +264,14 @@ Your matrix is preserved while paused — pausing does not clear your toggles. U
 
 This page is **project-scoped** and orthogonal to your **workspace-level** notification preferences, which live under **Me → Settings → Notifications**. The workspace-level preferences are a per-user, per-event-type channel toggle for each kind of notice you can receive, such as the global `@`-mention inbox feed (the inbox that surfaces mentions across every project you belong to) and **When a task is assigned to you**.
 
-The two interact for the events this page routes: comment mentions and, from 0.5, task assignments, risks and sprints. For **email on comment mentions**, a mention emails you only when **both** of these are true (account-wide Do Not Disturb can still hold it back):
+The two interact for the events this page routes: comment mentions and, from 0.5, the other rows of the matrix. For **email on comment mentions**, a mention emails you only when **both** of these are true (account-wide Do Not Disturb can still hold it back):
 
 1. The project matrix has the **Email** cell on for *Mention (@) in a comment* (and it is outside quiet hours), **and**
 2. Your email opt-in for that kind of mention is on. For a direct mention or an automatic group such as `@all`, that is your workspace-level mention-email preference. For a mention through a user-defined group, it is the email default its manager set for the group, and your workspace-level preference is not consulted.
 
 The in-app inbox row for a mention, by contrast, is governed by the project matrix alone. The matrix cannot turn on an email your personal preferences turn off, and from 0.5 the other events this page will route will need their personal email opt-in too (see below). For **Task assigned to me**, a project's row can only turn a notice off for you, in that project alone.
 
-From 0.5, **Task assigned to me** and the risk and sprint rows will follow a stricter rule,
+From 0.5, every row except mentions will follow a stricter rule,
 shown here for assignments: the project matrix is a
 second gate that can only *suppress*. An assignment notice reaches a channel only when
 your personal **When a task is assigned to you** preference allows it **and** this project's row

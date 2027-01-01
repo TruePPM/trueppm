@@ -112,7 +112,7 @@ async function visit(page, step, url, { signedIn = false, landmark = null } = {}
           'FAIL',
           gone
             ? 'the page rendered "This project isn\'t available" instead of the page'
-            : `the "${landmark}" toolbar never appeared; the page did not render`,
+            : `the toolbar named ${landmark} never appeared; the page did not render`,
         );
         return;
       }
@@ -200,21 +200,44 @@ async function attachmentRoundTrip(page, context, projectId, access) {
 
 async function downloadHalf(page, context, uploaded, payload) {
   if (uploaded.url) {
-    const [popup] = await Promise.all([
-      context.waitForEvent('page'),
-      page.evaluate((url) => window.open(url, '_blank'), uploaded.url),
-    ]);
+    // A storage response the browser saves instead of rendering starts the
+    // download as the window opens, so listen before opening it: a listener
+    // added afterwards can miss the event and then wait on a window that never
+    // loads.
+    let onDownload;
+    const downloaded = new Promise((resolve) => {
+      onDownload = resolve;
+    });
+    const listen = (p) => p.on('download', onDownload);
+    page.on('download', onDownload);
+    context.on('page', listen);
+    let popup;
+    let timer;
     let download;
     try {
-      try {
-        const saved = await popup.waitForEvent('download', { timeout: 5000 });
+      [popup] = await Promise.all([
+        context.waitForEvent('page'),
+        page.evaluate((url) => {
+          window.open(url, '_blank');
+        }, uploaded.url),
+      ]);
+      const saved = await Promise.race([
+        downloaded,
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, 15000, null);
+        }),
+      ]);
+      if (saved) {
         download = fs.readFileSync(await saved.path(), 'utf8');
-      } catch {
+      } else {
         await popup.waitForLoadState();
         download = (await popup.textContent('body')) ?? '';
       }
     } finally {
-      await popup.close().catch(() => {});
+      clearTimeout(timer);
+      context.off('page', listen);
+      page.off('download', onDownload);
+      await popup?.close().catch(() => {});
     }
     if (download.includes(payload)) record('attachment download', 'PASS');
     else
@@ -286,7 +309,8 @@ async function main() {
       });
       await visit(page, 'board', `${base}/projects/${projectId}/board`, {
         signedIn: true,
-        landmark: 'Board toolbar',
+        // The redesigned board (default) and the classic board name it differently.
+        landmark: /^Board (controls|toolbar)$/,
       });
       if (process.env.TRUEPPM_SMOKE_ATTACHMENTS !== '1') {
         record('attachment upload / download', 'SKIP', 'writes to the install; set TRUEPPM_SMOKE_ATTACHMENTS=1');

@@ -3370,6 +3370,12 @@ vk_b="$(vk --set valkey.auth.password=two || true)"
   || fail "changing valkey.auth.password does not change checksum/password on the valkey StatefulSet, so the server keeps the old password while the app tiers roll to the new one (#3405)"
 [ -z "$(vk || true)" ] \
   || fail "the valkey StatefulSet carries checksum/password with no explicit password (#3405)"
+# The replicated set is the opposite case: a password change must NOT roll it,
+# because a one-pod-at-a-time restart splits the passwords and breaks Sentinel.
+rp() { helm template trueppm "$CHART" --set image.tag=latest --set valkey.replication.enabled=true --set "valkey.auth.password=$1" | yq 'select(.kind == "StatefulSet" and .metadata.name == "trueppm-valkey") | .spec.template'; }
+rp_a="$(rp one)"
+[ -n "$rp_a" ] && [ "$rp_a" = "$(rp two)" ] \
+  || fail "the replicated Valkey pod template changes with valkey.auth.password, so helm upgrade would roll it one pod at a time into a Sentinel crash loop (#3405)"
 # checksum/secret reaches every tier that reads the chart-owned Secret.
 for f in api/deployment celery-worker/deployment celery-beat/deployment; do
   grep -q 'checksum/secret:' <<<"$(helm template trueppm "$CHART" --set image.tag=latest --show-only "templates/$f.yaml" 2>&1)" \

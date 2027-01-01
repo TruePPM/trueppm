@@ -168,6 +168,22 @@ const EVENT_LABELS: Record<string, { title: string; example: string }> = {
     title: 'When a sprint closes, in projects where you turned this on',
     example: '“Sprint closed: Sprint 4”',
   },
+  'task.overdue': {
+    title: 'When your task is overdue, in projects where you turned this on',
+    example: '“Overdue: Pour foundation”',
+  },
+  'task.status_changed': {
+    title: 'When a card moves, in projects where you turned this on',
+    example: '“Card moves in Harbor Tower”',
+  },
+  'milestone.reached': {
+    title: 'When a milestone is reached, in projects where you turned this on',
+    example: '“Milestone reached: Permit approved”',
+  },
+  'budget.exceeded': {
+    title: 'When a project you manage goes over budget and you turned this on there',
+    example: '“Over budget: Harbor Tower”',
+  },
   'sprint.commitment_at_risk': {
     title: 'When committed work is at risk of missing the sprint end',
     example: '“2 committed tasks at risk of missing the end of Sprint 4”',

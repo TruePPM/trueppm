@@ -468,12 +468,10 @@ def test_undispatched_events_default_off_over_the_api(
         assert not enabled, f"{event} arrives ON for {enabled} but nothing dispatches it"
 
 
-def test_a_stored_preference_still_round_trips_for_an_undispatched_event(
+def test_a_stored_preference_round_trips_for_an_opt_in_event(
     alice_client: APIClient, project: Project, memberships: dict
 ) -> None:
-    """Defaulting OFF must not make the row read-only. The setting is kept so it
-    applies when the dispatcher lands (#3016) — the API just stops claiming it is
-    live today."""
+    """Defaulting OFF must not make the row read-only."""
     event = ProjectNotificationEventType.MILESTONE_REACHED
     response = alice_client.patch(
         _url(project), {"matrix": {event: {"email": True}}}, format="json"
@@ -481,7 +479,7 @@ def test_a_stored_preference_still_round_trips_for_an_undispatched_event(
 
     assert response.status_code == 200
     assert response.json()["matrix"][event]["email"] is True
-    assert response.json()["event_delivery"][event] is False
+    assert response.json()["event_delivery"][event] is True
 
 
 # ---------------------------------------------------------------------------

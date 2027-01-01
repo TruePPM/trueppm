@@ -34,6 +34,11 @@ spec:
     metadata:
       labels:
         {{- include "valkey.selectorLabels" . | nindent 8 }}
+      # No checksum/password here, unlike the single-node StatefulSet (#3405).
+      # It would roll one pod at a time, and a pod holding the new password is
+      # refused by Sentinels still holding the old one: it takes the error text
+      # as the primary's host name and its Sentinel crash-loops. The operator
+      # stops and starts the whole set (administration/secrets.md).
       annotations:
         checksum/scripts: {{ include (print $.Template.BasePath "/configmap-replicated.yaml") . | sha256sum }}
     spec:

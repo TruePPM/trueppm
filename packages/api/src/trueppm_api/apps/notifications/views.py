@@ -499,7 +499,7 @@ class NotificationPreferenceViewSet(
 
         - ``signal_only`` — the contributor profile: in-app ON for blocked tasks,
           changed deadlines and @mentions (plus the in-app notices that cannot be
-          muted, and the risk and sprint notices that stay silent until a project row
+          muted, and the project-wide notices that stay silent until a project row
           asks for them), every other (event, channel) row OFF. This is Priya's escape from a noisy
           default without auditing the full grid cell-by-cell.
         - ``everything`` — restore the enabled state from DEFAULT_PREFERENCES.
@@ -644,12 +644,12 @@ class ProjectNotificationPreferenceView(IdempotencyMixin, APIView):
         # self-consistent lie rather than a fix.
         #
         # `event_delivery` says which rows are actually wired to a dispatcher (#2904).
-        # Eight of the nine were not before #3016, and four still are not: the
-        # matrix rendered them, they defaulted ON across in-app, email and Slack,
-        # and toggling one had no effect in either direction. Reporting it as a
-        # server fact lets a client label those rows instead of implying a
+        # All nine are today. Before #3016 eight were not: the matrix rendered them,
+        # they defaulted ON across in-app, email and Slack, and toggling one had no
+        # effect in either direction. Reporting it as a server fact lets a client
+        # label a row that is added before its dispatcher instead of implying a
         # delivery that never happens — the alternative is every client
-        # hard-coding the same list and drifting from it (TODO(#3016)).
+        # hard-coding the same list and drifting from it.
         #
         # `channel_delivery` is the same fact one axis over (#3378): two of the four
         # columns have no delivery path at all. The web client was hard-coding

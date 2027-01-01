@@ -51,7 +51,8 @@ function renderPage() {
 }
 
 const SEED: ProjectNotificationPreferences = {
-  // Mirrors the server's classification: four rows are still dispatched by nothing (#3016).
+  // Not the server's current answer, which is true for every row. Four rows are false here
+  // so the "not dispatched yet" label stays tested for a row added before its dispatcher.
   eventDelivery: {
     task_assigned: true,
     task_overdue: false,
@@ -118,14 +119,21 @@ describe('ProjectNotificationsPage', () => {
     expect(screen.queryByRole('switch', { name: /^sprint /i })).not.toBeInTheDocument();
     expect(screen.getByText('Task assigned to me')).toBeInTheDocument();
     expect(
-      screen.getByText(/for task assignments and risks, email sends nothing/i),
+      screen.getByText(/for every event except mentions, email sends nothing/i),
     ).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole('button', { name: /About the Notification routing options/i }),
     );
-    expect(screen.getByRole('dialog')).toHaveTextContent(/for task assignments and risks,/i);
-    expect(screen.getByRole('dialog')).not.toHaveTextContent(/risks and sprints/i);
+    expect(screen.getByRole('dialog')).toHaveTextContent(/for every event except mentions,/i);
     expect(document.body).not.toHaveTextContent(/sprint/i);
+  });
+
+  it('hides the card move row with Agile off and the budget row with Time & cost off', () => {
+    offAreas = new Set(['agile', 'time_cost']);
+    renderPage();
+    expect(screen.queryByText('Task moves to another column')).not.toBeInTheDocument();
+    expect(screen.queryByText('Budget threshold crossed')).not.toBeInTheDocument();
+    expect(screen.getByText('Milestone reached')).toBeInTheDocument();
   });
 
   it.each([false, true])(
@@ -141,7 +149,7 @@ describe('ProjectNotificationsPage', () => {
       renderPage();
       fireEvent.click(screen.getByRole('button', { name: /About the Quiet hours options/i }));
       expect(screen.getByRole('dialog')).toHaveTextContent(
-        /task assignment and risk email is not held back/i,
+        /email for the other events is not held back/i,
       );
       expect(document.body).not.toHaveTextContent(/sprint/i);
     },
@@ -228,7 +236,7 @@ describe('ProjectNotificationsPage', () => {
     expect(pause).toHaveClass('focus-visible:ring-2'); // shared Toggle (#4621)
     // Pause covers the events the matrix routes (mentions, assignments, risks, sprints), not every
     // notification: task.blocked still arrives on a paused project.
-    expect(screen.getByText(/stops mention, task-assignment, risk and sprint notifications/i)).toBeInTheDocument();
+    expect(screen.getByText(/stops the notifications in the rows below/i)).toBeInTheDocument();
     expect(screen.queryByText(/every notification/i)).not.toBeInTheDocument();
   });
 
@@ -263,14 +271,14 @@ describe('ProjectNotificationsPage', () => {
     expect(pause).toHaveAttribute('aria-checked', 'true');
   });
 
-  // #2904 — eight of the nine rows were dispatched by nothing (seven since #3016). They render, and
-  // toggling one has no effect in either direction. The page must say so rather
-  // than presenting them identically to the one that works.
+  // #2904 — a row with no dispatcher still renders, and toggling it has no effect in
+  // either direction. The page must say so rather than presenting it identically to one
+  // that works. SEED reports four such rows.
   it('labels the rows the server reports as not dispatched', () => {
     renderPage();
 
     // By title, not text: the explanatory banner repeats the badge wording, so a
-    // text query would count 8 (7 badges + the banner's inline reference).
+    // text query would count 5 (4 badges + the banner's inline reference).
     expect(screen.getAllByTitle(/not dispatched yet/i)).toHaveLength(4);
     // The banner names both axes now (#3378), so it is matched on its own opening
     // rather than on the row-only wording it used to carry.

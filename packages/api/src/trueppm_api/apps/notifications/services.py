@@ -1339,7 +1339,7 @@ def _build_event_notification_gate(
 #: project matrix is a second, suppress-only gate.** A channel delivers only when the
 #: account toggle allows it AND the recipient's matrix cell for that project allows
 #: it, and they have not paused the project. Quiet hours are not part of this gate
-#: (the comment in ``_build_project_matrix_gate`` says why).
+#: (the comment in ``_build_project_matrix_gate`` says why; open in #5678).
 #: A project cell therefore cannot *enable* what the account toggle turned off — an
 #: ON email cell for ``task_assigned`` still sends nothing until the account-level
 #: ``task.assigned`` email opt-in is on.
@@ -1359,6 +1359,14 @@ PROJECT_MATRIX_ROW_FOR_EVENT: dict[str, str] = {
     NotificationEventType.RISK_ESCALATED.value: ProjectNotificationEventType.RISK_CREATED.value,
     NotificationEventType.SPRINT_ACTIVATED.value: ProjectNotificationEventType.SPRINT_START.value,
     NotificationEventType.SPRINT_CLOSED.value: ProjectNotificationEventType.SPRINT_END.value,
+    NotificationEventType.TASK_OVERDUE.value: ProjectNotificationEventType.TASK_OVERDUE.value,
+    NotificationEventType.TASK_STATUS_CHANGED.value: (
+        ProjectNotificationEventType.STATUS_CHANGE.value
+    ),
+    NotificationEventType.MILESTONE_REACHED.value: (
+        ProjectNotificationEventType.MILESTONE_REACHED.value
+    ),
+    NotificationEventType.BUDGET_EXCEEDED.value: ProjectNotificationEventType.BUDGET_ALERT.value,
 }
 
 
@@ -1396,7 +1404,7 @@ def _build_project_matrix_gate(
         if project_id is None:
             return True
         pref = prefs.get((str(user_id), str(project_id)), default_pref)
-        # QUIET-HOURS SWITCH (#3016, provisional). This calls ``_project_routes``, not
+        # QUIET-HOURS SWITCH (#5678, provisional). This calls ``_project_routes``, not
         # ``_preference_allows``, so quiet hours do not apply to these events. Quiet
         # hours drop an email; nothing sends it when the window ends. They are also on
         # by default (20:00-07:00), including for a member who has no row, so applying
@@ -1407,6 +1415,17 @@ def _build_project_matrix_gate(
         return _project_routes(pref, event_type=project_event, channel=channel)
 
     return _allows
+
+
+def project_opted_in(event_type: str, project_id: Any, user_ids: Sequence[int]) -> list[int]:
+    """Which of ``user_ids`` have the project row for ``event_type`` on in the app (#3016).
+
+    For a caller that rewrites an existing notice instead of creating one: the
+    fan-out gate only runs on creation, so without this a member who turned the row
+    off would keep having their old notice refreshed and marked unread.
+    """
+    gate = _build_project_matrix_gate(event_type, [(uid, project_id) for uid in user_ids])
+    return [uid for uid in user_ids if gate(uid, project_id, NotificationChannel.IN_APP.value)]
 
 
 def event_in_app_enabled(user_id: int | str, event_type: str) -> bool:
@@ -1656,7 +1675,8 @@ def upsert_grouped_event_notification(
     end without a request-end hook every write path would have to remember. Instead
     each row calls this with the same ``group_key`` and the recipient's existing
     notice is rewritten with the new subject and body, marked unread again so a
-    growing batch is not hidden by an earlier read.
+    growing batch is not hidden by an earlier read, and unarchived, because the
+    inbox lists leave archived rows out. A snooze is left alone: it ends by itself.
 
     Gating is :func:`create_event_notifications_multi_project`'s (preferences, DND
     for email, :data:`UNMUTABLE_IN_APP_EVENTS`); a recipient it would skip gets
@@ -1680,7 +1700,8 @@ def upsert_grouped_event_notification(
         note.task_id = task_id
         note.is_read = False
         note.read_at = None
-        note.save(update_fields=["subject", "body", "task", "is_read", "read_at"])
+        note.is_archived = False
+        note.save(update_fields=["subject", "body", "task", "is_read", "read_at", "is_archived"])
         touched += 1
     fresh = [rid for rid in pks if rid not in existing]
     if fresh:
