@@ -30,6 +30,7 @@ Each light frame has a `-dark` twin rendered in the dark theme.
 
 - For scope and acceptance, each issue's **"Design update (2026-12-06, Redesign Pass 6 …)"** block wins over this folder. Those blocks were written against `main` on 2026-12-06 and name the exact files and line numbers to change.
 - Where the shipped code differs, re-check before building: the code and its ADR win.
+- **Exception to AC3.1 (maintainer decision, 2027-01-01, #3300).** The frames and notes say Scheduler and above edit Delivery mode and Governance. They do not. The server's task-edit rule stands ([ADR-0773](../../adr/0773-project-designer-authoring-rbac.md)): Project Manager and Project Admin may edit any task, a Team Member their own assigned task, a Product Owner an epic or story, and a Scheduler (Resource Manager) none. The drawer offers the editable fields to Project Manager and above.
 - This folder is the record of what was designed, not a specification that tracks later changes.
 
 Every Pass 6 section is a **delta on the shell_v2 surfaces** shipped by #4795, #4796 and #4797. The section notes state what ships today and what changes.
