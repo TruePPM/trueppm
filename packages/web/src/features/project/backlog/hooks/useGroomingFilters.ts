@@ -11,7 +11,7 @@ import { useCallback, useMemo } from 'react';
 import type { DorState } from '@/types';
 import { useUrlWriter } from '@/hooks/useUrlSettings';
 import { MAX_QUERY_LENGTH } from '@/components/filters/shared/sharedFilters';
-import { isFilterActive, type GroomingFilters } from '../filter';
+import { isFilterActive, parseGroomingFilters, type GroomingFilters } from '../filter';
 
 export interface GroomingFilterControls {
   filters: GroomingFilters;
@@ -21,22 +21,6 @@ export interface GroomingFilterControls {
   setUnestimatedOnly: (on: boolean) => void;
   setLabelIds: (ids: string[]) => void;
   reset: () => void;
-}
-
-const DOR_STATES: ReadonlySet<string> = new Set<DorState>(['idea', 'refine', 'ready']);
-
-const list = (params: URLSearchParams, key: string): string[] => [
-  ...new Set((params.get(key) ?? '').split(',').filter(Boolean)),
-];
-
-/** Read the grooming filter out of a query string. Values it does not know are ignored. */
-export function parseGroomingFilters(params: URLSearchParams): GroomingFilters {
-  return {
-    query: (params.get('q') ?? '').slice(0, MAX_QUERY_LENGTH),
-    dorStates: list(params, 'dor').filter((v): v is DorState => DOR_STATES.has(v)),
-    unestimatedOnly: params.get('unestimated') === '1',
-    labelIds: list(params, 'label'),
-  };
 }
 
 export function useGroomingFilters(): GroomingFilterControls {

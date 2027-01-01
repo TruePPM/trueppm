@@ -12,7 +12,7 @@ import {
   NO_FILTERS,
 } from '@/components/filters/shared/sharedFilters';
 import { UNASSIGNED } from '@/features/board/boardFacets';
-import { parseGroomingFilters } from '@/features/project/backlog/hooks/useGroomingFilters';
+import { parseGroomingFilters } from '@/features/project/backlog/filter';
 import type { ApiViewConfig, SavedViewHome } from '@/hooks/useBoardSavedViews';
 
 export const HOME_LABEL: Record<SavedViewHome, string> = {
