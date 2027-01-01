@@ -52,6 +52,7 @@ FROZEN_EXTENSION_SIGNALS: dict[str, frozenset[str]] = {
     "agent_action_prune_requested": frozenset({"actor", "cutoff_at", "cutoff_sequence"}),
     "agent_action_recorded": frozenset({"action", "action_id"}),
     "audit_event_created": frozenset({"audit_event", "audit_event_id"}),
+    "capabilities_changed": frozenset({"changes"}),
     "celery_task_failed": frozenset({"exception", "task_id", "task_name", "traceback_str"}),
     "celery_task_permanently_failed": frozenset(
         {"exception", "project_id", "task_id", "task_name", "traceback_str"}

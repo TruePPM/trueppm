@@ -86,6 +86,7 @@ const EXPECTED: WorkspaceSettings = {
   calendarOverridePolicy: 'suggest',
   logoUrl: '/api/v1/workspace/logo/?v=1700000000',
   capabilities: [],
+  agentRefusalsSinceOff: null,
 };
 
 function makeWrapper() {
