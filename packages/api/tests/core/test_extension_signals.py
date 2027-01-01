@@ -569,6 +569,7 @@ def test_first_party_database_error_reaches_the_sender_that_lost_its_transaction
         dispatch_extension_signal(signal, sender=None)
 
 
+@pytest.mark.django_db
 def test_external_receiver_gets_one_savepoint() -> None:
     statements = _dispatch_capturing(_external_noop)
     assert len(statements) == 2  # SAVEPOINT + RELEASE SAVEPOINT
