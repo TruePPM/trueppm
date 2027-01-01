@@ -1586,6 +1586,7 @@ docs:static:
     - apk add --no-cache bash grep sed findutils python3 perl-utils git nodejs
     - git fetch --quiet --depth=1 origin '+refs/tags/*:refs/tags/*'
   script:
+    - bash scripts/ci/step.sh docs:roadmap-sync python3 scripts/sync-roadmap-issues.py --self-test
     - bash scripts/ci/step.sh docs:internal-links python3 scripts/check-docs-internal-links.py --self-test
     - bash scripts/ci/step.sh docs:internal-links python3 scripts/check-docs-internal-links.py
     # docs:frozen-versions: every frozen docs version equals its tag. Reads the
@@ -1755,6 +1756,22 @@ tracker:drift-report:
     - apk add --no-cache bash curl jq grep sed gawk git coreutils
   script:
     - bash scripts/tracker-drift-report.sh
+
+docs:roadmap-sync:
+  extends: .fast-job
+  # Weekly refresh of the roadmap's collapsed issue lists (docs/harness/roadmap-sync.md).
+  # Rides the nightly schedule and acts on Mondays. Skips, and says so, until a
+  # maintainer creates ROADMAP_SYNC_TOKEN. Never runs on an MR or a push: the
+  # lists track the live tracker, which no commit controls.
+  stage: lint
+  image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SONAR_SCHEDULED == "true"'
+  timeout: 30m
+  before_script:
+    - apk add --no-cache bash curl jq git python3 coreutils
+  script:
+    - bash scripts/ci/roadmap-sync-mr.sh
 
 ci:build-api-image:
   # Rebuild and push the custom ci-api image used by the .api / .api-no-db

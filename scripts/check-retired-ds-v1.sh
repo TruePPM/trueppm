@@ -13,6 +13,9 @@
 # are dated decision records and stay as written. `SFMono-Regular` in a CSS system
 # fallback stack is not the retired "SF Mono" data face and does not match.
 #
+# The roadmap's generated issue lists are skipped: they quote tracker titles,
+# which are not design guidance and which no commit can reword.
+#
 # NOT scanned: anything outside .claude, docs, packages/web, packages/website and
 # the root CLAUDE.md. A green run says nothing about the rest of the tree.
 #
@@ -47,6 +50,8 @@ if [ "${1:-}" = "--self-test" ]; then
   probe "v1 primary hex in a skill" 1 .claude/skills/x/SKILL.md 'Primary is #185FA5.'
   probe "v1 info hex, lowercase, in web source" 1 packages/web/src/a.ts "const c = '#378add';"
   probe "v1 version name in the root CLAUDE.md" 1 CLAUDE.md 'Design System v1.0 tokens'
+  probe "a generated issue title is not guidance" 0 docs/x.md $'<!-- roadmap-issues:begin 0.4 -->\nDS v1 cleanup\n<!-- roadmap-issues:end 0.4 -->'
+  probe "text after a generated region is still read" 1 docs/x.md $'<!-- roadmap-issues:begin 0.4 -->\n<!-- roadmap-issues:end 0.4 -->\nDS v1 applies.'
   probe "v1 data face in docs" 1 docs/x.md 'Monospace: SF Mono'
   probe "Fira Code in website" 1 packages/website/src/x.css "font-family: 'Fira Code';"
   probe "Inter-only claim" 1 docs/x.md 'Typography is Inter-only.'
@@ -91,7 +96,10 @@ hits=""
 while IFS= read -r f; do
   [ -n "$f" ] || continue
   # grep exits 1 for "no match" and >1 for a real error; only the latter is fatal.
-  out="$(grep -niHE -- "$PATTERN" "$f")" || { [ "$?" = 1 ] || exit 2; }
+  # Generated regions are blanked, not removed, so line numbers still point right.
+  out="$(awk '/^<!-- roadmap-issues:begin /{skip=1} {print skip ? "" : $0} /^<!-- roadmap-issues:end /{skip=0}' "$f" |
+    grep -niE -- "$PATTERN")" || { [ "$?" = 1 ] || exit 2; }
+  [ -z "$out" ] || out="$f:${out//$'\n'/$'\n'$f:}"
   if [ -n "$out" ]; then hits="$hits$out"$'\n'; fi
 done <<<"$files"
 

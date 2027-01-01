@@ -34,7 +34,12 @@ function drifted(connectors: readonly Connector[], versions: Map<string, boolean
 function roadmapSections(markdown: string): Map<string, string> {
   const sections = new Map<string, string>();
   let version: string | undefined;
-  for (const line of markdown.split('\n')) {
+  // A generated issue title is not the roadmap promising a connector.
+  const prose = markdown.replace(
+    /<!-- roadmap-issues:begin [\s\S]*?<!-- roadmap-issues:end .*?-->/g,
+    '',
+  );
+  for (const line of prose.split('\n')) {
     if (/^##+ /.test(line)) version = /^### (\d+\.\d+)\b/.exec(line)?.[1];
     if (version) sections.set(version, `${sections.get(version) ?? ''}${line.toLowerCase()}\n`);
   }
