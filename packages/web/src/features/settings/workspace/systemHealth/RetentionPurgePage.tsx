@@ -115,7 +115,7 @@ function PolicyRow({
 
   return (
     <>
-      <tr className="border-b border-neutral-border/55 align-top">
+      <tr data-settings-field={meta.label} className="border-b border-neutral-border/55 align-top">
         <td className="px-4 py-3">
           <div className="text-[13px] font-medium text-neutral-text-primary flex items-center gap-1.5">
             {meta.label}
@@ -609,7 +609,7 @@ function ScheduleFields({
   return (
     <div className="space-y-4">
       {/* Frequency */}
-      <div className="flex items-center gap-4">
+      <div data-settings-field="Frequency" className="flex items-center gap-4">
         <span className="text-[13px] font-medium text-neutral-text-primary w-32 shrink-0">Frequency</span>
         <div className="inline-flex rounded-control border border-neutral-border overflow-hidden" role="radiogroup" aria-label="Purge frequency">
           {FREQUENCIES.map((f) => (
@@ -661,7 +661,7 @@ function ScheduleFields({
       )}
 
       {/* Time of day */}
-      <div className={`flex items-center gap-4 ${off ? 'opacity-40' : ''}`}>
+      <div data-settings-field="Time of day" className={`flex items-center gap-4 ${off ? 'opacity-40' : ''}`}>
         <label htmlFor={timeId} className="text-[13px] font-medium text-neutral-text-primary w-32 shrink-0">
           Time of day
         </label>
@@ -682,7 +682,7 @@ function ScheduleFields({
       </div>
 
       {/* On failure */}
-      <div className={`flex items-start gap-4 ${off ? 'opacity-40' : ''}`}>
+      <div data-settings-field="On failure" className={`flex items-start gap-4 ${off ? 'opacity-40' : ''}`}>
         <span className="text-[13px] font-medium text-neutral-text-primary w-32 shrink-0 pt-1">On failure</span>
         <div className="space-y-1.5" role="radiogroup" aria-label="On-failure behavior">
           {(

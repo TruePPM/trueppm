@@ -26,6 +26,8 @@ export interface EntitySettings {
   path: string;
   /** Already role- and methodology-gated: only sections the caller can open. */
   navGroups: SettingsNavGroup[];
+  /** The caller's role on this entity, for controls only some roles are shown. */
+  role?: number | null;
 }
 
 const SCOPE_LABEL = { project: 'Project', program: 'Program' } as const;
@@ -100,16 +102,17 @@ export function buildSettingsFields(
   const items: CommandItem[] = [];
   const add = (
     scope: SettingsFieldScope,
-    sections: SettingsNavItem[],
+    sections: Pick<SettingsNavItem, 'id' | 'label'>[],
     idPrefix: string,
     detail: string,
-    href: (section: SettingsNavItem) => string | undefined,
+    href: (section: Pick<SettingsNavItem, 'id' | 'to'>) => string | undefined,
+    role: number | null = null,
   ) => {
     const visible = new Set(sections.map((s) => s.id));
     for (const section of sections) {
       const base = href(section);
       if (!base) continue;
-      for (const field of settingsFieldsFor(scope, section.id, visible)) {
+      for (const field of settingsFieldsFor(scope, section.id, visible, role)) {
         items.push({
           id: `${idPrefix}:${section.id}:field:${field.label}`,
           label: field.label,
@@ -130,6 +133,7 @@ export function buildSettingsFields(
       `settings:${entity.scope}:${entity.id}`,
       `${SCOPE_LABEL[entity.scope]} · ${entity.name}`,
       (section) => `${entity.path}#${section.id}`,
+      entity.role ?? null,
     );
   }
   if (isWorkspaceAdmin) {
@@ -141,6 +145,12 @@ export function buildSettingsFields(
       (section) => section.to,
     );
   }
+  const personal = ME_SETTINGS_LINKS.map((link) => ({
+    id: link.to.slice(link.to.lastIndexOf('/') + 1),
+    label: link.label,
+    to: link.to,
+  }));
+  add('personal', personal, 'settings:me', 'Personal', (section) => section.to);
   return items;
 }
 

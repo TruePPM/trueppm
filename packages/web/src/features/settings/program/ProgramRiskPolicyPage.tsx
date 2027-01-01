@@ -227,7 +227,7 @@ export function ProgramRiskPolicyPage() {
         </section>
 
         {/* Slip propagation */}
-        <section
+        <section data-settings-field="Cross-project dependency slip"
           aria-labelledby="slip-heading"
           className="bg-neutral-surface-raised border border-neutral-border rounded-card overflow-hidden"
         >

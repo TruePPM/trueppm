@@ -271,7 +271,7 @@ export function TimezoneFormatSection() {
 
   return (
     <>
-      <section
+      <section data-settings-field="Timezone & date format"
         aria-labelledby={headingId}
         className="flex flex-col gap-4 rounded-card border border-neutral-border p-4"
       >
@@ -407,7 +407,7 @@ export function TimezoneFormatSection() {
         </div>
 
         {/* ── Date format control ── */}
-        <fieldset className="border-0 p-0 m-0 flex flex-col gap-1.5">
+        <fieldset data-settings-field="Date format" className="border-0 p-0 m-0 flex flex-col gap-1.5">
           <legend className="text-sm font-medium text-neutral-text-primary">Date format</legend>
           {DATE_FORMAT_OPTIONS.map((opt) => {
             const sample = formatDateWithStyle(new Date(), opt.value, 'UTC', 'long');

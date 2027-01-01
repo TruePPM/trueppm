@@ -53,7 +53,7 @@ function GitAutomationSection({ projectId }: GitAutomationManagerProps) {
   return (
     <div data-testid="git-automation-manager">
     <SettingsCard>
-      <div className="px-4 pt-3.5 pb-2 flex items-center justify-between border-b border-neutral-border/55">
+      <div data-settings-field="Git-event automation" className="px-4 pt-3.5 pb-2 flex items-center justify-between border-b border-neutral-border/55">
         <div className="flex items-center gap-2">
           <h2 className="text-[14px] font-semibold text-neutral-text-primary">
             Git-event automation

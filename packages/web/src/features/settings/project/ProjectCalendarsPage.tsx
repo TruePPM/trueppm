@@ -452,7 +452,7 @@ function BaseCalendarRow({
           Inherit from workspace
         </button>
         <div className="relative inline-block w-[240px]">
-          <select
+          <select data-settings-field="Working calendar override"
             value={base?.id ?? ''}
             onChange={(e) => onSetBase(e.target.value === '' ? null : e.target.value)}
             aria-label="Working calendar override"

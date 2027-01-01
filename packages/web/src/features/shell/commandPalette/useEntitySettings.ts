@@ -47,6 +47,7 @@ export function useEntitySettings(enabled: boolean): EntitySettings | null {
         scope: 'project',
         id: projectId,
         name: project.name,
+        role: project.my_role,
         path: projectPath(project, 'settings'),
         navGroups:
           rail === 'admin'
@@ -63,6 +64,7 @@ export function useEntitySettings(enabled: boolean): EntitySettings | null {
         scope: 'program',
         id: programId,
         name: program.name,
+        role: program.my_role,
         path: programPath(program, 'settings'),
         navGroups: buildProgramSettingsNav(),
       };

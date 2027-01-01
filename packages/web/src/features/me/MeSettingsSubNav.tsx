@@ -1,4 +1,5 @@
 import { NavLink } from 'react-router';
+import { useSettingsFieldReveal } from '@/features/settings/useSettingsFieldReveal';
 
 /**
  * Shared in-page secondary nav across the flat `/me/settings/*` pages.
@@ -22,6 +23,8 @@ export const ME_SETTINGS_LINKS: Array<{ to: string; label: string; keywords?: st
 ];
 
 export function MeSettingsSubNav() {
+  // Every personal page renders this subnav, so the `?field=` deep link is handled here once.
+  useSettingsFieldReveal();
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     [
       'text-sm rounded-control px-1 -mx-1',

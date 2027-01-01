@@ -191,6 +191,7 @@ export function ProjectSettingsPage() {
   return (
     <SettingsShell
       scope="project"
+      fieldRole={project?.my_role}
       scopeLinks={[
         {
           scope: 'workspace',

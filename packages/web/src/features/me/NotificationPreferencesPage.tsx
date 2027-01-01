@@ -535,7 +535,7 @@ export function NotificationPreferencesPage() {
 
       {/* Do Not Disturb (#1707) — the coarse master switch, above the per-event
           matrix. Instant-toggle; pauses only the transient channels. */}
-      <section
+      <section data-settings-field="Do Not Disturb"
         aria-label="Do Not Disturb"
         className="rounded-card border border-neutral-border bg-neutral-surface p-4 flex flex-col gap-2"
       >

@@ -17,7 +17,7 @@ export function RmHomeToggle({ offline }: { offline: boolean }) {
   if (!v2) return null;
   const checked = user?.landing?.home === 'rm';
   return (
-    <section
+    <section data-settings-field="Home screen"
       aria-labelledby={`${id}-h`}
       className="flex flex-col gap-2 rounded-card border border-neutral-border p-4"
     >

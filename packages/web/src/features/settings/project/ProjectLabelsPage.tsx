@@ -468,7 +468,7 @@ function CreateLabelRow({
         <div className="flex flex-col gap-2">
           <ColorSwatchRow value={color} onChange={setColor} />
           <div className="flex items-center gap-2">
-            <input
+            <input data-settings-field="New label name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}

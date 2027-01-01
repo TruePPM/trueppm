@@ -828,7 +828,7 @@ export function WorkspaceMembersPage() {
           >
             Email
           </label>
-          <input
+          <input data-settings-field="Email"
             id={inviteEmailId}
             ref={inviteEmailRef}
             type="email"
@@ -869,7 +869,7 @@ export function WorkspaceMembersPage() {
               docHref="administration/rbac"
             />
           </div>
-          <select
+          <select data-settings-field="Role"
             id={inviteRoleId}
             value={inviteRole}
             onChange={(e) => setInviteRole(Number(e.target.value))}
@@ -912,7 +912,7 @@ export function WorkspaceMembersPage() {
             <circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" strokeWidth="1.5" />
             <path d="M10 10l3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
           </svg>
-          <input
+          <input data-settings-field="Search members by name or email"
             id={searchInputId}
             type="search"
             value={query}
@@ -924,7 +924,7 @@ export function WorkspaceMembersPage() {
         <label htmlFor={roleSelectId} className="sr-only">
           Filter by role
         </label>
-        <select
+        <select data-settings-field="Filter by role"
           id={roleSelectId}
           value={roleFilter ?? ''}
           onChange={(e) => setRoleFilter(e.target.value === '' ? null : e.target.value)}

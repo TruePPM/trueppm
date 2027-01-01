@@ -617,7 +617,7 @@ export function ProjectMethodologyPage({ embedded, docsHref }: SettingsBlockProp
             />
           </div>
           <div className="relative inline-block w-[240px]">
-            <select
+            <select data-settings-field="Estimate governance"
               value={estimationMode}
               onChange={(e) => setEstimationMode(e.target.value as EstimationMode)}
               disabled={!canEditEstimation}

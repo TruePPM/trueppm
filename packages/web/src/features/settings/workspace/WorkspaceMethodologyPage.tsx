@@ -216,7 +216,7 @@ export function WorkspaceMethodologyPage() {
 
       <div className="px-6 pb-8 max-w-[960px] space-y-6">
         {/* Method cards */}
-        <section aria-labelledby="method-heading">
+        <section data-settings-field="Default methodology" aria-labelledby="method-heading">
           <div className="flex items-center gap-1.5 mb-3">
             <h2
               id="method-heading"
@@ -334,7 +334,7 @@ export function WorkspaceMethodologyPage() {
 
         {/* Estimation scale (ADR-0510, #2027). The workspace is the non-null root; no
             override policy — programs and projects override it freely. */}
-        <section aria-labelledby="estimation-scale-heading">
+        <section data-settings-field="Default estimation scale" aria-labelledby="estimation-scale-heading">
           <div className="flex items-center gap-1.5 mb-3">
             <h2
               id="estimation-scale-heading"
@@ -397,7 +397,7 @@ export function WorkspaceMethodologyPage() {
         </section>
 
         {/* Override policy */}
-        <section
+        <section data-settings-field="Program & project override policy"
           aria-labelledby="policy-heading"
           className="rounded-card border border-neutral-border bg-neutral-surface-raised overflow-hidden"
         >

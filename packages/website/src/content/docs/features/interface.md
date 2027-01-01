@@ -217,13 +217,18 @@ menu.
 
 :::note[Ships in 0.5]
 The rail filter and the ⌘K **Settings** results will also find individual controls,
-not only sections: try "column limit", "purge schedule" or "time zone". Matching
-controls appear under their section in the rail, and as **Settings fields** in the
-palette. Picking one scrolls to it, focuses it and outlines it briefly. You will only
-be offered controls in sections you can open. Some controls are found through their
-section only, including those shown only for one saved choice (for example the SMTP
-host of a particular email provider) or only to some roles (the project budget
-fields).
+not only sections: try "column limit", "purge schedule", "webhook deliveries" or "time
+zone". Matching controls appear under their section in the rail, and as **Settings
+fields** in the palette. Picking one scrolls to it, focuses it and outlines it briefly.
+Workspace, program, project and personal settings are all covered. The personal pages
+have no rail, so reach their controls from the palette.
+
+You will only be offered controls in sections you can open, and a control your role does
+not get (the project budget fields below Project Admin) is left out. Some things are
+found through their section only: rows that repeat per member, token, webhook or
+notification event; fields inside a dialog or drawer you have to open first; and
+controls shown only for one saved choice (for example the SMTP host of a particular
+email provider).
 :::
 
 ### Common and Advanced settings

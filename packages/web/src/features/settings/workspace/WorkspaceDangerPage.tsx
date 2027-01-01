@@ -267,7 +267,7 @@ export function WorkspaceDangerPage() {
 
       <div className="px-6 pb-8 max-w-[720px] space-y-4">
         {/* Export ----------------------------------------------------------- */}
-        <div className="rounded-card border border-neutral-border bg-neutral-surface-raised p-4">
+        <div data-settings-field="Export all data" className="rounded-card border border-neutral-border bg-neutral-surface-raised p-4">
           <h2 className="text-[14px] font-semibold text-neutral-text-primary">Export all data</h2>
           <p className="text-[13px] text-neutral-text-secondary mt-1 leading-snug">
             Download a full archive (JSON + attachments) of all workspace data: members, groups,
@@ -299,7 +299,7 @@ export function WorkspaceDangerPage() {
         </div>
 
         {/* Transfer ownership ---------------------------------------------- */}
-        <div className="rounded-card border border-neutral-border bg-neutral-surface-raised p-4">
+        <div data-settings-field="Transfer ownership" className="rounded-card border border-neutral-border bg-neutral-surface-raised p-4">
           <h2 className="text-[14px] font-semibold text-neutral-text-primary">
             Transfer ownership
           </h2>
@@ -345,7 +345,7 @@ export function WorkspaceDangerPage() {
         </div>
 
         {/* Delete — critical zone ------------------------------------------ */}
-        <div className="rounded-card border border-semantic-critical bg-semantic-critical-bg p-4">
+        <div data-settings-field="Delete workspace — permanent" className="rounded-card border border-semantic-critical bg-semantic-critical-bg p-4">
           <h2 className="text-[14px] font-bold text-semantic-critical">
             Delete workspace — permanent
           </h2>
