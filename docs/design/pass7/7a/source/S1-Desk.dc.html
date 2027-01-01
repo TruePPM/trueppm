@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Desktop palette, offline</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/9146d3c4907c14711fc308bcf7169733">
+<link rel="stylesheet" href="/_blob/421feafd188c27d3e24cb9648374a972">
+<link rel="stylesheet" href="/_blob/2f5795a8ff18ab6d64d8ee208016312e">
+<link rel="stylesheet" href="/_blob/80ceadeafbdb4c989944cfe378cb19f3">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="scr {{th}}" style="width: 1440px; height: 900px; ">
+<div class="app" style="height: 900px; flex: none"><div class="stripe" style="margin: 8px; border-radius: 10px">Pass 1 · Global rail</div><main class="main">
+<div class="top"><div class="crumbs"><span>Work</span> <span class="sep">/</span> <span>Meridian Tower</span> <span class="sep">/</span> <b>Plan</b></div><span class="sp"></span><span class="slot" style="background: var(--surface-2)">⊘ Offline</span></div>
+<div class="stripe" style="height: 95px; flex: none; border-radius: 0; border-width: 0 0 1px 0">Pass 2 · Context header 95</div>
+<div class="toolbar"><button class="btn" type="button" style="min-height: 36px">Filter</button><span class="sp"></span></div><div class="stripe" style="flex: 1; margin: 16px">Pass 2 · Page content</div></main></div><div class="scrim"></div><div role="dialog" aria-label="Search" style="position: absolute; left: 440px; top: 108px; width: 560px; background: var(--surface-1); border: 1px solid var(--hairline-strong); border-radius: 10px; overflow: hidden"><div class="row" style="padding: 6px 12px 6px 16px; border-bottom: 1px solid var(--hairline)"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true" style="width:16px;height:16px"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5 14 14"></path></svg><input aria-label="Search" type="search" value="faca" style="border: 0; background: transparent; outline: 0; flex: 1; height: 44px; font-size: 15px"><kbd>Esc</kbd></div><div class="devline" role="status"><span aria-hidden="true">⊘</span><span style="flex: 1"><b>Offline.</b> Searching what this device saved today at 09:40.</span></div><div class="qh"><span>On this device</span><span class="sp"></span><span>2 results</span></div><a class="qf act" href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true" style="width:16px;height:16px"><rect x="2.5" y="2.5" width="11" height="11" rx="2"></rect><path d="m5.5 8 2 2 3.5-4"></path></svg><span class="c"><span class="trunc"><mark>Faca</mark>de mockup</span><span class="t12 tx2 trunc">Meridian Tower · 2.4 · yours</span></span><span class="tl">✓ Opens offline</span></a><a class="qf " href="#"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true" style="width:16px;height:16px"><rect x="2" y="3" width="12" height="10" rx="1.5"></rect><path d="M5 6.5h4M5 9.5h6"></path></svg><span class="c"><span class="trunc"><mark>Faca</mark>de Renewal</span><span class="t12 tx2 trunc">Harbor District program</span></span><span class="tl">◌ Needs connection</span></a><div class="nots"><span class="b">Not searched while offline</span><span class="tx2">People, tasks that aren’t yours, epics, stories and sprints. There may be more matches.</span><button type="button" class="btn" style="align-self: flex-start">Search everything when I’m back online</button></div><div class="row t12 tx2" style="padding: 10px 16px; border-top: 1px solid var(--hairline); gap: 14px"><span><kbd>↑</kbd> <kbd>↓</kbd> Move</span><span><kbd>↵</kbd> Open</span><span class="sp"></span></div></div><span class="ann pin" style="top: 176px; left: 1010px">1</span>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return { th: (this.props.theme ?? 'light') === 'dark' ? 'dk' : 'lt' }; }
+}
+</script>
+</body>
+</html>

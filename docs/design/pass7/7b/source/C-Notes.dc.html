@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>C · Notes and copy changes</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/1a7e0cc46b9a5a57bea0ac13f60da47c">
+<link rel="stylesheet" href="/_blob/6be36af4d4dc88422cf7cf54cef0862d">
+<link rel="stylesheet" href="/_blob/30ce43be19fec6e71b12c022e60371f4">
+<link rel="stylesheet" href="/_blob/a835d98618e720f872823040c35068fb">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="scr lt" style="width: 720px; height: 1690px; background: var(--surface-1)"><div class="notes"><div class="col g4"><span class="t12 tx3">Section C · #3299 · 0.5</span><h2>Notes: governance label</h2></div><p class="t13 tx2">This replaces Pass 6 · 3B. Only the governance control and its words change. The Pass 6 canvas is left as it was, because it matches the record in <span class="mono">docs/design/pass6</span>.</p><h3>Pins</h3><div class="nl"><span class="ann">1</span><span class="t13">The Now block names Hybrid when it is there. An old value is never hidden or shown as unknown.</span></div><div class="nl"><span class="ann">2</span><span class="t13">“Keep each task’s current label” is the default, so opening and applying never rewrites Hybrid by accident.</span></div><div class="nl"><span class="ann">3</span><span class="t13">A task that is already Hybrid shows it first, as the current value, with why it is separate. Choosing Flow or Gated replaces it. After that, Hybrid is gone from this list; Undo and History can still bring it back.</span></div><div class="nl"><span class="ann">4</span><span class="t13">The help line says what the label does not do. The link answers the likely confusion with phase gates in section D: a <b>Gated</b> label blocks nothing, a <b>hold</b> on a phase gate does.</span></div><h3>Copy</h3><table class="spec"><thead><tr><th scope="col" style="width: 130px">Where</th><th scope="col">Now</th><th scope="col">Change to</th></tr></thead><tbody>
+<tr><th scope="row">Help line</th><td class="tx2">Governance is a label naming which overlay governs this work. It doesn't block anything.</td><td>Governance is a label that says which way of working this follows. It blocks nothing and changes no dates.</td></tr>
+<tr><th scope="row">Popover</th><td class="tx2">Governance is a label, so progress and the forecast stay the same.</td><td>A label only. Dates, progress and the forecast stay the same.</td></tr>
+<tr><th scope="row">Bulk edit field</th><td class="tx2">Governance class</td><td>Governance label</td></tr>
+<tr><th scope="row">Bulk edit result</th><td class="tx2">Governed by Gated</td><td>Labeled Gated</td></tr>
+<tr><th scope="row">Hybrid option</th><td class="tx2">Mixes flow and gated within the subtree</td><td>No longer offered. Pick another to replace it.</td></tr></tbody></table><h3>Where it lands</h3><p class="t13 tx2"><span class="mono">lib/taskClassification.ts</span> splits its list in two: values that can be shown (three) and values that can be chosen (two). <span class="mono">ClassificationPopover.tsx</span>, <span class="mono">ClassificationFields.tsx</span>, <span class="mono">BulkEditSheet.tsx</span> and <span class="mono">TaskFormModal</span> read the second. The API keeps accepting <span class="mono">hybrid</span>, and its schema text says it is descriptive and enforces nothing.</p><h3>Acceptance</h3><table class="spec"><tbody><tr><th scope="row" class="mono" style="width: 60px">C.1</th><td class="tx2">No picker offers Hybrid for a task that isn’t already Hybrid: drawer, popover, bulk edit, create form, phone.</td></tr><tr><th scope="row" class="mono" style="width: 60px">C.2</th><td class="tx2">A Hybrid task shows “Hybrid” in the drawer, popover counts, bulk edit counts, history and exports.</td></tr><tr><th scope="row" class="mono" style="width: 60px">C.3</th><td class="tx2">Saving any other field on a Hybrid task leaves it Hybrid.</td></tr><tr><th scope="row" class="mono" style="width: 60px">C.4</th><td class="tx2">The project methodology called Hybrid is untouched. It is a different setting that shares the word.</td></tr><tr><th scope="row" class="mono" style="width: 60px">C.6</th><td class="tx2">Filter and the task list API can return every task labeled Hybrid, so a PM can clear them in one bulk edit.</td></tr><tr><th scope="row" class="mono" style="width: 60px">C.7</th><td class="tx2">On a Member’s task, desktop and phone, the label is under More details and is not in the first screen.</td></tr><tr><th scope="row" class="mono" style="width: 60px">C.5</th><td class="tx2">No governance surface uses “governs”, “enforces”, “requires” or a lock icon.</td></tr></tbody></table><h3>Open question</h3><div class="q"><span class="id">C.Q1</span><span class="t13"><b>Should existing Hybrid values be migrated?</b> The decision says they still display, so nothing is migrated here. The filter finds what is left.</span></div><div class="q"><span class="id">C.Q2</span><span class="t13"><b>Should the API refuse Hybrid on new tasks?</b> Kept as accepted, so existing scripts don’t break. The schema marks the value as deprecated and names the two to use instead, and the API changelog says so, along with the new default for children of a Hybrid parent. No removal is planned. If that changes, it is announced at least one minor release ahead.</span></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":720,"height":1690}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

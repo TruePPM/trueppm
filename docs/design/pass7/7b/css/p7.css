@@ -1,0 +1,41 @@
+/* TruePPM Redesign · Pass 7 · supplement to the Pass 4 sheet and the Pass 5 and 6 supplements. No new color tokens: everything composes Pass 1 tokens. */
+.tb{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;table-layout:fixed}
+.tb th,.tb td{text-align:left;padding:0 10px;height:44px;border-top:1px solid var(--hairline);vertical-align:middle;min-width:0}
+.tb thead th{height:32px;font-size:12px;font-weight:400;color:var(--text-3);border-top:0}
+.tb tbody th{font-weight:500}
+.tb tr.grp th{height:30px;background:var(--surface-0);font-size:12px;font-weight:600;color:var(--text-2)}
+.tb tr.sel>*{background:var(--brand-tint)}
+.tb tr.need>*{background:var(--info-tint)}
+.tb .r{text-align:right}
+.tb select.inp,.tb input.inp{min-height:44px;padding:0 8px}
+.tb .bare{border-color:transparent;background:transparent}
+.sd{width:10px;height:10px;border-radius:3px;flex:none;display:inline-block;box-shadow:inset 0 0 0 1px oklch(0.29 0.06 265 / 0.25)}
+.dk .sd{box-shadow:inset 0 0 0 1px oklch(0.95 0.01 265 / 0.35)}
+.st{display:inline-flex;align-items:center;gap:7px;min-width:0;white-space:nowrap}
+.sub{font-size:12px;line-height:16px;color:var(--text-3)}
+.icb{width:44px;height:44px;border:0;background:transparent;border-radius:6px;display:inline-grid;place-items:center;color:var(--text-2);flex:none;cursor:pointer}
+.icb:hover{background:var(--surface-2)}
+.scr input[type=radio],.scr input[type=checkbox]{width:18px;height:18px;accent-color:var(--brand);margin:0;flex:none}
+.hit{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:44px;min-height:44px}
+.optr{display:flex;align-items:center;gap:10px;min-height:44px}
+.snav{border-right:1px solid var(--hairline);padding:20px 12px;display:flex;flex-direction:column;gap:2px}
+.snav .ri{white-space:nowrap}
+.states{display:grid;gap:12px}
+.dim{color:var(--text-3)}
+.key{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;padding:8px 0;border-top:1px solid var(--hairline);font-size:13px}
+.legend-line{display:inline-block;width:18px;border-top:2px dashed var(--text-1);vertical-align:3px;margin-right:6px}
+.elev{box-shadow:0 12px 32px oklch(0.2 0.03 265 / 0.16)}
+.dk .elev{box-shadow:0 12px 32px oklch(0.02 0.02 265 / 0.5)}
+.scr svg text{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:11px;fill:var(--text-2)}
+.scr svg text.v{fill:var(--text-1);font-weight:600}
+.tb.roomy td,.tb.roomy tbody th{height:52px}
+.scr a.tab{color:var(--text-2)}.scr a.tab.on{color:var(--text-1)}.scr a.tab:hover{text-decoration:none;color:var(--text-1)}
+.bc .mono{white-space:nowrap}
+.hb{position:relative;height:22px;border-radius:4px;background:var(--surface-2)}
+.hb i{position:absolute;left:0;top:4px;bottom:4px;border-radius:0 4px 4px 0;background:var(--text-3)}
+.hb b{position:absolute;top:0;bottom:0;width:2px;background:var(--text-1)}
+.pin{z-index:50}
+.orow>.mode,.orow>.chip{justify-self:start}
+.gst{display:flex;flex-direction:column;gap:2px}
+.dk{color-scheme:dark}
+.lane .tw{width:44px;height:44px;margin:0 -8px}
