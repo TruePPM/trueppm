@@ -11,6 +11,7 @@ import {
   type PriorityBand,
   type DueWindow,
 } from '@/features/board/boardFacets';
+import { boardSavedViewsKey } from '@/hooks/boardSavedViewsKey';
 import { SURFACE_BOARD_SAVED_VIEW, migratePayload } from '@/lib/schemaMigrations';
 
 // Sortable fields available on the board toolbar.
@@ -154,7 +155,7 @@ function toApiConfig(config: BoardViewConfig): ApiViewConfig {
 /** A project's saved views. Pass `enabled: false` until something needs the list. */
 export function useBoardSavedViews(projectId: string | null, { enabled = true } = {}) {
   const qc = useQueryClient();
-  const key = ['board-views', projectId];
+  const key = boardSavedViewsKey(projectId);
 
   const { data, isLoading, isError, refetch } = useQuery<BoardSavedView[]>({
     queryKey: key,

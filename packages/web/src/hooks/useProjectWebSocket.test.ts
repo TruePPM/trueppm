@@ -7,13 +7,14 @@
  * latest instance and lets tests dispatch synthetic message events.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
 import { SEQ_REORDER_WINDOW_MS } from './wsSeqGate';
 import { SCHEDULE_MARKER_FOLLOW_UP_DELAYS_MS, useProjectWebSocket } from './useProjectWebSocket';
 import { useQuery } from '@tanstack/react-query';
+import { useBoardSavedViews } from './useBoardSavedViews';
 import { useAuthStore } from '@/stores/authStore';
 import { useReconcileStore } from '@/stores/reconcileStore';
 import { useSchedulerStore } from '@/stores/schedulerStore';
@@ -4344,15 +4345,28 @@ describe('useProjectWebSocket — remaining invalidation handlers', () => {
     expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['mention-groups', 'proj-1'] });
   });
 
+  // Reads the list through the real hook: asserting a key here once agreed with the handler
+  // while neither matched the query.
   it.each(['board_view_created', 'board_view_updated', 'board_view_deleted'])(
-    'invalidates the boardViews query on %s',
-    (eventType) => {
-      const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
-      renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+    'rereads an open saved-view list on %s',
+    async (eventType) => {
+      vi.useRealTimers();
+      apiGetMock.mockReset();
+      apiGetMock.mockResolvedValue({ data: [] });
+      renderHook(
+        () => {
+          useProjectWebSocket('proj-1');
+          return useBoardSavedViews('proj-1');
+        },
+        { wrapper: makeWrapper(qc) },
+      );
+      const reads = () =>
+        apiGetMock.mock.calls.filter(([url]) => url === '/projects/proj-1/board-views/').length;
+      await waitFor(() => expect(reads()).toBe(1));
 
       dispatch(eventType);
 
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['boardViews', 'proj-1'] });
+      await waitFor(() => expect(reads()).toBe(2));
     },
   );
 
