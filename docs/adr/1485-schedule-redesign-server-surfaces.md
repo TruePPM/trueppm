@@ -7,6 +7,8 @@ Accepted (2026-11-24)
 
 > **Amendment (2026-12-02, #5128):** D2's `recompute` runs CPM on the whole committed network rather than the downstream subgraph of the moves, and its ceiling ships at 800 tasks rather than 1,000. See the dated note under D2 for why and for the measured p95 figures.
 
+> **Amendment (2027-01-01, #2562, #1442):** under D1, an Admin can no longer apply their own slip directly while the team has a Scrum Master or Product Owner. Leveling never moves a running sprint's committed work by itself (#1442). Under D9, a drop that moves the project finish always needs Confirm. See the dated notes under D1 and D9. Not built yet.
+
 > **Implementation status (2026-11-24, #5125):** design only. **No endpoint, model, field, or webhook event described here exists yet**: verified 2026-11-24 against `packages/api/src/trueppm_api/apps/scheduling/views.py` (only the Monte Carlo what-if exists), `apps/projects/models.py` (`SprintScopeChange` covers injection only, and `Sprint` has no owner field), and `apps/projects/people_load_views.py`. One D1 decision **reverses current behavior**: today an `api:full` token *can* accept and reject scope changes. `scope-changes/<pk>/accept|reject/` and `sprints/<pk>/scope-changes/accept|reject/` are on the pinned token write surface (`packages/api/tests/apps/access/token_write_surface.txt` lines 276–277, 294–295), and `SprintScopeChangeViewSet` has no token refusal.
 
 ## Context
@@ -50,13 +52,19 @@ A **commitment slip** is a write that moves the finish of a task that is *commit
 
 *Note (2026-11-24, #2563 implementation):* the guard also does not cover writes that move a committed task's finish without changing its `planned_start` or `duration`. Three are known: changing the task's calendar, changing its constraint date alone, and deleting the last child of an auto-container, which restores `duration` from `own_estimate` in the model layer rather than through a date write. The definition of a slip above stays narrow on purpose: these surface through recalculation like any downstream slip, not through the guard.
 
+*Amended 2027-01-01 (#2562, #1442), decided by Kelly after a simulated persona panel, not a user report. Three changes:*
+
+- **An Admin's own slip waits for the team.** "The caller holds the accept authority: the write applies" now covers a Scrum Master or Product Owner, and an Admin only when the project's default team has neither. Any other Admin gets the same `409` and PENDING row as a caller without the authority, and cannot accept that row (ADR-0102, "no accepting your own request", which also states the known limit). Falling back to the Admin when neither role is filled is what keeps single-admin projects working, the reason a "different person must approve" rule was rejected under Consequences.
+- **Leveling is stricter (#1442).** It never moves committed work in an ACTIVE sprint by itself, even when the new dates stay inside the sprint. The preview lists that work and the overload it leaves. The person leveling can ask for it to move, and applying the rest of the preview does not wait for the answer. That request uses this gate and this table. Which `kind` it records is open for #1442, because a move that stays inside the sprint is not a slip as defined above. The requester can never accept it, whatever role or facet they hold. With no Scrum Master or Product Owner it goes to another Admin, and if there is none the work stays where it is. Open: who decides when the requester is the team's only Scrum Master or Product Owner (proposed: the same fallback). Work in a sprint that has not started is not protected, because nothing is committed yet. One press of leveling can touch several teams' sprints, which a single date change cannot.
+- **Compatibility.** None of this is built. Once it is, an Admin's date write that saves today will return the `409`. That needs an API changelog entry and one release of notice, in which the write still applies and returns a deprecation warning.
+
 ### D2. `POST /api/v1/projects/{id}/schedule/whatif/`: read-only, two modes
 
 The verdict a drag shows has two parts with very different costs. They are split rather than paying full server CPM every 400 ms.
 
 - **`mode: "evaluate"`** (default, what the canvas calls on pointer idle): the client sends the **proposed dates of the tasks its WASM preview moved** (≤ 500 tasks per call, a new cap set here; the local preview that produces them is the ADR-0599 carve-out). The server runs **no CPM**. It returns only the server-authoritative facts the client can't compute:
   - `people_load` for the resources assigned to the moved tasks, per affected week, via `compute_people_load` over the caller's schedulable projects gated by the `capacity` signal (the same scoping as `/me/people-load/`). It is limited to the moved tasks' resources, so the endpoint can't be used as a general load oracle.
-  - `sprint_commitment`: which committed tasks would finish after their sprint's end, and whether the caller holds the accept authority (so the chip can say "Release to apply" or "Release to review").
+  - `sprint_commitment`: which committed tasks would finish after their sprint's end, and whether the caller holds the accept authority (so the chip can say "Release to apply" or "Release to review"). *(2027-01-01: for a slip, an Admin whose team has a Scrum Master or Product Owner counts as not holding it. See the dated note under D1.)*
   - `constraints_added`: the Start-no-earlier-than each moved task would receive.
 - **`mode: "recompute"`** (for API/MCP clients without a local engine): the server runs CPM through `trueppm_scheduler` (never reimplemented, per principle 5) on the downstream subgraph of the moves. It returns `tasks_moved`, `finish.delta_working_days`, `critical_path.joins/leaves`, plus everything in `evaluate`. It is throttled separately and refused above a live-preview ceiling.
 
@@ -134,13 +142,19 @@ ADR-0067 made Confirm the only commit path for a canvas reschedule or resize. Th
 - **Every other drop** keeps ADR-0067's Confirm.
 - An added Start-no-earlier-than constraint is shown on the chip but doesn't by itself force Confirm.
 
+*Amended 2027-01-01 (#2562):* a drop that moves the **project finish**, earlier or later, is not a clean drop. It needs Confirm, which shows the finish before and after, and the what-if reports it as its own entry in `review_reasons`. It is an open enum, so clients must already accept new values there. Like every D9 rule this reads the dates and not the gesture, so moving a bar follows it as well as resizing one. Not built yet.
+
+Confirm is a step for people. `commit_mode` stays advice to a client and blocks no write, so it does not stop a token. Whether tools may move the finish at all is #5674.
+
+*Open for #2562:* how `evaluate` learns the new finish. It runs no CPM (D2), and its conservative critical-path check looks only at critical tasks and later starts, so lengthening a non-critical task past its float comes back as `apply` today. Options are a check of the added duration against stored float that errs toward review, the finish from the client's preview (never trusted alone, per ADR-0599), or `recompute` on release. Whatever is chosen must ask when it cannot tell.
+
 ADR-0067's status gains an "Amended by ADR-1485 (hybrid commit)" note when this ADR is accepted. The web change ships in child 10.
 
 ### D10. AI-readiness additions (ai-review, 2026-11-24, after acceptance)
 
 These come from the `ai-review` gate run on #5125 after acceptance. There is no new endpoint shape, so architect was not re-invoked. `enterprise-check` on the same day classified all 18 child issues as OSS: the 14 rows below, plus 4 pre-existing issues that each cover part of a row (#2991, #5065, #4314, #481). Both results are recorded on #5125.
 
-1. **The commit classification is a server field.** The what-if response (D2) carries `commit_mode: "apply" | "review"` and `review_reasons: ["critical_path_change" | "over_allocation" | "commitment_slip" | "people_load_unchecked"]`. The canvas chip and D9's routing read it, with no client threshold logic, so an agent learns the same answer from the same call. Child: #5128.
+1. **The commit classification is a server field.** The what-if response (D2) carries `commit_mode: "apply" | "review"` and `review_reasons: ["critical_path_change" | "over_allocation" | "commitment_slip" | "people_load_unchecked"]` (a project-finish reason joins these, per the 2027-01-01 note under D9). The canvas chip and D9's routing read it, with no client threshold logic, so an agent learns the same answer from the same call. Child: #5128.
 2. **Provenance on rows.** Variance rows (D3) and commitment-status at-risk rows carry `cause` (the server's one-line derivation summary, the same text the steering export prints) and `derivation_ref: {task_id, quantity: "early_finish"}`, which are exactly the existing arguments of `get_schedule_derivation(project_id, quantity, task_id)`. The derivation explains the task's *current* finish. The baseline side of the Δ is already on the variance row itself, so the tool needs no baseline argument. Children: #5129, #5127.
 3. **Agent writes are audited.** Token-originated activity lands in the hash-chained `AgentAction` audit (ADR-0112 §1.3):
    - a token-caused slip records `requires_approval`;
@@ -156,7 +170,7 @@ These come from the `ai-review` gate run on #5125 after acceptance. There is no 
 | Option | Pros | Cons |
 |---|---|---|
 | **A. New `Sprint.owner` + deputy delegation (the canvas's wording)** | Matches the design copy; one named person | A new principal with no grantor: the threat model's #3 self-promotion risk. Duplicates ADR-0102's authority with different semantics. A single owner is a bottleneck; delegation adds a time-bounded grant model to build and audit |
-| **B. Extend ADR-0102's accept gate to slips (chosen)** | One authority, one audit table, one no-auto-accept invariant. Time off is covered by role, not delegation | Copy changes from "sprint owner" to "someone who can accept scope changes". Alex's "team consent" is met at Admin+, the same bar injection already uses |
+| **B. Extend ADR-0102's accept gate to slips (chosen)** | One authority, one audit table, one no-auto-accept invariant. Time off is covered by role, not delegation | Copy changes from "sprint owner" to "someone who can accept scope changes". Alex's "team consent" is met at Admin+, the same bar injection already uses (narrowed 2027-01-01, see D1) |
 | **C. Guard in the Schedule UI only** | Cheapest | Bypassed by bulk edit, the API, sync replay and agents: the threat model's #1 risk |
 | **D. Apply the slip immediately and mark it pending (like `sprint_pending`)** | The bar moves at once | CPM would schedule against unaccepted dates; downstream tasks move on a change nobody accepted |
 | **E. Server CPM on every pointer idle (single-mode what-if)** | One code path | About 1 ms per task per call at a 400 ms cadence: a CPU sink at 1,000+ tasks. The client already has the dates from WASM |
@@ -170,7 +184,7 @@ These come from the `ai-review` gate run on #5125 after acceptance. There is no 
   - Acceptance latency could stall PMs. Measure "time to decision" on `SprintScopeChange`. The panel's falsification line: refuted if requests are answered within a day.
   - Downstream slips are warned about but not blocked (the stated limit).
   - The evidence thresholds in D4 are guesses until real projects exist (house data is authored demo only).
-- **Accepted cost of D1:** a caller who holds the accept authority can apply their own slip directly, with a required reason. That is transparency (a recorded event plus an unmutable notice to the other accept-authority members), not the team's consent. A "different person must approve" rule was rejected for now because it would block single-admin projects.
+- **Accepted cost of D1:** a caller who holds the accept authority can apply their own slip directly, with a required reason. That is transparency (a recorded event plus an unmutable notice to the other accept-authority members), not the team's consent. A "different person must approve" rule was rejected for now because it would block single-admin projects. *(Narrowed 2027-01-01: see the dated note under D1.)*
 - **Revisit triggers for D1.** Add a per-sprint "decider" designation that *narrows* the authority (additive, not a reversal) if beta shows either:
   - a team member learning of a change to their committed sprint work only after it committed, or
   - the people who should decide sprint scope (PO, delivery lead) not holding Admin on their projects.

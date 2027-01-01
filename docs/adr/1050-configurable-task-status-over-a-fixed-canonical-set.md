@@ -64,6 +64,15 @@ set every subsystem keeps reasoning against. Transitions follow in a second step
    repeated status key" rule becomes "a canonical value may back many states, and
    exactly one is the default" — the same invariant, stated at the right level.
 
+   **Who may edit them (decided 2027-01-01, #3165).** A Scheduler or above, as board
+   columns work today, and also the Scrum Master of the project's default team, because the
+   board belongs to the team. That covers adding, renaming, ordering, hiding, and removing a
+   state, and its color and WIP limit. Changing an existing state's `canonical` stays with a
+   Scheduler or above, because it moves rollups and the forecast. Open for the
+   implementation issue, because both touch `canonical`: whether a Scrum Master picks it for a
+   state they add (proposed: yes, since no task is in it yet), and whether a Scrum Master may remove a state when its tasks would land
+   in one with a different `canonical`, which has the same effect by another route.
+
 4. **Semantic contract for every consumer.** Anything that needs to know "is this
    done / active / not started / backlog / in review" reads `Task.status`. Anything
    that needs the team's word for it reads `workflow_state.label`. Sprint commit,

@@ -334,6 +334,10 @@ migration.
     surfacing it now would create exactly the surveillance surface the `/me/work/`
     discipline forbids.
   - **Edit audit trail** (who changed an entry, when) → #100/Enterprise.
+    *Amended 2027-01-01 (#3358):* a narrower **edit history** for a person's own entries is
+    OSS and planned for 0.5. Each edit adds a record and never changes or removes one. The
+    person sees their own, and a reviewer sees only changes made after the week was
+    submitted. An org-wide audit trail across people stays Enterprise. Not built yet.
   - **`Submit week`** semantics (#1435) — recommend the cheap **self-submit marker**
     (per-user-per-week `submitted_at`, no approver; entries stay editable) so the button
     has meaning and #100 layers approval on top without a model change. The marker model

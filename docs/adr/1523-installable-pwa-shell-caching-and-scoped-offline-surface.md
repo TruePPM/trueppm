@@ -225,6 +225,11 @@ with the two kinds the PWA needs; ADR-1465 adds the schedule kinds to the same s
   `IDEMPOTENCY_RETENTION_HOURS` (24 h), so the entry TTL is **24 h**: an older entry is
   marked **Expired — not sent** and waits for the user to send or discard it, because a
   blind replay past the window could log the same hours twice.
+  *Amended 2027-01-01 (#3358):* the limit becomes **7 days**, matching how long the device
+  keeps its data. The device gives each entry its own id when it is typed and the server
+  accepts that id once, for good, so a late replay cannot log twice and safety no longer
+  rests on the 24 h key. Anything older still asks. This needs an API change. Not built yet:
+  24 h is what ships today.
 - **`set_status`** → `PATCH /tasks/{id}/ {status}` with `X-Source: my_work` and
   **`X-Base-Version`** = the task's `server_version` when queued (ADR-0217). A 409
   `MergeConflict` marks the entry **Conflict** and is not retried; the server's value
@@ -318,7 +323,8 @@ with the two kinds the PWA needs; ADR-1465 adds the schedule kinds to the same s
    user acts; everything is purged on logout, and on user switch (a sign-in keeps the
    outbox until `/auth/me/` confirms the user, then deletes every entry not theirs).
 7. Idempotency: `log_time` carries an Idempotency-Key minted at queue time and expires
-   with the server's 24 h retention; `set_status` carries `X-Base-Version`, so a
+   with the server's 24 h retention (to be replaced, see the 2027-01-01 note under Decision 6);
+   `set_status` carries `X-Base-Version`, so a
    duplicate replay is a no-op or a reported conflict.
 8. Dead-letter: the banner's "needs attention" count and the per-entry state are the
    dead-letter view; 429/5xx retry with backoff.
