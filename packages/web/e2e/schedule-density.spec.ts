@@ -87,6 +87,30 @@ async function open(page: Page, rows: number, zoom: 'Day' | 'Week') {
   }
 }
 
+/** A row by id: a phase's name cell also holds its rollup. */
+const listed = (page: Page, id: string) => page.locator(`[data-row-id="${id}"]`);
+
+async function openLargePlan(page: Page) {
+  await setupAuth(page);
+  await setupCatchAll(page);
+  await setupApiMocks(page, {
+    projects: [
+      {
+        id: PROJECT_ID,
+        name: 'Atlas Platform Launch',
+        description: '',
+        start_date: '2026-04-01',
+        calendar: 'default',
+      },
+    ],
+    projectId: PROJECT_ID,
+    tasks: LARGE_PLAN,
+    dependencies: [],
+  });
+  await page.goto(`/projects/${PROJECT_ID}/schedule`);
+  await expect(listed(page, 'p15')).toBeVisible();
+}
+
 const chooseShowAll = async (page: Page) => {
   await page.getByRole('button', { name: /^More schedule actions/ }).click();
   await page.getByRole('menuitemcheckbox', { name: 'All links and labels' }).click();
@@ -158,18 +182,18 @@ test.describe('Schedule density rules (#5134)', () => {
     await open(page, 401, 'Day');
     await expect(entry(page)).toHaveText('4 links not drawn · Bar labels off');
   });
-});
-
-test.describe('Schedule legend on a touch screen (#5134)', () => {
-  test.use({ viewport: { width: 1600, height: 900 }, hasTouch: true, isMobile: true });
-
-  test('the entry that explains the missing links is 44px tall', async ({ page }) => {
-    await open(page, 8, 'Week');
-    const box = await entry(page).getByRole('button').boundingBox();
-    expect(box?.height).toBeGreaterThanOrEqual(44);
-  });
 
   test('a plan of more than 1,000 tasks opens folded around its critical path', async ({
+    page,
+  }) => {
+    await openLargePlan(page);
+    await expect(listed(page, 'p15-t1')).toBeVisible();
+    // Phase 1 contains today's dates as much as any other; on a small plan it would open.
+    await expect(listed(page, 'p1')).toBeVisible();
+    await expect(listed(page, 'p1-t1')).toHaveCount(0);
+  });
+
+  test('a link longer than two screens is a stub at each end that goes to the other', async ({
     page,
   }) => {
     await setupAuth(page);
@@ -185,14 +209,58 @@ test.describe('Schedule legend on a touch screen (#5134)', () => {
         },
       ],
       projectId: PROJECT_ID,
-      tasks: LARGE_PLAN,
-      dependencies: [],
+      tasks: [
+        row(1, true),
+        {
+          ...row(2, true),
+          early_start: '2027-03-01',
+          early_finish: '2027-03-10',
+          planned_start: '2027-03-01',
+        },
+      ],
+      dependencies: DEPENDENCIES.slice(0, 1),
     });
     await page.goto(`/projects/${PROJECT_ID}/schedule`);
-    await expect(outlineRow(page, 'Phase 15')).toBeVisible();
-    await expect(outlineRow(page, 'Work 15.1')).toBeVisible();
-    // Phase 1 contains today's dates as much as any other; on a small plan it would open.
-    await expect(outlineRow(page, 'Phase 1')).toBeVisible();
-    await expect(outlineRow(page, 'Work 1.1')).toHaveCount(0);
+    await expect(outlineRow(page, 'Task 1')).toBeVisible();
+    const zoomIn = page.getByRole('button', { name: 'Zoom in' });
+    for (let i = 0; i < 12 && (await zoomIn.isEnabled()); i++) await zoomIn.click();
+
+    const there = page.getByRole('button', { name: '2 Task 2, Mar 1: follows Task 1. Go there' });
+    const back = page.getByRole('button', {
+      name: '1 Task 1, Apr 16: leads to Task 2. Go there',
+    });
+    await there.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-row-id="t2"]')).toBeFocused();
+    await expect(back).toBeInViewport();
+    await back.click();
+    await expect(page.locator('[data-row-id="t1"]')).toBeFocused();
+    await expect(there).toBeInViewport();
+  });
+
+  test('scrolled into a long plan, the breadcrumb names the phase and the map jumps', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1600, height: 560 });
+    await openLargePlan(page);
+    const strip = page.getByTestId('schedule-breadcrumb');
+    await expect(strip).toContainText('0 rows above');
+    const map = page.getByTestId('schedule-row-minimap');
+    const box = await map.boundingBox();
+    if (!box) throw new Error('the row map has no box');
+    await map.click({ position: { x: 8, y: box.height * 0.7 } });
+    await expect(strip.getByRole('button')).toHaveText(['15 Phase 15']);
+    await strip.getByRole('button').click();
+    await expect(page.locator('[data-row-id="p15"]')).toBeFocused();
+  });
+});
+
+test.describe('Schedule legend on a touch screen (#5134)', () => {
+  test.use({ viewport: { width: 1600, height: 900 }, hasTouch: true, isMobile: true });
+
+  test('the entry that explains the missing links is 44px tall', async ({ page }) => {
+    await open(page, 8, 'Week');
+    const box = await entry(page).getByRole('button').boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
   });
 });

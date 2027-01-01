@@ -262,6 +262,7 @@ const fakeEngine = {
   selectedTaskIds: new Set<string>(),
   setOutlineSelection: vi.fn(),
   setBaselineMoves: vi.fn(),
+  setLinkStubs: vi.fn(),
   on: vi.fn(() => vi.fn()),
   setHoverChain: vi.fn(),
   setFilterHighlight: vi.fn(),

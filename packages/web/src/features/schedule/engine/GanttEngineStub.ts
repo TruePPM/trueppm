@@ -20,6 +20,7 @@ import type { RowMode } from '../deliveryModePresentation';
 import type { FilterHighlight, GanttEngine, GanttEngineEventMap, HoverChain } from './GanttEngine';
 import type { FiscalConfig, GanttScaleData, WorkingTimeConfig, ZoomLevel } from './GanttScaleData';
 import type { BaselineDates, BaselineMoves, ChartRenderOptions } from './GanttRenderer';
+import type { LinkStubMarks } from './ganttLayers';
 
 export class GanttEngineStub implements GanttEngine {
   // ── Data ──────────────────────────────────────────────────────────────────
@@ -78,6 +79,8 @@ export class GanttEngineStub implements GanttEngine {
   setBaselineDates(_dates: ReadonlyMap<string, BaselineDates> | null): void {}
 
   setBaselineMoves(_moves: BaselineMoves | null): void {}
+
+  setLinkStubs(_stubs: LinkStubMarks | null): void {}
   setCadenceSegments(_segments: CadenceSegment[]): void {}
   setRowModes(_modes: ReadonlyMap<string, RowMode>): void {}
 

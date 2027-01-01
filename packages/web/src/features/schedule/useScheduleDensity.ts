@@ -27,6 +27,25 @@ export interface ScheduleDensityInput {
 }
 
 /**
+ * The density rules' verdict per link: critical links and the selection's chain always
+ * draw, the rest only while the chart is not thinned.
+ */
+export function linkDrawnAt({
+  tasks,
+  links,
+  scales,
+  selected,
+  showAll,
+}: Omit<ScheduleDensityInput, 'chart'>): (link: TaskLink) => boolean {
+  if (!scales) return () => false;
+  const pxPerDay = scales.pxPerMs * MS_PER_DAY;
+  if (!resolveDensity({ rows: tasks.length, pxPerDay, showAll }).linksReduced) return () => true;
+  const critical = new Set(tasks.filter((t) => t.isCritical).map((t) => t.id));
+  const chain = selectionChainLinkIds(links, selected);
+  return (l) => chain.has(l.id) || (critical.has(l.sourceId) && critical.has(l.targetId));
+}
+
+/**
  * Resolve the same density rules the engine draws by, as words for the legend.
  *
  * Returns null while nothing is suppressed, so the legend entry exists only when it
@@ -49,14 +68,10 @@ export function densityDisclosure({
   });
   let hiddenLinks = 0;
   if (rules.linksReduced && links.length > 0) {
-    const critical = new Map<string, boolean>();
-    for (const t of tasks) if (canAnchorLink(t)) critical.set(t.id, t.isCritical);
-    const chain = selectionChainLinkIds(links, selected);
+    const anchored = new Set(tasks.filter((t) => canAnchorLink(t)).map((t) => t.id));
+    const drawn = linkDrawnAt({ tasks, links, scales, selected, showAll });
     for (const l of links) {
-      const from = critical.get(l.sourceId);
-      const to = critical.get(l.targetId);
-      if (from === undefined || to === undefined) continue;
-      if (!(from && to) && !chain.has(l.id)) hiddenLinks++;
+      if (anchored.has(l.sourceId) && anchored.has(l.targetId) && !drawn(l)) hiddenLinks++;
     }
   }
   const labelsWanted = chart.showProgressPills || chart.taskNamePlacement !== 'hidden';
@@ -70,12 +85,36 @@ export interface OutlineSelection {
   selectedIds: ReadonlySet<string> | null;
 }
 
+/** The outline's selection as ids: its multi-row selection, or else the cursor's row. */
+function useOutlineIds({ rowId, selectedIds }: OutlineSelection): ReadonlySet<string> {
+  return useMemo(
+    () => selectedIds ?? (rowId ? new Set([rowId]) : NO_SELECTION),
+    [rowId, selectedIds],
+  );
+}
+
+/**
+ * The tasks whose chains stay drawn: the chart's own selection (read from the engine) and
+ * the outline's. The store's `selectedTaskId` does not count: it is the task open in the
+ * drawer.
+ */
+export function useCountedSelection(
+  engine: GanttEngine | null,
+  outline: OutlineSelection,
+): ReadonlySet<string> {
+  const outlineIds = useOutlineIds(outline);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(NO_SELECTION);
+  useEffect(() => {
+    if (!engine) return undefined;
+    setSelected(engine.selectedTaskIds);
+    return engine.on('selection-change', ({ taskIds }) => setSelected(new Set(taskIds)));
+  }, [engine]);
+  return useMemo(() => new Set([...selected, ...outlineIds]), [selected, outlineIds]);
+}
+
 /**
  * {@link densityDisclosure} for the live chart; null on shell v1, which has no density
- * rules.
- *
- * Two selections count, the chart's own (read from the engine) and the outline's (handed
- * to it here). The store's `selectedTaskId` does not: it is the task open in the drawer.
+ * rules. Also hands the engine the outline's selection, which it cannot see itself.
  */
 export function useScheduleDensity(
   input: Omit<ScheduleDensityInput, 'selected'> & {
@@ -85,20 +124,11 @@ export function useScheduleDensity(
   },
 ): DensityDisclosure | null {
   const { enabled, engine, tasks, links, scales, showAll, chart, outline } = input;
-  const { rowId, selectedIds } = outline;
-  const outlineIds = useMemo(
-    () => selectedIds ?? (rowId ? new Set([rowId]) : NO_SELECTION),
-    [rowId, selectedIds],
-  );
+  const outlineIds = useOutlineIds(outline);
   useEffect(() => {
     if (enabled) engine?.setOutlineSelection(outlineIds);
   }, [enabled, engine, outlineIds]);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(NO_SELECTION);
-  useEffect(() => {
-    if (!engine) return undefined;
-    setSelected(engine.selectedTaskIds);
-    return engine.on('selection-change', ({ taskIds }) => setSelected(new Set(taskIds)));
-  }, [engine]);
+  const selected = useCountedSelection(engine, outline);
   return useMemo(
     () =>
       enabled
@@ -106,12 +136,12 @@ export function useScheduleDensity(
             tasks,
             links,
             scales,
-            selected: new Set([...selected, ...outlineIds]),
+            selected,
             showAll,
             chart,
           })
         : null,
-    [enabled, tasks, links, scales, selected, outlineIds, showAll, chart],
+    [enabled, tasks, links, scales, selected, showAll, chart],
   );
 }
 

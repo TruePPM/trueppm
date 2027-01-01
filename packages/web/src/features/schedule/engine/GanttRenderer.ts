@@ -16,6 +16,7 @@
  *   arrows (no critical-red), summary rollups excluded as endpoints. SS/FF/SF Bézier.
  */
 
+import { STUB_BUNDLE_MAX } from './ganttLayers';
 import type { ResourceKind } from '@/api/types';
 import { isNearCriticalByFloat } from '../nearCritical';
 import type { DeliveryMode, ExternalLinkStatus, Task, TaskLink } from '@/types';
@@ -2829,11 +2830,14 @@ export function drawBaselineTaskSlipLabel(
   scales: GanttScaleData,
   scrollLeft: number,
   days: number,
+  /** Width already taken at the end of the bar by link stubs. */
+  lead = 0,
 ): number {
   if (!task.finish) return 0;
   const x =
     dateToRight(task.finish, scales) -
     scrollLeft +
+    lead +
     (hasLinkStatusDot(task, scales) ? LINK_DOT_LABEL_OFFSET : SLIP_LABEL_GAP);
   const y = rowIndex * ROW_HEIGHT + CHART_HEADER_HEIGHT + BAR_TOP_OFFSET + BAR_HEIGHT / 2;
   const label = days < 0 ? `${formatSlipLabel(days)} early` : formatSlipLabel(days);
@@ -3384,6 +3388,16 @@ interface PendingJunction {
   x: number;
   y: number;
   stroke: string;
+  /** Lines bundled into this junction, printed as "×9"; 0 when each is drawn. */
+  bundled: number;
+}
+
+/** How shell v2 thins links beyond the density rules; null on v1. */
+interface LinkThinning {
+  /** Shown as stubs at both ends instead. */
+  stubbed: ReadonlySet<string>;
+  /** Selected tasks, whose bundles are drawn line by line. */
+  split: ReadonlySet<string>;
 }
 
 function segHorizontal(a: { x: number; y: number }, b: { x: number; y: number }): boolean {
@@ -3992,6 +4006,11 @@ interface DepPaintContext {
    */
   linkDrawn: (link: TaskLink) => boolean;
   /**
+   * Whether a crowded merge may fold this line into its count. Never a critical link, nor
+   * one the reader has selected or hovered an end of.
+   */
+  canBundle: (link: TaskLink) => boolean;
+  /**
    * Project a cached canvas-origin node into screen space. Called only for tasks
    * touched by a link, so the paint stays O(visible) rather than rebuilding an
    * N-entry map per frame. The projected node is memoized per id for this
@@ -4128,7 +4147,10 @@ export function makeDepPaintContext(
   hoverChain: DepArrowHoverChain | null,
   visibleFirstRow: number,
   visibleLastRow: number,
-  onlyChainLinkIds: ReadonlySet<string> | null = null,
+  {
+    onlyChainLinkIds = null,
+    thinning = null,
+  }: { onlyChainLinkIds?: ReadonlySet<string> | null; thinning?: LinkThinning | null } = {},
 ): DepPaintContext {
   const { nodes, barByRow, anyDriving } = layout;
 
@@ -4186,10 +4208,17 @@ export function makeDepPaintContext(
     effectiveDriving: (link) => !anyDriving || link.isDriving === true,
     isCriticalLink,
     linkDrawn: (link) =>
-      onlyChainLinkIds === null ||
-      onlyChainLinkIds.has(link.id) ||
-      isCriticalLink(link) ||
-      inHoverChain(link),
+      !thinning?.stubbed.has(link.id) &&
+      (onlyChainLinkIds === null ||
+        onlyChainLinkIds.has(link.id) ||
+        isCriticalLink(link) ||
+        inHoverChain(link)),
+    canBundle: (link) =>
+      thinning !== null &&
+      !isCriticalLink(link) &&
+      !inHoverChain(link) &&
+      !thinning.split.has(link.sourceId) &&
+      !thinning.split.has(link.targetId),
     getScreen: (id) => {
       const cached = screenCache.get(id);
       if (cached) return cached;
@@ -4296,8 +4325,12 @@ function pushMergeJunction(
   // Computed once for the whole group — every predecessor shares this target,
   // so its ancestor set is the same for each iteration below (#3769).
   const tgtAncestors = pc.ancestorsOf(targetId);
+  const bundle = validPreds.filter((p) => pc.canBundle(p.link));
+  const bundled = bundle.length > STUB_BUNDLE_MAX ? new Set(bundle) : null;
 
-  for (const { link, src } of validPreds) {
+  for (const pred of validPreds) {
+    if (bundled?.has(pred)) continue;
+    const { link, src } = pred;
     const srcY = pc.rowY(src.rowIndex);
     if (offScreen(src.barRight, junctionX, srcY, junctionY, pc.cpWidth, pc.cpHeight)) continue;
     const isSelected =
@@ -4364,7 +4397,12 @@ function pushMergeJunction(
     arrowhead: { tipX, tipY: junctionY, angle: 0 },
     rows: { min: tgt.rowIndex, max: tgt.rowIndex },
   });
-  pendingJunctions.push({ x: junctionX, y: junctionY, stroke: trunkStroke });
+  pendingJunctions.push({
+    x: junctionX,
+    y: junctionY,
+    stroke: trunkStroke,
+    bundled: bundled?.size ?? 0,
+  });
 }
 
 /**
@@ -4589,6 +4627,15 @@ function paintMergeJunctions(
     ctx.beginPath();
     ctx.arc(j.x, j.y, MERGE_DOT_RADIUS, 0, Math.PI * 2);
     ctx.fill();
+    if (j.bundled > 0) {
+      ctx.font = canvasFont();
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'right';
+      const x = j.x - MERGE_HALO_RADIUS - 2;
+      strokeLabelHalo(ctx, `×${j.bundled}`, x, j.y);
+      ctx.fillStyle = _palette.textSecondary;
+      ctx.fillText(`×${j.bundled}`, x, j.y);
+    }
     ctx.restore();
   }
 }
@@ -4620,6 +4667,7 @@ export function paintDependencyLayout(
   hoverChain: DepArrowHoverChain | null = null,
   visibleRowRange?: { firstRow: number; lastRow: number },
   onlyChainLinkIds: ReadonlySet<string> | null = null,
+  thinning: LinkThinning | null = null,
 ): void {
   // #4087: reset every per-frame test-only counter before the `empty` early
   // return, not after — an empty-layout frame (e.g. every link just got
@@ -4642,7 +4690,7 @@ export function paintDependencyLayout(
     hoverChain,
     visibleFirstRow,
     visibleLastRow,
-    onlyChainLinkIds,
+    { onlyChainLinkIds, thinning },
   );
 
   // PHASE 1 — collect every drawable path without stroking. The collect-then-draw

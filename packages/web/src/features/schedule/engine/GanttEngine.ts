@@ -16,6 +16,7 @@ import type { CadenceSegment, SprintBand } from '../sprintBands';
 import type { RowMode } from '../deliveryModePresentation';
 import type { FiscalConfig, GanttScaleData, WorkingTimeConfig, ZoomLevel } from './GanttScaleData';
 import type { BaselineDates, BaselineMoves, ChartRenderOptions } from './GanttRenderer';
+import type { LinkStubMarks } from './ganttLayers';
 
 /**
  * Hover chain payload pushed from React via `engine.setHoverChain` (#475).
@@ -276,6 +277,12 @@ export interface GanttEngine {
    * chain when links are thinned out; the bars draw no selection ring for them.
    */
   setOutlineSelection(taskIds: ReadonlySet<string>): void;
+
+  /**
+   * Links the host shows as stubs (shell v2), which the canvas then leaves out. Non-null
+   * also bundles a task's incoming lines once more than six meet there.
+   */
+  setLinkStubs(stubs: LinkStubMarks | null): void;
 
   // ── Hover chain (#475) ───────────────────────────────────────────────────
 

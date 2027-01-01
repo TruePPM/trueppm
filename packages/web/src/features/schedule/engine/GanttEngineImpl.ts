@@ -80,6 +80,7 @@ import type {
   ChartRenderOptions,
   DependencyLayout,
 } from './GanttRenderer';
+import type { LinkStubMarks } from './ganttLayers';
 import { resolveDensity, selectionChainLinkIds, type DensityRules } from './ganttLayers';
 import type { CadenceSegment, SprintBand } from '../sprintBands';
 import type { RowMode } from '../deliveryModePresentation';
@@ -327,6 +328,7 @@ export class GanttEngineImpl implements GanttEngine {
   /** Drawn baseline's dates by task id (#3821); null when none is drawn. */
   private _baselineDates: ReadonlyMap<string, BaselineDates> | null = null;
   private _baselineMoves: BaselineMoves | null = null;
+  private _linkStubs: LinkStubMarks | null = null;
   /** Rolled-up delivery mode per task id (#3040) — pushed by the host, painted
    *  by `drawDeliveryModeMark`. Empty until a host with a rollup pushes one. */
   private _rowModes: ReadonlyMap<string, RowMode> = new Map();
@@ -754,6 +756,23 @@ export class GanttEngineImpl implements GanttEngine {
 
   get selectedTaskIds(): ReadonlySet<string> {
     return this._selectedTaskIds;
+  }
+
+  setLinkStubs(stubs: LinkStubMarks | null): void {
+    if (this._linkStubs === stubs) return;
+    this._linkStubs = stubs;
+    this._fullRepaintPending = true;
+    this._requestRepaint();
+  }
+
+  /** Shell v2's link thinning beyond the density rules: stubs out, crowded merges bundled. */
+  private _linkThinning(): { stubbed: ReadonlySet<string>; split: ReadonlySet<string> } | null {
+    const stubs = this._linkStubs;
+    if (!stubs) return null;
+    return {
+      stubbed: stubs.linkIds,
+      split: new Set([...this._selectedTaskIds, ...this._outlineSelection]),
+    };
   }
 
   setOutlineSelection(taskIds: ReadonlySet<string>): void {
@@ -1614,6 +1633,7 @@ export class GanttEngineImpl implements GanttEngine {
       this._hoverChain,
       { firstRow, lastRow },
       density.linksReduced ? this._chainLinkIds() : null,
+      this._linkThinning(),
     );
 
     for (let i = firstRow; i <= lastRow; i++) {
@@ -1622,9 +1642,11 @@ export class GanttEngineImpl implements GanttEngine {
       ctx.save();
       ctx.translate(0, -this._scrollTop);
       const days = this._baselineMark(task)?.days;
-      const lead = days
-        ? drawBaselineTaskSlipLabel(ctx, task, i, this._scales, this._scrollLeft, days)
+      const stubs = this._linkStubs?.leadByTask.get(task.id) ?? 0;
+      const slip = days
+        ? drawBaselineTaskSlipLabel(ctx, task, i, this._scales, this._scrollLeft, days, stubs)
         : 0;
+      const lead = stubs + slip;
       drawTaskBarLabel(ctx, task, i, this._scales, this._scrollLeft, this._viewportWidth, lead);
       ctx.restore();
     }
@@ -1831,6 +1853,9 @@ export class GanttEngineImpl implements GanttEngine {
       drawActualDateBar(ctx, task, rowIndex, this._scales, this._scrollLeft);
       // The slip label says the same thing for the drawn baseline, in the same spot.
       if (!mark?.days) {
+        ctx.save();
+        // Clear of the link stubs, which sit right at the end of the bar.
+        ctx.translate(this._linkStubs?.leadByTask.get(task.id) ?? 0, 0);
         drawScheduleVarianceBadge(
           ctx,
           task,
@@ -1839,6 +1864,7 @@ export class GanttEngineImpl implements GanttEngine {
           this._scrollLeft,
           this._viewportWidth,
         );
+        ctx.restore();
       }
     }
 

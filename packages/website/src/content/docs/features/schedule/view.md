@@ -154,6 +154,15 @@ The toolbar will measure itself rather than switch at fixed screen sizes: it giv
 
 The toolbar will be a single stop for the `Tab` key. Use the left and right arrow keys, `Home` and `End` to move between its controls, and `Escape` to close the **More** menu. Inside a menu, the up and down arrow keys move between rows, and every row is 44 pixels tall.
 
+### Finding your way round a large plan
+
+These will appear in the redesigned Schedule as soon as a plan needs them:
+
+- **Link stubs.** A dependency link that would run for more than two screens is not drawn as a line. Each end gets a small button instead, such as **→ 4 Handover, Oct 4**. Choose it to scroll to the other task and move focus to its row. A bar with several shows arrows only (hover or focus one for its name), and more than six show as a count, such as **×9**, that opens into single stubs. Press `Tab` to reach the stubs and the arrow keys to move between them.
+- **Bundled links.** When more than six links run into one task, they are drawn as one line marked with their number. Hover over or select the task to see each of them. Critical links are always drawn singly.
+- **Breadcrumb.** Once some rows are off screen, a strip above the chart names the phases that the first row belongs to. Choose one to go to it. The strip also says how many rows are above and below.
+- **Row map.** A narrow strip down the chart's right edge stands for the whole list: short ticks are critical tasks, full-width ticks are selected ones, and the box is what you see now. Press or drag to jump.
+
 ### Expand or collapse everything
 
 The **Item** column header will have one button, above the row carets, that opens or folds the whole outline. The same two actions, **Expand all** and **Collapse all**, will be in the **More** menu.

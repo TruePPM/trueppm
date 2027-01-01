@@ -79,6 +79,24 @@ export function resolveDensity({ rows, pxPerDay, showAll }: DensityInput): Densi
   };
 }
 
+/** A link spanning more than this many chart widths is drawn as a stub at each end. */
+export const STUB_MIN_VIEWPORTS = 2;
+/** Links beyond this many at one end of a bar are shown as one, with a count. */
+export const STUB_BUNDLE_MAX = 6;
+/** Half the diagonal of a milestone's diamond, where a link meets it. */
+export const MILESTONE_ANCHOR_PX = 9;
+
+/** Exclusive: a link of exactly two chart widths still draws as a line. */
+export function isStubSpan(spanPx: number, viewportPx: number): boolean {
+  return viewportPx > 0 && Math.abs(spanPx) > STUB_MIN_VIEWPORTS * viewportPx;
+}
+
+/** Links replaced by stubs, and the room the stubs take at the end of each bar. */
+export interface LinkStubMarks {
+  linkIds: ReadonlySet<string>;
+  leadByTask: ReadonlyMap<string, number>;
+}
+
 /** How many links up and down from a selected item its chain reaches. */
 const CHAIN_HOPS_UP = 2;
 const CHAIN_HOPS_DOWN = 1;

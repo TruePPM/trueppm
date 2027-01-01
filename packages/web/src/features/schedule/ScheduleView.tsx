@@ -149,6 +149,9 @@ import {
 } from './buildMode/insertTarget';
 import { MilestonePulseOverlay } from './MilestonePulseOverlay';
 import { ScheduleLegend } from './ScheduleLegend';
+import { AncestorBreadcrumb } from './AncestorBreadcrumb';
+import { RowMinimap } from './RowMinimap';
+import { LinkStubLayer, useLinkStubHost, type LinkStubHost } from './LinkStubLayer';
 import { baselineMarkItems, useBaselineMarks } from './useBaselineMarks';
 import { useScheduleKeyboard } from './useScheduleKeyboard';
 import { claimActUndo, claimHelpShortcut, isUndoShortcutClaimed } from '@/hooks/useGlobalShortcut';
@@ -3009,6 +3012,23 @@ export function ScheduleView() {
     chart: chartOptions,
     outline: focus.state,
   });
+  const goToLinkedTask = useCallback(
+    (task: Task, date = task.start) => {
+      focus.focusRow(task.id);
+      useScheduleStore.getState().scrollToTask(task.id);
+      engine?.scrollToDate(date);
+      focusRowByIdSoon(task.id);
+    },
+    [focus, engine],
+  );
+  const linkStubs = useLinkStubHost({
+    shellV2,
+    linksVisible: chartPrefs.dependencyLinesVisible,
+    engine,
+    outline: focus.state,
+    showAll: chartPrefs.showAllAtAnyDensity,
+    onGoTo: goToLinkedTask,
+  });
   const revealRow = useRevealRow({
     active: shellV2,
     rowId: focus.state.rowId,
@@ -5856,6 +5876,7 @@ export function ScheduleView() {
         }
         shellV2LegendPlacement={shellV2 ? legendV2Placement : null}
         density={density}
+        linkStubs={linkStubs}
         mobileV2={
           shellV2 && isMobile
             ? {
@@ -7916,6 +7937,8 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
 // ---------------------------------------------------------------------------
 
 interface ScheduleMainAreaProps {
+  /** Shell v2's link stubs, row minimap and breadcrumb; null on shell v1. */
+  linkStubs: LinkStubHost | null;
   foldAll?: FoldAllControl;
   /** Shell v2 (#5106): the grid footer summary, or null on v1. */
   gridFooter: ReactNode;
@@ -8442,6 +8465,14 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
 
   return (
     <>
+      {props.linkStubs && (
+        <AncestorBreadcrumb
+          tasks={visibleTasks}
+          engine={props.linkStubs.engine}
+          canvasScrollRef={canvasScrollRef}
+          onGoTo={props.linkStubs.onGoTo}
+        />
+      )}
       {/* A methodology flip to AGILE hides Schedule from the nav
           (methodologyTabs.ts) but never touches the dates it holds (#2619) —
           without this, a project with a real CPM schedule renders the ordinary
@@ -8645,7 +8676,24 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
                   scaleData={scheduleScales}
                   canvasScrollRef={canvasScrollRef}
                 />
+                {props.linkStubs && (
+                  <RowMinimap
+                    tasks={visibleTasks}
+                    engine={props.linkStubs.engine}
+                    outline={props.linkStubs.outline}
+                    canvasScrollRef={canvasScrollRef}
+                  />
+                )}
               </div>
+              {props.linkStubs?.linksVisible && (
+                <LinkStubLayer
+                  {...props.linkStubs}
+                  tasks={visibleTasks}
+                  links={links ?? []}
+                  scales={scheduleScales}
+                  canvasScrollRef={canvasScrollRef}
+                />
+              )}
             </div>
           </div>
         )}
