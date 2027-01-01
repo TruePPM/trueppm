@@ -21,7 +21,6 @@ import {
   commitmentSlipMessage,
   handleSyncConflict,
   isSlipReasonRequired,
-  isSyncConflict,
 } from '@/api/conflict';
 import { requestSlipReason } from '@/stores/slipReasonPromptStore';
 import { toast } from '@/components/Toast';
@@ -34,7 +33,7 @@ import {
   scheduleDatesFromUpdatePayload,
   withdrawSchedulePreview,
 } from '@/features/schedule/reconcile/fromMutation';
-import { beginRowWrite } from '@/lib/optimisticWrites';
+import { beginRowWrite, holdRefetch, releaseRefetch } from '@/lib/optimisticWrites';
 import { captureDemoOverlayEntry, type DemoOverlayEntry } from '@/stores/demoOverlayStore';
 import type { Task, TaskType, GovernanceClass, DeliveryMode } from '@/types';
 
@@ -422,11 +421,8 @@ export function useUpdateTask() {
           error: err,
           mutate: (payload) => mutateRef.current?.(payload),
         });
-        // The field itself shows the conflict. Refetch so that Revert lands on the value
-        // that won, not on the one this client last saw.
-        if (isSyncConflict(err)) {
-          void queryClient.invalidateQueries({ queryKey: ['tasks', variables.projectId] });
-        }
+        // The field itself shows a conflict, and the rollback's refetch brings in the value
+        // that won for its Revert.
         return;
       }
       // ADR-0784: surface the refusal instead of reverting the row in silence.
@@ -548,6 +544,63 @@ const DEGRADED_WS_REFETCH_MS = 3000;
 /** How many more times that wait may repeat while a recalculation is still running. */
 const MAX_RECALC_WAITS = 10;
 
+interface RecalcWait {
+  timer: ReturnType<typeof setTimeout>;
+  /** The optimistic rows the server accepted since the wait began. */
+  written: Task[];
+}
+
+/** One wait per task list, however many drags the server accepts during it. */
+const recalcWaits = new WeakMap<QueryClient, Map<string, RecalcWait>>();
+
+/**
+ * Keep an accepted drag on screen until the recalculation has had time to land, then
+ * refetch at most once. Until then the server still answers with the old dates, so the
+ * refetch another write's refusal owes is held back too.
+ *
+ * With the socket live the pushed events carry the new dates, and the refetch happens only
+ * if a row still shows the dates written here (the server moved nothing, so it pushed
+ * nothing) or a refusal asked for one. Dates that equal the written ones cost one needless
+ * read, which is better than keeping a wrong date.
+ *
+ * A later accepted drag restarts the wait, because its own recalculation starts later. The
+ * wait belongs to the query client, not to the component: the view that started it can be
+ * gone, and the cached list still has to be corrected.
+ */
+function awaitRecalculation(
+  queryClient: QueryClient,
+  projectId: string,
+  written: Task | undefined,
+): void {
+  const queryKey = ['tasks', projectId];
+  let waits = recalcWaits.get(queryClient);
+  if (!waits) recalcWaits.set(queryClient, (waits = new Map<string, RecalcWait>()));
+  const open = waits;
+  const earlier = open.get(projectId);
+  if (earlier) clearTimeout(earlier.timer);
+  const rows = [...(earlier?.written ?? []), ...(written ? [written] : [])];
+  holdRefetch(queryClient, queryKey);
+
+  const wait = (repeats: number) => {
+    const timer = setTimeout(() => {
+      const live = useWsConnectionStore.getState().state === 'live';
+      // Reading before the run lands would draw the pre-CPM dates.
+      if (live && useSchedulerStore.getState().isRecalculating && repeats < MAX_RECALC_WAITS) {
+        wait(repeats + 1);
+        return;
+      }
+      open.delete(projectId);
+      const unanswered = rows.some((row) => {
+        const now = cachedTask(queryClient, projectId, row.id);
+        return now !== undefined && sameDates(now, row);
+      });
+      releaseRefetch(queryClient, queryKey, !live || unanswered);
+    }, DEGRADED_WS_REFETCH_MS);
+    open.set(projectId, { timer, written: rows });
+  };
+  wait(0);
+}
+
 /**
  * PATCH /api/v1/tasks/{id}/ for drag/resize — applies an optimistic cache update
  * so the Gantt reflects the new position instantly. Does not invalidate the tasks cache on
@@ -663,34 +716,12 @@ export function useRescheduleTask() {
       );
     },
     onSuccess: (_data, { id, projectId }, context) => {
+      // Before the commit, so that a refusal this write was the last to wait for does not
+      // refetch at once: that would snap the bar back to the pre-CPM dates.
+      awaitRecalculation(queryClient, projectId, context?.optimisticRow);
       context?.write.commit();
-      // Deliberately no immediate ['tasks'] invalidation — it would snap the bar back
-      // to the pre-CPM value. With the socket live the pushed CPM event refreshes the
-      // dependents; otherwise (only the 30 s fallback poll would) refetch once after
-      // the recompute has had time to land (#2062). Task-history is a separate
-      // key with no optimistic state, so refreshing the dragged task's Activity
-      // feed here is safe (#1867).
+      // Task-history has no optimistic state, so the Activity feed refreshes now (#1867).
       void queryClient.invalidateQueries({ queryKey: ['task-history', projectId, id] });
-      // A write the server holds, or one on done work, moves nothing and pushes no event
-      // that would correct the optimistic dates, so with the socket live the check is
-      // whether the row still carries the dates written here. Server dates that equal
-      // them cost one needless read, which is better than keeping a wrong date.
-      const settle = (waits: number) => {
-        setTimeout(() => {
-          if (useWsConnectionStore.getState().state === 'live') {
-            const row = cachedTask(queryClient, projectId, id);
-            const written = context?.optimisticRow;
-            if (!row || !written || !sameDates(row, written)) return;
-            // Reading before the run lands would draw the pre-CPM dates.
-            if (useSchedulerStore.getState().isRecalculating && waits < MAX_RECALC_WAITS) {
-              settle(waits + 1);
-              return;
-            }
-          }
-          void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
-        }, DEGRADED_WS_REFETCH_MS);
-      };
-      settle(0);
     },
   });
 

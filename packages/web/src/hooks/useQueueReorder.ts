@@ -11,6 +11,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { AxiosError } from 'axios';
 import { apiClient } from '@/api/client';
+import { refetchAfterRefusal } from '@/lib/optimisticWrites';
 import { withIdempotencyKey } from '@/lib/idempotentMutation';
 import { isRetryableConflict, retryOnRetryableConflict } from '@/lib/retryableConflict';
 
@@ -54,10 +55,10 @@ export function useQueueReorder(projectId: string | null | undefined) {
       void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
     },
     onError: (err) => {
-      // On version conflict invalidate immediately so the UI snaps to server order.
+      // On version conflict refetch so the UI snaps to server order.
       // A non-conflict failure is rethrown verbatim with no invalidate.
       if (err instanceof QueueVersionConflictError) {
-        void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
+        refetchAfterRefusal(queryClient, ['tasks', projectId]);
       }
     },
   });

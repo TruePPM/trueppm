@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refetchAfterRefusal } from '@/lib/optimisticWrites';
 import { apiClient } from '@/api';
 import { invalidateCommitmentHealth } from '@/lib/gettingStartedCache';
 
@@ -185,11 +186,12 @@ export function useBaselineDecision(projectId: string | null | undefined) {
       const res = await apiClient.post<unknown>(`/projects/${projectId}/baseline-decisions/`, body);
       return res.data;
     },
-    onSettled: () => {
+    onSettled: (_data, error) => {
       void queryClient.invalidateQueries({ queryKey: ['changeset', projectId] });
       void queryClient.invalidateQueries({ queryKey: ['baselineDecisions', projectId] });
       void queryClient.invalidateQueries({ queryKey: ['baselines', projectId] });
-      void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
+      if (error) refetchAfterRefusal(queryClient, ['tasks', projectId]);
+      else void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
       // A new active baseline changes what health is measured against, the tick writes the
       // project's own date, and a linked decision now names the baseline it led to.
       void queryClient.invalidateQueries({ queryKey: ['project', projectId] });

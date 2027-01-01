@@ -22,7 +22,7 @@ import { toApiRelativePath } from '@/api/pagination';
 import type { MetricDefinitions, TaskStatus } from '@/types';
 import type { BlockerType } from '@/lib/blocker';
 import type { ExternalSyncOutcome } from '@/features/integrations/syncOutcome';
-import { invalidateMyWork } from '@/hooks/myWorkQueryKeys';
+import { TIMESHEET_ASSIGNMENTS_KEY, invalidateMyWork } from '@/hooks/myWorkQueryKeys';
 import { browserOffline, queueStatusOffline, shouldQueueAfter } from '@/lib/pwa/offlineWrites';
 
 export type DueSource = 'actual' | 'planned' | 'estimated' | 'sprint' | null;
@@ -427,13 +427,17 @@ export function useMyWorkStatusUpdate() {
       );
       return { write };
     },
-    onSuccess: (_data, _vars, ctx) => ctx?.write.commit(),
-    // A toast layer surfaces the failure to the user.
-    onError: (_err, _vars, ctx) => ctx?.write.rollback(),
-    onSettled: () => {
+    onSuccess: (_data, _vars, ctx) => {
+      ctx?.write.commit();
       // Refresh once the server confirms — keeps due_today_count and
       // active_sprints in sync (the patch may have closed a sprint task etc.).
       invalidateMyWork(queryClient);
+    },
+    // A toast layer surfaces the failure to the user. The rollback refetches My Work; the
+    // timesheet's copy of the feed is its own entry.
+    onError: (_err, _vars, ctx) => {
+      ctx?.write.rollback();
+      void queryClient.invalidateQueries({ queryKey: TIMESHEET_ASSIGNMENTS_KEY });
     },
   });
 }

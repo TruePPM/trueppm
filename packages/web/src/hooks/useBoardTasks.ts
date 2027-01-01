@@ -1,4 +1,4 @@
-import { beginRowWrite } from '@/lib/optimisticWrites';
+import { beginRowWrite, refetchAfterRefusal } from '@/lib/optimisticWrites';
 import { useCallback, useEffect, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
@@ -132,11 +132,12 @@ export function useUpdateTaskStatus(options?: UpdateTaskStatusOptions): UpdateTa
     // Roll back what this move changed, then surface an
     // explicit toast so the user knows the move did not stick (issue 1631).
     onError: (err, variables, context) => {
-      context?.write.rollback();
       // The phase move may have landed before the status write failed: ask the server.
+      // Asked before the rollback, so that the two share one refetch.
       if (variables.parentId !== undefined) {
-        void queryClient.invalidateQueries({ queryKey: ['tasks', variables.projectId] });
+        refetchAfterRefusal(queryClient, ['tasks', variables.projectId]);
       }
+      context?.write.rollback();
       // ADR-1198 (#3967): in the read-only demo the dropped card STAYS in the column
       // the visitor dropped it in, and the columns recount around it. The rollback
       // above is deliberately untouched — the overlay is an explicit layer above the

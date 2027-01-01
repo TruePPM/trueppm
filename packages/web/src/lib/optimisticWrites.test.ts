@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
-import { beginRowWrite, beginValueWrite, reinsertRows } from './optimisticWrites';
+import {
+  beginRowWrite,
+  beginValueWrite,
+  holdRefetch,
+  refetchAfterRefusal,
+  reinsertRows,
+  releaseRefetch,
+} from './optimisticWrites';
 
 interface Row {
   id: string;
@@ -49,6 +56,7 @@ describe('beginRowWrite with overlapping writes', () => {
     const a = move('A');
     const b = move('B');
     b.commit();
+    expect(row()?.status).toBe('B');
     a.rollback();
     expect(row()?.status).toBe('B');
   });
@@ -58,6 +66,7 @@ describe('beginRowWrite with overlapping writes', () => {
     const a = move('A');
     const b = move('B');
     b.commit();
+    expect(row()?.status).toBe('B');
     a.commit();
     expect(row()?.status).toBe('B');
   });
@@ -144,6 +153,50 @@ describe('beginRowWrite with overlapping writes', () => {
     expect(spy).not.toHaveBeenCalled();
     b.rollback();
     expect(spy).toHaveBeenCalledWith({ queryKey: KEY });
+  });
+});
+
+describe('a held cache entry', () => {
+  it('turns every refetch asked for meanwhile into one, when the hold ends', () => {
+    const { qc, move } = setup();
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    holdRefetch(qc, KEY);
+    move('A').rollback();
+    move('B', 't2').rollback();
+    refetchAfterRefusal(qc, KEY);
+    expect(spy).not.toHaveBeenCalled();
+    releaseRefetch(qc, KEY, true);
+    expect(spy).toHaveBeenCalledTimes(1);
+    move('C').rollback();
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not refetch when nothing asked for it', () => {
+    const { qc, move } = setup();
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    holdRefetch(qc, KEY);
+    move('A').commit();
+    releaseRefetch(qc, KEY, false);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('does not hold back another entry', () => {
+    const { qc } = setup();
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    holdRefetch(qc, KEY);
+    refetchAfterRefusal(qc, ['tasks', 'p2']);
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['tasks', 'p2'] });
+  });
+
+  it('ends without painting over a write that is still in flight', () => {
+    const { qc, move } = setup();
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    holdRefetch(qc, KEY);
+    const a = move('A');
+    releaseRefetch(qc, KEY, true);
+    expect(spy).not.toHaveBeenCalled();
+    a.commit();
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 });
 

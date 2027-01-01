@@ -28,8 +28,57 @@ interface FieldRecord {
 /** cache key -> row and field -> record. A record lives only while a write is in flight. */
 const ledgers = new WeakMap<QueryClient, Map<string, Map<string, FieldRecord>>>();
 let sequence = 0;
-/** Cache entries that had a write refused while others were still in flight. */
-const refused = new WeakSet<Map<string, FieldRecord>>();
+/** Cache entries that owe a refetch once no write on them is in flight. */
+const refetchOwed = new WeakSet<Map<string, FieldRecord>>();
+/** cache key -> whether a refetch was asked for while the entry is held. */
+const holds = new WeakMap<QueryClient, Map<string, boolean>>();
+
+const entryId = (queryKey: QueryKey) => JSON.stringify(queryKey);
+
+/**
+ * Refetch a cache entry after a refusal, but never over a change the user still has on
+ * screen: while writes are in flight, or the entry is held by {@link holdRefetch}, the
+ * refetch waits for them. Any number of requests made meanwhile become one refetch.
+ */
+export function refetchAfterRefusal(queryClient: QueryClient, queryKey: QueryKey): void {
+  const id = entryId(queryKey);
+  const held = holds.get(queryClient);
+  if (held?.has(id)) {
+    held.set(id, true);
+    return;
+  }
+  const records = ledgers.get(queryClient)?.get(id);
+  if (records && records.size > 0) {
+    refetchOwed.add(records);
+    return;
+  }
+  void queryClient.invalidateQueries({ queryKey });
+}
+
+/**
+ * Hold back {@link refetchAfterRefusal} on an entry whose accepted optimistic values the
+ * server cannot confirm yet, because it derives them in a later step. The caller must
+ * end the hold with {@link releaseRefetch}, on a timer if nothing else can.
+ */
+export function holdRefetch(queryClient: QueryClient, queryKey: QueryKey): void {
+  let held = holds.get(queryClient);
+  if (!held) holds.set(queryClient, (held = new Map<string, boolean>()));
+  const id = entryId(queryKey);
+  if (!held.has(id)) held.set(id, false);
+}
+
+/** End a hold. Refetches once if anything asked for it meanwhile, or if `refetch` is set. */
+export function releaseRefetch(
+  queryClient: QueryClient,
+  queryKey: QueryKey,
+  refetch: boolean,
+): void {
+  const held = holds.get(queryClient);
+  const id = entryId(queryKey);
+  const asked = held?.get(id) ?? false;
+  held?.delete(id);
+  if (asked || refetch) refetchAfterRefusal(queryClient, queryKey);
+}
 
 /** Where the optimistically written row lives, in any cache shape. */
 export interface OptimisticTarget<T extends object> {
@@ -48,7 +97,8 @@ export interface OptimisticWrite {
   /**
    * The server refused it. Puts back only what this write changed. Once no write on
    * the cache entry is in flight any more, the entry is refetched as a backstop,
-   * whether the last one to settle was accepted or refused.
+   * whether the last one to settle was accepted or refused, and after any
+   * {@link holdRefetch} on it has ended.
    */
   rollback: () => void;
 }
@@ -71,7 +121,7 @@ export function beginOptimisticWrite<T extends object>(
 
   let caches = ledgers.get(queryClient);
   if (!caches) ledgers.set(queryClient, (caches = new Map<string, Map<string, FieldRecord>>()));
-  const cacheId = JSON.stringify(queryKey);
+  const cacheId = entryId(queryKey);
   let records = caches.get(cacheId);
   if (!records) caches.set(cacheId, (records = new Map<string, FieldRecord>()));
 
@@ -122,11 +172,11 @@ export function beginOptimisticWrite<T extends object>(
       if (field in restore && now) record.painted = now[field];
       if (record.pending.length === 0) records.delete(key);
     }
-    if (!accepted) refused.add(records);
+    if (!accepted) refetchOwed.add(records);
     // A later accepted write can rest on a refused one (it was built from the painted
     // value), so the refetch a refusal owes waits for the last settle, of either kind.
-    if (records.size === 0 && refused.delete(records)) {
-      void queryClient.invalidateQueries({ queryKey });
+    if (records.size === 0 && refetchOwed.delete(records)) {
+      refetchAfterRefusal(queryClient, queryKey);
     }
   };
 
@@ -222,7 +272,7 @@ export function beginRowRemoval<T extends { id: string }>(
 
   let caches = removals.get(queryClient);
   if (!caches) removals.set(queryClient, (caches = new Map() as Removals));
-  const cacheId = JSON.stringify(queryKey);
+  const cacheId = entryId(queryKey);
   const held = caches.get(cacheId) ?? { order: before, open: 0 };
   caches.set(cacheId, held);
   const earlier = held.order as T[];

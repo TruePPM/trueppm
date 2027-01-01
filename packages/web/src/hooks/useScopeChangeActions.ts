@@ -21,6 +21,7 @@
  * Callers add the success/undo half of the feedback contract (ADR-0102, rules
  * 149/150): accept confirms with a toast, single reject offers a re-add undo.
  */
+import { refetchAfterRefusal } from '@/lib/optimisticWrites';
 import { whenOnline } from '@/lib/offlineUndo';
 import { useCallback } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -199,10 +200,11 @@ export function useSlipDecision(
       if (code === 'commitment_slip_stale') toast.info(STALE_SLIP_MESSAGE);
       else toast.error("Couldn't decide the date change — try again.");
     },
-    onSettled: () => {
+    onSettled: (_data, error) => {
       void queryClient.invalidateQueries({ queryKey: ['sprint', sprintId, 'scope-changes'] });
       void queryClient.invalidateQueries({ queryKey: ['sprints', projectId] });
-      void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      if (error && projectId) refetchAfterRefusal(queryClient, ['tasks', projectId]);
+      else void queryClient.invalidateQueries({ queryKey: ['tasks'] });
       invalidateMyWork(queryClient);
     },
   });

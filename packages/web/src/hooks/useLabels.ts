@@ -236,9 +236,11 @@ export function useAttachLabel(projectId: string | undefined) {
       await qc.cancelQueries({ queryKey: tasksKey(projectId) });
       return { write: beginLabelWrite(qc, projectId, taskId, label.id, label) };
     },
-    onSuccess: (_data, _vars, ctx) => ctx?.write.commit(),
+    onSuccess: (_data, _vars, ctx) => {
+      ctx?.write.commit();
+      return qc.invalidateQueries({ queryKey: tasksKey(projectId) });
+    },
     onError: (_err, _vars, ctx) => ctx?.write.rollback(),
-    onSettled: () => qc.invalidateQueries({ queryKey: tasksKey(projectId) }),
   });
 }
 
@@ -253,8 +255,10 @@ export function useDetachLabel(projectId: string | undefined) {
       await qc.cancelQueries({ queryKey: tasksKey(projectId) });
       return { write: beginLabelWrite(qc, projectId, taskId, labelId, null) };
     },
-    onSuccess: (_data, _vars, ctx) => ctx?.write.commit(),
+    onSuccess: (_data, _vars, ctx) => {
+      ctx?.write.commit();
+      return qc.invalidateQueries({ queryKey: tasksKey(projectId) });
+    },
     onError: (_err, _vars, ctx) => ctx?.write.rollback(),
-    onSettled: () => qc.invalidateQueries({ queryKey: tasksKey(projectId) }),
   });
 }

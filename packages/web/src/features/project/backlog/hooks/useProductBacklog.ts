@@ -200,12 +200,13 @@ export function useReorderBacklog(projectId: string | undefined) {
       await qc.cancelQueries({ queryKey: key });
       return { write: beginValueWrite<ProductBacklog>(qc, key, optimistic) };
     },
-    onSuccess: (_data, _vars, ctx) => ctx?.write.commit(),
-    onError: (_err, _vars, ctx) => ctx?.write.rollback(),
-    // Always reconcile with the server (source of truth for the derived rank).
-    onSettled: () => {
+    // Always reconcile with the server (source of truth for the derived rank); a refusal
+    // refetches through the rollback.
+    onSuccess: (_data, _vars, ctx) => {
+      ctx?.write.commit();
       void qc.invalidateQueries({ queryKey: key });
     },
+    onError: (_err, _vars, ctx) => ctx?.write.rollback(),
   });
 }
 
@@ -235,11 +236,11 @@ export function useReparentStory(projectId: string | undefined) {
       await qc.cancelQueries({ queryKey: key });
       return { write: beginValueWrite<ProductBacklog>(qc, key, optimistic) };
     },
-    onSuccess: (_data, _vars, ctx) => ctx?.write.commit(),
-    onError: (_err, _vars, ctx) => ctx?.write.rollback(),
-    onSettled: () => {
+    onSuccess: (_data, _vars, ctx) => {
+      ctx?.write.commit();
       void qc.invalidateQueries({ queryKey: key });
     },
+    onError: (_err, _vars, ctx) => ctx?.write.rollback(),
   });
 }
 

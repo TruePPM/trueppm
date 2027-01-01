@@ -15,8 +15,20 @@ A field shows the newest write still in flight, otherwise the last confirmed val
 value the server put in the cache meanwhile is left alone. If any write on the entry was
 refused, the helper refetches it once the last one has settled, whether that last one was
 accepted or refused: an accepted write can have been built on the refused value. That
-refetch is a backstop, not the correction. A removal does not refetch itself; its caller
-refreshes in `onSettled`.
+refetch is a backstop, not the correction. It is the only refetch a refusal needs, so the
+hook invalidates the entry itself from `onSuccess`, not `onSettled`. A removal does not
+refetch itself; its caller refreshes in `onSettled`, with `refetchAfterRefusal` when refused.
+
+**Accepted dates wait for the recalculation.** After an accepted drag or resize the server
+answers with the old dates until CPM has run, so a refetch would snap the bar back.
+`useRescheduleTask` therefore holds the task list (`holdRefetch`) before it commits, and
+every refetch a refusal asks for meanwhile, on any task, becomes one when the hold ends
+(`releaseRefetch`). The hold lasts 3 seconds from the newest accepted drag and, with the
+socket live, is extended while a recalculation runs, up to 33 seconds in all. It belongs to
+the query client, so it outlives the view, and to one project's list, so another project is
+not held. With no hold open a refusal refetches at once. A refused write that touches
+`['tasks', projectId]` must call `refetchAfterRefusal`, never `invalidateQueries`. The
+refetch that follows an *accepted* write of another kind is not held.
 
 **Order.** A write or removal that starts while another is in flight snapshots a list the
 first one already changed. Put a row back from the order held across all of them

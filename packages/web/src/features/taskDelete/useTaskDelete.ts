@@ -1,4 +1,4 @@
-import { beginRowRemoval } from '@/lib/optimisticWrites';
+import { beginRowRemoval, refetchAfterRefusal } from '@/lib/optimisticWrites';
 import { refusedOffline, whenOnline } from '@/lib/offlineUndo';
 import { useCallback, useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -102,9 +102,12 @@ export function useTaskDelete(projectId: string | null) {
   const queryClient = useQueryClient();
 
   const refresh = useCallback(
-    (project: string, taskIds: string[]) => {
+    (project: string, taskIds: string[], refused = false) => {
+      const tasksKey = ['tasks', project];
+      // A refused delete must not fetch over a drag the server is still recalculating.
+      if (refused) refetchAfterRefusal(queryClient, tasksKey);
+      else void queryClient.invalidateQueries({ queryKey: tasksKey });
       for (const key of [
-        ['tasks', project],
         ['tasks-trash', project],
         ['dependencies', project],
         // A delete or its undo changes the sprint totals.
@@ -136,10 +139,11 @@ export function useTaskDelete(projectId: string | null) {
     },
     onSuccess: (_data, _vars, context) => context?.write.commit(),
     onError: (_error, _vars, context) => context?.write.rollback(),
-    onSettled: (_data, _error, { project, targets }) =>
+    onSettled: (_data, error, { project, targets }) =>
       refresh(
         project,
         targets.map((t) => t.id),
+        error !== null,
       ),
   });
 
@@ -147,10 +151,11 @@ export function useTaskDelete(projectId: string | null) {
     mutationFn: async (entry: UndoableDelete) => {
       await apiClient.post('/tasks/restore/', { undo_token: entry.receipt.undo_token });
     },
-    onSettled: (_data, _error, entry) =>
+    onSettled: (_data, error, entry) =>
       refresh(
         entry.projectId,
         entry.receipt.deleted.map((t) => t.id),
+        error !== null,
       ),
   });
 
