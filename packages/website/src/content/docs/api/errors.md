@@ -422,6 +422,7 @@ When one request trips several of these, `code` names the first.
 | `attachment_too_large` | `400` | The file is over the size limit |
 | `attachment_unsupported_mime` | `415` | The file type is not on the allow-list |
 | `attachment_content_mismatch` | `415` | The file's bytes contradict its declared type |
+| `attachment_image_unreadable` | `400` | The image is incomplete or damaged, so its metadata cannot be removed |
 | `attachment_unsupported_scheme` | `400` | An external link is not `http` or `https` |
 | `attachment_file_xor_url` | `400` | Send a file or an `external_url`, not both and not neither |
 | `attachment_count_cap` | `400` | The task has the maximum number of attachments |

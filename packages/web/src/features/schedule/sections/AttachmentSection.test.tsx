@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
+import { AxiosError, type AxiosResponse } from 'axios';
 import type { TaskAttachment } from '@/types';
 import { AttachmentSection } from './AttachmentSection';
 
@@ -687,6 +688,28 @@ describe('AttachmentSection — upload progress + error surfacing', () => {
       target: { files: [new File(['x'], 'doc.pdf', { type: 'application/pdf' })] },
     });
     expect(screen.getByRole('alert').textContent).toBe('File too large.');
+  });
+
+  it("shows the server's reason for refusing a file, not the HTTP status text", () => {
+    const reason = 'This image is incomplete or damaged. Export it again and upload the new copy.';
+    const refusal = new AxiosError('Request failed with status code 400');
+    refusal.response = {
+      status: 400,
+      data: { non_field_errors: [reason], code: 'attachment_image_unreadable' },
+    } as AxiosResponse;
+    const mutate = vi.fn((_vars: unknown, opts?: { onError?: (e: Error) => void }) => {
+      opts?.onError?.(refusal);
+    });
+    useCreateMock.mockReturnValue({ mutate, isPending: false, isError: false });
+    useListMock.mockReturnValue({ attachments: [], isLoading: false, error: null });
+    const { container } = render(
+      <AttachmentSection taskId="t1" projectId="p1" userRole={ROLE_MEMBER} />,
+    );
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    fireEvent.change(fileInput, {
+      target: { files: [new File(['x'], 'doc.pdf', { type: 'application/pdf' })] },
+    });
+    expect(screen.getByRole('alert').textContent).toBe(reason);
   });
 
   it('closes the link modal on a successful pin', () => {

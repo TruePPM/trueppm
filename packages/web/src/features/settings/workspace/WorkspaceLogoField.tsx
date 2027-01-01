@@ -1,5 +1,6 @@
 import { useCallback, useId, useRef, useState } from 'react';
 import { toast } from '@/components/Toast';
+import { extractFieldErrors } from '@/lib/apiError';
 import {
   LOGO_ACCEPT_ATTR,
   useDeleteWorkspaceLogo,
@@ -64,7 +65,11 @@ export function WorkspaceLogoField({ logoUrl, name }: Props) {
         const status = (err as { response?: { status?: number } })?.response?.status;
         if (status === 413) toast.error('Logo must be 2 MB or smaller.');
         else if (status === 415) toast.error('Logo must be a PNG or WebP image.');
-        else toast.error('Could not upload the logo. Please try again.');
+        else {
+          toast.error(
+            extractFieldErrors(err).file ?? 'Could not upload the logo. Please try again.',
+          );
+        }
       }
     },
     [upload],

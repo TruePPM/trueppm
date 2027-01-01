@@ -34,6 +34,7 @@ import type { TaskAttachment } from '@/types';
 import { useDemoMode } from '@/hooks/useDemoMode';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { DEMO_DISABLED_NOTE } from '@/lib/demoReadOnly';
+import { extractFormLevelMessage } from '@/lib/apiError';
 import { AttachmentDropZone, validateFileForUpload } from './AttachmentDropZone';
 import { LinkInputModal } from './LinkInputModal';
 
@@ -389,7 +390,8 @@ export function AttachmentSection({
       { projectId, taskId, file },
       {
         onError: (err) => {
-          setUploadError(err.message || 'Upload failed.');
+          // The server says why it refused a file (type, size, unreadable image).
+          setUploadError(extractFormLevelMessage(err) ?? (err.message || 'Upload failed.'));
         },
       },
     );

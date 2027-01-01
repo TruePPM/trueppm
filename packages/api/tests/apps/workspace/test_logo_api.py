@@ -12,6 +12,7 @@ from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 
+from tests import image_samples
 from trueppm_api.apps.workspace.models import Workspace
 
 User = get_user_model()
@@ -19,9 +20,9 @@ User = get_user_model()
 URL = "/api/v1/workspace/logo/"
 SETTINGS_URL = "/api/v1/workspace/"
 
-# Minimal valid magic-byte heads — the server sniffs these, not the declared type.
-PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
-WEBP_BYTES = b"RIFF" + b"\x00\x00\x00\x00" + b"WEBP" + b"\x00" * 64
+# Real images — the server reads these bytes, not the declared type.
+PNG_BYTES = image_samples.PNG
+WEBP_BYTES = image_samples.WEBP_LOSSY
 GIF_BYTES = b"GIF89a" + b"\x00" * 64
 
 

@@ -5,8 +5,9 @@ documentedFor: "0.5"
 ---
 
 :::note[Ships in 0.5]
-The `reencrypt_integration_secrets`, `diagnostics`, `dump_workspace_config` and
-`load_workspace_config` commands and the starter refresh in migration `projects.0216` ship
+The `reencrypt_integration_secrets`, `strip_image_metadata`, `diagnostics`,
+`dump_workspace_config` and `load_workspace_config` commands and the starter
+refresh in migration `projects.0216` ship
 in 0.5. Every other command on this page is in 0.4.
 :::
 
@@ -500,6 +501,16 @@ These exist for specific operational situations and are not part of routine use:
   Pass `--dry-run` to count without writing and `--batch-size N` (default 500) to
   size each transaction. It is idempotent, skips rows already on the primary key,
   and exits non-zero if any value cannot be decrypted by any configured key.
+- **`strip_image_metadata`** (ships in 0.5) — applies the
+  [image metadata rules](/administration/attachment-policy/#image-metadata) for new uploads to
+  the image attachments and workspace logo that are already in storage, including deleted
+  attachments. It is a **dry run by default**: it reads every stored image and prints how
+  many it would rewrite. Pass `--commit` to rewrite them. Each cleaned file is saved under a
+  new storage key before the original is deleted, the file name shown in the app does not
+  change, and the command can be stopped and run again. Files it cannot read are named on
+  stderr and left as they are. Deleting an original is irreversible, so take a
+  [backup](/administration/backup-restore/) first. Backups, bucket versions and export
+  archives made earlier are not changed.
 - **`diagnostics dump`** (ships in 0.5) — prints a [diagnostics file](/administration/diagnostics/)
   for a bug report. It will hold no names, addresses, URLs or secrets, and will not be sent
   anywhere. Pass `--output PATH` to write it to a new file after you have seen it.

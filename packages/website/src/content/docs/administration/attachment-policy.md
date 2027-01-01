@@ -1,7 +1,13 @@
 ---
 title: Attachment Policy
 description: Enable or disable task file attachments and configure the allowed file types at the workspace, program, and project scopes, with parent-to-child inheritance and a permanent security denylist.
+documentedFor: "0.5"
 ---
+
+:::note[Ships in 0.5]
+The [image metadata](#image-metadata) section describes behavior that ships in 0.5.
+Everything else on this page is in 0.4.
+:::
 
 Two attachment settings — **file attachments enabled** and the **allowed file types** —
 are set at the workspace and **inherit down** to every program and project, where a
@@ -87,6 +93,35 @@ off-origin and remain allowed.)
 
 Uploads are also validated by **content sniffing** — a file whose bytes do not match its
 declared type is rejected even if the type is allowed — and capped at a maximum size.
+
+## Image metadata
+
+Uploaded images are stored without location or camera metadata. When a JPEG, PNG, WebP or
+GIF is uploaded, the server keeps only what a viewer needs to draw the picture:
+
+| Kept | Removed |
+|---|---|
+| The compressed image data, byte for byte (no quality loss) | GPS location, camera make, model and serial number, capture time |
+| Color profile and transparency | XMP, IPTC, comments and editing history |
+| Animation frames, timing and loop count | Embedded thumbnails and previews |
+| Orientation, so the picture still shows upright | Anything after the end of the image, and extra embedded images such as an HDR gain map |
+
+The recorded file size is the size of the stored file. The file name you upload is kept, so
+rename a file first if its name says something you do not want to share. An image that is
+incomplete or damaged is refused with a message, because the server cannot tell what the
+unreadable part holds. The workspace logo is handled the same way.
+
+**Not covered:**
+
+- **PDF, Word and Excel files** are stored as uploaded, including their author fields and any
+  photos inside them. Removing these means rewriting the document, which could change it.
+- **Other image types that you add to the allowed list**, such as HEIC, AVIF or TIFF, are stored
+  as uploaded. In these formats the metadata is addressed by position, so it cannot be cut out
+  without rewriting the file. None of them is allowed by default.
+- **External links** point to files that TruePPM does not store.
+- **Images already in storage** are not changed by an upgrade. Run
+  [`strip_image_metadata`](/administration/management-commands/#maintenance-commands) to apply
+  the same rules to them.
 
 ## Who can change it
 

@@ -316,6 +316,10 @@ project — see [Projects](/api/reference/projects/#projects)):
   `attachment_unsupported_mime`. The declared MIME is also content-sniffed
   against the real bytes, so a payload that masquerades as an allowed type is
   rejected with `415` and code `attachment_content_mismatch`.
+- From 0.5, a JPEG, PNG, WebP or GIF will be stored
+  [without location or camera metadata](/administration/attachment-policy/#image-metadata).
+  `file_size` is the size of the stored file, so it can be smaller than the upload. An
+  incomplete or damaged image returns `400` with code `attachment_image_unreadable`.
 - External-URL attachments must use an `http(s)` scheme.
 
 **Signed URLs** require an object-storage backend that actually signs its URLs

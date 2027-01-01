@@ -265,6 +265,9 @@ top bar falls back to a letter-mark derived from the workspace name.
 - **Validation:** the server identifies the image by its **magic bytes**, not the
   declared `Content-Type`, so a mislabeled or disguised file is rejected with
   `HTTP 415`.
+- **Metadata (0.5):** the logo will be stored
+  [without location or camera metadata](/administration/attachment-policy/#image-metadata).
+  An incomplete or damaged image will return `HTTP 400`.
 
 The logo is served from a **public** endpoint (`GET /api/v1/workspace/logo/`)
 with `X-Content-Type-Options: nosniff` and `Content-Disposition: inline` — branding

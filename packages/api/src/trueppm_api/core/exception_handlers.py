@@ -84,6 +84,7 @@ WIRE_REFUSAL_CODES = frozenset(
         "attachment_content_mismatch",
         "attachment_count_cap",
         "attachment_file_xor_url",
+        "attachment_image_unreadable",
         "attachment_too_large",
         "attachment_unsupported_mime",
         "attachment_unsupported_scheme",

@@ -1,6 +1,9 @@
-import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { AxiosError, type AxiosResponse } from 'axios';
+import { describe, it, expect, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { apiClient } from '@/api/client';
+import { toast } from '@/components/Toast';
 import { WorkspaceLogoField } from './WorkspaceLogoField';
 
 function renderField(logoUrl: string | null) {
@@ -41,5 +44,25 @@ describe('WorkspaceLogoField', () => {
     expect(confirm.className).toContain('hover:bg-semantic-critical-bg');
     expect(confirm.className).toContain('focus-visible:ring-semantic-critical');
     expect(confirm.className).not.toContain('danger');
+  });
+
+  it.each([
+    [{ file: ['This image is incomplete or damaged.'] }, 'This image is incomplete or damaged.'],
+    ['<html>Bad Request</html>', 'Could not upload the logo. Please try again.'],
+  ])('shows why the server refused an upload', async (data, expected) => {
+    const refusal = new AxiosError('Request failed with status code 400');
+    refusal.response = { status: 400, data } as AxiosResponse;
+    const post = vi.spyOn(apiClient, 'post').mockRejectedValue(refusal);
+    const error = vi.spyOn(toast, 'error').mockImplementation(() => undefined as never);
+    // jsdom decodes no images, so the size pre-check is skipped rather than waited on.
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: undefined }));
+    const { container } = renderField(null);
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] },
+    });
+    await waitFor(() => expect(error).toHaveBeenCalledWith(expected));
+    post.mockRestore();
+    error.mockRestore();
+    vi.unstubAllGlobals();
   });
 });

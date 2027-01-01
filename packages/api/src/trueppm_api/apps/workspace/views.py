@@ -116,6 +116,8 @@ from trueppm_api.apps.workspace.settings_write import (
 from trueppm_api.core.credential_cutoff import lock_and_recheck_credential_cutoff
 from trueppm_api.core.dateparse import parse_date, parse_datetime
 from trueppm_api.core.export_downloads import stream_export_job_or_error
+from trueppm_api.core.extension_signals import dispatch_extension_signal
+from trueppm_api.core.image_metadata import ImageFormatError, clean_uploaded_image
 from trueppm_api.core.openapi import CURSOR_PAGINATION_PARAMETERS, state_refusal_400
 from trueppm_api.core.query_params import normalize_instant
 
@@ -1804,6 +1806,12 @@ class WorkspaceLogoView(IdempotencyMixin, APIView):
                 {"file": "Logo must be a PNG or WebP image."},
                 status=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
             )
+        try:
+            upload = clean_uploaded_image(upload)
+        except ImageFormatError as exc:
+            raise ValidationError(
+                {"file": "This image is incomplete or damaged. Export it again and retry."}
+            ) from exc
         workspace = services.set_workspace_logo(file=upload, mime=mime)
         return Response(WorkspaceSettingsSerializer(workspace, context={"request": request}).data)
 

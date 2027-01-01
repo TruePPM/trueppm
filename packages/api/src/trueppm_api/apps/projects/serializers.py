@@ -231,6 +231,7 @@ from trueppm_api.apps.resources.services import (
     task_is_summary,
 )
 from trueppm_api.apps.scheduling.services import project_today, project_todays, workspace_clock
+from trueppm_api.core.image_metadata import ImageFormatError, clean_uploaded_image
 from trueppm_api.core.schema_fields import (
     DECIMAL_STRING_SCHEMA,
     ArbitraryValueMapField,
@@ -17055,7 +17056,7 @@ class TaskAttachmentSerializer(serializers.ModelSerializer[TaskAttachment]):
         return mime
 
     def _validate_upload(self, attrs: dict[str, Any], file: Any) -> None:
-        """Size, MIME allow-list, and content sniff for a newly-uploaded file."""
+        """Size, MIME allow-list, content sniff, and metadata removal for a new file."""
         size = self._checked_size(file)
         mime = self._checked_mime(file)
 
@@ -17067,6 +17068,18 @@ class TaskAttachmentSerializer(serializers.ModelSerializer[TaskAttachment]):
         sniff_error = _sniff_attachment_content(file, mime)
         if sniff_error:
             raise UnsupportedAttachmentMediaType(sniff_error, code="attachment_content_mismatch")
+
+        # Replaces the upload itself, so the recorded size describes the stored bytes.
+        try:
+            cleaned = clean_uploaded_image(file)
+        except ImageFormatError as exc:
+            raise serializers.ValidationError(
+                "This image is incomplete or damaged. Export it again and upload the new copy.",
+                code="attachment_image_unreadable",
+            ) from exc
+        if cleaned is not file:
+            attrs["file"] = cleaned
+            size = int(cleaned.size)
 
         attrs["file_size"] = size
         attrs["file_mime"] = mime

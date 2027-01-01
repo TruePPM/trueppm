@@ -17,6 +17,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from tests import image_samples
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.projects.models import (
     Calendar,
@@ -387,9 +388,8 @@ class TestTaskAttachmentFileUpload:
         task: Task,
         memberships: None,
     ) -> None:
-        """A real PNG (correct magic bytes) declared image/png is accepted."""
-        png_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
-        upload = SimpleUploadedFile("real.png", png_bytes, content_type="image/png")
+        """A real PNG declared image/png is accepted."""
+        upload = SimpleUploadedFile("real.png", image_samples.PNG, content_type="image/png")
         r = member_client.post(
             _att_list_url(project, task),
             {"file": upload},
