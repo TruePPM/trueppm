@@ -129,7 +129,7 @@ describe('ScheduleLegendV2 density entry (ADR-1485)', () => {
     const entry = screen.getByRole('button', { name: '12 links not drawn · Bar labels off' });
     await userEvent.hover(entry);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'turn on All links and labels in the More menu',
+      'turn on All links and labels in the More menu. Long and bundled links keep their short form.',
     );
   });
 

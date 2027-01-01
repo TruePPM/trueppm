@@ -108,7 +108,8 @@ export interface ScheduleLegendV2Props {
 const DENSITY_HELP =
   `Above ${LINKS_MAX_ROWS} rows, or zoomed out from Day, only critical links and the selected ` +
   `item's links are drawn. Above ${LABELS_MAX_ROWS} rows, bar labels are off. ` +
-  'To draw everything, turn on All links and labels in the More menu.';
+  'To stop this thinning, turn on All links and labels in the More menu. Long and bundled ' +
+  'links keep their short form.';
 
 const MODE_ENTRY_CLASS =
   'min-h-6 [@media(pointer:coarse)]:min-h-11 shrink-0 whitespace-nowrap rounded-chip focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1';
