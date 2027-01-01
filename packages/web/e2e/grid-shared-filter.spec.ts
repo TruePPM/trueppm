@@ -290,7 +290,8 @@ test.describe('Grid shared filter', () => {
     await expect(page.getByText("1 filter in the link wasn't understood")).toBeVisible();
     await expect(page.getByText('Rebar inspection sign-off')).toBeVisible();
     await expect(page.getByText('Pour footings')).toBeHidden();
-    await expect(page).toHaveURL(/status=ON_HOLD$/);
+    // The seeded Flat mode is the reader's choice, so the URL carries it too (ADR-1795).
+    await expect(page).toHaveURL(/status=ON_HOLD&mode=flat$/);
   });
 
   test('Clear all empties the filter and Undo puts it back', async ({ page }) => {

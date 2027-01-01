@@ -149,13 +149,19 @@ function MobileGroomingBody({
 
       {/* Filter toolbar */}
       <div className="space-y-2 border-b border-neutral-border px-4 py-2.5">
-        <GroomingSearchInput
-          value={filterCtl.filters.query}
-          onChange={filterCtl.setQuery}
-          resultCount={matchCount}
-          totalCount={totalCount}
-          fullWidth
-        />
+        {/* Beside the search, not on a row of its own, so the first cards keep their height. */}
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <GroomingSearchInput
+              value={filterCtl.filters.query}
+              onChange={filterCtl.setQuery}
+              resultCount={matchCount}
+              totalCount={totalCount}
+              fullWidth
+            />
+          </div>
+          <SavedViewsButton views={savedViews} />
+        </div>
         <div
           role="group"
           aria-label="Filter by readiness"
@@ -177,7 +183,6 @@ function MobileGroomingBody({
             onClick={() => filterCtl.setUnestimatedOnly(!filterCtl.filters.unestimatedOnly)}
           />
         </div>
-        <SavedViewsButton views={savedViews} />
       </div>
 
       {/* Card list */}
