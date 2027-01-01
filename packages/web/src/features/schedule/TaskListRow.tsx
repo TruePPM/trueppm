@@ -128,6 +128,7 @@ import {
   type ParentCandidate,
   type PredecessorCandidate,
   type RowMenuItem,
+  selectionInView,
 } from './buildMode';
 import { sprintBlastLabel } from './sprintBlastRadius';
 import { wbsParentPath } from './buildMode/insertBelow';
@@ -401,7 +402,7 @@ interface BuildKeyDownCtx {
  * contiguous, same-parent selection... a no-op outside that case").
  */
 function contiguousSameParentBlock(
-  selectedIds: Set<string>,
+  selectedIds: readonly string[],
   siblingIds: string[],
 ): string[] | null {
   const indices: number[] = [];
@@ -446,6 +447,16 @@ function moveContiguousBlock(
   return newOrder;
 }
 
+/** The multi-selection limited to the rows on the list; empty when there is none. */
+function inViewSelection(
+  buildMode: BuildMode | null,
+  visibleTaskIds: string[] | undefined,
+): string[] {
+  const selectedIds = buildMode?.focus.state.selectedIds;
+  if (!selectedIds) return [];
+  return selectionInView(selectedIds, visibleTaskIds ?? [...selectedIds]);
+}
+
 /**
  * Option/Alt+↑/↓ sibling reorder (#347; extended #2727 for multi-select).
  * Returns `true` when the event is an Alt+Arrow reorder (and has been
@@ -458,9 +469,9 @@ function tryBuildModeReorder(e: React.KeyboardEvent, ctx: BuildKeyDownCtx): bool
   if (!(e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && siblingIds)) return false;
   e.preventDefault();
   const delta = e.key === 'ArrowDown' ? 1 : -1;
-  const selectedIds = buildMode?.focus.state.selectedIds;
-  if (selectedIds && selectedIds.size > 1) {
-    const block = contiguousSameParentBlock(selectedIds, siblingIds);
+  const selected = inViewSelection(buildMode, ctx.visibleTaskIds);
+  if (selected.length > 1) {
+    const block = contiguousSameParentBlock(selected, siblingIds);
     if (!block) return true;
     const newOrder = moveContiguousBlock(siblingIds, block, delta);
     if (!newOrder) return true;
@@ -495,11 +506,8 @@ function tryBuildModeIndent(e: React.KeyboardEvent, ctx: BuildKeyDownCtx): boole
   // active (#2727, ADR-0776 §1), sorted into top-to-bottom visible order so a
   // batch indent/outdent reads as one predictable sweep rather than Set
   // iteration order.
-  const selectedIds = buildMode.focus.state.selectedIds;
-  const targets =
-    selectedIds && selectedIds.size > 1
-      ? (visibleTaskIds ?? [...selectedIds]).filter((id) => selectedIds.has(id))
-      : [task.id];
+  const selected = inViewSelection(buildMode, visibleTaskIds);
+  const targets = selected.length > 1 ? selected : [task.id];
   if (e.key === 'ArrowRight') targets.forEach((id) => buildMode.indent(id));
   else targets.forEach((id) => buildMode.outdent(id));
   return true;
@@ -573,11 +581,15 @@ function isUnmodifiedAlphanumericKey(e: React.KeyboardEvent): boolean {
   return e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && /[a-zA-Z0-9]/.test(e.key);
 }
 
-function deleteSelectedOrFocusedRows(authoring: BuildMode, focusedTaskId: string): void {
-  const selectedIds = authoring.focus.state.selectedIds;
-  if (selectedIds && selectedIds.size > 1) {
+function deleteSelectedOrFocusedRows(
+  authoring: BuildMode,
+  focusedTaskId: string,
+  visibleTaskIds: string[] | undefined,
+): void {
+  const selected = inViewSelection(authoring, visibleTaskIds);
+  if (selected.length > 1) {
     // One call, so the server sees one change with one Undo.
-    authoring.deleteTask([...selectedIds]);
+    authoring.deleteTask(selected);
   } else {
     authoring.deleteTask(focusedTaskId);
   }
@@ -659,7 +671,7 @@ function handleBuildModeKeyDown(e: React.KeyboardEvent, ctx: BuildKeyDownCtx): v
     e.preventDefault();
     // Structural keys apply to every selected row when a multi-row selection
     // is active (#2727, ADR-0776 §1).
-    deleteSelectedOrFocusedRows(authoring, task.id);
+    deleteSelectedOrFocusedRows(authoring, task.id, ctx.visibleTaskIds);
     return;
   }
   // Esc clears focus.

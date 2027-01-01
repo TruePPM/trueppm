@@ -1,4 +1,4 @@
-export { useScheduleFocus, type UseScheduleFocusReturn } from './useScheduleFocus';
+export { useScheduleFocus, selectionInView, type UseScheduleFocusReturn } from './useScheduleFocus';
 export { EditableCell } from './EditableCell';
 export { BuildModeRowMenu, type RowMenuItem } from './BuildModeRowMenu';
 export { BuildModeHintStrip } from './BuildModeHintStrip';

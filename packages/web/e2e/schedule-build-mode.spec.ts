@@ -756,3 +756,52 @@ test.describe('Schedule build-mode — duplicate names what was not cloned (#291
     await expect(page.getByRole('button', { name: 'Copy assignees' })).toHaveCount(0);
   });
 });
+
+test.describe('Schedule build-mode — Delete skips rows inside a folded phase', () => {
+  const row = (id: string, wbs: string, name: string, parent: string | null) => ({
+    ...FIXTURE_TASKS[0],
+    id,
+    wbs_path: wbs,
+    name,
+    parent_id: parent,
+    is_summary: id === 'fold-phase',
+    assignments: [] as unknown[],
+  });
+  const tasks = [
+    row('fold-first', '1', 'Survey', null),
+    row('fold-phase', '2', 'Groundworks', null),
+    row('fold-child', '2.1', 'Trenching', 'fold-phase'),
+    row('fold-last', '3', 'Handover', null),
+  ];
+
+  test('the request carries only the selected rows still on the list', async ({ page }) => {
+    await setupAuth(page);
+    await setupScheduleColumns(page, ['dur', 'start', 'finish', 'progress']);
+    await setupCatchAll(page);
+    await setupApiMocks(page, {
+      projects: FIXTURE_PROJECTS,
+      projectId: FIXTURE_PROJECT_ID,
+      tasks,
+    });
+    await setupTaskStore(page, { tasks });
+    await page.goto(BASE_URL);
+
+    const grid = page.getByRole('treegrid');
+    const rowNamed = (name: string) => grid.getByRole('row').filter({ hasText: name });
+    await rowNamed('Survey').click();
+    await rowNamed('Handover').click({ modifiers: ['Shift'] });
+    await expect(rowNamed('Trenching')).toHaveAttribute('aria-selected', 'true');
+
+    await rowNamed('Groundworks').getByRole('button', { name: /collapse/i }).click();
+    await expect(rowNamed('Trenching')).toHaveCount(0);
+
+    const sent = page.waitForRequest(
+      (r) => r.method() === 'POST' && r.url().endsWith('/tasks/bulk/'),
+    );
+    await rowNamed('Handover').press('Delete');
+    const body = (await sent).postDataJSON() as { operations: unknown };
+    expect(body.operations).toEqual(
+      ['fold-first', 'fold-phase', 'fold-last'].map((id) => ({ op: 'delete', id })),
+    );
+  });
+});

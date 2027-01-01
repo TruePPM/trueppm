@@ -989,6 +989,44 @@ describe('GridView — bulk delete (ADR-1719)', () => {
   });
 });
 
+describe('GridView — selected rows hidden by the filter', () => {
+  beforeEach(() => {
+    projectMethodology = 'AGILE'; // flat
+    scheduleTasksMockReturn = { tasks: mockTasks, links: [], isLoading: false, error: null };
+  });
+
+  it('neither counts nor deletes a selected row the filter hides', async () => {
+    deleteTasks.mockClear();
+    useTaskSelectionStore.setState({ selectedIds: new Set(['t2', 't3']) });
+    await renderGrid(['/projects/proj-1/grid?owner=Alice%20Smith']);
+    expect(await screen.findByText('1 selected')).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'Delete' });
+    const [targets] = deleteTasks.mock.calls[0] as [{ id: string }[]];
+    expect(targets.map((x) => x.id)).toEqual(['t2']);
+  });
+
+  it('keeps a hidden row selected through a delete, and through a refusal', async () => {
+    deleteTasks.mockClear();
+    useTaskSelectionStore.setState({ selectedIds: new Set(['t2', 't3']) });
+    await renderGrid(['/projects/proj-1/grid?owner=Alice%20Smith']);
+    await screen.findByText('1 selected');
+    fireEvent.keyDown(document.body, { key: 'Delete' });
+    expect([...useTaskSelectionStore.getState().selectedIds]).toEqual(['t3']);
+    const [, { onRefused }] = deleteTasks.mock.calls[0] as [
+      unknown,
+      { onRefused: (ids: string[]) => void },
+    ];
+    act(() => onRefused(['t2']));
+    expect([...useTaskSelectionStore.getState().selectedIds].sort()).toEqual(['t2', 't3']);
+  });
+
+  it('does not count a selected id that no longer has a row', async () => {
+    useTaskSelectionStore.setState({ selectedIds: new Set(['t2', 'gone']) });
+    await renderGrid();
+    expect(await screen.findByText('1 selected')).toBeInTheDocument();
+  });
+});
+
 describe('GridView — select-all toggle', () => {
   beforeEach(() => {
     projectMethodology = 'AGILE'; // flat

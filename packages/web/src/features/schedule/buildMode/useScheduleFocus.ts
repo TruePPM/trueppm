@@ -80,6 +80,19 @@ export type FocusAction =
    */
   | { type: 'SELECT_IDS'; ids: string[] };
 
+/**
+ * The rows of a multi-selection that an action may touch: those on the list, in
+ * list order. Folding a phase or filtering leaves the selection itself alone, so
+ * showing a row again brings it back; every action and count reads it through
+ * here so none reaches a row the reader cannot see.
+ */
+export function selectionInView(
+  selectedIds: ReadonlySet<string>,
+  visibleOrder: readonly string[],
+): string[] {
+  return visibleOrder.filter((id) => selectedIds.has(id));
+}
+
 function nextEditableColumn(current: EditableColumn): EditableColumn | null {
   const idx = EDITABLE_COLUMNS.indexOf(current);
   return idx === -1 || idx === EDITABLE_COLUMNS.length - 1

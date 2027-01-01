@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import {
   ToolbarOverflowMenu,
   type ToolbarOverflowItem,
@@ -284,19 +284,28 @@ export function GridView() {
   // Bulk delete — Flat / Grouped only (Outline keeps single-row select via wbsStore).
   // It happens at once and is one change with one Undo; nothing asks first.
   const selectAllRef = useRef<HTMLInputElement>(null);
+  // A filter leaves the selection alone, so count and delete only the rows it shows.
+  // An id with no row (deleted along with its selected phase) is not on the list either.
+  const selectedInView = useMemo(() => {
+    const listed = new Set((tasks ?? []).map((t) => t.id));
+    return [...selectedIds].filter((id) => listed.has(id) && (view.ids?.has(id) ?? true));
+  }, [selectedIds, tasks, view.ids]);
   const handleDelete = useCallback(() => {
-    if (selectedIds.size === 0 || isDeleting) return;
+    if (selectedInView.length === 0 || isDeleting) return;
     const names = new Map((tasks ?? []).map((t) => [t.id, t.name]));
-    const targets = [...selectedIds].map((id) => ({ id, name: names.get(id) ?? '' }));
+    const targets = selectedInView.map((id) => ({ id, name: names.get(id) ?? '' }));
     // The rows, and the Delete button their selection shows, are about to go. Hand
     // focus to a control that stays, or it falls to the page (rule 368).
     selectAllRef.current?.focus();
-    clearSelection();
-    // A batch can be refused in part: keep just the rows that stayed selected.
-    deleteTasks(targets, { onRefused: selectAll });
-  }, [selectedIds, isDeleting, tasks, clearSelection, deleteTasks, selectAll]);
+    // Rows the filter hides are not part of this delete, so they stay selected.
+    const acted = new Set(selectedInView);
+    const hidden = [...selectedIds].filter((id) => !acted.has(id));
+    selectAll(hidden);
+    // A batch can be refused in part: select again the rows that stayed.
+    deleteTasks(targets, { onRefused: (ids) => selectAll([...hidden, ...ids]) });
+  }, [selectedInView, selectedIds, isDeleting, tasks, deleteTasks, selectAll]);
 
-  const deleteKeyArmed = canEdit && mode !== 'outline' && selectedIds.size > 0;
+  const deleteKeyArmed = canEdit && mode !== 'outline' && selectedInView.length > 0;
   useEffect(() => {
     if (!deleteKeyArmed) return;
     const onKey = (e: KeyboardEvent) => {
@@ -418,7 +427,7 @@ export function GridView() {
         agileFeatures={agileFeatures}
         filterBar={<FilterBar view={view} />}
         rowTotal={view.status === 'idle' ? tasks.length : null}
-        selectedSize={selectedIds.size}
+        selectedSize={selectedInView.length}
         allSelected={selectionAllSelected || allSelected}
         onSelectAll={() => (selectionAllSelected ? clearSelection() : selectAll(allTaskIds))}
         onDeleteClick={handleDelete}

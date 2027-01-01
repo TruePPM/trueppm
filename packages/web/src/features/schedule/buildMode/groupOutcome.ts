@@ -27,6 +27,7 @@
  * Pure on purpose: the wording is the part worth testing, and it is testable without
  * a renderer or a server.
  */
+import { selectionInView } from './useScheduleFocus';
 import { countRows } from '../rowVocabulary';
 import type { GroupTasksResponse, LeftAloneEntry, UngroupTasksResponse } from '@/hooks/useTaskGrouping';
 import { formatChord } from '@/lib/platform';
@@ -253,7 +254,7 @@ export function deriveGroupTarget(
   // design says a phase gets made — so it is not refused.
   const ids =
     selectedIds && selectedIds.size > 0
-      ? visibleOrder.filter((id) => selectedIds.has(id))
+      ? selectionInView(selectedIds, visibleOrder)
       : focusedRowId
         ? [focusedRowId]
         : [];

@@ -83,10 +83,10 @@ The Schedule list is in one of three focus states at any time. The same keys do 
 | Shift + F7 | Jump to the previous one |
 | Alt + A | Toggle **Author** / **Read** mode for the whole Schedule (see below) — persists per project, per browser |
 | Space | Mark the focused row complete / un-complete |
-| ⌘ D / Ctrl + D | Duplicate the row **and its subtree**, appended below with "(copy)" on the duplicated root only — neither **dependencies** (including those internal to the subtree) nor **assignees** are cloned, matching single-row duplicate's existing rule. A toast after the duplicate says so, and offers **Copy assignees** when a source row had any (when the duplicate also lands in an active sprint, the toast offers that sprint's **Undo** instead). With a multi-row selection, duplicates every top-level selected row as its own subtree |
+| ⌘ D / Ctrl + D | Duplicate the row **and its subtree**, appended below with "(copy)" on the duplicated root only — neither **dependencies** (including those internal to the subtree) nor **assignees** are cloned, matching single-row duplicate's existing rule. A toast after the duplicate says so, and offers **Copy assignees** when a source row had any (when the duplicate also lands in an active sprint, the toast offers that sprint's **Undo** instead). With a multi-row selection, duplicates every top-level selected row as its own subtree (from 0.5, only the selected rows on the list) |
 | Right-click | Open the row context menu (Edit / Indent / Outdent / Move to… / Convert to milestone / Delete) |
 | Hover a row | Reveal its row controls: **`+`** (insert below), **`⇤`** (outdent), **`⇥`** (indent) and **`◆`** (toggle milestone) — the same acts as the menu, one click each |
-| Delete / Backspace | Delete the focused row — or, with a multi-row selection active, every selected row, with everything under it. There is no confirmation. **Undo** in the message that follows, or ⌘ Z, brings back the rows, their links and their places (one Undo for the whole selection, from 0.5) |
+| Delete / Backspace | Delete the focused row — or, with a multi-row selection active, every selected row (from 0.5, only the selected rows on the list), with everything under it. There is no confirmation. **Undo** in the message that follows, or ⌘ Z, brings back the rows, their links and their places (one Undo for the whole selection, from 0.5) |
 | Esc | Clear the current selection or row focus |
 
 ### A blank project is a canvas
@@ -560,6 +560,11 @@ selection only when it is a contiguous run of rows that share the same parent �
 scattered or cross-level selection has no single well-defined destination, so the key is
 a no-op there rather than guessing. Any plain arrow-key move or a click collapses the
 selection back to a single row.
+
+From 0.5, these keys and the selected-row count will cover only the rows on the list. A
+selected row inside a folded phase, or hidden by a filter, stays selected but is not
+moved, copied or deleted until you show it again. A selected phase that is itself folded
+still takes everything in it.
 
 ## Edit many rows at once
 
