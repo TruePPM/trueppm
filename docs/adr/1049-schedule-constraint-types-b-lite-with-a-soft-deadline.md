@@ -140,6 +140,68 @@ a pin in the past is honored as a pin and reported, never smoothed forward.
 `planned_start` silently loses the write. Mitigation: the serializer rejects a write to
 the alias with a 400 naming the new fields from day one; only *reads* are aliased.
 
+## What breaks
+
+*Added 2027-01-01 (#3345, scope addition of 2026-09-29).* This section records what the
+accepted set does to shipped behavior. It adds no decision. Items marked **Open** are for
+#1441 to settle before it writes code. No implementation belongs to #3345; it sits under
+#4142.
+
+### CPM: hard and soft constraints
+
+- `SNET` is a floor in the forward pass, which is what `planned_start` does today.
+- `FNLT` is a late-side ceiling only. It moves no early date, like the deadline of
+  [ADR-1763](1763-deadline-driven-negative-float.md), and can use the same backward sweep.
+- `MSO` and `MFO` are **hard**: they fix early and late dates. They **break network
+  logic**. When a predecessor finishes after the pin, the pinned task is still placed on
+  the pin, so the schedule shows a link that is not satisfied. The predecessor carries the
+  negative float. Nothing moves it for the planner.
+- Float is signed working days. A violated `FNLT`, `MSO` or `MFO` gives `total_float < 0`
+  on the chain that feeds it. `free_float` stays non-negative and `is_critical` is
+  `total_float <= 0` on open tasks (ADR-1763 §5). Code that assumes float is never
+  negative, or that the critical path is the list of zero-float tasks, is wrong.
+- A task with no constraint on it or downstream of it is unchanged.
+- **Open:** which wins when an `actual_start`, the data date or a recurrence floor
+  contradicts a pin, and how a pin on a non-working day snaps.
+
+### Cycles and infeasibility
+
+- A constraint adds no edge, so it cannot create a cycle. `CyclicDependencyError` is
+  unchanged.
+- A constraint the network cannot meet is **not** an error. The run succeeds and reports
+  negative float.
+- Invalid input, such as a non-`ASAP` type with no `constraint_date` or an unknown type,
+  should raise a `SchedulerError` subclass, so library callers keep one type to catch.
+
+### Monte Carlo
+
+- Constraints are applied in every sample, as the `SNET` floor already is.
+- `FNLT` changes no sampled finish, so P50, P80 and P95 are the same with or without it.
+- `MSO` and `MFO` cut off variance. Upstream slip never reaches a pinned task or what
+  follows it, so the finish distribution narrows, and may collapse to one date when a pin
+  sits on the critical chain.
+- In a sample where a predecessor finishes after the pin, the percentiles describe a
+  schedule that could not happen as drawn. P80 then means "80% of runs finish by this
+  date **if** every pin is honored".
+- **Open:** whether the result reports the share of samples that violate each pin, and
+  whether the UI warns next to P50/P80/P95 when that share is above zero. Without one of
+  these, a hard pin reads as confidence the plan does not have.
+
+### Rust/WASM parity
+
+[ADR-1573](1573-retire-the-rust-wasm-engine-one-full-engine-one-advisory-preview.md) retires the crate after the 0.5
+tag and takes no new features, and constraints arrive in 0.6. This supersedes the
+dual-engine statements in Context, Decision 1 and Implementation Notes above: #1441 builds
+the Python engine only. If the crate still exists when it lands, no shared fixture may
+carry a constraint that binds, as ADR-1763 §10 does for deadlines.
+
+### MS Project round trip (MSPDI `ConstraintType` 0 to 7)
+
+Decision 4 is the mapping. Codes 0, 2, 3, 4 and 7 round-trip. Codes 1 (ALAP), 5 (SNLT) and
+6 (FNET) import as `ASAP` with a row warning and export as 0, so the original code and date
+are lost. Today only 4 is lossless and 2 is kept as a floor with a warning. The shared
+library reader of #4232 must follow the same table.
+
 ## Implementation Notes
 
 - **P3M layer:** Programs and Projects (engine).
