@@ -569,6 +569,49 @@ describe('SprintsView — surfaces, lifecycle, and gates', () => {
     });
   });
 
+  it.each([
+    ['one team', { data: [makeTeamEntry('p1', 'Alpha')], isLoading: false, error: null }],
+    ['no team', { data: [], isLoading: false, error: null }],
+    ['a failed read', { data: undefined, isLoading: false, error: new Error('x') }],
+  ])('a ?scope=teams link with %s opens the project view', (_name, teams) => {
+    useSprintsMock.mockReturnValue({ sprints: [ACTIVE], isLoading: false, error: null });
+    useSprintsByStateMock.mockReturnValue({
+      closed: [],
+      active: ACTIVE,
+      planned: [],
+      isLoading: false,
+      error: null,
+    });
+    useMyActiveSprintsMock.mockReturnValue(teams as never);
+    renderWithRouter(<SprintsView />, {
+      initialEntries: ['/projects/proj-1/sprints?scope=teams'],
+    });
+    expect(
+      screen.getByRole('heading', { level: 1, name: /Telemetry & FAT prep/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: /Sprint scope/i })).not.toBeInTheDocument();
+  });
+
+  it('a ?scope=teams link says it is loading, not that there are no teams', () => {
+    useSprintsMock.mockReturnValue({ sprints: [ACTIVE], isLoading: false, error: null });
+    useSprintsByStateMock.mockReturnValue({
+      closed: [],
+      active: ACTIVE,
+      planned: [],
+      isLoading: false,
+      error: null,
+    });
+    useMyActiveSprintsMock.mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      error: null,
+    } as never);
+    renderWithRouter(<SprintsView />, {
+      initialEntries: ['/projects/proj-1/sprints?scope=teams'],
+    });
+    expect(screen.getByText('Loading your teams…')).toBeInTheDocument();
+  });
+
   it('swaps the sprint header for the My Teams lens when the scope radio is toggled', async () => {
     const userEvent = (await import('@testing-library/user-event')).default;
     useSprintsMock.mockReturnValue({ sprints: [ACTIVE], isLoading: false, error: null });

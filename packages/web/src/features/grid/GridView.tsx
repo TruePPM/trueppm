@@ -35,11 +35,7 @@ import {
   type GridGroupBy,
 } from './persistence';
 import { methodologyDefaultMode } from './methodologyDefaults';
-import {
-  GridAddTaskModal,
-  GridLoadingSkeleton,
-  GridModeBody,
-} from './GridViewParts';
+import { GridAddTaskModal, GridLoadingSkeleton, GridModeBody } from './GridViewParts';
 import { awaitingFirstMatch, keepMatching } from './filters';
 import { FilterBar } from '@/components/filters/shared/FilterBar';
 import { GRID_FILTERS } from '@/components/filters/shared/sharedFilters';
@@ -49,7 +45,6 @@ import { useMyTasksFilter } from '@/hooks/useMyTasksFilter';
 import { useFeatureFlag } from '@/lib/featureFlags';
 import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
 import { setChangesetSurface } from '@/lib/changesetHints';
-
 
 /** Live-region copy for a mode switch. */
 function modeSwitchAnnouncement(next: GridMode, taskCount: number, groupBy: GridGroupBy): string {
@@ -97,37 +92,37 @@ function EmptyGridShell({
   onCloseAddForm: () => void;
 }) {
   return (
-  <div className="flex flex-col h-full bg-neutral-surface overflow-hidden">
-    <Toolbar
-      mode={mode}
-      onModeChange={onModeChange}
-      groupBy={groupBy}
-      onGroupByChange={onGroupByChange}
-      agileFeatures={agileFeatures}
-      filterBar={filterBar}
-      rowTotal={null}
-      selectedSize={0}
-      allSelected={false}
-      onSelectAll={() => {}}
-      onDeleteClick={() => {}}
-      onAddTask={onOpenAddForm}
-      onAddChild={() => {}}
-      showAddChild={false}
-      onExpandAll={() => {}}
-      onCollapseAll={() => {}}
-      onCsvExport={() => {}}
-      canExport={false}
-      canEdit={canEdit}
-    />
-    <GridEmptyState onAddTask={projectId && canEdit ? onOpenAddForm : undefined} />
-    <GridAddTaskModal
-      show={showAddForm}
-      projectId={projectId}
-      parentId={addFormParentId}
-      isMobile={isMobile}
-      onClose={onCloseAddForm}
-    />
-  </div>
+    <div className="flex flex-col h-full bg-neutral-surface overflow-hidden">
+      <Toolbar
+        mode={mode}
+        onModeChange={onModeChange}
+        groupBy={groupBy}
+        onGroupByChange={onGroupByChange}
+        agileFeatures={agileFeatures}
+        filterBar={filterBar}
+        rowTotal={null}
+        selectedSize={0}
+        allSelected={false}
+        onSelectAll={() => {}}
+        onDeleteClick={() => {}}
+        onAddTask={onOpenAddForm}
+        onAddChild={() => {}}
+        showAddChild={false}
+        onExpandAll={() => {}}
+        onCollapseAll={() => {}}
+        onCsvExport={() => {}}
+        canExport={false}
+        canEdit={canEdit}
+      />
+      <GridEmptyState onAddTask={projectId && canEdit ? onOpenAddForm : undefined} />
+      <GridAddTaskModal
+        show={showAddForm}
+        projectId={projectId}
+        parentId={addFormParentId}
+        isMobile={isMobile}
+        onClose={onCloseAddForm}
+      />
+    </div>
   );
 }
 
@@ -218,7 +213,12 @@ export function GridView() {
     save: (next) => projectId && saveGroupBy(projectId, next),
     paused: effectiveMode !== 'grouped',
   });
-  const groupBy = groupSetting.value ?? 'phase';
+  // Sprint grouping is offered only with agile features on, so a link or an older choice
+  // naming it elsewhere would leave the selector showing a grouping that is not in force.
+  const groupBy =
+    groupSetting.value === 'sprint' && project.data && !agileFeatures
+      ? 'phase'
+      : (groupSetting.value ?? 'phase');
   // The changeset's grouping key (ADR-1477 §3): Outline is its own surface, and
   // any mode change closes the open group.
   useEffect(() => {
@@ -462,7 +462,6 @@ export function GridView() {
       <div aria-live="polite" aria-atomic="true" className="sr-only">
         {modeAnnouncement}
       </div>
-
     </div>
   );
 }
@@ -592,14 +591,20 @@ function Toolbar({
                 aria-label="Tasks with multiple assignees appear under each resource"
                 className="text-neutral-text-secondary cursor-help select-none text-xs"
               >
-                <InfoIcon aria-hidden="true" className="inline-block h-3.5 w-3.5 align-[-0.125em]" />
+                <InfoIcon
+                  aria-hidden="true"
+                  className="inline-block h-3.5 w-3.5 align-[-0.125em]"
+                />
               </span>
             </Tooltip>
           )}
         </>
       )}
 
-      <span className="hidden md:block border-r border-neutral-border h-5 mx-1" aria-hidden="true" />
+      <span
+        className="hidden md:block border-r border-neutral-border h-5 mx-1"
+        aria-hidden="true"
+      />
 
       {/* Takes the row's free space, so nothing else needs a spacer. */}
       {filterBar}

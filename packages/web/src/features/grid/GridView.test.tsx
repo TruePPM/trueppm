@@ -432,6 +432,12 @@ describe('GridView — mode toggle', () => {
     expect(window.localStorage.getItem('trueppm.grid.mode.proj-1.v1')).toBe('flat');
   });
 
+  it('a link grouping by sprint shows Phase when agile features are off', async () => {
+    await renderGridWithRouter(['/grid?mode=grouped&group=sprint']);
+    expect(await screen.findByLabelText('Group by dimension')).toHaveValue('phase');
+    expect(screen.queryByText('Backlog')).not.toBeInTheDocument();
+  });
+
   it('a drill-down keeps the remembered mode out of the URL, and a linked mode wins over it', async () => {
     window.localStorage.setItem('trueppm.grid.mode.proj-1.v1', 'outline');
     const drill = await renderGridWithRouter(['/grid?due=overdue']);

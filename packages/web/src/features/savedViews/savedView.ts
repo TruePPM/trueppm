@@ -12,6 +12,7 @@ import {
   NO_FILTERS,
 } from '@/components/filters/shared/sharedFilters';
 import { UNASSIGNED } from '@/features/board/boardFacets';
+import { parseGroomingFilters } from '@/features/project/backlog/hooks/useGroomingFilters';
 import type { ApiViewConfig, SavedViewHome } from '@/hooks/useBoardSavedViews';
 
 export const HOME_LABEL: Record<SavedViewHome, string> = {
@@ -91,9 +92,16 @@ export function savedFilterParams(saved: ApiViewConfig): FilterParams {
 /** The filters in force on a view, read from its URL. */
 export function currentFilterParams(here: SavedViewPage, params: URLSearchParams): FilterParams {
   const shared: FilterParams = serializeSharedFilters(parseSharedFilters(params).filters);
-  return defined(
-    KEYS[here].map((key) => [key, SHARED.includes(key) ? shared[key] : params.get(key)]),
-  );
+  if (here !== 'backlog') return defined(KEYS[here].map((key) => [key, shared[key]]));
+  // The backlog's own reader decides what is on: a value it ignores is not a filter here,
+  // and saving one would be refused by the API.
+  const grooming = parseGroomingFilters(params);
+  return defined([
+    ['q', grooming.query.trim()],
+    ['label', shared.label],
+    ['dor', grooming.dorStates.join(',')],
+    ['unestimated', grooming.unestimatedOnly && '1'],
+  ]);
 }
 
 export interface OpenedView {

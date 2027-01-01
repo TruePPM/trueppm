@@ -94,6 +94,15 @@ export function useSavedViews({
   const settled = useRef<string | null>(null);
   const tried = useRef<{ id: string; at: string } | null>(null);
   const { key: at } = useLocation();
+  // A link whose list cannot be read would otherwise do nothing, and say nothing: the
+  // control that reports the failure is usually closed (ADR-1795 §4).
+  const failedFor = useRef<string | null>(null);
+  const unreadable = projectId !== null && linkedId !== null && isError && !isLoaded;
+  useEffect(() => {
+    if (!unreadable || failedFor.current === linkedId) return;
+    failedFor.current = linkedId;
+    toast.error("Couldn't load the saved view in this link.");
+  }, [unreadable, linkedId]);
   const linked = views.find((v) => v.id === linkedId);
   const urlFiltered = Object.keys(filters).length > 0;
   useEffect(() => {

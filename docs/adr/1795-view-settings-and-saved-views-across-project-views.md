@@ -34,6 +34,9 @@ Grid view on the Schedule and expect to be taken to the Grid.
   never saved over it.
 - A remembered choice is written to the URL, so a copied address says what its sender sees.
 - A setting nobody has chosen stays out, so an untouched address is clean.
+- A value never leaves the reader without its control. The My Teams lens needs two active
+  sprints, and sprint grouping needs agile features; otherwise the link opens the default.
+  A filter that a link brings to a phone keeps a way to clear it.
 - Where the shared vocabulary has a key with the same meaning (`q`, `owner`, `status`,
   `label`), the other pages use that key. ADR-1697's carry rule is unchanged: only the
   Grid, Board and Schedule pass filters to each other.
@@ -72,6 +75,11 @@ not access, and a deleted one must stay visible as a filter that is not applied.
 leaves out a version 4 key keeps its stored value, because a 0.4 client repairs a deleted
 label by sending the whole `config` it knows.
 
+Version 4 costs an older web app something. The server returns `schema_version: 4` for every
+saved view, whether or not it uses a new key, and the 0.4 app refuses a version above 3 for the
+whole list. A tab still running it shows an empty saved-views menu on the Board until it is
+reloaded. We accept that: nothing is lost, and a reload ends it.
+
 A saved view does not store settings such as zoom or grouping. The classic Board keeps its
 sort, WIP and SPI choices, which it already saved.
 
@@ -92,7 +100,8 @@ not ask for it, so `?view=` still does nothing there. The **classic Board** keep
 its links, and lists only views saved on a Board, because it cannot apply the shared filter.
 
 The control has these states. Loading says so; a failed read says so and offers Retry; an
-empty list says how to make a view, and only to a reader who may save one. "Save as a view"
+empty list says how to make a view, and only to a reader who may save one. A `?view=` link whose
+list cannot be read also says so in a notice, once, because the control may be closed. "Save as a view"
 is offered when a filter is on. A refused name (names are unique in a project) stays in the
 form with the server's sentence. Deleting asks first, in place, because the view is everyone's.
 On a phone the list is in the filter sheet, or in its own sheet on the Product backlog. There
@@ -116,7 +125,7 @@ Work needs its own store, owned by the user, and its own filters. That is separa
 
 | Option | Why not |
 |---|---|
-| A new `SavedView` model, with the old rows copied | A migration, new routes and a second broadcast event for the same shape, and a 0.4 client would stop seeing its views |
+| A new `SavedView` model, with the old rows copied | A migration, new routes and a second broadcast event for the same shape. A 0.4 client would not see views saved to the new routes even after a reload |
 | Store the URL query string | Cannot be validated or bounded per key, and freezes key names into data |
 | Opening a view goes to its home view | Loses the reader's place, and the issue asks for the opposite |
 | Put a "Views" button in each toolbar | The Schedule and Board toolbars are fitted to one row; the Filter panel holds the same filters, on a phone too |

@@ -671,7 +671,14 @@ export function SprintsView() {
   // Toggle only useful when the user has assignments in ≥ 2 active sprints.
   const showLensToggle = myTeamsCount >= 2;
   const [scopeParams, writeScope] = useUrlWriter();
-  const scope: SprintScope = scopeParams.get('scope') === 'teams' ? 'teams' : 'project';
+  // A link cannot select a lens whose switcher this reader does not get. While the read is
+  // in flight the link is honored (with a loading line, not an empty lens); once it has
+  // answered with fewer than two sprints, or failed with nothing cached, this is the
+  // project view. The URL is left alone, so a later successful read still applies it.
+  const scope: SprintScope =
+    scopeParams.get('scope') === 'teams' && (myTeams.isLoading || showLensToggle)
+      ? 'teams'
+      : 'project';
   const setScope = (next: SprintScope) => writeScope({ scope: next === 'teams' ? next : null });
   const [planOpen, setPlanOpen] = useState(false);
   // Cadence generator (#2968) — stand up a run of iterations in one pass instead
@@ -822,7 +829,13 @@ export function SprintsView() {
 
       {scope === 'teams' ? (
         <div className="flex-1 overflow-y-auto pb-6">
-          <MultiTeamLens entries={lensEntries} />
+          {myTeams.isLoading ? (
+            <p role="status" className="px-6 py-4 text-sm text-neutral-text-secondary">
+              Loading your teams…
+            </p>
+          ) : (
+            <MultiTeamLens entries={lensEntries} />
+          )}
         </div>
       ) : (
         <>

@@ -182,6 +182,15 @@ function MobileGroomingBody({
             active={filterCtl.filters.unestimatedOnly}
             onClick={() => filterCtl.setUnestimatedOnly(!filterCtl.filters.unestimatedOnly)}
           />
+          {/* The phone has no label picker, but a link or a saved view can set labels. */}
+          {filterCtl.filters.labelIds.length > 0 && (
+            <ToggleChip
+              label={`Labels: ${filterCtl.filters.labelIds.length}`}
+              size="md"
+              active
+              onClick={() => filterCtl.setLabelIds([])}
+            />
+          )}
         </div>
       </div>
 

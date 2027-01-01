@@ -8,9 +8,10 @@ import { useSavedViews } from './useSavedViews';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() }));
 const info = vi.hoisted(() => vi.fn());
+const error = vi.hoisted(() => vi.fn());
 const role = vi.hoisted(() => ({ value: 100 }));
 vi.mock('@/api/client', () => ({ apiClient: api }));
-vi.mock('@/components/Toast/toast', () => ({ toast: { info, error: vi.fn() } }));
+vi.mock('@/components/Toast/toast', () => ({ toast: { info, error } }));
 vi.mock('@/hooks/useCurrentUser', () => ({ useCurrentUser: () => ({ user: { id: '7' } }) }));
 vi.mock('@/hooks/useCurrentUserRole', () => ({
   useCurrentUserRole: () => ({ role: role.value, isError: false }),
@@ -66,6 +67,19 @@ describe('a ?view= link', () => {
   it("keeps the link's own filters and drops a view they no longer match", async () => {
     const { result } = setup(`/grid?view=${ID}&q=pump`);
     await waitFor(() => expect(result.current.search).toBe('?q=pump'));
+  });
+
+  it('says once that the list could not be read, and keeps the link', async () => {
+    api.get.mockRejectedValue(new Error('down'));
+    const { result } = setup(`/grid?view=${ID}`);
+    await waitFor(() => expect(result.current.saved.status).toBe('error'));
+    expect(error).toHaveBeenCalledWith("Couldn't load the saved view in this link.");
+    const reads = api.get.mock.calls.length;
+    act(() => result.current.saved.retry());
+    await waitFor(() => expect(api.get.mock.calls.length).toBeGreaterThan(reads));
+    await waitFor(() => expect(result.current.saved.status).toBe('error'));
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(result.current.search).toBe(`?view=${ID}`);
   });
 
   it('says when the view is gone', async () => {

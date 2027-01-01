@@ -51,7 +51,7 @@ history holds up to inspection:
 - **People talk.** Standup notes, blocker call-outs, handoff notes, and review
   feedback appear as dated comments by named personas.
 - **Sprints have verdicts.** Closed sprints carry an honest goal outcome (Met /
-  Partially met) and a real burndown curve, not a single fabricated number.
+  Partial / Missed) and a real burndown curve, not a single fabricated number.
 - **Risks have a life.** A risk's status walks Open → Mitigating →
   Resolved/Closed over time, tied to the tasks that drove it.
 - **Scope is governed.** A mid-sprint injection is accepted in one program and

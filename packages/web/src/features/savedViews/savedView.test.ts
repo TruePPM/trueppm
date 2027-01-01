@@ -27,6 +27,15 @@ describe('saving and opening', () => {
     });
   });
 
+  it('counts only the backlog values the backlog itself applies', () => {
+    const url = new URLSearchParams('q=login&dor=ready,finished&unestimated=yes');
+    expect(currentFilterParams('backlog', url)).toEqual({ q: 'login', dor: 'ready' });
+    const junk = new URLSearchParams('dor=finished&unestimated=yes');
+    expect(currentFilterParams('backlog', junk)).toEqual({});
+    const long = new URLSearchParams({ q: 'x'.repeat(250) });
+    expect(currentFilterParams('backlog', long).q).toHaveLength(200);
+  });
+
   it('gives back the backlog filters on the backlog', () => {
     const filters = { q: 'pump', label: LABEL, dor: 'ready', unestimated: '1' };
     expect(openSavedView(toSavedConfig('backlog', filters), 'backlog').applied).toEqual(filters);
