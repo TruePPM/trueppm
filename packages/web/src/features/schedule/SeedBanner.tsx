@@ -105,13 +105,16 @@ export function SeedBanner({
     if (!canManage || application?.status !== 'success') return;
     function handleKeyDown(e: KeyboardEvent) {
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z' || e.shiftKey) return;
+      // A held key repeats: once the first press has undone a newer act, its repeats
+      // must not go on to undo the template.
+      if (e.repeat) return;
       // Yield to a nearer surface that owns ⌘Z (#2892). The CSV import wizard is a
       // *sibling* of this banner on ScheduleView, and both undos are destructive:
       // before the claim registry, one keypress reverted the CSV import and the
       // template apply, with this banner's toast painted behind the open modal.
       // `preventDefault()` in the wizard cannot stop this listener — only
       // arbitration can.
-      // A newer act (paste receipt, outline edit) also outranks undoing the apply.
+      // A newer act (paste receipt, outline edit, task delete) also outranks undoing the apply.
       if (isUndoShortcutClaimed() || isActUndoClaimed()) return;
       const target = e.target as HTMLElement | null;
       if (

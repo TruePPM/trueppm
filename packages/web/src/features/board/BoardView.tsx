@@ -37,6 +37,7 @@ import {
   type BoardTrack,
 } from './statusLanes';
 import { authorLink } from '@/features/schedule/authorParam';
+import { useClaimUndoForDeletes } from '@/features/taskDelete/useTaskDelete';
 import { LaneComposeField } from './LaneComposeField';
 import { LaneCrumbProvider } from './LaneCrumbContext';
 import { EpicNameProvider } from './EpicNameContext';
@@ -1741,6 +1742,9 @@ export function BoardView() {
     canShareBoard,
     canConfigureBoard,
   } = useBoardIdentity(useProjectId());
+  // This board has no undo key. Without the claim, ⌘Z after a delete from the drawer
+  // would reach the template banner above it and undo the whole template.
+  useClaimUndoForDeletes(projectIdOrNull);
   const [shareOpen, setShareOpen] = useState(false);
   // The changeset's grouping key (ADR-1477 §3, D10): Board drags never group
   // with Grid restructures, and arriving here closes the open group.

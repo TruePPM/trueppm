@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useDeleteSession } from '@/features/taskDelete/deleteSession';
+import { makeReceipt } from '@/features/taskDelete/testReceipt';
+import { isActUndoClaimed } from '@/hooks/useGlobalShortcut';
 import type { ReactNode } from 'react';
 import type { DragStartEvent, DragEndEvent } from '@dnd-kit/core';
 import { BoardView } from './BoardView';
@@ -1801,6 +1804,16 @@ describe('BoardView', () => {
       const bar = screen.getByRole('progressbar', { name: 'Phase progress: 72% complete' });
       expect(bar).toHaveAttribute('aria-valuenow', '72');
     });
+  });
+});
+
+describe('⌘Z beside the template banner (#5650)', () => {
+  it('is kept from the banner while a delete can be taken back', () => {
+    const receipt = makeReceipt([{ name: 'Lift' }]);
+    useDeleteSession.setState({ deletes: [{ projectId: 'project-1', receipt }] });
+    renderBoard();
+    expect(isActUndoClaimed()).toBe(true);
+    act(() => useDeleteSession.setState({ deletes: [] }));
   });
 });
 

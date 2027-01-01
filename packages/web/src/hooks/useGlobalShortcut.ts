@@ -81,7 +81,8 @@ export function isHelpShortcutClaimed(): boolean {
  * independently mountable siblings. On the Schedule view: the paste-many receipt
  * strip and the outline trail (`ScheduleView`), the template-apply banner
  * (`SeedBanner`), and the CSV import wizard's result step. On the Product Backlog:
- * the paste receipt and `SeedBanner`. Without arbitration one keypress ran two of them —
+ * the paste receipt, the last task delete and `SeedBanner`. On the Board: the last
+ * task delete and `SeedBanner`. Without arbitration one keypress ran two of them —
  * reverting a template apply *and* a CSV import, the second toast painted behind
  * the modal where nobody saw it (#2892).
  *
@@ -91,9 +92,10 @@ export function isHelpShortcutClaimed(): boolean {
  * `window` — which no contract fixes. So precedence is explicit and the
  * innermost claimant wins. {@link claimUndoShortcut} is taken by a surface that
  * every other handler yields to (the wizard, the backlog's paste receipt).
- * {@link claimActUndo} is the tier below it, for the Schedule's paste receipt and
- * trail: only `SeedBanner` yields to it, and those handlers themselves still yield
- * to the wizard. One counter could not express that, because a handler checking the
+ * {@link claimActUndo} is the tier below it, for the user's newest act on any page
+ * that shows `SeedBanner`: the Schedule's paste receipt and trail, and a task delete
+ * on every one of them (`useClaimUndoForDeletes`). Only `SeedBanner` yields to it, and
+ * those handlers themselves still yield to the tier above. One counter could not express that, because a handler checking the
  * registry would yield to its own claim.
  */
 let undoShortcutClaims = 0;
@@ -117,7 +119,7 @@ export function isUndoShortcutClaimed(): boolean {
 let actUndoClaims = 0;
 
 /**
- * Register that the user's most recent act (a paste, a structural edit) owns `⌘Z`
+ * Register that the user's most recent act (a paste, a structural edit, a delete) owns `⌘Z`
  * ahead of `SeedBanner`'s template undo. Returns an idempotent release function.
  */
 export function claimActUndo(): () => void {
