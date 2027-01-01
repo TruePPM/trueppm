@@ -107,7 +107,7 @@ export function BulkUnitsForm({
   const currentId = current?.project;
   useEffect(() => {
     // On a phone the next project opens in its own sheet, which has taken the focus.
-    if (step > 1 && !document.activeElement?.closest('[aria-modal="true"]')) {
+    if (step > 1 && !document.activeElement?.closest('[role="dialog"]')) {
       stepRef.current?.focus();
     }
   }, [step, currentId]);
