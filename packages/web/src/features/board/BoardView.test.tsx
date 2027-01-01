@@ -1509,6 +1509,7 @@ describe('BoardView', () => {
             riskLinkedOnly: false,
             filters: { assignees: ['r1'], priority: [], due: [], labels: [] },
           },
+          saved: { home_view: 'board' } as import('@/hooks/useBoardSavedViews').ApiViewConfig,
           schemaVersion: 2,
           createdBy: null,
           serverVersion: 1,

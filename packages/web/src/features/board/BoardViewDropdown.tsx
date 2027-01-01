@@ -209,7 +209,10 @@ export function BoardViewDropdown({
   const [showSave, setShowSave] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<BoardSavedView | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const { views, create, remove } = useBoardSavedViews(projectId || null);
+  const { views: all, create, remove } = useBoardSavedViews(projectId || null);
+  // The classic Board cannot apply the shared filter, so views saved elsewhere are not
+  // offered here (ADR-1795).
+  const views = all.filter((v) => (v.saved.home_view ?? 'board') === 'board');
   const { role, isError: roleIsError = false } = useCurrentUserRole(projectId || undefined);
   // Mirrors the server gate on saved-view writes (#4595); see savedViewPermissions.
   const canDeleteView = (sv: BoardSavedView) =>

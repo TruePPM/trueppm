@@ -118,6 +118,7 @@ from trueppm_api.apps.projects.models import (
     CustomFieldType,
     DeliveryMode,
     Dependency,
+    DorState,
     DurationChangePercentPolicy,
     DurationChangeSource,
     EstimateAuthority,
@@ -179,6 +180,7 @@ from trueppm_api.apps.projects.program_access import program_of
 from trueppm_api.apps.projects.row_identity import parse_row_uuid
 from trueppm_api.apps.projects.row_locks import lock_and_reload, lock_project_for_write
 from trueppm_api.apps.projects.schema_migrations import (
+    BOARD_VIEW_V4_DEFAULTS,
     SURFACE_BOARD_SAVED_VIEW,
     migrate_payload,
 )
@@ -12627,14 +12629,24 @@ class BoardColumnConfigSerializer(serializers.Serializer[dict[str, Any]]):
 #: Caps on each ``filter_*`` facet list of a saved board view (#2395).
 FACET_LIST_MAX_ENTRIES = 200
 FACET_ENTRY_MAX_LENGTH = 128
+#: The same limit ``GET /tasks/?q=`` has (``task_filters.MAX_TEXT_LENGTH``).
+_SAVED_VIEW_QUERY_MAX_LENGTH = 200
+#: The project views that offer saved views (ADR-1795).
+_SAVED_VIEW_HOMES = frozenset({"board", "grid", "schedule", "backlog"})
+_SAVED_VIEW_FLAGS = ("filter_critical", "filter_blocked", "filter_leaf", "filter_unestimated")
 
 
 class BoardSavedViewSerializer(serializers.ModelSerializer[BoardSavedView]):
     """Read/write serializer for BoardSavedView.
 
+    A view is saved on one project view (``config.home_view``: board, grid, schedule or
+    backlog) and can be opened on any of them; the client applies the filters that view
+    understands (ADR-1795).
+
     config is validated on write to enforce the known schema keys and value
     ranges. Unknown keys are dropped silently to allow forward-compatible
-    extensions without breaking older clients.
+    extensions without breaking older clients. On an update, a version 4 key the
+    request leaves out keeps its stored value.
 
     On read, config is run through the forward-migration registry
     (``schema_migrations.migrate_payload``, ADR-0086 / ADR-0204): a stale stored
@@ -12720,6 +12732,37 @@ class BoardSavedViewSerializer(serializers.ModelSerializer[BoardSavedView]):
         # bug, not something worth rejecting.
         return list(dict.fromkeys(raw))
 
+    def _with_stored_v4_keys(self, value: dict[str, Any]) -> dict[str, Any]:
+        """On an update, fill each absent version 4 key from the stored view.
+
+        A 0.4 client repairs a deleted label by sending the whole ``config`` it knows.
+        Defaulting what it left out would quietly widen a view saved by a newer client.
+        """
+        if self.instance is None:
+            return value
+        stored = self.instance.config
+        return {
+            **{k: stored[k] for k in BOARD_VIEW_V4_DEFAULTS if k in stored},
+            **value,
+        }
+
+    @staticmethod
+    def _validate_optional_id(value: dict[str, Any], key: str) -> str | None:
+        """A sprint or epic id (or ``none``), bounded but not checked for existence.
+
+        Like a label id, it is a criterion and not access: a deleted one must survive so the
+        client can show a filter that matches nothing.
+        """
+        raw = value.get(key)
+        if raw is None or raw == "":
+            return None
+        if not isinstance(raw, str) or len(raw) > FACET_ENTRY_MAX_LENGTH:
+            raise serializers.ValidationError(
+                f"config.{key} must be null or a string of at most "
+                f"{FACET_ENTRY_MAX_LENGTH} characters"
+            )
+        return raw
+
     def validate_config(self, value: Any) -> dict[str, Any]:
         if not isinstance(value, dict):
             raise serializers.ValidationError("config must be an object")
@@ -12746,6 +12789,21 @@ class BoardSavedViewSerializer(serializers.ModelSerializer[BoardSavedView]):
         # repair; validating here would silently rewrite the user's saved view
         # on the next save, which is the same fail-open data loss this fixes.
         filter_labels = self._validate_facet_list(value, "filter_labels", None)
+        value = self._with_stored_v4_keys(value)
+        home_view = value.get("home_view", "board")
+        if not isinstance(home_view, str) or home_view not in _SAVED_VIEW_HOMES:
+            raise serializers.ValidationError(
+                f"config.home_view must be one of {sorted(_SAVED_VIEW_HOMES)}"
+            )
+        query = value.get("filter_q", "")
+        if not isinstance(query, str) or len(query) > _SAVED_VIEW_QUERY_MAX_LENGTH:
+            raise serializers.ValidationError(
+                "config.filter_q must be a string of at most "
+                f"{_SAVED_VIEW_QUERY_MAX_LENGTH} characters"
+            )
+        for flag in _SAVED_VIEW_FLAGS:
+            if not isinstance(value.get(flag, False), bool):
+                raise serializers.ValidationError(f"config.{flag} must be a boolean")
         return {
             "sort": sort,
             "show_wip": bool(value.get("show_wip", True)),
@@ -12757,6 +12815,17 @@ class BoardSavedViewSerializer(serializers.ModelSerializer[BoardSavedView]):
             "filter_priority": filter_priority,
             "filter_due": filter_due,
             "filter_labels": filter_labels,
+            "home_view": home_view,
+            "filter_q": query,
+            "filter_status": self._validate_facet_list(
+                value, "filter_status", frozenset(TaskStatus.values)
+            ),
+            "filter_sprint": self._validate_optional_id(value, "filter_sprint"),
+            "filter_epic": self._validate_optional_id(value, "filter_epic"),
+            "filter_readiness": self._validate_facet_list(
+                value, "filter_readiness", frozenset(DorState.values)
+            ),
+            **{flag: value.get(flag, False) for flag in _SAVED_VIEW_FLAGS},
         }
 
     class Meta:

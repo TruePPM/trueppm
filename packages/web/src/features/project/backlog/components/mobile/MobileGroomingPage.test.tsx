@@ -77,6 +77,9 @@ vi.mock('@/hooks/useAdminSettingsAccess', () => ({
   useAdminSettingsAccess: () => ({ verdict: 'admin', refetch: () => {} }),
 }));
 vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => 'proj-1' }));
+vi.mock('@/features/savedViews/useSavedViews', () => ({
+  useSavedViews: () => ({ views: [], activeId: null }),
+}));
 vi.mock('@/hooks/useProject', () => ({
   useProject: () => ({
     data: { effective_methodology: h.effectiveMethodology },

@@ -113,6 +113,25 @@ these, which change what is on screen:
 An [external share link](/features/board-sharing/) is separate: it takes none of these
 settings and shows its own read-only page.
 
+## Save a filter by name
+
+In 0.5 the **Filter** panel on the Grid and Schedule, and a **Saved views** button on the
+[Product backlog](/features/product-backlog/), will list the project's saved views. Set a
+filter, choose **Save as a view** and name it. Everyone on the project will see it.
+
+- A view saved on one of these pages will open on the others, and so will one saved on the
+  older Board. Opening a view will keep you on the page you are on and replace its filters.
+- A filter the page cannot apply will be named under the view, for example "Not on Grid:
+  Priority", and again when you open it. The rest will still apply.
+- **Owner: Me** in a saved view will mean whoever opens it.
+- The address will carry `?view=` and the filters. Change a filter and the view's name will
+  drop out of the address.
+- Members and above will be able to save a view. Its creator, or a Scheduler or above, will be
+  able to delete it. Viewers will only open them.
+
+The redesigned Board will have no saved views, by design. My Work will not have them either: it
+spans projects, and a saved view belongs to one.
+
 ## With the older layout
 
 These rules describe the new layout. If you still use the older one:

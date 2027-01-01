@@ -13,6 +13,8 @@ import { FOCUS_RING, PAGE_BUTTON } from '@/components/page2/classes';
 import { labelDotStyle } from '@/lib/labelColors';
 import { STATUS_FACET_ORDER, statusDisplayName } from '@/components/filters/statusFilter';
 import { MAX_QUERY_LENGTH, OWNER_ME, type SharedFilters } from './sharedFilters';
+import { SavedViewsSection } from '@/features/savedViews/SavedViewsSection';
+import type { SavedViews } from '@/features/savedViews/useSavedViews';
 import type { FilterOption, ViewFilters } from './useViewFilters';
 
 const SEARCH_DEBOUNCE_MS = 250;
@@ -204,6 +206,7 @@ export function FilterPanel({
   headingId,
   focus,
   viewOnly,
+  savedViews,
   phone,
   onClose,
   flushRef,
@@ -213,6 +216,7 @@ export function FilterPanel({
   /** Where focus lands when the panel opens. */
   focus: 'search' | 'active' | 'none';
   viewOnly?: ReactNode;
+  savedViews?: SavedViews;
   phone: boolean;
   onClose: () => void;
   /** Filled with "write the typed search now", for whoever closes the panel. */
@@ -337,6 +341,17 @@ export function FilterPanel({
         {preset('Overdue', filters.overdue, () => flip('overdue'))}
         {preset('Critical', filters.critical, () => flip('critical'))}
       </div>
+
+      {savedViews && (
+        <SavedViewsSection
+          views={savedViews}
+          onOpened={() => {
+            // Typed text that has not settled gives way to the view, not the reverse.
+            written.current = draft.trim();
+            onClose();
+          }}
+        />
+      )}
 
       {entries.length > 0 && (
         <FilterSection title="Active" headingRef={activeRef}>

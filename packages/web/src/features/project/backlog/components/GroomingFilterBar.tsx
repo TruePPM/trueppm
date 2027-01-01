@@ -11,6 +11,7 @@
  * subset would corrupt server-side ranks.
  */
 
+import type { ReactNode } from 'react';
 import { LabelFacet } from '@/components/filters/LabelFacet';
 import type { Label } from '@/hooks/useLabels';
 import { DOR_FILTER_ORDER, DorFilterChip } from './GroomingFilterChips';
@@ -23,6 +24,8 @@ interface GroomingFilterBarProps {
   totalCount: number;
   /** The project's label catalog; empty while loading or when none exist. */
   labels?: Label[];
+  /** The project's saved views control. */
+  savedViews?: ReactNode;
   /** Per-label counts over the loaded stories. */
   labelCounts?: Record<string, number>;
 }
@@ -33,6 +36,7 @@ export function GroomingFilterBar({
   totalCount,
   labels = [],
   labelCounts = {},
+  savedViews,
 }: GroomingFilterBarProps) {
   const { filters, active, setQuery, toggleDor, setUnestimatedOnly, setLabelIds, reset } = controls;
 
@@ -81,11 +85,16 @@ export function GroomingFilterBar({
         Unestimated only
       </label>
 
+      {savedViews}
+
       <div className="flex-1" />
 
       {active && (
         <div className="flex items-center gap-3">
-          <span aria-live="polite" className="font-mono text-xs tabular-nums text-neutral-text-secondary">
+          <span
+            aria-live="polite"
+            className="font-mono text-xs tabular-nums text-neutral-text-secondary"
+          >
             {matchCount} of {totalCount}
           </span>
           <button

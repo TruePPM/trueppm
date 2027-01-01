@@ -5,11 +5,13 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { EvmMode } from '@/features/board/BoardCard';
-import { EMPTY_FACETS, type FacetFilters, type PriorityBand, type DueWindow } from '@/features/board/boardFacets';
 import {
-  SURFACE_BOARD_SAVED_VIEW,
-  migratePayload,
-} from '@/lib/schemaMigrations';
+  EMPTY_FACETS,
+  type FacetFilters,
+  type PriorityBand,
+  type DueWindow,
+} from '@/features/board/boardFacets';
+import { SURFACE_BOARD_SAVED_VIEW, migratePayload } from '@/lib/schemaMigrations';
 
 // Sortable fields available on the board toolbar.
 export type BoardSortKey = 'priority' | 'start_date' | 'percent_complete';
@@ -42,7 +44,10 @@ export interface BoardViewConfig {
 export interface BoardSavedView {
   id: string;
   name: string;
+  /** The part the classic Board understands. */
   config: BoardViewConfig;
+  /** Everything that was saved, for the views that share saved views. */
+  saved: ApiViewConfig;
   /** Shape version of config (ADR-0086); upgraded on read via the migration registry. */
   schemaVersion: number;
   /** Creator's integer user PK; compare to the current user with `isSameUser`. */
@@ -52,8 +57,11 @@ export interface BoardSavedView {
   updatedAt: string;
 }
 
-// API wire format
-interface ApiViewConfig {
+/** The project views that offer saved views (ADR-1795). */
+export type SavedViewHome = 'board' | 'grid' | 'schedule' | 'backlog';
+
+/** A saved view's `config` as the API sends it (schema version 4). */
+export interface ApiViewConfig {
   sort: BoardSortKey;
   show_wip: boolean;
   show_col_tints: boolean;
@@ -64,6 +72,16 @@ interface ApiViewConfig {
   filter_priority?: string[];
   filter_due?: string[];
   filter_labels?: string[];
+  home_view?: SavedViewHome;
+  filter_q?: string;
+  filter_status?: string[];
+  filter_sprint?: string | null;
+  filter_epic?: string | null;
+  filter_critical?: boolean;
+  filter_blocked?: boolean;
+  filter_leaf?: boolean;
+  filter_readiness?: string[];
+  filter_unestimated?: boolean;
 }
 
 interface ApiSavedView {
@@ -108,6 +126,7 @@ function fromApi(v: ApiSavedView): BoardSavedView {
         labels: c.filter_labels ?? [],
       },
     },
+    saved: c,
     schemaVersion: version,
     createdBy: v.created_by,
     serverVersion: v.server_version,
@@ -132,27 +151,28 @@ function toApiConfig(config: BoardViewConfig): ApiViewConfig {
   };
 }
 
-export function useBoardSavedViews(projectId: string | null) {
+/** A project's saved views. Pass `enabled: false` until something needs the list. */
+export function useBoardSavedViews(projectId: string | null, { enabled = true } = {}) {
   const qc = useQueryClient();
   const key = ['board-views', projectId];
 
-  const { data, isLoading } = useQuery<BoardSavedView[]>({
+  const { data, isLoading, isError, refetch } = useQuery<BoardSavedView[]>({
     queryKey: key,
-    enabled: !!projectId,
+    enabled: enabled && !!projectId,
     queryFn: async () => {
-      const res = await apiClient.get<ApiSavedView[]>(
-        `/projects/${projectId}/board-views/`
-      );
+      const res = await apiClient.get<ApiSavedView[]>(`/projects/${projectId}/board-views/`);
       return res.data.map(fromApi);
     },
   });
 
   const create = useMutation({
-    mutationFn: async ({ name, config }: { name: string; config: BoardViewConfig }) => {
-      const res = await apiClient.post<ApiSavedView>(
-        `/projects/${projectId}/board-views/`,
-        { name, config: toApiConfig(config) }
-      );
+    mutationFn: async (
+      view: { name: string } & ({ config: BoardViewConfig } | { saved: ApiViewConfig }),
+    ) => {
+      const res = await apiClient.post<ApiSavedView>(`/projects/${projectId}/board-views/`, {
+        name: view.name,
+        config: 'saved' in view ? view.saved : toApiConfig(view.config),
+      });
       return fromApi(res.data);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: key }),
@@ -173,7 +193,7 @@ export function useBoardSavedViews(projectId: string | null) {
       if (config !== undefined) body.config = toApiConfig(config);
       const res = await apiClient.patch<ApiSavedView>(
         `/projects/${projectId}/board-views/${id}/`,
-        body
+        body,
       );
       return fromApi(res.data);
     },
@@ -189,7 +209,11 @@ export function useBoardSavedViews(projectId: string | null) {
 
   return {
     views: data ?? [],
+    /** False until the list has been read, so "not found" is never said too early. */
+    isLoaded: data !== undefined,
     isLoading,
+    isError,
+    refetch,
     create,
     update,
     remove,

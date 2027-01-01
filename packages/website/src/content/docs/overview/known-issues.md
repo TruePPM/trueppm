@@ -330,13 +330,13 @@ baseline; Monte Carlo forecasts will still not carry it.
 
 ## Findability and filtering
 
-Today no view except the Board can save a filter by name. The
-[shared task filter](/features/filtering/) will reach the Grid, Board and Schedule in 0.5;
-saved views are not part of it.
+Today no view except the Board can save a filter by name. In 0.5 the Grid, Schedule and
+Product backlog will [save one too](/features/filtering/#save-a-filter-by-name). My Work will not. The
+[shared task filter](/features/filtering/) will reach the Grid, Board and Schedule in 0.5.
 
 | Issue | Symptom | Fix planned for |
 |---|---|---|
-| [#2445](https://gitlab.com/trueppm/trueppm/-/issues/2445) | Saved views are Board-only; Grid, Schedule, Backlog and My Work cannot save a named filter | 0.5 |
+| [#2445](https://gitlab.com/trueppm/trueppm/-/issues/2445) | Saved views are Board-only; Grid, Schedule, Backlog and My Work cannot save a named filter. All but My Work are covered in 0.5 | 0.5 |
 
 **What to do:** keep a saved filter on the Board if you need it again.
 

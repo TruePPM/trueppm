@@ -9,6 +9,7 @@ import { useFilterAnnouncement } from '@/hooks/useFilterAnnouncement';
 import { useFeatureFlag } from '@/lib/featureFlags';
 import { FilterChips } from './FilterChips';
 import { FilterPanel } from './FilterPanel';
+import type { SavedViews } from '@/features/savedViews/useSavedViews';
 import type { ViewFilters } from './useViewFilters';
 
 /** "9 of 41 match", or "9 / 41" where a view asks for the short form. */
@@ -83,6 +84,8 @@ export interface FilterBarProps {
   view: ViewFilters;
   /** The view's own toggles, listed under "This view only". They are never carried. */
   viewOnly?: ReactNode;
+  /** The project's saved views, listed in the panel. */
+  savedViews?: SavedViews;
   /** How many of those toggles are on; added to the button's count. */
   viewOnlyCount?: number;
   /**
@@ -98,7 +101,13 @@ export interface FilterBarProps {
  * It takes the row's free space and gives it back first: chips collapse to "+N more"
  * before anything beside the bar has to move, and the bar itself never wraps above a phone.
  */
-export function FilterBar({ view, viewOnly, viewOnlyCount = 0, compact = false }: FilterBarProps) {
+export function FilterBar({
+  view,
+  viewOnly,
+  savedViews,
+  viewOnlyCount = 0,
+  compact = false,
+}: FilterBarProps) {
   const phone = useBreakpoint() === 'sm';
   // The panel is portaled out of the shell, which is what sets the new typeface.
   const font = useFeatureFlag(SHELL_V2_FLAG) ? 'font-display' : '';
@@ -139,6 +148,7 @@ export function FilterBar({ view, viewOnly, viewOnlyCount = 0, compact = false }
       // On a phone, focusing the box would raise the keyboard over the sheet.
       focus={phone && focus === 'search' ? 'none' : focus}
       viewOnly={viewOnly}
+      savedViews={savedViews}
       phone={phone}
       onClose={() => close()}
       flushRef={flushSearchRef}

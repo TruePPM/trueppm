@@ -23,6 +23,8 @@ import { SprintForecastWidget } from '@/features/project/SprintForecastWidget';
 import type { Methodology, Task } from '@/types';
 import type { ProductBacklog } from '../../types';
 import { filterBacklog } from '../../filter';
+import { SavedViewsButton } from '@/features/savedViews/SavedViewsSection';
+import { useSavedViews, type SavedViews } from '@/features/savedViews/useSavedViews';
 import { useGroomingFilters, type GroomingFilterControls } from '../../hooks/useGroomingFilters';
 import {
   useLoadMoreProductBacklog,
@@ -69,6 +71,7 @@ function MobileGroomingBody({
   dorTone,
   itlLower,
   filterCtl,
+  savedViews,
   matchCount,
   totalCount,
   truncated,
@@ -84,6 +87,7 @@ function MobileGroomingBody({
   dorTone: string;
   itlLower: string;
   filterCtl: GroomingFilterControls;
+  savedViews: SavedViews;
   matchCount: number;
   totalCount: number;
   truncated: boolean;
@@ -173,6 +177,7 @@ function MobileGroomingBody({
             onClick={() => filterCtl.setUnestimatedOnly(!filterCtl.filters.unestimatedOnly)}
           />
         </div>
+        <SavedViewsButton views={savedViews} />
       </div>
 
       {/* Card list */}
@@ -253,6 +258,7 @@ export function MobileGroomingPage() {
   const quickAdd = useQuickAddStory(projectId);
   const canManageBacklog = useCanManageBacklog(projectId);
   const filterCtl = useGroomingFilters();
+  const savedViews = useSavedViews({ projectId: projectId ?? null, home: 'backlog' });
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -405,6 +411,7 @@ export function MobileGroomingPage() {
         dorTone={dorTone}
         itlLower={itl.lower}
         filterCtl={filterCtl}
+        savedViews={savedViews}
         matchCount={matchCount}
         totalCount={totalCount}
         truncated={backlog.truncated}

@@ -90,6 +90,8 @@ import { countStories, filterBacklog, matchesFilters } from './filter';
 import { GroomingFilterBar } from './components/GroomingFilterBar';
 import { useGroomingFilters } from './hooks/useGroomingFilters';
 import { useStoredUrlSetting } from '@/hooks/useUrlSettings';
+import { SavedViewsButton } from '@/features/savedViews/SavedViewsSection';
+import { useSavedViews } from '@/features/savedViews/useSavedViews';
 import { MobileGroomingPage } from './components/mobile/MobileGroomingPage';
 import {
   UNGROUPED_KEY,
@@ -787,6 +789,7 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
   // any filter is active, drag-reorder is suspended (a filtered subset persisted
   // through the ADR-0110 reorder path would corrupt server-side ranks).
   const filterCtl = useGroomingFilters();
+  const savedViews = useSavedViews({ projectId: projectId ?? null, home: 'backlog' });
 
   // "By epic / Ranked" view, persisted across visits (web-rule 180) and carried by a copied
   // link. Default to the epic-grouped draggable view; ranked is the flat, read-only
@@ -1361,6 +1364,7 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
         {!allEmpty && (
           <GroomingFilterBar
             controls={filterCtl}
+            savedViews={<SavedViewsButton views={savedViews} />}
             matchCount={filteredMatchCount}
             totalCount={totalCount}
             labels={labels}

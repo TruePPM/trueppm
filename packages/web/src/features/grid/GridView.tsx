@@ -44,6 +44,7 @@ import { awaitingFirstMatch, keepMatching } from './filters';
 import { FilterBar } from '@/components/filters/shared/FilterBar';
 import { GRID_FILTERS } from '@/components/filters/shared/sharedFilters';
 import { useViewFilters } from '@/components/filters/shared/useViewFilters';
+import { useSavedViews } from '@/features/savedViews/useSavedViews';
 import { useMyTasksFilter } from '@/hooks/useMyTasksFilter';
 import { useFeatureFlag } from '@/lib/featureFlags';
 import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
@@ -185,6 +186,7 @@ export function GridView() {
     onMineChange: shellV2 ? setMine : undefined,
   });
   const { overdue, leaf } = view.filters;
+  const savedViews = useSavedViews({ projectId, home: 'grid' });
   // `leaf` is what a count's drill-down carries, and an outline has no rows without phases.
   const drillDown = overdue || leaf;
 
@@ -359,7 +361,7 @@ export function GridView() {
     ) : (
       <div className="flex h-full flex-col overflow-hidden bg-neutral-surface">
         <div className="flex min-h-11 shrink-0 items-center border-b border-neutral-border px-3 py-1">
-          <FilterBar view={view} />
+          <FilterBar view={view} savedViews={savedViews} />
         </div>
         {skeleton}
       </div>
@@ -372,7 +374,7 @@ export function GridView() {
         mode={effectiveMode}
         groupBy={groupBy}
         agileFeatures={agileFeatures}
-        filterBar={<FilterBar view={view} />}
+        filterBar={<FilterBar view={view} savedViews={savedViews} />}
         canEdit={canEdit}
         projectId={projectId}
         isMobile={isMobile}
@@ -404,7 +406,7 @@ export function GridView() {
         groupBy={groupBy}
         onGroupByChange={handleGroupByChange}
         agileFeatures={agileFeatures}
-        filterBar={<FilterBar view={view} />}
+        filterBar={<FilterBar view={view} savedViews={savedViews} />}
         rowTotal={view.status === 'idle' ? tasks.length : null}
         selectedSize={selectedInView.length}
         allSelected={selectionAllSelected || allSelected}
