@@ -127,7 +127,7 @@ Added 2026-12-31. **The recipient choice is proposed, pending maintainer confirm
   duplicate, and only the email-drain nudge is deferred.
 - **No quiet hours**, for as long as §3 is open.
 
-Still not delivered, and why:
+Still not delivered when this section was written, and why (all four are decided in ADR-1797):
 
 - `status_change`: every card move would address the membership.
   `upsert_grouped_event_notification` groups the rows of one request under one key; it has no

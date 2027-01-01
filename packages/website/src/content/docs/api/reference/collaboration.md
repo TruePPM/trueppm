@@ -253,6 +253,13 @@ same suppress-only rule and with no quiet hours. `risk_created` pairs with the a
 member receives nothing until they turn one on. A pre-0.5 row that still holds exactly the
 values a 0.2 or 0.3 release seeded will read as off.
 
+From 0.5, `task_overdue`, `status_change`, `budget_alert` and `milestone_reached` will be
+`true` too, on the same rules (default off, old seed read as off). They pair with the
+account-wide `task.overdue`, `task.status_changed`, `budget.exceeded` and
+`milestone.reached` events. `status_change` and `milestone_reached` write at most one
+notice per member, project and hour. `budget_alert` reaches Project Managers and Project
+Admins only.
+
 `apply-preset` takes a preset name, not a preference row:
 
 ```json
@@ -261,7 +268,8 @@ values a 0.2 or 0.3 release seeded will read as off.
 
 `signal_only` turns in-app on for a task being blocked, a due date moving and, from
 0.5, @mentions (plus the notices that cannot be muted, and `risk.*` and `sprint.activated` /
-`sprint.closed`, which send nothing until a project row asks for them), and turns every other pair off — the escape from a
+`sprint.closed`, `task.overdue`, `task.status_changed`, `budget.exceeded` and
+`milestone.reached`, which send nothing until a project row asks for them), and turns every other pair off — the escape from a
 noisy default without auditing the grid cell by cell. `everything` restores the
 shipped defaults. Any other value returns `400`.
 

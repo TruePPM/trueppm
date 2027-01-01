@@ -797,7 +797,7 @@ class ProjectNotificationPreferenceSerializer(
 #:
 #: The booleans themselves are deliberately NOT pinned to today's classification.
 #: Which rows are wired is runtime state that moves as dispatchers land
-#: (TODO(#3016)); baking ``comment_mention: true`` into the schema would turn the
+#:; baking ``comment_mention: true`` into the schema would turn the
 #: contract into a lie on the day the next dispatcher ships.
 #:
 #: ``propertyNames`` is JSON Schema and not OpenAPI 3.0 — see

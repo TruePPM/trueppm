@@ -82,6 +82,10 @@ _EVENT_TYPE_CATEGORY: dict[str, str] = {
     NotificationEventType.RISK_ESCALATED.value: CATEGORY_PROJECT,
     NotificationEventType.SPRINT_ACTIVATED.value: CATEGORY_PROJECT,
     NotificationEventType.SPRINT_CLOSED.value: CATEGORY_PROJECT,
+    NotificationEventType.TASK_OVERDUE.value: CATEGORY_TASKS,
+    NotificationEventType.TASK_STATUS_CHANGED.value: CATEGORY_PROJECT,
+    NotificationEventType.MILESTONE_REACHED.value: CATEGORY_PROJECT,
+    NotificationEventType.BUDGET_EXCEEDED.value: CATEGORY_PROJECT,
     NotificationEventType.PROGRAM_HEALTH_DIGEST.value: CATEGORY_DIGESTS,
     NotificationEventType.RESOURCE_OVERALLOCATION_DIGEST.value: CATEGORY_DIGESTS,
     # `project`, not a new category (#3645): both events are project/program

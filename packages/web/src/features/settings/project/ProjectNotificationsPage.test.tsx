@@ -118,14 +118,21 @@ describe('ProjectNotificationsPage', () => {
     expect(screen.queryByRole('switch', { name: /^sprint /i })).not.toBeInTheDocument();
     expect(screen.getByText('Task assigned to me')).toBeInTheDocument();
     expect(
-      screen.getByText(/for task assignments and risks, email sends nothing/i),
+      screen.getByText(/for every event except mentions, email sends nothing/i),
     ).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole('button', { name: /About the Notification routing options/i }),
     );
-    expect(screen.getByRole('dialog')).toHaveTextContent(/for task assignments and risks,/i);
-    expect(screen.getByRole('dialog')).not.toHaveTextContent(/risks and sprints/i);
+    expect(screen.getByRole('dialog')).toHaveTextContent(/for every event except mentions,/i);
     expect(document.body).not.toHaveTextContent(/sprint/i);
+  });
+
+  it('hides the card move row with Agile off and the budget row with Time & cost off', () => {
+    offAreas = new Set(['agile', 'time_cost']);
+    renderPage();
+    expect(screen.queryByText('Task moves to another column')).not.toBeInTheDocument();
+    expect(screen.queryByText('Budget threshold crossed')).not.toBeInTheDocument();
+    expect(screen.getByText('Milestone reached')).toBeInTheDocument();
   });
 
   it.each([false, true])(
@@ -141,7 +148,7 @@ describe('ProjectNotificationsPage', () => {
       renderPage();
       fireEvent.click(screen.getByRole('button', { name: /About the Quiet hours options/i }));
       expect(screen.getByRole('dialog')).toHaveTextContent(
-        /task assignment and risk email is not held back/i,
+        /email for the other events is not held back/i,
       );
       expect(document.body).not.toHaveTextContent(/sprint/i);
     },
@@ -228,7 +235,7 @@ describe('ProjectNotificationsPage', () => {
     expect(pause).toHaveClass('focus-visible:ring-2'); // shared Toggle (#4621)
     // Pause covers the events the matrix routes (mentions, assignments, risks, sprints), not every
     // notification: task.blocked still arrives on a paused project.
-    expect(screen.getByText(/stops mention, task-assignment, risk and sprint notifications/i)).toBeInTheDocument();
+    expect(screen.getByText(/stops the notifications in the rows below/i)).toBeInTheDocument();
     expect(screen.queryByText(/every notification/i)).not.toBeInTheDocument();
   });
 

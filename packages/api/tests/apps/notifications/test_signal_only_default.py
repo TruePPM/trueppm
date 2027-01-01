@@ -116,6 +116,10 @@ def test_seeded_rows_match_what_delivery_would_have_done(project: Project) -> No
         ("risk.escalated", "in_app"),
         ("sprint.activated", "in_app"),
         ("sprint.closed", "in_app"),
+        ("task.overdue", "in_app"),
+        ("task.status_changed", "in_app"),
+        ("milestone.reached", "in_app"),
+        ("budget.exceeded", "in_app"),
         ("sprint.scope_change_requested", "in_app"),
         ("sprint.commitment_at_risk", "in_app"),
     }
@@ -224,7 +228,15 @@ def test_django_admin_add_marks_the_account_and_edit_does_not() -> None:
     ) == {added.pk}
 
 
-_ROWS = ("risk_created", "sprint_start", "sprint_end")
+_ROWS = (
+    "risk_created",
+    "sprint_start",
+    "sprint_end",
+    "task_overdue",
+    "status_change",
+    "milestone_reached",
+    "budget_alert",
+)
 
 
 def _follow(user: object, project: Project) -> None:

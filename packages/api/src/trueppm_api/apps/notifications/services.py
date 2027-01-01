@@ -1359,6 +1359,14 @@ PROJECT_MATRIX_ROW_FOR_EVENT: dict[str, str] = {
     NotificationEventType.RISK_ESCALATED.value: ProjectNotificationEventType.RISK_CREATED.value,
     NotificationEventType.SPRINT_ACTIVATED.value: ProjectNotificationEventType.SPRINT_START.value,
     NotificationEventType.SPRINT_CLOSED.value: ProjectNotificationEventType.SPRINT_END.value,
+    NotificationEventType.TASK_OVERDUE.value: ProjectNotificationEventType.TASK_OVERDUE.value,
+    NotificationEventType.TASK_STATUS_CHANGED.value: (
+        ProjectNotificationEventType.STATUS_CHANGE.value
+    ),
+    NotificationEventType.MILESTONE_REACHED.value: (
+        ProjectNotificationEventType.MILESTONE_REACHED.value
+    ),
+    NotificationEventType.BUDGET_EXCEEDED.value: ProjectNotificationEventType.BUDGET_ALERT.value,
 }
 
 
@@ -1407,6 +1415,17 @@ def _build_project_matrix_gate(
         return _project_routes(pref, event_type=project_event, channel=channel)
 
     return _allows
+
+
+def project_opted_in(event_type: str, project_id: Any, user_ids: Sequence[int]) -> list[int]:
+    """Which of ``user_ids`` have the project row for ``event_type`` on in the app (#3016).
+
+    For a caller that rewrites an existing notice instead of creating one: the
+    fan-out gate only runs on creation, so without this a member who turned the row
+    off would keep having their old notice refreshed and marked unread.
+    """
+    gate = _build_project_matrix_gate(event_type, [(uid, project_id) for uid in user_ids])
+    return [uid for uid in user_ids if gate(uid, project_id, NotificationChannel.IN_APP.value)]
 
 
 def event_in_app_enabled(user_id: int | str, event_type: str) -> bool:

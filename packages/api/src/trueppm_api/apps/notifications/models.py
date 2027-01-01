@@ -202,6 +202,11 @@ class NotificationEventType(models.TextChoices):
     RISK_ESCALATED = "risk.escalated", "A risk's severity rose on a project I follow for risks"
     SPRINT_ACTIVATED = "sprint.activated", "A sprint started on a project I follow for sprints"
     SPRINT_CLOSED = "sprint.closed", "A sprint closed on a project I follow for sprints"
+    # #3016: project-matrix events, each opted into per project.
+    TASK_OVERDUE = "task.overdue", "A task assigned to me is overdue"
+    TASK_STATUS_CHANGED = "task.status_changed", "A card moved in a project I follow for moves"
+    MILESTONE_REACHED = "milestone.reached", "A milestone was reached on a project I follow"
+    BUDGET_EXCEEDED = "budget.exceeded", "A project I manage went over budget"
     # Scheduled digests (ADR-0663, #2407) — the first CLOCK-driven events in this
     # enum. Every other member fires from a domain event; these two fire from Beat
     # on the recipient's own weekly slot (UserNotificationSettings.digest_*), which
@@ -594,6 +599,14 @@ DEFAULT_PREFERENCES: list[tuple[str, str, bool]] = [
     (NotificationEventType.SPRINT_ACTIVATED, NotificationChannel.EMAIL, False),
     (NotificationEventType.SPRINT_CLOSED, NotificationChannel.IN_APP, True),
     (NotificationEventType.SPRINT_CLOSED, NotificationChannel.EMAIL, False),
+    (NotificationEventType.TASK_OVERDUE, NotificationChannel.IN_APP, True),
+    (NotificationEventType.TASK_OVERDUE, NotificationChannel.EMAIL, False),
+    (NotificationEventType.TASK_STATUS_CHANGED, NotificationChannel.IN_APP, True),
+    (NotificationEventType.TASK_STATUS_CHANGED, NotificationChannel.EMAIL, False),
+    (NotificationEventType.MILESTONE_REACHED, NotificationChannel.IN_APP, True),
+    (NotificationEventType.MILESTONE_REACHED, NotificationChannel.EMAIL, False),
+    (NotificationEventType.BUDGET_EXCEEDED, NotificationChannel.IN_APP, True),
+    (NotificationEventType.BUDGET_EXCEEDED, NotificationChannel.EMAIL, False),
     # ADR-0663 (#2407) — the scheduled digests are the ONLY rows in this table that
     # default OFF on both channels, and deliberately so. Every entry above fires
     # from something the user did or something that happened to their work, so an
@@ -663,6 +676,10 @@ PROJECT_OPT_IN_EVENTS: frozenset[str] = frozenset(
         NotificationEventType.RISK_ESCALATED,
         NotificationEventType.SPRINT_ACTIVATED,
         NotificationEventType.SPRINT_CLOSED,
+        NotificationEventType.TASK_OVERDUE,
+        NotificationEventType.TASK_STATUS_CHANGED,
+        NotificationEventType.MILESTONE_REACHED,
+        NotificationEventType.BUDGET_EXCEEDED,
     }
 )
 
@@ -752,31 +769,22 @@ PROJECT_NOTIFICATION_DISPATCHED_EVENTS: frozenset[str] = frozenset(
         ProjectNotificationEventType.RISK_CREATED.value,
         ProjectNotificationEventType.SPRINT_START.value,
         ProjectNotificationEventType.SPRINT_END.value,
-    }
-)
-
-#: Members that exist in the matrix but that **nothing dispatches** — the settings
-#: page renders them, and toggling one has no effect in either direction
-#: (TODO(#3016) wire the remaining dispatchers).
-#:
-#: They are kept rather than deleted because they are a stated product intent, and
-#: the API reports them in ``event_delivery`` as ``false`` so a client can say so
-#: instead of implying a delivery that never happens. Crucially they default **OFF** on
-#: every channel: eight events defaulting ON across in-app, email and Slack told an
-#: admin that eight kinds of notification were being delivered, which made turning
-#: one *off* the only action with any apparent meaning — and it had none either.
-#:
-#: This set and :data:`PROJECT_NOTIFICATION_DISPATCHED_EVENTS` must together cover
-#: the enum exactly; ``test_project_notification_dispatch_coverage`` enforces it, so
-#: a member cannot be added without someone deciding which side it is on.
-PROJECT_NOTIFICATION_UNDISPATCHED_EVENTS: frozenset[str] = frozenset(
-    {
         ProjectNotificationEventType.TASK_OVERDUE.value,
         ProjectNotificationEventType.STATUS_CHANGE.value,
         ProjectNotificationEventType.BUDGET_ALERT.value,
         ProjectNotificationEventType.MILESTONE_REACHED.value,
     }
 )
+
+#: Members that exist in the matrix but that **nothing dispatches**. Empty since
+#: #3016 wired the last rows. A new row with no dispatcher goes here, so that the
+#: API reports it in ``event_delivery`` as ``false`` instead of implying a delivery
+#: that never happens, and it must default **OFF** on every channel.
+#:
+#: This set and :data:`PROJECT_NOTIFICATION_DISPATCHED_EVENTS` must together cover
+#: the enum exactly; ``test_project_notification_dispatch_coverage`` enforces it, so
+#: a member cannot be added without someone deciding which side it is on.
+PROJECT_NOTIFICATION_UNDISPATCHED_EVENTS: frozenset[str] = frozenset()
 
 
 class ProjectNotificationChannel(models.TextChoices):
@@ -893,10 +901,7 @@ PROJECT_NOTIFICATION_DEFAULT_MATRIX: dict[str, dict[str, bool]] = {
     _T.RISK_CREATED: _all_off(),
     _T.SPRINT_START: _all_off(),
     _T.SPRINT_END: _all_off(),
-    # TODO(#3016): every row below is dispatched by nothing. They default OFF on
-    # every channel so the settings matrix does not promise a delivery that never
-    # comes; the API reports them in event_delivery as false so a client can label
-    # them. Flip a row back to True in the same change that wires its dispatcher.
+    # The rows below are opt-in and default OFF on every channel (#3016).
     _T.TASK_OVERDUE: _all_off(),
     _T.STATUS_CHANGE: _all_off(),
     _T.BUDGET_ALERT: _all_off(),
@@ -1365,3 +1370,39 @@ class WorkspaceEmailSettings(models.Model):
         from trueppm_api.apps.integrations.encryption import decrypt_secret
 
         return decrypt_secret(bytes(self.password_ciphertext))
+
+
+class NotificationEpisodeKind(models.TextChoices):
+    """Which swept condition a :class:`NotificationEpisode` records."""
+
+    TASK_OVERDUE = "task_overdue", "Task overdue"
+    BUDGET_EXCEEDED = "budget_exceeded", "Project over budget"
+
+
+class NotificationEpisode(models.Model):
+    """A swept condition that is true now and has already been handled (#3016).
+
+    The sweeps notify when a condition starts, not while it holds. The row is written
+    when the sweep first sees the condition, whether or not anyone was sent a notice,
+    and deleted when the sweep sees the condition has ended, which re-arms it. The
+    unique constraint makes two overlapping runs send once.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    kind = models.CharField(max_length=32, choices=NotificationEpisodeKind.choices)
+    #: The task for ``task_overdue``, the project for ``budget_exceeded``. Not a
+    #: foreign key because one column serves both; the sweep removes rows whose
+    #: subject is gone.
+    subject_id = models.UUIDField()
+    project = models.ForeignKey("projects.Project", on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["kind", "subject_id"], name="uniq_notification_episode_subject"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.kind} {self.subject_id}"

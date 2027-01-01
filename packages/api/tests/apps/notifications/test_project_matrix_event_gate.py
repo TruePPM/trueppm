@@ -38,6 +38,7 @@ from trueppm_api.apps.notifications.models import (
 from trueppm_api.apps.notifications.schema_migrations import (
     _project_notification_matrix_v1_to_v2,
     _project_notification_matrix_v2_to_v3,
+    _project_notification_matrix_v3_to_v4,
 )
 from trueppm_api.apps.notifications.services import (
     PROJECT_MATRIX_ROW_FOR_EVENT,
@@ -114,6 +115,10 @@ def test_the_map_is_exactly_the_wired_events() -> None:
         "risk.escalated": "risk_created",
         "sprint.activated": "sprint_start",
         "sprint.closed": "sprint_end",
+        "task.overdue": "task_overdue",
+        "task.status_changed": "status_change",
+        "milestone.reached": "milestone_reached",
+        "budget.exceeded": "budget_alert",
     }
 
 
@@ -333,7 +338,7 @@ def test_v2_to_v3_reads_the_untouched_pre_2904_opt_in_seeds_as_off() -> None:
     assert upgraded["risk_created"] == _ALL_OFF
     assert upgraded["sprint_start"] == _ALL_OFF
     assert upgraded["sprint_end"] == _ALL_OFF
-    # Still undispatched, so its stored cells send nothing and are left alone.
+    # Not one of the rows this step reads; v3 to v4 does.
     assert upgraded["budget_alert"] == _FULL_SEED
 
 
@@ -372,7 +377,7 @@ def test_a_deliberate_opt_out_after_3016_is_stamped_and_honored(project: Project
 
     assert response.status_code == 200
     pref = ProjectNotificationPreference.objects.get(project=project, user=dev)
-    assert pref.schema_version == 3
+    assert pref.schema_version == 4
     # Untouched cells were upgraded before the merge, so email is the v2 default.
     assert pref.matrix["task_assigned"]["email"] is True
     assert pref.matrix["task_assigned"]["in_app"] is False
@@ -491,3 +496,18 @@ def test_api_assignment_is_suppressed_when_the_project_row_is_off(
     _assign_through_api(project, assigner, dev, django_capture_on_commit_callbacks)
 
     assert _assigned_notices(dev) == 0
+
+
+def test_the_v4_step_reads_the_old_seed_of_the_last_rows_as_off() -> None:
+    seeds = {
+        "task_overdue": _FULL_SEED,
+        "status_change": {**_ALL_OFF, "in_app": True},
+        "budget_alert": _FULL_SEED,
+        "milestone_reached": _SPRINT_SEED,
+    }
+    upgraded = _project_notification_matrix_v3_to_v4(_default_matrix() | seeds)
+    assert all(upgraded[event] == _ALL_OFF for event in seeds)
+
+    edited = {**_FULL_SEED, "slack": False}
+    upgraded = _project_notification_matrix_v3_to_v4(_default_matrix() | {"budget_alert": edited})
+    assert upgraded["budget_alert"] == edited

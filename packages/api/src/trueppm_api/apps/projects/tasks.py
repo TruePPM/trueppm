@@ -2433,3 +2433,34 @@ from trueppm_api.apps.projects.template_tasks import (  # noqa: E402
 )
 
 __all__ = ["apply_template", "drain_template_apply_queue"]
+
+
+@idempotent_task(
+    lock_key_template="sweep_project_event_notices",
+    lock_ttl=600,
+    on_contention="skip",
+    soft_time_limit=280,
+    time_limit=300,
+    acks_late=True,
+    reject_on_worker_lost=True,
+    max_retries=0,
+    name="projects.sweep_project_event_notices",
+)
+def sweep_project_event_notices(self: object) -> None:
+    """Hourly: send the overdue and over-budget notices (#3016, ADR-1797).
+
+    No retry: each sweep is one transaction, and the next tick sees the same state.
+    """
+    from trueppm_api.apps.projects.project_event_sweeps import (
+        sweep_budget_alerts,
+        sweep_overdue_tasks,
+    )
+
+    # Separately, so a fault in costing cannot stop the overdue notices.
+    for sweep in (sweep_overdue_tasks, sweep_budget_alerts):
+        try:
+            logger.info("%s: %d notice(s)", sweep.__name__, sweep())
+        except SoftTimeLimitExceeded:
+            raise
+        except Exception:
+            logger.exception("%s failed", sweep.__name__)

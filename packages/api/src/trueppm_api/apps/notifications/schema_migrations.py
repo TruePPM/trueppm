@@ -134,7 +134,32 @@ def _project_notification_matrix_v2_to_v3(payload: Mapping[str, Any]) -> dict[st
     return upgraded
 
 
-register_surface(SURFACE_PROJECT_NOTIFICATION_MATRIX, current_version=3)
+#: What #522 seeded for the four rows #3016 wired last, a frozen snapshot.
+_PRE_2904_LAST_SEEDS: dict[str, dict[str, bool]] = {
+    "task_overdue": {"in_app": True, "email": True, "slack": True, "mobile_push": True},
+    "status_change": {"in_app": True, "email": False, "slack": False, "mobile_push": False},
+    "budget_alert": {"in_app": True, "email": True, "slack": True, "mobile_push": True},
+    "milestone_reached": {"in_app": True, "email": True, "slack": True, "mobile_push": False},
+}
+
+
+def _project_notification_matrix_v3_to_v4(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Read an untouched old seed of the last four rows as off (#3016).
+
+    The same rule, and the same cost, as v2 to v3: wiring an event must not send
+    notices to a member who never chose them.
+    """
+    upgraded: dict[str, Any] = {
+        evt: dict(chans) if isinstance(chans, dict) else chans for evt, chans in payload.items()
+    }
+    for event_type, seed in _PRE_2904_LAST_SEEDS.items():
+        if upgraded.get(event_type) == seed:
+            upgraded[event_type] = dict.fromkeys(seed, False)
+    return upgraded
+
+
+register_surface(SURFACE_PROJECT_NOTIFICATION_MATRIX, current_version=4)
 register_migration(SURFACE_PROJECT_NOTIFICATION_MATRIX, 0, _project_notification_matrix_v0_to_v1)
 register_migration(SURFACE_PROJECT_NOTIFICATION_MATRIX, 1, _project_notification_matrix_v1_to_v2)
 register_migration(SURFACE_PROJECT_NOTIFICATION_MATRIX, 2, _project_notification_matrix_v2_to_v3)
+register_migration(SURFACE_PROJECT_NOTIFICATION_MATRIX, 3, _project_notification_matrix_v3_to_v4)

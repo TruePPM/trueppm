@@ -54,6 +54,9 @@ export function areaForProjectView(view: string): WorkspaceCapabilityKey | null 
 export function areaForEvent(eventType: string): WorkspaceCapabilityKey | null {
   // `sprint.` names account preference rows; `sprint_` names project matrix rows.
   if (/^sprint[._]/.test(eventType) || eventType === 'task.moved_sprint') return 'agile';
+  // Card moves are board activity, and budget alerts are cost (ADR-1797).
+  if (eventType === 'status_change' || eventType === 'task.status_changed') return 'agile';
+  if (eventType === 'budget_alert' || eventType === 'budget.exceeded') return 'time_cost';
   if (eventType.startsWith('resource.') || eventType.startsWith('allocation.')) return 'resources';
   if (eventType.startsWith('timesheet.')) return 'time_cost';
   if (eventType.startsWith('agent.')) return 'agents';

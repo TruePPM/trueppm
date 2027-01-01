@@ -61,9 +61,9 @@ const FIXTURE_PREFERENCES = {
     sprint_start: { in_app: true, email: true, slack: true, mobile_push: false },
     sprint_end: { in_app: true, email: true, slack: true, mobile_push: false },
   },
-  // #2904 — the server reports which rows a dispatcher is actually wired for.
-  // Four are not; the matrix above is a user's STORED preferences, which
-  // may legitimately still hold ON values written before the defaults changed.
+  // #2904 — the server reports which rows a dispatcher is wired for. Today it
+  // reports every row as wired; four are mocked false so the marker for a row
+  // added ahead of its dispatcher stays covered.
   event_delivery: {
     task_assigned: true,
     task_overdue: false,

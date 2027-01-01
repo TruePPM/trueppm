@@ -262,6 +262,7 @@ describe('NotificationRow', () => {
     ['risk.escalated', '/projects/p1/risk'],
     ['sprint.activated', '/projects/p1/sprints'],
     ['sprint.closed', '/projects/p1/sprints'],
+    ['budget.exceeded', '/projects/p1/overview'],
   ])('opens the page a %s notice is about', (event_type, path) => {
     renderWithRouter(
       <NotificationRow notification={row({ event_type, subject: 'About it', task_id: null })} />,

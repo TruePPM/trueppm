@@ -876,6 +876,12 @@ CELERY_BEAT_SCHEDULE = {
         # state and lands a fresh nudge before the working day starts.
         "schedule": crontab(hour=5, minute=30),
     },
+    # Overdue and over-budget project notices (ADR-1797, #3016): hourly, because each
+    # project's "today" turns over in its own timezone.
+    "sweep-project-event-notices": {
+        "task": "projects.sweep_project_event_notices",
+        "schedule": crontab(minute=20),
+    },
     # Scheduled digests (ADR-0663, #2407): hourly sweep that sends each opted-in
     # user's weekly program-health / overallocation digest when the current hour
     # matches their own slot in their own timezone. Hourly (not weekly) because

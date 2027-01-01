@@ -15,10 +15,48 @@ from celery.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 from django.db.models.signals import post_save, pre_delete
 from django.dispatch import receiver
+from simple_history.models import HistoricalRecords
 
 from trueppm_api.apps.projects.signals import task_status_changed
 
 logger = logging.getLogger(__name__)
+
+
+@receiver(task_status_changed)
+def _notify_task_status_changed(
+    sender: Any,
+    task: Any,
+    old_status: str | None,
+    new_status: str,
+    **kwargs: Any,
+) -> None:
+    """Send the card-moved and milestone-reached notices (#3016, ADR-1797).
+
+    Only for a change made while serving a request, so there is an actor to leave
+    out. Background writes (the sprint close carryover, syncs run by a worker, seed
+    and management commands) send nothing. A new task is not a move, so creating or
+    importing tasks sends nothing either.
+    """
+    if old_status is None or task.is_deleted:
+        return
+    request = getattr(HistoricalRecords.context, "request", None)
+    if request is None:
+        return
+    from trueppm_api.apps.projects.seed.replay_ctx import is_seed_replay_active
+
+    if is_seed_replay_active():
+        return
+    from trueppm_api.apps.projects.models import TaskStatus
+    from trueppm_api.apps.projects.project_event_notices import (
+        notify_card_moved,
+        notify_milestone_reached,
+    )
+
+    user = getattr(request, "user", None)
+    actor = user if user is not None and user.is_authenticated else None
+    notify_card_moved(task, actor=actor)
+    if task.is_milestone and new_status == TaskStatus.COMPLETE:
+        notify_milestone_reached(task, actor=actor)
 
 
 @receiver(task_status_changed)

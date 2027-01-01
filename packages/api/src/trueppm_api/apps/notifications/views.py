@@ -649,7 +649,7 @@ class ProjectNotificationPreferenceView(IdempotencyMixin, APIView):
         # and toggling one had no effect in either direction. Reporting it as a
         # server fact lets a client label those rows instead of implying a
         # delivery that never happens — the alternative is every client
-        # hard-coding the same list and drifting from it (TODO(#3016)).
+        # hard-coding the same list and drifting from it.
         #
         # `channel_delivery` is the same fact one axis over (#3378): two of the four
         # columns have no delivery path at all. The web client was hard-coding

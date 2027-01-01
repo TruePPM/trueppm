@@ -39,7 +39,7 @@ User = get_user_model()
 
 
 def test_matrix_surface_registered_at_version_three() -> None:
-    assert sm.current_version(SURFACE_PROJECT_NOTIFICATION_MATRIX) == 3
+    assert sm.current_version(SURFACE_PROJECT_NOTIFICATION_MATRIX) == 4
 
 
 def test_matrix_v0_backfills_missing_event_and_channel() -> None:
@@ -53,8 +53,8 @@ def test_matrix_v0_backfills_missing_event_and_channel() -> None:
 
     result, version = sm.migrate_payload(SURFACE_PROJECT_NOTIFICATION_MATRIX, stale)
 
-    assert version == 3
-    assert result["schema_version"] == 3
+    assert version == 4
+    assert result["schema_version"] == 4
     # Existing value preserved
     assert (
         result[ProjectNotificationEventType.TASK_ASSIGNED.value][
@@ -82,11 +82,11 @@ def test_matrix_current_payload_unchanged() -> None:
     current[ProjectNotificationEventType.TASK_OVERDUE.value][
         ProjectNotificationChannel.EMAIL.value
     ] = False
-    current["schema_version"] = 3
+    current["schema_version"] = 4
 
     result, version = sm.migrate_payload(SURFACE_PROJECT_NOTIFICATION_MATRIX, current)
 
-    assert version == 3
+    assert version == 4
     assert result == current
 
 
@@ -136,7 +136,7 @@ def test_serializer_upgrades_stale_matrix_and_stamps_schema_version(
 
     data = ProjectNotificationPreferenceSerializer(row).data
 
-    assert data["schema_version"] == 3
+    assert data["schema_version"] == 4
     assert set(data["matrix"].keys()) == {c.value for c in ProjectNotificationEventType}
     # Existing value preserved
     assert (
@@ -177,5 +177,5 @@ def test_serializer_leaves_current_matrix_row_untouched(project: Project, alice:
 
     data = ProjectNotificationPreferenceSerializer(row).data
 
-    assert data["schema_version"] == 3
+    assert data["schema_version"] == 4
     assert data["matrix"] == custom

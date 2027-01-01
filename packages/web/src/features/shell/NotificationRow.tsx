@@ -120,6 +120,9 @@ export function NotificationRow({ notification, onNavigate }: Props) {
       // deep-link to it so the vote is one click from the inbox (the discovery
       // gap ADR-0104 Amendment B closes). Settings sections are anchors (web-rule 195).
       void navigate(`/projects/${notification.project}/settings#signal-privacy`);
+    } else if (isEvent && notification.event_type === 'budget.exceeded') {
+      // About the project's cost, which the overview shows (#3016).
+      void navigate(`/projects/${notification.project}/overview`);
     } else if (isEvent && notification.event_type.startsWith('risk.')) {
       // About the risk register, not a task (#3016).
       void navigate(`/projects/${notification.project}/risk`);
