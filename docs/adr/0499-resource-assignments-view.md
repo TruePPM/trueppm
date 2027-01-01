@@ -22,6 +22,11 @@
 > `IsWorkspaceAdminStrict`. Recorded in ADR-0034's #3600 amendment; nothing in this
 > ADR's own decision changes.
 
+> **Amended (2027-01-01, #3463).** The view is no longer read-only. ADR-1500 decisions 17
+> to 20 add one allocation change across selected rows. It is a separate route that needs
+> Scheduler or above on every project touched: the gate on this read grants no write. The
+> projection, its gate, and the rule that it shows no utilization score or rollup stand.
+
 ## Status
 Accepted
 

@@ -16,6 +16,7 @@ documentedFor: "0.5"
 | DELETE | `/api/v1/resources/{id}/` | Soft-delete (deactivate) — also removes the resource from every project roster; **workspace Admin only from 0.4** |
 | POST | `/api/v1/resources/{id}/restore/` | Reactivate a deactivated resource, restoring the roster rows the deactivation removed — **no body**; `400` if it is not deactivated; **workspace Admin only from 0.4** |
 | GET | `/api/v1/resources/{id}/assignments/` | Cross-project task assignments for one resource — **workspace Admin only from 0.4** |
+| POST | `/api/v1/resources/{id}/assignments/units/` | Set one allocation on several of the resource's assignments: **Resource Manager or above on every project touched** (ships in 0.5). See [Change several assignments at once](#change-several-assignments-at-once) |
 | POST | `/api/v1/resources/{id}/rate/` | Preview (`dry_run: true`, the default) or save (`dry_run: false`) the resource's hourly `cost_rate`; both return the same re-cost, with the resource's `total_hours`, `total_delta` and `missing_rate_count_after`. The per-project `projects` rows are returned to a workspace Admin only — **workspace Admin or a [Rate editor](/features/cost-model/#rate-editors), signed-in session only** (an API token gets `403`). See [Cost model](/features/cost-model/#changing-a-rate) |
 | POST | `/api/v1/resources/{id}/link-user/` | Link the resource to a user account, with a body of `{"user": <user id>}`; returns the resource. `400` if the user does not exist, is inactive, or is a deactivated workspace member; `409` (`code: "user_already_linked"`) if that user already has a linked resource, live or deactivated, naming it. An unchanged link is a no-op. **Workspace Admin, signed-in session only** (an API token gets `403`: the link makes that account the assignee of every task on the resource); audited as `resource_user_linked` (ships in 0.5) |
 | DELETE | `/api/v1/resources/{id}/link-user/` | Unlink the resource from its user account — **no body**; returns the resource; a no-op on an unlinked resource. Reaches a deactivated resource too, so its link can be cleared. **Workspace Admin** (a full-scope API token may unlink); audited as `resource_user_unlinked` (ships in 0.5) |
@@ -278,7 +279,7 @@ that the base Directory read deliberately withholds — from 0.4 it requires the
 **workspace Admin** role; every other caller, project
 admins included, receives `403 Forbidden`. For the membership-scoped view of one
 person's assignments, use `GET /api/v1/task-resources/?resource=<id>`, which needs
-no elevated role. It is a read-only projection: no utilization score, no
+no elevated role. It carries no utilization score, no
 overallocation flag, and no cross-program rollup. Each row carries:
 
 | Field | Type | Description |
@@ -291,6 +292,7 @@ overallocation flag, and no cross-program rollup. Each row carries:
 | `status` | string | Task status |
 | `percent_complete` | number | Task completion percentage |
 | `units` | decimal | Allocated fraction of the resource's capacity (`0.5` = 50%) |
+| `can_edit_units` | boolean | Ships in 0.5. Whether you may change this assignment: Resource Manager or above on its project, and the project is not archived |
 
 ## Task-resource assignments
 
@@ -590,6 +592,38 @@ read-only agent token is refused, including for a dry run, and uses the read bel
 `share_start`, `share_end` and the `overage_*` fields are read-only on
 `/api/v1/project-resources/`. The `overage_*` values are returned only to the
 Resource Manager role or above and to the booked person; others read them empty.
+
+### Change several assignments at once
+
+`POST /api/v1/resources/{id}/assignments/units/` ships in 0.5. It will set one allocation on
+up to 50 of a person's assignments, in any number of projects, and save all of them or none.
+With `?dry_run=1` it returns the same answer and writes nothing.
+
+```json
+{
+  "assignments": ["<assignment id>", "<assignment id>"],
+  "units": "0.50",
+  "accept_overages": [{ "project": "<project id>", "reason": "Launch week" }]
+}
+```
+
+It needs **Resource Manager or above on every project** in the selection, as changing each
+assignment alone does. The workspace Admin role that reads the list is not enough. A read-only
+agent token is refused, and the request honors `Idempotency-Key`.
+
+A `200` returns `dry_run`, `saved`, `changed` and `projects[]`. Each project has `changing` (how
+many of its rows differ from `units`), `fits`, `not_judged_reasons` and `verdict`. The load is
+judged with the whole selection applied. `fits` is `false` when a raised assignment there breaks
+a week, and `verdict` then describes the week that breaks first, with `this_change` standing for
+all of that project's part and `resolutions` null. `fits` is `null` when some could not be
+judged, for the reasons listed [below](#assignment-check); those are saved all the same.
+
+| Status | Meaning |
+|---|---|
+| `409` `allocation_over_ceiling` | A project's part breaks the ceiling and has no entry in `accept_overages`; body carries `projects`; nothing saved |
+| `503` `allocation_check_unavailable` | The check could not complete; nothing saved |
+| `400` | Invalid body, or an id that is not this person's assignment on a project you are on |
+| `403` | Below Resource Manager on one of the projects, or one is archived |
 
 ### Assignment check
 

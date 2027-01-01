@@ -682,6 +682,7 @@
 ----+++  POST api/v1/projects/<uuid:project_pk>/mention-groups/<uuid:pk>/remove-member/::remove_member
 --+++++  POST api/v1/projects/<uuid:project_pk>/mention-groups/<uuid:pk>/unmute/::unmute
 -++++++  POST api/v1/projects/import/msproject/::post
+-++++++  POST api/v1/resources/<uuid:pk>/assignments/units/::post
 -++++++  POST api/v1/retro-items/<pk>/convert-to-action/::convert_to_action
 -++++++  POST api/v1/scope-changes/<pk>/accept/::accept
 -++++++  POST api/v1/scope-changes/<pk>/reject/::reject

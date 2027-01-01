@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -6,12 +6,19 @@ import { WORKSPACE_ADMIN_ROLE } from '@/hooks/useIsWorkspaceAdmin';
 import { useResourceAssignments } from '@/hooks/useResourceAssignments';
 import type { ResourceAssignment } from '@/hooks/useResourceAssignments';
 import { StatusPill, STATUS_LABEL } from '@/features/grid/ui';
+import { Button } from '@/components/Button';
+import { PAGE_BUTTON } from '@/components/page2/classes';
+import { BulkUnitsForm } from './BulkUnitsForm';
 import { groupAssignmentsByProject } from './groupAssignmentsByProject';
+
+interface SectionProps {
+  resourceId: string;
+  personName: string;
+}
 
 /**
  * "Assignments" section of the org catalog ResourceDetailPanel (#2047, ADR-0499):
- * what is this person working on, across every project. Read-only projection of an
- * endpoint gated on `IsWorkspaceAdminStrict` — the stored workspace ADMIN role
+ * what is this person working on, across every project. The read is gated on `IsWorkspaceAdminStrict` — the stored workspace ADMIN role
  * (#3569 raised it from `IsOrgAdmin`, which any account self-granted by creating a
  * project).
  *
@@ -27,8 +34,11 @@ import { groupAssignmentsByProject } from './groupAssignmentsByProject';
  *  2. a 403 backstop — the server gate stays authoritative, so a refusal renders
  *     nothing rather than an error (a stale `/auth/me` or a role revoked mid-session
  *     both land here). Any *other* error shows an inline alert + retry.
+ *
+ * Reading the list grants no write. "Edit allocations" (#3463) offers a checkbox only on
+ * the rows the server marks `can_edit_units`, and the save checks each project again.
  */
-export function ResourceAssignmentsSection({ resourceId }: { resourceId: string }) {
+export function ResourceAssignmentsSection({ resourceId, personName }: SectionProps) {
   const { user } = useCurrentUser();
   // Fail closed: a missing/loading `/auth/me` payload has no workspace_role, and -1
   // keeps the section hidden rather than firing a request that would 403.
@@ -36,10 +46,13 @@ export function ResourceAssignmentsSection({ resourceId }: { resourceId: string 
   // Gate the whole data component so the hook only runs for workspace admins (nobody
   // else issues the request). Hooks can't be conditional, hence the split.
   if (!canView) return null;
-  return <AssignmentsSectionInner resourceId={resourceId} />;
+  // Keyed, so a selection never carries over to the next person opened.
+  return (
+    <AssignmentsSectionInner key={resourceId} resourceId={resourceId} personName={personName} />
+  );
 }
 
-function AssignmentsSectionInner({ resourceId }: { resourceId: string }) {
+function AssignmentsSectionInner({ resourceId, personName }: SectionProps) {
   const headingId = useId();
   const { data, isLoading, isError, error, refetch } = useResourceAssignments(resourceId);
 
@@ -80,13 +93,46 @@ function AssignmentsSectionInner({ resourceId }: { resourceId: string }) {
         if (!data || data.length === 0) {
           return <p className="text-xs text-neutral-text-secondary">No current assignments.</p>;
         }
-        return <AssignmentsList assignments={data} />;
+        return (
+          <AssignmentsList assignments={data} resourceId={resourceId} personName={personName} />
+        );
       })()}
     </section>
   );
 }
 
-function AssignmentsList({ assignments }: { assignments: ResourceAssignment[] }) {
+function AssignmentsList({
+  assignments,
+  resourceId,
+  personName,
+}: SectionProps & { assignments: ResourceAssignment[] }) {
+  const [editing, setEditing] = useState(false);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [savedText, setSavedText] = useState('');
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
+  // The form that held focus is gone once editing ends.
+  useEffect(() => {
+    if (wasEditing.current && !editing) editButtonRef.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
+
+  const editable = assignments.filter((a) => a.canEditUnits);
+
+  function toggle(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
+  function stopEditing(saved = '') {
+    setEditing(false);
+    setSelected(new Set());
+    setSavedText(saved);
+  }
+
   const groups = groupAssignmentsByProject(assignments);
   // Neutral cross-project counts only — no units total, no utilization score
   // (that's the Enterprise line, ADR-0499). "N tasks across M projects" is a fact.
@@ -98,6 +144,38 @@ function AssignmentsList({ assignments }: { assignments: ResourceAssignment[] })
       <p className="text-xs text-neutral-text-secondary">
         {taskCount} {taskCount === 1 ? 'task' : 'tasks'} across {projectCount}{' '}
         {projectCount === 1 ? 'project' : 'projects'}
+      </p>
+
+      {editing ? (
+        <BulkUnitsForm
+          resourceId={resourceId}
+          personName={personName}
+          editable={editable}
+          // A row can leave the list, or stop being editable, while it is selected.
+          selected={editable.filter((a) => selected.has(a.id))}
+          someReadOnly={editable.length < assignments.length}
+          onSelect={(ids) => setSelected(new Set(ids))}
+          onCancel={() => stopEditing()}
+          onSaved={stopEditing}
+        />
+      ) : (
+        editable.length > 0 && (
+          <Button
+            ref={editButtonRef}
+            variant="secondary"
+            size="sm"
+            className={PAGE_BUTTON}
+            onClick={() => {
+              setSavedText('');
+              setEditing(true);
+            }}
+          >
+            Edit allocations
+          </Button>
+        )
+      )}
+      <p role="status" className={savedText ? 'text-xs text-neutral-text-secondary' : 'sr-only'}>
+        {savedText}
       </p>
 
       {groups.map((group) => (
@@ -118,7 +196,13 @@ function AssignmentsList({ assignments }: { assignments: ResourceAssignment[] })
               semantics and is pruned by Chromium — rule 760). */}
           <ul aria-label={group.projectName} className="mt-1 space-y-1">
             {group.assignments.map((a) => (
-              <AssignmentRow key={a.id} assignment={a} />
+              <AssignmentRow
+                key={a.id}
+                assignment={a}
+                selecting={editing}
+                selected={selected.has(a.id)}
+                onToggle={toggle}
+              />
             ))}
           </ul>
         </div>
@@ -127,7 +211,14 @@ function AssignmentsList({ assignments }: { assignments: ResourceAssignment[] })
   );
 }
 
-function AssignmentRow({ assignment: a }: { assignment: ResourceAssignment }) {
+interface AssignmentRowProps {
+  assignment: ResourceAssignment;
+  selecting: boolean;
+  selected: boolean;
+  onToggle: (id: string) => void;
+}
+
+function AssignmentRow({ assignment: a, selecting, selected, onToggle }: AssignmentRowProps) {
   const pct = Math.round(a.percentComplete);
   const done = a.status === 'COMPLETE';
   // Task name alone is ambiguous across projects, so the accessible name carries
@@ -135,11 +226,25 @@ function AssignmentRow({ assignment: a }: { assignment: ResourceAssignment }) {
   // numeric spans below are aria-hidden to avoid a double read).
   const label = `${a.taskName}, ${a.projectName}, ${STATUS_LABEL[a.status] ?? a.status}, ${pct}% complete, ${a.units} allocation units`;
   return (
-    <li>
+    <li className="flex items-start">
+      {selecting &&
+        (a.canEditUnits ? (
+          <label className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center md:h-9 md:w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11">
+            <input
+              type="checkbox"
+              checked={selected}
+              onChange={() => onToggle(a.id)}
+              aria-label={`Select ${a.taskName}, ${a.projectName}`}
+              className="h-4 w-4 accent-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+            />
+          </label>
+        ) : (
+          <span className="w-11 shrink-0 md:w-9 [@media(pointer:coarse)]:w-11" aria-hidden="true" />
+        ))}
       <Link
         to={`/projects/${a.projectId}/schedule?task=${a.taskId}`}
         aria-label={label}
-        className="block rounded-card px-1 py-1.5 hover:bg-neutral-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
+        className="block min-w-0 flex-1 rounded-card px-1 py-1.5 hover:bg-neutral-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1"
       >
         <span
           className={`block text-xs truncate ${done ? 'line-through text-neutral-text-secondary' : 'text-neutral-text-primary'}`}

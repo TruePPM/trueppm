@@ -13,12 +13,21 @@ import { fmtUtcMedium, fmtUtcRange } from '@/lib/formatUtcDate';
 /** The server's bound on the stored reason. */
 const REASON_MAX = 500;
 
+/** `bulk` is one allocation set on several assignments at once. */
+export type AllocationChange = 'booking' | 'assignment' | 'bulk';
+
+const CHANGE_NOUN: Record<AllocationChange, string> = {
+  booking: 'booking',
+  assignment: 'assignment',
+  bulk: 'change',
+};
+
 export interface AllocationVerdictPanelProps {
   /** The server's verdict. The panel renders nothing when it fits. */
   verdict: AllocationVerdict;
   personName: string;
   /** What is being judged; only the wording changes. */
-  change: 'booking' | 'assignment';
+  change: AllocationChange;
   /** Save over the ceiling. Called only with a non-empty, trimmed reason. */
   onAccept: (reason: string) => void;
   /** Take the shorter window. Leave out where the caller cannot change dates. */
@@ -31,12 +40,13 @@ export interface AllocationVerdictPanelProps {
   busy?: boolean;
 }
 
-function contributionLabel(line: AllocationContribution, change: 'booking' | 'assignment'): string {
+function contributionLabel(line: AllocationContribution, change: AllocationChange): string {
   switch (line.kind) {
     case 'this_change':
       // A booking holds the whole project's draw, so its line can exceed the booked share
       // when the person's tasks here already come to more.
-      return change === 'booking' ? 'This project, with this booking' : 'This assignment';
+      if (change === 'booking') return 'This project, with this booking';
+      return change === 'bulk' ? 'Selected work on this project' : 'This assignment';
     case 'this_project':
       return 'Other work on this project';
     case 'other_project':
@@ -147,8 +157,8 @@ export function AllocationVerdictPanel({
         </h3>
         <p className="text-sm text-p1-text-1">
           {week.load_pct === null
-            ? `This ${change} takes ${personName} over a ceiling of ${week.ceiling_pct}%. The total is withheld because it includes work on projects whose load you can't read.`
-            : `This ${change} takes ${personName} to ${week.load_pct}% against a ceiling of ${week.ceiling_pct}%.`}
+            ? `This ${CHANGE_NOUN[change]} takes ${personName} over a ceiling of ${week.ceiling_pct}%. The total is withheld because it includes work on projects whose load you can't read.`
+            : `This ${CHANGE_NOUN[change]} takes ${personName} to ${week.load_pct}% against a ceiling of ${week.ceiling_pct}%.`}
           {week.current_load_pct !== null && ` Without it, that week is at ${week.current_load_pct}%.`}
         </p>
       </div>
@@ -233,7 +243,7 @@ export function AllocationVerdictPanel({
           {resolutions && (
             <span className="text-xs text-p1-text-2">
               {peakText(resolutions.accept.peak_pct, resolutions.accept.peak_reason)}. The reason is
-              kept with the {change}.
+              kept with the {CHANGE_NOUN[change]}.
             </span>
           )}
         </div>

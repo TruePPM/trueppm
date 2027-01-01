@@ -414,13 +414,20 @@ WINDOW_TOO_LONG = "window_too_long"
 NOT_JUDGED_REASONS = [NOT_ON_YOUR_ROSTER, NO_UPCOMING_DATES, NOT_COUNTED, WINDOW_TOO_LONG]
 
 
-def _assignment_window(task: Task) -> tuple[datetime.date, datetime.date] | str:
+def _assignment_window(
+    task: Task, *, committed: bool | None = None
+) -> tuple[datetime.date, datetime.date] | str:
     """The days an assignment to ``task`` would load, or why it loads none that count.
+
+    Pass ``committed`` (whether ``Task.committed`` holds the task) when asking about
+    several tasks, so that it is read once.
 
     The same dates and the same exclusions the load read applies to a stored assignment.
     Days already past are left out: warning about a week that is over helps nobody.
     """
-    if task.status == TaskStatus.COMPLETE or not Task.committed.filter(pk=task.pk).exists():
+    if committed is None:
+        committed = Task.committed.filter(pk=task.pk).exists()
+    if task.status == TaskStatus.COMPLETE or not committed:
         return NOT_COUNTED
     start, end = task.scheduled_start or task.early_start, task.early_finish
     today = timezone.localdate()

@@ -46,6 +46,7 @@ function rows(over: Partial<ResourceAssignment>[]): ResourceAssignment[] {
     status: 'NOT_STARTED',
     percentComplete: 0,
     units: 1,
+    canEditUnits: true,
     ...o,
   }));
 }
@@ -66,7 +67,7 @@ describe('ResourceAssignmentsSection (#2047)', () => {
       user: { workspace_role: 100, can_access_admin_settings: true },
     });
     const { container } = renderWithProvidersAndRouter(
-      <ResourceAssignmentsSection resourceId="r1" />,
+      <ResourceAssignmentsSection resourceId="r1" personName="Dana" />,
     );
     expect(container).toBeEmptyDOMElement();
     expect(mockUseResourceAssignments).not.toHaveBeenCalled();
@@ -79,7 +80,7 @@ describe('ResourceAssignmentsSection (#2047)', () => {
     // 403 rather than merely usually.
     mockUseCurrentUser.mockReturnValue({ user: { workspace_role: 100 } });
     const { container } = renderWithProvidersAndRouter(
-      <ResourceAssignmentsSection resourceId="r1" />,
+      <ResourceAssignmentsSection resourceId="r1" personName="Dana" />,
     );
     expect(container).toBeEmptyDOMElement();
     expect(mockUseResourceAssignments).not.toHaveBeenCalled();
@@ -97,7 +98,7 @@ describe('ResourceAssignmentsSection (#2047)', () => {
         ]),
       }),
     );
-    renderWithProvidersAndRouter(<ResourceAssignmentsSection resourceId="r1" />);
+    renderWithProvidersAndRouter(<ResourceAssignmentsSection resourceId="r1" personName="Dana" />);
 
     expect(screen.getByText('Assignments')).toBeInTheDocument();
     expect(screen.getByText('2 tasks across 2 projects')).toBeInTheDocument();
@@ -120,7 +121,7 @@ describe('ResourceAssignmentsSection (#2047)', () => {
     mockUseResourceAssignments.mockReturnValue(
       query({ data: rows([{ taskName: 'Build', status: 'COMPLETE' }]) }),
     );
-    renderWithProvidersAndRouter(<ResourceAssignmentsSection resourceId="r1" />);
+    renderWithProvidersAndRouter(<ResourceAssignmentsSection resourceId="r1" personName="Dana" />);
 
     const title = screen.getByTitle('Build');
     expect(title.className).toContain('line-through');
@@ -131,7 +132,7 @@ describe('ResourceAssignmentsSection (#2047)', () => {
   it('shows an empty state for an admin with no assignments', () => {
     mockUseCurrentUser.mockReturnValue({ user: { workspace_role: 300 } });
     mockUseResourceAssignments.mockReturnValue(query({ data: [] }));
-    renderWithProvidersAndRouter(<ResourceAssignmentsSection resourceId="r1" />);
+    renderWithProvidersAndRouter(<ResourceAssignmentsSection resourceId="r1" personName="Dana" />);
     expect(screen.getByText('No current assignments.')).toBeInTheDocument();
   });
 
@@ -144,7 +145,7 @@ describe('ResourceAssignmentsSection (#2047)', () => {
       }),
     );
     const { container } = renderWithProvidersAndRouter(
-      <ResourceAssignmentsSection resourceId="r1" />,
+      <ResourceAssignmentsSection resourceId="r1" personName="Dana" />,
     );
     expect(container).toBeEmptyDOMElement();
   });
@@ -154,7 +155,7 @@ describe('ResourceAssignmentsSection (#2047)', () => {
     mockUseResourceAssignments.mockReturnValue(
       query({ isError: true, error: { isAxiosError: true, response: { status: 500 } } }),
     );
-    renderWithProvidersAndRouter(<ResourceAssignmentsSection resourceId="r1" />);
+    renderWithProvidersAndRouter(<ResourceAssignmentsSection resourceId="r1" personName="Dana" />);
     expect(screen.getByRole('alert')).toHaveTextContent(/Couldn.t load assignments/);
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
   });

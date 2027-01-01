@@ -5,7 +5,8 @@
 Accepted (2026-11-25), #4806. Amended 2026-12-21 (#5146): decision 9 gives agent tokens a
 read. Amended 2026-12-24 (#5327, #330): decisions 10 to 12 add a roster read and judge a
 task assignment. Amended 2027-01-01 (#5669): decision 8 is replaced by decisions 13 to 16,
-which count bookings in People load and the hire what-if.
+which count bookings in People load and the hire what-if. Amended 2027-01-01 (#3463):
+decisions 17 to 20 judge and save one allocation on several assignments.
 
 ## Context
 
@@ -165,6 +166,53 @@ The Pass 3 design checks an allocation before it is saved and assumes
   Read-only. People load stays closed to `mcp:read` tokens, and the definitions that agents
   do read (utilization, the allocation check) say what they count.
 - **threat-model:** n/a. No reader sees load on a project they could not already read.
+
+17. **One allocation is set on several of a person's assignments at
+    `POST /api/v1/resources/{id}/assignments/units/`** (#3463), with the dry run of
+    decision 2. It saves every selected row or none. *Alternative, not taken:* saving row
+    by row and reporting each. The check answers for the selection, so a partial save
+    would leave a load no answer described, and a raise could land without the cut that
+    made room for it. One request takes at most 50 rows.
+18. **The selection is judged whole.** Each raised assignment is judged over its own
+    task's days by the function of decision 3, with every other selected row at its new
+    units after the change and its stored units before it. Two raises that each fit alone
+    are refused together; a raise covered by a cut in the same save is not. Lowered rows
+    are not judged: a day the selection raises always has a raised row on it. The answer
+    is one entry per project, with the verdict of the week that breaks first there.
+    `resolutions` is null, because units have no dates to move. Judging one row at a time
+    from the browser would miss both cases.
+19. **Each breaking project needs its own reason**, sent as `accept_overages`. The reason
+    goes on the activity of that project's raised tasks, where only that project's readers
+    see it. This route always judges: it has no older clients to keep working, unlike
+    decision 12. Rows that cannot be judged are saved and named, as there.
+20. **The write needs what the single edit needs, on every project selected**: Scheduler or
+    above, not archived. An id outside the caller's projects gets the same `400` as one
+    that does not exist. Workspace Admin opens the cross-project list (ADR-0499) and grants
+    no write, so the list says per row whether the caller may change it (`can_edit_units`).
+    Agent tokens are refused. Each project gets one board event, naming only its own rows.
+
+### Interface for decisions 17 to 20
+
+- **Where.** The Assignments section of a person's Directory card, in an edit mode entered
+  by **Edit allocations**. The list stays a reading list until then, and selecting a row
+  moves nothing on the page.
+- **Rows.** A checkbox on each row the caller may change; none on the others, with one line
+  saying why. Its target is 44px on a phone or a touch screen.
+- **Check.** Runs when the selection and number settle. A status line says what was found;
+  a break opens the verdict panel used everywhere else (a sheet on a phone), one project at
+  a time, and focus moves to the next project's name after each reason.
+- **States.** Nothing selected, checking, clear, already at that allocation, not checked and
+  why, over the ceiling, check failed (held, with a retry), save failed (held), saved.
+- **No total, score or color** of the person's load: the figures are the verdict's own.
+
+### Gates for decisions 17 to 20
+
+- **enterprise-check:** OSS. One person's own assignments on projects the caller already
+  staffs. No rollup across programs, no score.
+- **ai-review:** the per-row permission and the per-project verdict are server fields; the
+  refusal is structured; the reason is kept where the single edit keeps it. Agents keep the
+  read of decision 9.
+- **threat-model:** n/a. No reader or writer gains a project they could not already write.
 
 ## Consequences
 

@@ -1760,6 +1760,27 @@ export interface AllocationVerdict {
   definitions: Record<string, string>;
 }
 
+/** One project's part of `POST /resources/{id}/assignments/units/`. */
+export interface BulkUnitsProject {
+  project: string;
+  project_name: string;
+  /** Selected assignments here whose allocation differs from the new one. */
+  changing: number;
+  /** Null when nothing is known to break and some could not be judged. Not "fits". */
+  fits: boolean | null;
+  not_judged_reasons: AssignmentNotJudgedReason[];
+  /** Null unless a week breaks. Its `resolutions` is null: units have no dates to move. */
+  verdict: AllocationVerdict | null;
+}
+
+/** 200 body of the bulk allocation change, for the dry run and the save. */
+export interface BulkUnitsResult {
+  dry_run: boolean;
+  saved: boolean;
+  changed: number;
+  projects: BulkUnitsProject[];
+}
+
 /** Body of POST /allocations/ (`?dry_run=1` to check only). `share_pct: 0` removes it. */
 export interface AllocationRequest {
   project: string;

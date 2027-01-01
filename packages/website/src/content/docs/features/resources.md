@@ -285,9 +285,7 @@ allocation view, so you can drill from the Directory straight into the work.
 
 Every row shows the task's status, percent complete, and the resource's allocation
 on that task (the raw `units` fraction of their capacity). A neutral summary — for
-example *"3 tasks across 2 projects"* — sits at the top. The view is **read-only**:
-it projects the assignments that already exist and lets you read the load yourself.
-It does **not** compute a utilization score, flag overallocation, or roll up across
+example *"3 tasks across 2 projects"* — sits at the top. The view does **not** compute a utilization score, flag overallocation, or roll up across
 programs — cross-program resource leveling and portfolio heat maps remain part of
 the Enterprise edition.
 
@@ -298,6 +296,32 @@ still sees the rest of the resource card
 project in the installation, and a project-level role does not carry that far: any
 account can create a project and become its Owner, so a project role cannot stand in
 for installation-wide authority.
+
+### Change several allocations at once
+
+:::note[Ships in 0.5]
+Editing from the Assignments section ships in 0.5. In 0.4 the list is read-only, and each
+allocation is changed on its own task.
+:::
+
+From 0.5 you will be able to give several of a person's assignments the same allocation in
+one save, across projects:
+
+1. Open the person's card in the Directory and select **Edit allocations**.
+2. Select the assignments, or use **Select all**, and enter the new allocation as a percent
+   (1 to 200).
+3. Select **Save**. Every selected assignment changes, or none does.
+
+Only rows on projects where you hold the **Resource Manager** role or above will have a
+checkbox. Seeing the list as a workspace Admin does not let you change work on a project you
+don't staff, and archived projects stay as they are.
+
+Before you can save, the person's load is checked with the whole selection counted, so two
+increases that each fit alone are still caught when they don't fit together. If the change
+takes the person over their ceiling, you will see the
+[same warning as for a single assignment](#checking-load-as-you-assign) for each
+project it breaks on, one after the other. Each needs its own reason, which is kept in the
+activity of that project's tasks. Up to 50 assignments can change at once.
 
 To see what someone is working on **within the projects you are a member of**, read
 `GET /api/v1/task-resources/?resource=<id>`, which is scoped to your own

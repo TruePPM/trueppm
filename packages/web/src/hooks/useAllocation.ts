@@ -19,7 +19,7 @@ export type AllocationProposal = Pick<
 >;
 
 /** Long enough that holding the stepper asks once, short enough to feel immediate. */
-const CHECK_DELAY_MS = 350;
+export const CHECK_DELAY_MS = 350;
 
 /**
  * Every rostered person's booking, ceiling, fullest week and visible shares:
@@ -48,7 +48,7 @@ export function allocationCheckKey(p: AllocationProposal) {
 }
 
 /** Turns true once `id` has stopped changing for `delayMs`. */
-function useSettled(id: string | null, delayMs: number): boolean {
+export function useSettled(id: string | null, delayMs: number): boolean {
   const [settledId, setSettledId] = useState<string | null>(null);
   useEffect(() => {
     if (id === null) return undefined;

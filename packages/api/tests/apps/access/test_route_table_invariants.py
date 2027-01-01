@@ -1087,6 +1087,7 @@ def _archived_enforcement_path(
 ARCHIVED_BODY_ENTRIES: frozenset[str] = frozenset(
     {
         "api/v1/allocations/::post",
+        "api/v1/resources/<pk>/assignments/units/::post",
         "api/v1/^project-resources/$::create",
         "api/v1/^task-resources/$::create",
         # ADR-1464: many projects in one body, each judged alone. An archived one is

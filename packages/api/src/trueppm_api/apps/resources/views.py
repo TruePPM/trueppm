@@ -56,6 +56,7 @@ from trueppm_api.apps.resources.allocation_views import (
     AssignmentOverCeiling,
     hold_or_accept,
 )
+from trueppm_api.apps.resources.bulk_units import editable_projects
 from trueppm_api.apps.resources.capacity import (
     BaselineAccess,
     baseline_access,
@@ -1820,6 +1821,9 @@ class ResourceViewSet(
             .order_by("task__project__name", "task__name", "pk")
         )
 
+        # One query for the caller's own write access, whatever the number of rows.
+        context = {**self.get_serializer_context(), "editable_projects": editable_projects(request)}
+
         # Use the paginator directly rather than self.paginate_queryset(): the
         # latter is typed to the viewset's Resource model, but this action returns
         # TaskResource rows. The set is intrinsically bounded (one person's
@@ -1828,9 +1832,9 @@ class ResourceViewSet(
         if paginator is not None:
             page = paginator.paginate_queryset(assignments_qs, request, view=self)
             if page is not None:
-                serializer = ResourceAssignmentSerializer(page, many=True)
+                serializer = ResourceAssignmentSerializer(page, many=True, context=context)
                 return paginator.get_paginated_response(serializer.data)
-        serializer = ResourceAssignmentSerializer(assignments_qs, many=True)
+        serializer = ResourceAssignmentSerializer(assignments_qs, many=True, context=context)
         return Response(serializer.data)
 
     def list(self, request: Request, *args: object, **kwargs: object) -> Response:

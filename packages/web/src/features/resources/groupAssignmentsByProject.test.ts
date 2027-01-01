@@ -12,6 +12,7 @@ function a(over: Partial<ResourceAssignment>): ResourceAssignment {
     status: 'NOT_STARTED',
     percentComplete: 0,
     units: 1,
+    canEditUnits: true,
     ...over,
   };
 }
