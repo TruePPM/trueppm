@@ -15245,6 +15245,9 @@ class VelocitySprintEntrySerializer(serializers.Serializer[dict[str, Any]]):
 
     id = serializers.UUIDField()
     name = serializers.CharField()
+    qualified_id = serializers.CharField(
+        required=False, help_text="Project-qualified sprint reference, such as PLAT-SP-3."
+    )
     start_date = serializers.CharField()
     finish_date = serializers.CharField()
     committed_points = serializers.IntegerField(allow_null=True)

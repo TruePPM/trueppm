@@ -1242,6 +1242,8 @@ export interface AnswerProvenance {
 export interface DrivingChainSprint {
   id: string
   name: string
+  /** Project-qualified sprint reference, such as PLAT-SP-3. */
+  qualified_id?: string
   finish_date: string | null
 }
 

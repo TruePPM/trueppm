@@ -136544,6 +136544,10 @@
                     "name": {
                         "type": "string"
                     },
+                    "qualified_id": {
+                        "type": "string",
+                        "description": "Project-qualified sprint reference, such as PLAT-SP-3."
+                    },
                     "start_date": {
                         "type": "string"
                     },
