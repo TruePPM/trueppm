@@ -85,7 +85,12 @@ def sweep_overdue_tasks() -> int:
             for pk, project_id, *_ in started
         ]
     )
-    recent = [row for row in started if row[4] >= todays[row[1]] - OVERDUE_NOTICE_MAX_AGE]
+    recent = [
+        (pk, project_id, assignee_id, name, finish, project_name)
+        for pk, project_id, assignee_id, name, finish, project_name in started
+        # overdue_q's ``early_finish__lt`` never matches NULL; the test is for the type checker.
+        if finish is not None and finish >= todays[project_id] - OVERDUE_NOTICE_MAX_AGE
+    ]
     if not recent:
         return 0
     members = set(
