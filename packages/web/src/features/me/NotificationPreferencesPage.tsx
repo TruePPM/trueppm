@@ -52,11 +52,9 @@ const EVENT_LABELS: Record<string, { title: string; example: string }> = {
     title: 'When the planned date or deadline of your task changes',
     example: '“Foundation pour” moves to Aug 14',
   },
-  // #497, and ADR-1485 D8: also how the other leads hear that committed work was moved
-  // past the sprint's end.
   'sprint.task_rescheduled': {
     title: 'When a task in your sprint is rescheduled',
-    example: '“Foundation pour” is moved past the end of Sprint 4',
+    example: '“Foundation pour” in Sprint 4 moves from Aug 7 to Aug 14',
   },
   // Blocked signal (#855) — kept on by the Signal-only preset.
   'task.blocked': {

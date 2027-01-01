@@ -359,11 +359,14 @@ without asking. Nothing awaits a decision then, so the notice will say what was 
 
 - **The other people who can accept a change** get one notice naming who moved which
   task, the new expected finish, and the reason. A bulk edit makes one notice for the
-  whole batch. It follows *When a task in your sprint is rescheduled*
-  (`sprint.task_rescheduled`) in your preferences, so you can mute it.
-- **The task's assignee** gets a notice when only the duration changed. It follows
-  *When the planned date or deadline of your task changes* (`task.due_date_changed`). A
-  moved start already sends its own notice.
+  whole batch. It is a `sprint.commitment_at_risk` notice, so its in-app row cannot be
+  muted either: one person may make this change alone only because the others are told.
+- **The task's assignee** gets one notice, or one for the whole batch. If the same change
+  hands the task to someone else, the new assignee gets it and the previous one does not.
+  It follows *When the planned date or deadline of your task changes*
+  (`task.due_date_changed`), which you can mute. When you move the start of a single task,
+  the assignee gets the ordinary reschedule notice with the old and new dates instead.
+  An assignee who is also one of the people above gets their notice and not this one.
 
 The reason goes only to people who can open the [Decisions log](/features/decisions/#who-can-see-decisions).
 Anyone else is told that a reason was recorded.

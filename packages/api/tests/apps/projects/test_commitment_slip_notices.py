@@ -2,12 +2,14 @@
 
 An accept-authority holder who moves committed work past the sprint's end decides it
 themselves, so no request ever reached anyone else. The other leads get one notice
-naming the actor, the task and the reason; a slip that changed only the duration also
-reaches the task's assignee. The reason goes only to people the Decisions log admits.
+naming the actor, the task and the reason, which they cannot mute. The person the task
+belongs to after the write is told as well, once, whichever write path moved it. The
+reason goes only to people the Decisions log admits.
 """
 
 from __future__ import annotations
 
+import uuid
 from datetime import date
 from typing import Any
 from unittest.mock import patch
@@ -37,7 +39,8 @@ from trueppm_api.apps.teams.models import Team, TeamMembership, TeamRole
 
 User = get_user_model()
 
-LEAD_EVENT = "sprint.task_rescheduled"
+LEAD_EVENT = "sprint.commitment_at_risk"
+TEAM_EVENT = "sprint.task_rescheduled"
 ASSIGNEE_EVENT = "task.due_date_changed"
 REASON = "Crane arrives late"
 SPRINT_START = date(2026, 1, 5)  # Monday
@@ -133,6 +136,30 @@ def _bulk(user: Any, project: Project, ops: list[dict[str, Any]]) -> Any:
     )
     assert res.status_code in (200, 207), res.data
     return res
+
+
+def _sync(user: Any, project: Project, rows: list[dict[str, Any]]) -> None:
+    res = _client(user).post(
+        f"/api/v1/projects/{project.pk}/sync/",
+        {
+            "client_batch_id": str(uuid.uuid4()),
+            "changes": {"tasks": {"created": [], "updated": rows, "deleted": []}},
+        },
+        format="json",
+    )
+    assert res.status_code == 200, res.data
+    assert not res.data["conflicts"]["tasks"], res.data
+
+
+def _write(path: str, user: Any, task: Task, **fields: Any) -> None:
+    """One slip of ``task`` through the named write path."""
+    fields = {"slip_reason": REASON, **fields}
+    if path == "patch":
+        _patch(user, task, **fields)
+    elif path == "bulk":
+        _bulk(user, task.project, [{"op": "update", "id": str(task.pk), "data": fields}])
+    else:
+        _sync(user, task.project, [{"id": str(task.pk), **fields}])
 
 
 def _notes(user: Any, event: str) -> list[Notification]:
@@ -273,26 +300,133 @@ def test_a_lead_with_work_in_the_sprint_is_told_once(
         _patch(actor, _task(project, sprint, assignee=assignee), planned_start="2026-01-15")
     (note,) = _notes(other_admin, LEAD_EVENT)
     assert REASON in note.body
-    (generic,) = _notes(teammate, LEAD_EVENT)
+    assert _notes(other_admin, TEAM_EVENT) == []
+    (generic,) = _notes(teammate, TEAM_EVENT)
     assert REASON not in generic.body
 
 
-def test_an_assignee_who_is_a_lead_is_told_once_unless_they_muted_the_lead_event(
+def test_an_assignee_who_is_a_lead_is_told_once(
     project: Project, sprint: Sprint, actor: Any, other_admin: Any
 ) -> None:
     _patch(actor, _task(project, sprint, "A", other_admin), duration=15)
     assert len(_notes(other_admin, LEAD_EVENT)) == 1
     assert _notes(other_admin, ASSIGNEE_EVENT) == []
 
-    NotificationPreference.objects.update_or_create(
-        user=other_admin,
-        event_type=LEAD_EVENT,
-        channel=NotificationChannel.IN_APP,
-        defaults={"enabled": False},
-    )
-    _patch(actor, _task(project, sprint, "B", other_admin), duration=15)
-    assert len(_notes(other_admin, LEAD_EVENT)) == 1
-    assert len(_notes(other_admin, ASSIGNEE_EVENT)) == 1
+
+def test_a_lead_cannot_mute_the_notice(
+    project: Project, sprint: Sprint, actor: Any, other_admin: Any
+) -> None:
+    """ADR-1485: applying your own slip is accepted only because the others are told."""
+    for event in (LEAD_EVENT, TEAM_EVENT):
+        NotificationPreference.objects.update_or_create(
+            user=other_admin,
+            event_type=event,
+            channel=NotificationChannel.IN_APP,
+            defaults={"enabled": False},
+        )
+    _patch(actor, _task(project, sprint), duration=15)
+    (note,) = _notes(other_admin, LEAD_EVENT)
+    assert REASON in note.body
+
+
+@pytest.mark.parametrize("path", ["bulk", "sync"])
+def test_a_start_move_outside_the_patch_tells_the_assignee(
+    project: Project,
+    sprint: Sprint,
+    actor: Any,
+    assignee: Any,
+    path: str,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    """Neither path sends the reschedule notice, so the slip notice has to."""
+    task = _task(project, sprint, assignee=assignee)
+    with django_capture_on_commit_callbacks(execute=True):
+        _write(path, actor, task, planned_start="2026-01-15")
+    (note,) = _notes(assignee, ASSIGNEE_EVENT)
+    assert note.subject == 'Your task "Pour slab" now runs past the end of Sprint 4'
+    assert "Ada Lee moved its start from 2026-01-05 to 2026-01-15." in note.body
+    assert REASON in note.body
+
+
+def test_a_bulk_move_of_several_starts_is_one_notice_for_the_assignee(
+    project: Project, sprint: Sprint, actor: Any, assignee: Any
+) -> None:
+    data = {"planned_start": "2026-01-15", "slip_reason": REASON}
+    ops = [
+        {"op": "update", "id": str(_task(project, sprint, n, assignee).pk), "data": data}
+        for n in ("A", "B")
+    ]
+    _bulk(actor, project, ops)
+    (note,) = _notes(assignee, ASSIGNEE_EVENT)
+    assert note.subject == "2 of your tasks now run past the end of their sprint"
+    assert 'rescheduled "A"' in note.body
+
+
+@pytest.mark.parametrize("path", ["patch", "bulk", "sync"])
+def test_a_slip_that_reassigns_the_task_tells_the_new_assignee_only(
+    project: Project,
+    sprint: Sprint,
+    actor: Any,
+    assignee: Any,
+    path: str,
+    django_capture_on_commit_callbacks: Any,
+) -> None:
+    new = _user(project, "noa", Role.MEMBER)
+    task = _task(project, sprint, assignee=assignee)
+    with django_capture_on_commit_callbacks(execute=True):
+        _write(path, actor, task, duration=15, assignee=new.pk)
+    (note,) = _notes(new, ASSIGNEE_EVENT)
+    assert note.subject.startswith('Your task "Pour slab"')
+    assert REASON in note.body
+    assert not Notification.objects.filter(recipient=assignee).exists()
+
+
+def test_a_new_assignee_the_decisions_log_refuses_is_not_shown_the_reason(
+    project: Project, sprint: Sprint, actor: Any, assignee: Any
+) -> None:
+    viewer = _user(project, "vic", Role.VIEWER)
+    _patch(actor, _task(project, sprint, assignee=assignee), duration=15, assignee=viewer.pk)
+    (note,) = _notes(viewer, ASSIGNEE_EVENT)
+    assert REASON not in note.body
+    assert "which your role cannot open" in note.body
+
+
+def test_a_slip_that_hands_the_task_to_the_actor_or_nobody_tells_no_assignee(
+    project: Project, sprint: Sprint, actor: Any, assignee: Any
+) -> None:
+    _patch(actor, _task(project, sprint, "A", assignee), duration=15, assignee=actor.pk)
+    _patch(actor, _task(project, sprint, "B", assignee), duration=15, assignee=None)
+    assert not Notification.objects.exists()
+
+
+def test_a_notice_written_meanwhile_does_not_join_the_group(
+    project: Project, other_admin: Any
+) -> None:
+    """A plain notice committed by someone else mid-write must not be tagged, or the
+    group's next rewrite would overwrite it."""
+    from trueppm_api.apps.notifications import services
+
+    real = services.create_event_notifications_multi_project
+
+    def with_a_concurrent_notice(**kwargs: Any) -> int:
+        Notification.objects.create(
+            recipient=other_admin, event_type=LEAD_EVENT, project=project, subject="plain"
+        )
+        return real(**kwargs)
+
+    with patch.object(
+        services, "create_event_notifications_multi_project", with_a_concurrent_notice
+    ):
+        services.upsert_grouped_event_notification(
+            event_type=LEAD_EVENT,
+            recipient_ids=[other_admin.pk],
+            project_id=project.pk,
+            group_key="slip:x",
+            subject="grouped",
+            body="",
+        )
+    keys = dict(Notification.objects.values_list("subject", "group_key"))
+    assert keys == {"plain": "", "grouped": "slip:x"}
 
 
 def test_people_who_left_the_project_are_told_nothing(
@@ -338,7 +472,10 @@ def test_notice_cost_per_slip_does_not_grow_with_the_batch(
     project: Project, sprint: Sprint, actor: Any, other_admin: Any, assignee: Any
 ) -> None:
     """The notice is rewritten per row, so its queries must not scale with the rows before it."""
-    from trueppm_api.apps.projects.commitment_risk import notify_commitment_slip_applied
+    from trueppm_api.apps.projects.commitment_risk import (
+        notify_commitment_slip_applied,
+        notify_commitment_slip_assignee,
+    )
 
     tasks = [_task(project, sprint, f"T{i}", assignee) for i in range(9)]
     _bulk(
@@ -354,7 +491,9 @@ def test_notice_cost_per_slip_does_not_grow_with_the_batch(
         connection,
     ) as many:
         notify_commitment_slip_applied(row)
+        notify_commitment_slip_assignee(row, start_notice_follows=False)
     SprintScopeChange.objects.filter(batch_id=row.batch_id).exclude(pk=row.pk).delete()
     with CaptureQueriesContext(connection) as one:
         notify_commitment_slip_applied(row)
+        notify_commitment_slip_assignee(row, start_notice_follows=False)
     assert len(many) == len(one)

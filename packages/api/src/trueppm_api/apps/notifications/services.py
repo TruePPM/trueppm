@@ -1570,6 +1570,7 @@ def create_event_notifications_multi_project(
     rows: Sequence[
         tuple[int | str | None, uuid.UUID | str | None, str, str, uuid.UUID | str | None]
     ],
+    group_key: str = "",
 ) -> int:
     """Create per-recipient event Notification rows spanning **many** projects in
     one preference lookup, one DND lookup and one ``bulk_create``.
@@ -1592,6 +1593,7 @@ def create_event_notifications_multi_project(
         rows: ``(recipient_id, project_id, subject, body, task_id)`` tuples.
             ``None`` recipients are skipped; ``task_id`` may be ``None`` for a row
             with no single task anchor.
+        group_key: Stored on every row, for :func:`upsert_grouped_event_notification`.
 
     Returns:
         The number of Notification rows created.
@@ -1620,6 +1622,7 @@ def create_event_notifications_multi_project(
                 body=body,
                 project_id=project_id,
                 task_id=task_id,
+                group_key=group_key,
                 email_pending=_allows(recipient_id, NotificationChannel.EMAIL.value)
                 and project_gate(recipient_id, project_id, NotificationChannel.EMAIL.value)
                 and not _dnd_silences(
@@ -1681,20 +1684,11 @@ def upsert_grouped_event_notification(
         touched += 1
     fresh = [rid for rid in pks if rid not in existing]
     if fresh:
-        before = set(
-            Notification.objects.filter(
-                recipient_id__in=fresh, event_type=event_type, group_key=""
-            ).values_list("pk", flat=True)
-        )
-        created = create_event_notifications_multi_project(
+        touched += create_event_notifications_multi_project(
             event_type=event_type,
             rows=[(rid, project_id, subject, body, task_id) for rid in fresh],
+            group_key=group_key,
         )
-        if created:
-            Notification.objects.filter(
-                recipient_id__in=fresh, event_type=event_type, group_key=""
-            ).exclude(pk__in=before).update(group_key=group_key)
-        touched += created
     return touched
 
 
