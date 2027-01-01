@@ -154,7 +154,7 @@ env:
   # sets the refresh cookie, and then the SPA's post-login refresh POST 403s
   # with a CSRF failure — after the hard part already worked. Set it to the
   # SAME origin(s) as TRUEPPM_FRONTEND_BASE_URL above (comma-separate more
-  # than one web origin).
+  # than one web origin). From 0.5, password sign-in applies the same check.
   #   CSRF_TRUSTED_ORIGINS: "https://trueppm.example.com"
   CSRF_TRUSTED_ORIGINS: ""
 

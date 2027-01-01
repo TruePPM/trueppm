@@ -182,23 +182,34 @@ edge must preserve the original `Host` — so this list is what an operator
 controls. See
 [The scheme comes from the proxy; the host does not](/administration/networking/#tls).
 
-### A port other than 80 or 443 needs `CSRF_TRUSTED_ORIGINS`
+### Plain HTTP on a port other than 80 needs `CSRF_TRUSTED_ORIGINS`
 
-If people open TruePPM on a port other than 80 (HTTP) or 443 (HTTPS), such as
-`http://trueppm.internal:8080`, set `CSRF_TRUSTED_ORIGINS` to that origin,
-scheme and port included:
+:::note[Ships in 0.5]
+This section describes 0.5. In 0.4, the setting is needed on every port other than 80
+and 443, HTTPS and `localhost` included; without it, the session refresh answers
+**403**.
+:::
+
+If people will open TruePPM over plain HTTP, at an address other than `localhost`, on a
+port other than 80, set `CSRF_TRUSTED_ORIGINS` to that origin, scheme and port included:
 
 ```bash
 CSRF_TRUSTED_ORIGINS=http://trueppm.internal:8080
 ```
 
-The bundled nginx passes the host name to Django without the port
-(`proxy_set_header Host $host`). The browser's `Origin` header keeps the port, so
-the two do not match and the session refresh is refused with **403**. Sign-in
-works, but the next page load or token refresh signs the user out. This applies to
-the `kubectl port-forward` session above too: for `http://localhost:8080`, set
-`env.CSRF_TRUSTED_ORIGINS: "http://localhost:8080"` in your Helm values.
-`ALLOWED_HOSTS` takes the host name only, without the port.
+Without it, sign-in, session refresh, and sign-out will all answer **403**. The bundled
+nginx passes the host name to Django without the port (`proxy_set_header Host $host`),
+while the browser's `Origin` header keeps it, so the two do not match.
+
+Two cases will need no value, because current browsers send `Sec-Fetch-Site: same-origin`
+there and the server will accept it without comparing the two headers:
+
+- `localhost` on any port, such as the `kubectl port-forward` session above.
+- HTTPS on any port.
+
+`ALLOWED_HOSTS` takes the host name only, without the port. See
+[If sign-in answers 403](/administration/configuration/storage-and-networking/#if-sign-in-answers-403-cross-site-request-refused)
+for how the server decides.
 
 ## Variables that are not operator settings
 

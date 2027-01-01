@@ -322,6 +322,38 @@ describe('LoginPage', () => {
     expect(password).toHaveAttribute('aria-describedby', errorId);
   });
 
+  it.each([
+    {
+      body: 'a detail message',
+      data: { detail: 'Cross-site request refused.' },
+      expected: 'Cross-site request refused.',
+    },
+    {
+      body: 'an HTML page from a proxy',
+      data: '<html><body>403 Forbidden</body></html>',
+      expected: 'An unexpected error occurred. Please try again.',
+    },
+  ])('a 403 carrying $body shows the right message', async ({ data, expected }) => {
+    mockedAxios.post.mockRejectedValueOnce(
+      Object.assign(new Error('Forbidden'), {
+        isAxiosError: true,
+        response: { status: 403, data },
+      }),
+    );
+    vi.spyOn(axios, 'isAxiosError').mockReturnValue(true);
+
+    renderWithRouter(<LoginPage />, { initialEntries: ['/login'] });
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText('Email'), 'anna@example.com');
+    await user.type(screen.getByLabelText('Password'), 'secret');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toBe(expected);
+    });
+  });
+
   it('explains a 429 with the Retry-After wait and holds the form (#3563)', async () => {
     mockedAxios.post.mockRejectedValueOnce(
       Object.assign(new Error('Too Many Requests'), {

@@ -240,9 +240,9 @@ by path — `/` to the SPA, `/api/` and `/ws/` to Django. Every shipped topology
 (the Docker Compose nginx templates, the published `web` image, and the Helm
 chart's default `ingress.hosts`) already does this, so a standard deploy on port
 80 or 443 needs no origin configuration at all: the secure defaults assume a
-single origin and are correct as shipped. If people
-[use a port other than 80 or 443](/administration/configuration/#a-port-other-than-80-or-443-needs-csrf_trusted_origins),
-set `CSRF_TRUSTED_ORIGINS`.
+single origin and are correct as shipped. From 0.5, the one exception will be
+[plain HTTP, at an address other than `localhost`, on a port other than 80](/administration/configuration/#plain-http-on-a-port-other-than-80-needs-csrf_trusted_origins),
+which needs `CSRF_TRUSTED_ORIGINS`.
 
 Four variables must all describe that one origin —
 `DOMAIN`, `ALLOWED_HOSTS`, `TRUEPPM_FRONTEND_BASE_URL`, and (with OIDC)
@@ -257,7 +257,7 @@ settings remain useful for narrower cases on a single-origin deploy:
 
 | Setting | Still needed when |
 |---------|-------------------|
-| `CSRF_TRUSTED_ORIGINS` | A proxy in front of TruePPM rewrites the `Origin` or `Referer` header, so Django's CSRF check sees an origin that is not the one it served. Add the origin the browser actually sends. From 0.5, password sign-in will use this list too, as session refresh and sign-out do: see [If sign-in answers 403](#if-sign-in-answers-403-cross-site-request-refused). |
+| `CSRF_TRUSTED_ORIGINS` | A proxy in front of TruePPM rewrites the `Origin` or `Referer` header, so Django's CSRF check sees an origin that is not the one it served. Add the origin the browser actually sends. From 0.5, password sign-in will use this list too, as session refresh and sign-out do: see [If sign-in answers 403](#if-sign-in-answers-403-cross-site-request-refused). Also needed for [plain HTTP, at an address other than `localhost`, on a port other than 80](/administration/configuration/#plain-http-on-a-port-other-than-80-needs-csrf_trusted_origins). |
 | `CSP_CONNECT_SRC` | The page must open connections to something other than TruePPM — an analytics endpoint, or an object store you serve attachment downloads from directly. Add that origin; do not remove `'self'`. |
 | `TRUEPPM_WS_ALLOWED_ORIGINS` | A proxy in front of TruePPM rewrites the `Host` or `Origin` the API sees, so the WebSocket handshake Origin check fails and sockets close with `1006` (0.5 and later). Add the origin the browser actually sends. |
 | `TRUEPPM_AUTH_REFRESH_COOKIE_SAMESITE` | You embed TruePPM in an iframe on another site, where `SameSite=Strict` suppresses the refresh cookie. `None` requires `Secure`, which is already enforced, **and** the `TRUEPPM_AUTH_REFRESH_COOKIE_SAMESITE_NONE_ACK` sentinel (0.4) or it is refused at boot. Note the default CSP sets `frame-ancestors 'none'`, so framing needs that changed too. **Relaxing this setting does not relax the independent `Sec-Fetch-Site` / `Origin` check on the refresh and logout endpoints (0.4) and on login (0.5)** — a cross-site `Sec-Fetch-Site`, or an `Origin` matching neither same-origin nor `CSRF_TRUSTED_ORIGINS`, is still rejected regardless of `SameSite`. A request with neither header (the mobile app, a non-browser API client) is unaffected either way. |

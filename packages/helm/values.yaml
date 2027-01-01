@@ -1436,6 +1436,10 @@ env:
   # refresh POST is rejected with a 403 CSRF failure because the web origin
   # is not in Django's trusted list. Set it to the SAME origin(s) as
   # TRUEPPM_FRONTEND_BASE_URL above. No trailing slash, no path.
+  #
+  # From 0.5, password sign-in applies the same check, so also set it when people
+  # open TruePPM over plain HTTP, at an address other than localhost, on a port
+  # other than 80 (e.g. "http://trueppm.internal:8080").
   CSRF_TRUSTED_ORIGINS: ""
   # Retention window (days) for soft-deleted ("trashed") projects. Once a project
   # has been in the trash longer than this, the consolidated retention purge

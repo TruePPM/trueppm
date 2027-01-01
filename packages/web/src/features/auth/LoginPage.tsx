@@ -17,6 +17,7 @@ import { editionQueryOptions } from '@/hooks/useEdition';
 import { docsUrl } from '@/lib/docsUrl';
 import { useRateLimitCooldown } from '@/hooks/useRateLimitCooldown';
 import { retryAfterSeconds, waitPhrase, isRateLimited } from '@/lib/rateLimit';
+import { extractFormLevelMessage } from '@/lib/apiError';
 import { clearSsoNext, stashSsoNext } from './ssoNext';
 import { DemoLoginHint } from './DemoLoginHint';
 import { requestSession } from './demoSession';
@@ -268,6 +269,12 @@ export function LoginPage() {
       const next = searchParams.get('next') ?? '';
       void navigate(loginRedirectDest(next, landingPath), { replace: true });
     } catch (err: unknown) {
+      // A 403 is a policy refusal that retrying cannot fix, so the server's own reason is
+      // the useful text. Null for a proxy's HTML body, which takes the generic branch.
+      const refusal =
+        axios.isAxiosError(err) && err.response?.status === 403
+          ? extractFormLevelMessage(err)
+          : null;
       if (isRateLimited(err)) {
         // The stacked login throttles answer 429 with a Retry-After (#3563). Say it is
         // a wait, not a fault, and hold the form for that long so the user is not left
@@ -292,6 +299,9 @@ export function LoginPage() {
           setError('Invalid email or password. You can also sign in with your username.');
           setErrorSource('credentials');
         }
+      } else if (refusal) {
+        setError(refusal);
+        setErrorSource(source);
       } else {
         setError('An unexpected error occurred. Please try again.');
         setErrorSource(source);

@@ -417,7 +417,9 @@ If the web app and the API are reached under **different origins** — e.g.
 host fronting both — also set `env.CSRF_TRUSTED_ORIGINS` to the web origin(s).
 Without it, SSO login completes and sets the refresh cookie, and then the
 SPA's post-login refresh request fails with a 403 CSRF error, right after the
-hard part (the IdP redirect) already worked. Harmless to leave empty on this
+hard part (the IdP redirect) already worked. From 0.5, password sign-in applies
+the same check, so also set it when people open TruePPM over plain HTTP, at an
+address other than `localhost`, on a port other than 80. Harmless to leave empty on this
 chart's default single-origin Ingress. See `values.yaml`'s `env.CSRF_TRUSTED_ORIGINS`.
 
 ## Bundled datastores are dev/demo only (#1715, #1716)
