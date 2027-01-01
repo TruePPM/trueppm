@@ -112,6 +112,7 @@ from trueppm_api.apps.sync.broadcast import broadcast_board_event
 from trueppm_api.apps.sync.sequence import allocate_for_projects, coalesce_sync_seq
 from trueppm_api.apps.timetracking.models import (
     TimeEntry,
+    TimeEntryWriter,
     TimesheetStatus,
     TimesheetSubmission,
     TimesheetTransition,
@@ -2926,7 +2927,13 @@ class _SeedImporter:
                     if minutes >= 15:
                         used[(user.pk, day)] += minutes
                         entries.append(
-                            TimeEntry(task=task, user=user, minutes=minutes, entry_date=day)
+                            TimeEntry(
+                                task=task,
+                                user=user,
+                                minutes=minutes,
+                                entry_date=day,
+                                written_by=TimeEntryWriter.SYSTEM,
+                            )
                         )
                 day += timedelta(days=1)
         return entries
@@ -2967,6 +2974,8 @@ class _SeedImporter:
             for user_id, monday in sorted(weeks, key=lambda pair: (str(pair[0]), pair[1]))
             if (user_id, monday) not in existing
         ]
+        for row in rows:
+            row.first_submitted_at = row.submitted_at
         TimesheetSubmission.objects.bulk_create(rows, batch_size=_BULK_BATCH_SIZE)
         # The history a real submit would leave. Written directly rather than through
         # ``submit_week`` so it is backdated and fires no extension signal.

@@ -10,7 +10,9 @@ not soft-deleted. Nothing here broadcasts — a time entry mutates no shared boa
 from __future__ import annotations
 
 import uuid
-from datetime import date, timedelta
+from collections.abc import Iterable
+from dataclasses import dataclass, fields
+from datetime import date, datetime, timedelta
 from typing import Any, ClassVar, cast
 
 from django.conf import settings
@@ -20,7 +22,12 @@ from django.db.models import F, Q
 from django.utils import timezone
 from rest_framework.exceptions import APIException
 
-from trueppm_api.apps.projects.models import SyncProjectManager, SyncProjectMixin, VersionedModel
+from trueppm_api.apps.projects.models import (
+    ImmutableModelError,
+    SyncProjectManager,
+    SyncProjectMixin,
+    VersionedModel,
+)
 
 
 class TimeEntrySource(models.TextChoices):
@@ -54,6 +61,39 @@ COSTED_CATEGORIES: frozenset[str] = frozenset({TimeEntryCategory.TASK})
 NON_PROJECT_CATEGORIES: frozenset[str] = frozenset(
     {TimeEntryCategory.PTO, TimeEntryCategory.ADMIN, TimeEntryCategory.TRAINING}
 )
+
+
+class TimeEntryWriter(models.TextChoices):
+    """Who wrote an entry, or a step in its history (ADR-1810 §3). An open list."""
+
+    PERSON = "person", "Person"
+    TOKEN = "token", "API token"
+    SYSTEM = "system", "System"
+
+
+class TimeEntryChangeKind(models.TextChoices):
+    """What a step in an entry's history records (ADR-1810 §3). An open list."""
+
+    EDITED = "edited", "Edited"
+    DELETED = "deleted", "Deleted"
+
+
+@dataclass(frozen=True)
+class EntryAuthor:
+    """Who is making a write to a :class:`TimeEntry`.
+
+    Built from a request by ``changes.author_from_request`` and handed to the entry with
+    :meth:`TimeEntry.set_author`. A write with no author is recorded as ``system``: an
+    unattributed step is honest, a missing one is not.
+    """
+
+    written_by: str = TimeEntryWriter.SYSTEM
+    actor_id: int | None = None
+    token_id: uuid.UUID | None = None
+    token_name: str = ""
+
+
+SYSTEM_AUTHOR = EntryAuthor()
 
 
 class TimesheetStatus(models.TextChoices):
@@ -104,6 +144,36 @@ def week_is_approved(user_id: Any, d: date, *, lock: bool = False) -> bool:
         qs = qs.select_for_update()
     status = qs.values_list("status", flat=True).first()
     return status == TimesheetStatus.APPROVED
+
+
+@dataclass(frozen=True)
+class _StoredEntry:
+    """An entry's row as the database holds it, read before a write replaces it."""
+
+    server_version: int
+    user_id: int
+    task_id: uuid.UUID | None
+    sync_project_id: uuid.UUID | None
+    minutes: int
+    entry_date: date
+    note: str
+    category: str
+    source: str
+    is_deleted: bool
+    edited_at: datetime | None
+    written_by: str | None
+    written_by_token_name: str
+
+
+_STORED_FIELDS = tuple(f.name for f in fields(_StoredEntry))
+
+#: The columns whose old value an edit keeps. ``task_id`` and ``user_id`` have no
+#: writer today; they are compared so that one added later leaves a step.
+_TRACKED_FIELDS = ("minutes", "entry_date", "note", "category", "task_id", "user_id")
+
+#: Server-owned provenance: always written back from the stored row, so a stale or
+#: tampered instance cannot rewrite who made an entry or un-mark it as edited.
+_PROVENANCE_FIELDS = ("edited_at", "written_by", "written_by_token_name")
 
 
 class TimeEntry(SyncProjectMixin, VersionedModel):
@@ -193,6 +263,21 @@ class TimeEntry(SyncProjectMixin, VersionedModel):
         related_name="deleted_time_entries",
     )
 
+    # Provenance (ADR-1810 §3). ``written_by`` is who created the entry; who made each
+    # later edit is on its :class:`TimeEntryChange`. Null means the entry predates these
+    # columns and nothing recorded it. ``edited_at`` is the newest edit's time.
+    edited_at = models.DateTimeField(null=True, blank=True, editable=False)
+    written_by = models.CharField(  # noqa: DJ001 -- null is "not recorded", not "no one"
+        max_length=16, choices=TimeEntryWriter.choices, null=True, blank=True, editable=False
+    )
+    # ``db_default`` too: a pod still on the previous release inserts without the column.
+    written_by_token_name = models.CharField(
+        max_length=128, blank=True, default="", db_default="", editable=False
+    )
+
+    _author: EntryAuthor | None = None
+    _stored_before_delete: _StoredEntry | None = None
+
     class Meta:
         db_table = "timetracking_time_entry"
         indexes = [
@@ -219,41 +304,124 @@ class TimeEntry(SyncProjectMixin, VersionedModel):
     def __str__(self) -> str:
         return f"TimeEntry({self.user_id}, {self.minutes}m, {self.entry_date})"
 
+    def set_author(self, author: EntryAuthor) -> None:
+        """Name who is making the next ``save()`` or ``delete()`` of this instance.
+
+        Used once: the write clears it, so a later write by other code on the same
+        instance is not credited to this author.
+        """
+        self._author = author
+
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """Refuse any write that lands in, or moves an entry out of, an approved week.
+        """Write the entry, refusing an approved week and keeping what it replaces.
 
         The approved-week lock lives here rather than in a view (ADR-1495 §3) because
         entries are written by several paths — the REST create and edit, soft delete,
         and timer stop — and a lock that one of them skips is no lock. Moving an entry
         *out* of an approved week is checked too (against the stored ``entry_date``),
         or an edit could empty an approved week one row at a time.
+
+        The edit history is written here for the same reason (ADR-1810 §3), in the same
+        transaction: a change and its step commit together or not at all.
         """
+        if kwargs.get("update_fields") is not None:
+            kwargs["update_fields"] = list(kwargs["update_fields"])  # read more than once
         with transaction.atomic():
-            self._refuse_if_week_approved()
+            # Look for the row rather than trust ``_state.adding``: an instance built around
+            # an existing pk and saved with ``force_update`` is an edit too.
+            stored = None if kwargs.get("force_insert") else self._read_stored()
+            self._refuse_if_week_approved(stored)
+            author, self._author = self._author or SYSTEM_AUTHOR, None
+            if stored is None:
+                if self.written_by is None:
+                    self.written_by = author.written_by
+                    self.written_by_token_name = author.token_name
+                super().save(*args, **kwargs)
+                return
+            step = self._step_for_save(stored, author, kwargs.get("update_fields"))
+            for name in _PROVENANCE_FIELDS:
+                setattr(self, name, getattr(stored, name))
+            if step is not None and step.kind == TimeEntryChangeKind.EDITED:
+                self.edited_at = step.created_at
+                if kwargs.get("update_fields") is not None:
+                    kwargs["update_fields"] = [*kwargs["update_fields"], "edited_at"]
+            # The read above already answered the versioned save's existence probe.
+            kwargs["known_exists"] = True
             super().save(*args, **kwargs)
+            if step is not None:
+                step.save()
 
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         """Refuse a hard delete of an entry in an approved week (ADR-1495 §3).
 
         Instance deletes only: ``QuerySet.delete`` and cascades from a parent row
-        never call this.
+        never call this. The history step is written by the ``pre_delete`` receiver,
+        which all three reach (``receivers.record_hard_delete``).
         """
         with transaction.atomic():
-            self._refuse_if_week_approved()
-            return super().delete(*args, **kwargs)
+            stored = self._read_stored()
+            self._refuse_if_week_approved(stored)
+            self._stored_before_delete = stored
+            try:
+                return super().delete(*args, **kwargs)
+            finally:
+                self._stored_before_delete = self._author = None
 
-    def _refuse_if_week_approved(self) -> None:
+    def _read_stored(self) -> _StoredEntry | None:
+        """This entry's row, locked, or ``None`` if it has none.
+
+        Locked so that two edits at once record two true steps: the second waits, then
+        reads the first one's values and version instead of the ones both replaced.
+        """
+        row = (
+            TimeEntry.objects.select_for_update().filter(pk=self.pk).values(*_STORED_FIELDS).first()
+        )
+        return None if row is None else _StoredEntry(**row)
+
+    def _refuse_if_week_approved(self, stored: _StoredEntry | None) -> None:
         """Lock and check the week the entry is in, and the week its stored row is in."""
         weeks = {self.entry_date}
-        if not self._state.adding and self.pk is not None:
-            stored = (
-                TimeEntry.objects.filter(pk=self.pk).values_list("entry_date", flat=True).first()
-            )
-            if stored is not None:
-                weeks.add(stored)
+        if stored is not None:
+            weeks.add(stored.entry_date)
         for d in weeks:
             if isinstance(d, date) and week_is_approved(self.user_id, d, lock=True):
                 raise TimesheetWeekLocked()
+
+    def _step_for_save(
+        self, stored: _StoredEntry, author: EntryAuthor, update_fields: Iterable[str] | None
+    ) -> TimeEntryChange | None:
+        """The unsaved history step this save owes, or ``None`` if it changes nothing.
+
+        Only columns the save will really write count: one left out of
+        ``update_fields``, or deferred, keeps its stored value whatever the instance says.
+        """
+        written = None if update_fields is None else set(update_fields)
+        deferred = self.get_deferred_fields()
+
+        def after(name: str) -> Any:
+            field = cast("models.Field[Any, Any]", self._meta.get_field(name.removesuffix("_id")))
+            if name in deferred or not (
+                written is None or field.name in written or name in written
+            ):
+                return getattr(stored, name)
+            # Through the field, so "90" or an ISO date string equals what it is stored as.
+            return field.to_python(getattr(self, name))
+
+        if after("is_deleted") and not stored.is_deleted:
+            return TimeEntryChange.build(self.pk, stored, TimeEntryChangeKind.DELETED, author)
+        new = {name: after(name) for name in _TRACKED_FIELDS}
+        if all(new[name] == getattr(stored, name) for name in _TRACKED_FIELDS):
+            return None
+        return TimeEntryChange.build(
+            self.pk,
+            stored,
+            TimeEntryChangeKind.EDITED,
+            author,
+            new_minutes=new["minutes"],
+            new_date=new["entry_date"],
+            new_note=new["note"],
+            new_category=new["category"],
+        )
 
     def soft_delete(self, *, actor: Any | None = None) -> None:
         """Stamp ``deleted_at``/``deleted_by`` before delegating to the base soft-delete.
@@ -267,6 +435,119 @@ class TimeEntry(SyncProjectMixin, VersionedModel):
         self.deleted_at = timezone.now()
         self.deleted_by = actor
         super().soft_delete()
+
+
+class TimeEntryChangeQuerySet(models.QuerySet["TimeEntryChange"]):
+    """Refuses every bulk way to change or remove a step (``bulk_update`` calls ``update``)."""
+
+    def update(self, **kwargs: Any) -> int:
+        raise ImmutableModelError("TimeEntryChange rows are append-only.")
+
+    def delete(self) -> tuple[int, dict[str, int]]:
+        raise ImmutableModelError("TimeEntryChange rows cannot be deleted.")
+
+    def bulk_create(
+        self, objs: Iterable[TimeEntryChange], *args: Any, **kwargs: Any
+    ) -> list[TimeEntryChange]:
+        # An upsert is an update by another name.
+        if kwargs.get("update_conflicts"):
+            raise ImmutableModelError("TimeEntryChange rows are append-only.")
+        return super().bulk_create(objs, *args, **kwargs)
+
+
+class TimeEntryChange(models.Model):
+    """One edit or deletion of a :class:`TimeEntry`: what it said before (ADR-1810 §3).
+
+    Append-only, with no exception: nothing updates or deletes a row, and **no field is a
+    relation**. Ids are plain columns so that no cascade or ``SET_NULL`` — a task, a
+    project, an account or a cleaned-up tombstone going away — can remove or blank a
+    step. Do not add a foreign key here, and do not add a cleanup job for this table.
+
+    Private to the entry's owner, plus their reviewer for changes made after the week was
+    first submitted. ``entry_version`` is the entry's ``server_version`` before the
+    change; with ``entry_id`` it orders the steps and refuses a double write.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    entry_id = models.UUIDField()
+    entry_version = models.BigIntegerField()
+    owner_id = models.BigIntegerField()
+    task_id = models.UUIDField(null=True)
+    project_id = models.UUIDField(null=True)
+    kind = models.CharField(max_length=16, choices=TimeEntryChangeKind.choices)
+    old_minutes = models.PositiveIntegerField()
+    new_minutes = models.PositiveIntegerField(null=True)
+    old_date = models.DateField()
+    new_date = models.DateField(null=True)
+    old_note = models.CharField(max_length=500, blank=True)
+    new_note = models.CharField(max_length=500, blank=True, null=True)  # noqa: DJ001
+    old_category = models.CharField(max_length=16)
+    new_category = models.CharField(max_length=16, null=True)  # noqa: DJ001
+    entry_source = models.CharField(max_length=16)
+    written_by = models.CharField(max_length=16, choices=TimeEntryWriter.choices)
+    actor_id = models.BigIntegerField(null=True)
+    token_id = models.UUIDField(null=True)
+    token_name = models.CharField(max_length=128, blank=True, default="")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    objects = TimeEntryChangeQuerySet.as_manager()
+
+    class Meta:
+        db_table = "timetracking_time_entry_change"
+        # The default base manager is a plain one, which would skip the refusals above.
+        base_manager_name = "objects"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["entry_id", "entry_version"], name="uniq_time_entry_change_version"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["owner_id", "created_at"], name="timeentrychg_owner_at_idx"),
+            models.Index(fields=["owner_id", "old_date"], name="timeentrychg_owner_old_idx"),
+            models.Index(fields=["owner_id", "new_date"], name="timeentrychg_owner_new_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"TimeEntryChange({self.entry_id} v{self.entry_version}, {self.kind})"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Insert only: a step, once written, is never rewritten."""
+        if not self._state.adding:
+            raise ImmutableModelError(f"TimeEntryChange {self.pk} is append-only.")
+        kwargs["force_insert"] = True
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        raise ImmutableModelError(f"TimeEntryChange {self.pk} cannot be deleted.")
+
+    @classmethod
+    def build(
+        cls,
+        entry_id: uuid.UUID,
+        stored: _StoredEntry,
+        kind: str,
+        author: EntryAuthor,
+        **new: Any,
+    ) -> TimeEntryChange:
+        """An unsaved step holding ``stored`` as the old side and ``new`` as the new one."""
+        return cls(
+            entry_id=entry_id,
+            entry_version=stored.server_version,
+            owner_id=stored.user_id,
+            task_id=stored.task_id,
+            project_id=stored.sync_project_id,
+            kind=kind,
+            old_minutes=stored.minutes,
+            old_date=stored.entry_date,
+            old_note=stored.note,
+            old_category=stored.category,
+            entry_source=stored.source,
+            written_by=author.written_by,
+            actor_id=author.actor_id,
+            token_id=author.token_id,
+            token_name=author.token_name,
+            **new,
+        )
 
 
 class ActiveTimer(models.Model):
@@ -324,6 +605,10 @@ class TimesheetSubmission(models.Model):
     )
     week_start = models.DateField()
     submitted_at = models.DateTimeField()
+    # When the week was submitted for the first time. Unlike ``submitted_at`` a resubmit
+    # never moves it: the reviewer may see entry edits made from this moment on (ADR-1810
+    # §4), and moving it would hide what was changed while the week was returned.
+    first_submitted_at = models.DateTimeField(null=True, blank=True, editable=False)
     # Review state (ADR-1495 §2). A missing row and ``draft`` both mean "not
     # submitted"; ``draft`` is what a withdrawn week becomes, so the transition log
     # (which hangs off this row) survives a withdraw. Existing 0.4 rows are markers

@@ -231,8 +231,11 @@ def _add_table(
     return count
 
 
-def _withhold_non_project_note(row: dict[str, Any]) -> dict[str, Any]:
-    """Blank the note on a ``pto``/``admin``/``training`` time entry.
+def _time_entry_row(row: dict[str, Any]) -> dict[str, Any]:
+    """Drop who wrote and edited a time entry, and blank a non-project note.
+
+    Whether a person tidied an entry, and the name of the token they used, are for them
+    and their reviewer (ADR-1810 §4), not for the project Admin who reads the bundle.
 
     The bundle goes to a project Admin, who is not the logger's reporting-line
     manager. A non-project note ("dentist", "bereavement leave") is personal, and the
@@ -240,6 +243,8 @@ def _withhold_non_project_note(row: dict[str, Any]) -> dict[str, Any]:
     export must not hand the same text to a wider audience. The row itself, with its
     hours, still ships: only the free text is withheld.
     """
+    for name in ("edited_at", "written_by", "written_by_token_name"):
+        row.pop(name, None)
     if row.get("category") != "task":
         row["note"] = ""
     return row
@@ -460,7 +465,7 @@ def build_and_store_project_archive(job_id: str) -> tuple[str, int, str]:
                 tar,
                 "time_entries.json",
                 TimeEntry.objects.filter(task__project_id=project_id, is_deleted=False),
-                row_transform=_withhold_non_project_note,
+                row_transform=_time_entry_row,
             )
             _add_history(tar, project_id, task_ids, counts, requester=job.requested_by)
             _add_attachments(tar, project_id, counts)
@@ -565,7 +570,7 @@ def build_and_store_program_archive(job_id: str) -> tuple[str, int, str]:
                     tar,
                     f"{pfx}time_entries.json",
                     TimeEntry.objects.filter(task__project_id=project_id, is_deleted=False),
-                    row_transform=_withhold_non_project_note,
+                    row_transform=_time_entry_row,
                 )
                 _add_history(
                     tar,

@@ -49,6 +49,7 @@ from trueppm_api.apps.projects.mcp_settings import mcp_visible_project_ids
 from trueppm_api.apps.projects.models import Task, is_agent_token
 from trueppm_api.apps.scheduling.services import project_today, workspace_clock
 from trueppm_api.apps.timetracking import review, services
+from trueppm_api.apps.timetracking.changes import author_from_request
 from trueppm_api.apps.timetracking.models import (
     NON_PROJECT_CATEGORIES,
     ActiveTimer,
@@ -178,6 +179,7 @@ class TaskTimeEntryView(IdempotencyMixin, APIView):
             entry_date=serializer.validated_data.get("entry_date"),
             note=serializer.validated_data.get("note", ""),
             category=serializer.validated_data.get("category", TimeEntryCategory.TASK),
+            author=author_from_request(request),
         )
         return Response(
             TimeEntrySerializer(entry, context={"request": request}).data,
@@ -234,6 +236,7 @@ class MeTimeEntryDetailView(IdempotencyMixin, APIView):
             entry, data=request.data, partial=True, context={"request": request}
         )
         serializer.is_valid(raise_exception=True)
+        entry.set_author(author_from_request(request))
         serializer.save()
         return Response(serializer.data)
 
@@ -251,6 +254,7 @@ class MeTimeEntryDetailView(IdempotencyMixin, APIView):
         # Record the actor so the task activity stream can attribute the synthesized
         # ``time_deleted`` event (issue #1888). Always the owner here — entries are
         # self-scoped — but stamping it keeps a consistent actor shape across events.
+        entry.set_author(author_from_request(request))
         entry.soft_delete(actor=request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -590,6 +594,7 @@ class MeTimeEntryWeeklyView(McpReadableViewMixin, IdempotencyMixin, APIView):
             entry_date=serializer.validated_data.get("entry_date"),
             note=serializer.validated_data.get("note", ""),
             category=serializer.validated_data["category"],
+            author=author_from_request(request),
         )
         return Response(
             TimeEntrySerializer(entry, context={"request": request}).data,
@@ -772,6 +777,7 @@ class MeTimerStartView(IdempotencyMixin, APIView):
             user=cast("_User", request.user),
             task=task,
             note=body.validated_data.get("note", ""),
+            author=author_from_request(request),
         )
         return Response(
             {
@@ -825,7 +831,9 @@ class MeTimerStopView(IdempotencyMixin, APIView):
         }
     )
     def post(self, request: Request) -> Response:
-        entry = services.stop_timer(user=cast("_User", request.user))
+        entry = services.stop_timer(
+            user=cast("_User", request.user), author=author_from_request(request)
+        )
         if entry == services.TIMER_DISCARDED_APPROVED_WEEK:
             # Still 409, so the client clears its timer exactly as for "no timer" —
             # the row is gone — but the message says the time was not logged and why.

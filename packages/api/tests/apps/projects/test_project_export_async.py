@@ -244,6 +244,45 @@ def test_run_export_withholds_note_on_non_project_category_entries(
     assert by_id[str(pto.pk)]["minutes"] == 480  # the hours still ship
 
 
+def test_time_entry_export_keys_are_unchanged(project: Project, owner: Any) -> None:
+    """Rows are exported whole, so a new column ships unless it is dropped (ADR-1810 §4)."""
+    import json
+
+    from django.core.files.storage import default_storage
+
+    task = Task.objects.create(project=project, name="Pour", duration=1)
+    entry = TimeEntry.objects.create(task=task, user=owner, minutes=60)
+    entry.minutes = 30
+    entry.save()
+    job = ProjectExportJob.objects.create(project=project, requested_by=owner)
+    _run_export(job)
+    job.refresh_from_db()
+    with default_storage.open(job.file_path, "rb") as fh:
+        raw = fh.read()
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
+        names = tar.getnames()
+        rows = json.loads(tar.extractfile("time_entries.json").read())  # type: ignore[union-attr]
+    assert set(rows[0]) == {
+        "id",
+        "server_version",
+        "sync_seq",
+        "is_deleted",
+        "deleted_version",
+        "sync_project_id",
+        "task_id",
+        "user_id",
+        "minutes",
+        "entry_date",
+        "note",
+        "source",
+        "category",
+        "created_at",
+        "deleted_at",
+        "deleted_by_id",
+    }
+    assert not [n for n in names if "change" in n]
+
+
 def _seed_json_from_archive(job: ProjectExportJob) -> dict[str, Any]:
     import json
 

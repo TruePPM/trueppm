@@ -212,6 +212,7 @@ def submit_week(*, user: _User, week_start: date) -> TimesheetSubmission:
             user=user,
             week_start=week_start,
             submitted_at=now,
+            first_submitted_at=now,
             status=TimesheetStatus.SUBMITTED,
             entries_digest=digest,
         )
@@ -228,6 +229,8 @@ def submit_week(*, user: _User, week_start: date) -> TimesheetSubmission:
     )
     sub.status = TimesheetStatus.SUBMITTED
     sub.submitted_at = now
+    if sub.first_submitted_at is None:
+        sub.first_submitted_at = now
     sub.entries_digest = digest
     sub.return_reason = ""
     sub.reviewer = None

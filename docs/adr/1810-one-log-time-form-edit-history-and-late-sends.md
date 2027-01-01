@@ -111,6 +111,11 @@ user and the token's id and name.
 - **Written inside `TimeEntry.save()` and `delete()`**, next to the approved-week check, which
   already reads the stored row. Every path that saves an entry is covered. A change that
   arrives with no author is recorded as `system`, never skipped.
+- **A cascade never calls `delete()`**, so a `pre_delete` receiver writes the deletion step.
+  Purging a project, task or account therefore records each live entry it removes, as
+  `system`.
+- **One write is left out on purpose.** Moving a sample program's dates to today shifts its
+  entries with a bulk update and adds no steps: the demo's calendar moved, nobody's time did.
 - **No foreign keys.** Ids are plain columns, so deleting a task, a project, an account or a
   tombstone cannot remove or blank a row.
 - **Refuses change.** The model and its queryset refuse update and delete, as
