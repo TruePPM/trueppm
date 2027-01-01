@@ -86,7 +86,7 @@ On a phone there is no keyboard, so the top bar carries a **Search** icon that o
 Press **⌘K** (Ctrl+K on Windows/Linux) anywhere to open the command palette. It
 is the fastest path to:
 
-![The command palette opened over the Dashboard: current sprint, current project actions, recent projects, and jump-to views](../../../assets/screenshots/command-palette.webp)
+![The command palette opened over the project Overview: current sprint, current project actions, recent projects, and jump-to views](../../../assets/screenshots/command-palette.webp)
 
 - **Jump to any view** — "Go to Board", "Go to Schedule", including views you've
   hidden from the tab bar.
@@ -292,51 +292,48 @@ the chip is a plain placeholder — no word, no colour.
 
 ## Grouped, methodology-adaptive project views
 
-The project rail groups its views into three bands named for what you are *doing* —
-**Plan**, **Deliver**, **Track** — in the order work moves through them, followed by
-a **Workspace** band that is ruled off and pinned to the bottom of the rail:
-
-![The Platform Core project Dashboard: needs-attention tiles for late tasks and open risks, schedule health, next milestone, team utilization, and the burn-up chart](../../../assets/screenshots/project-overview.webp)
-
-| Band | What it holds | What it answers |
-|---|---|---|
-| **Plan** | Schedule · Grid · Calendar | When is the work, and how is it broken down? |
-| **Deliver** | Backlog · Sprints · Board | What is the squad doing this iteration? |
-| **Track** | Dashboard · Today · Risks · Reports · Activity · Assets | How is it going? |
-| **Workspace** | Team · Settings | Who is on this project, and how is it set up? |
-
-**Deliver** exists only on agile and hybrid projects, where it co-locates the sprint
-circuit (Backlog → Sprints → Board) as one object. On a waterfall project there is no
-sprint cadence to name, so the band is absent and **Board** sits in Track as a plain
-kanban. The rest of the set adapts to methodology the same way — an agile project
-doesn't show the Gantt-centric views a waterfall project leads with, and vice-versa.
-
-**Workspace is a different kind of thing, not a lower-ranked fourth band.** Plan,
-Deliver and Track are steps in the life of the work; Team and Settings are the
-project's own setup, which is why they sit below the rule rather than at the end of
-the sequence. They are drawn at exactly the same size, weight and color as every
-other row — the rail says "elsewhere" by changing the floor beneath them, never by
-fading them out. The band holds its place at the bottom no matter how many bands sit
-above it, so Settings is always in the same spot.
-
-**Dashboard** is the project's landing surface and the first row in Track. The
-earlier name, "Overview", described where the row *sat* rather than what it was, and
-once it joins a band that name is simply wrong.
-
-You can tailor the rail with **Customize views** (hide the views you don't use);
-hidden views stay reachable from the command palette. **Dashboard** and **Settings**
-can never be hidden, so your navigation can never end up empty.
-
 :::note[Ships in 0.5]
-In the new project header (shell v2), the views kept out of your tabs are set per
-project, and your [View focus](/features/view-focus/#suggested-views-per-focus) suggests a
-starting set the first time you open each project. The previous layout
-keeps one **Customize views** list that applies to every project you belong to.
-Until then, every view starts visible and Customize views hides a view in every project
-at once.
+The header tabs ship in 0.5. In the current release a project's views are rows in the left
+rail, grouped into **Plan**, **Deliver** and **Track** bands with a **Workspace** band
+pinned below them. The [previous layout](#switch-back-to-the-previous-layout) keeps those
+bands until 0.6.
 :::
 
+A project's views are tabs in its header. Five tabs name the question you are asking, and
+**More**, at the end of the row, holds the rest:
+
+![The Platform Core project Overview: the header tabs Overview, Plan, Deliver, Risks, People and More above overdue and blocked task counts and the forecast finish date](../../../assets/screenshots/project-overview.webp)
+
+| Tab | What it holds | What it answers |
+|---|---|---|
+| **Overview** | The project's Overview | How is it going? |
+| **Plan** | Schedule · Grid · Calendar | When is the work, and how is it broken down? |
+| **Deliver** | Board · Sprints · Backlog | What is the team doing this iteration? |
+| **Risks** | The risk register | What could go wrong? |
+| **People** | The project's roster | Who is on it? |
+| **More** | Today · Reports · Activity · Assets · Settings | Everything else about the project |
+
+Plan and Deliver hold more than one layout, so they carry a toggle beside the tabs. The
+tabs keep the same order on every project, and a view never moves from one tab to another.
+Methodology decides which layouts exist: an Agile project has no Calendar, and its
+**Plan** tab opens on Grid with Schedule one click away; a Waterfall project has no
+Sprints or Backlog, so **Deliver** holds only the Board. **People** shows for the Resource
+Manager role and above.
+
+You can tailor the tabs with **Customize views**, under **More**. A view you keep out of
+your tabs is listed under **More** and stays reachable from the command palette.
+**Overview** and **Settings** can never be hidden, so your navigation can never end up
+empty. The views you hide are set per project, and your
+[View focus](/features/view-focus/#suggested-views-per-focus) suggests a starting set the
+first time you open each project. The previous layout keeps one **Customize views** list
+that applies to every project you belong to.
+
 ### Collapsing the rail
+
+:::note[Previous layout]
+This section describes the left rail of the previous layout, which is also the current
+release.
+:::
 
 Press **⌘B / Ctrl+B**, or use the **≡** in the shell bar, to collapse the rail to a
 narrow icon rail. Collapsed, it keeps every row as an icon with its name on hover and

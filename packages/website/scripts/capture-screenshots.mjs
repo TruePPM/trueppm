@@ -189,8 +189,8 @@ function shots(ids) {
     },
     {
       name: "monte-carlo",
-      path: P(ids.migration, "schedule"),
-      ready: "main canvas",
+      path: P(ids.migration, "forecast"),
+      ready: "main h1, main h2",
       settleMs: 1500,
       act: runMonteCarlo,
     },
@@ -269,7 +269,7 @@ function shots(ids) {
  *  forecast bar to render its P50/P80/P95 result. Shared by the full-page
  *  `monte-carlo` shot and the `monte-carlo-*` component crops below. */
 async function runMonteCarlo(page) {
-  const run = page.getByRole("button", { name: /Run Monte Carlo/i }).first();
+  const run = page.getByRole("button", { name: /Run (forecast|Monte Carlo)/i }).first();
   if (await run.isVisible().catch(() => false)) {
     await run.click();
     await page
@@ -566,6 +566,8 @@ async function tidy(page) {
     '[role="status"] button[aria-label*="ismiss"], [role="status"] button[aria-label*="lose"]',
   );
   await clickIfVisible('button[aria-label^="Hide the how-to bar"]');
+  // Shell v2 shows an upgraded account a one-time "The layout has changed" notice.
+  await clickIfVisible('button[aria-label="Dismiss layout notice"]');
   const legend = page.locator(
     '[data-testid="schedule-legend-chip"][aria-expanded="true"]',
   );

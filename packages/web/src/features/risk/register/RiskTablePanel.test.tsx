@@ -66,9 +66,7 @@ function baseProps() {
     isFiltered: false,
     onClearAllFilters: vi.fn(),
     severitySort: 'none' as const,
-    onSeveritySortChange: vi.fn(),
-    newestSort: false,
-    onNewestSortChange: vi.fn(),
+    onOrderingChange: vi.fn(),
     renderRow: (risk: Risk) => (
       <tr key={risk.id}>
         <td>{risk.short_id_display}</td>

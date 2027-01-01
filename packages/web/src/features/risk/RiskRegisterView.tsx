@@ -215,9 +215,8 @@ export function RiskRegisterView() {
     filter,
     setFilter,
     severitySort,
-    setSeveritySort,
     newestSort,
-    setNewestSort,
+    setOrdering,
     selectedCell,
     setSelectedCell,
     toggleSeverityBand,
@@ -276,8 +275,7 @@ export function RiskRegisterView() {
         isLowHidden={isLowHidden}
         onToggleLowSeverity={() => toggleSeverityBand('low')}
         newestSort={newestSort}
-        onNewestSortChange={setNewestSort}
-        onSeveritySortChange={setSeveritySort}
+        onOrderingChange={setOrdering}
         showHeatmap={showHeatmap}
         onToggleHeatmap={() => setShowHeatmap((v) => !v)}
         onOpenImport={() => setIsImportOpen(true)}
@@ -338,9 +336,7 @@ export function RiskRegisterView() {
           isFiltered={isFiltered}
           onClearAllFilters={clearAllFilters}
           severitySort={severitySort}
-          onSeveritySortChange={setSeveritySort}
-          newestSort={newestSort}
-          onNewestSortChange={setNewestSort}
+          onOrderingChange={setOrdering}
           renderRow={(risk) => (
             <RiskTableRow
               key={risk.id}

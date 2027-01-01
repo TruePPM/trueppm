@@ -342,6 +342,28 @@ describe('RiskRegisterView', () => {
     expect(screen.queryByText('Low resolved risk')).not.toBeInTheDocument();
   });
 
+  it('opens a linked segment and ordering, and clears the drill-in when All is picked', () => {
+    useRisksState.risks = [FIXTURE_RISK, HIGH_RISK, LOW_RESOLVED];
+    const linked = renderWithProviders(<RiskRegisterView />, {
+      initialEntries: ['/?segment=unmitigated&order=asc'],
+    });
+    expect(screen.getByRole('radio', { name: 'Unmitigated' })).toBeChecked();
+    expect(screen.getByRole('columnheader', { name: /Severity/ })).toHaveAttribute(
+      'aria-sort',
+      'ascending',
+    );
+    linked.unmount();
+
+    renderWithProviders(<RiskRegisterView />, { initialEntries: ['/?severity=high&order=bogus'] });
+    expect(screen.getByRole('columnheader', { name: /Severity/ })).toHaveAttribute(
+      'aria-sort',
+      'none',
+    );
+    fireEvent.click(screen.getByRole('radio', { name: 'All' }));
+    expect(screen.getByRole('radio', { name: 'All' })).toBeChecked();
+    expect(screen.getByText('Low resolved risk')).toBeInTheDocument();
+  });
+
   it('Unmitigated excludes resolved/accepted/closed risks', () => {
     useRisksState.risks = [FIXTURE_RISK, LOW_RESOLVED];
     renderWithProviders(<RiskRegisterView />);

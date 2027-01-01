@@ -76,6 +76,40 @@ Naming another person by their **user id** in `owner` (as opposed to picking the
 panel) will need the workspace **Admin** role. Everyone can use `owner=me` and the links
 the panel writes.
 
+## Share the view itself
+
+The address bar will also carry some of how the view is set up, so a copied link opens
+with those settings for the person you send it to. It does not carry every setting, so
+what they see can differ from what you see; the settings left out are listed below.
+
+This section covers only the views in the table. The filters and view modes on a project's
+Sprints, Backlog and Team views will not be carried in the address bar (the selected sprint
+is).
+
+| View | What the link will carry |
+|---|---|
+| Grid | The flat-mode sort (`sort`, `dir`) |
+| Schedule | Grid or Timeline layout (`layout`), zoom (`zoom`, in pixels per day), **Milestones only** (`ms`), and the [baseline drawn](/features/baselines/#drawing-a-baseline-that-is-not-active) when it is not the active one (`baseline`) |
+| Board | Card sort (`sort`), and the WIP limits (`wip`), card fields (`fields`) and SPI (`spi`) switches |
+| Risk register | Segment (`segment`) and ordering (`order`). The **Mine** segment (`segment=mine`) shows the reader their own risks, not yours |
+| Calendar | Month or week (`calView`), the date shown (`calAnchor`), lanes by assignee in the week view (`calGroup`), and the mine-only switch (`calMine`), which shows the reader their own tasks, not yours |
+
+A value in a link applies to that visit and will not replace the reader's saved choice. The
+exception is `baseline`: a link that carries it will turn baseline bars back on for a reader
+who had switched them off, and they stay on after the visit.
+
+A link will **not** carry what belongs to one person or one moment: the Grid's Outline,
+Flat or Grouped mode and its grouping, scroll position, which phases are expanded, column
+widths, card density, and the Schedule's other Display menu choices. It will also not carry
+these, which change what is on screen:
+
+- On the **Schedule**, **Only matching rows**: the reader sees the others dimmed, not removed.
+- On the **Board**, the lane grouping and the **Tech debt only** filter.
+- On the **Risk register**, **Hide low severity** and the selected matrix cell.
+
+An [external share link](/features/board-sharing/) is separate: it takes none of these
+settings and shows its own read-only page.
+
 ## With the older layout
 
 These rules describe the new layout. If you still use the older one:

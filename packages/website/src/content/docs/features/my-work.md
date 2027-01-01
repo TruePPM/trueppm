@@ -20,7 +20,7 @@ Open it from **My Work** in your avatar menu; the route is `/me/work`. In 0.4, a
 
 Each row shows:
 
-![My Work for a team member on the Atlas sample: needs-attention and sprint tiles, today's blocked task, the ship-date forecast, and the active sprint](../../../assets/screenshots/my-work.webp)
+![My Work for a team member on the Atlas sample: needs-attention and sprint tiles, a blocked task, the ship-date forecast, and the active sprint](../../../assets/screenshots/my-work.webp)
 
 - **Task name** — clicks open the task in its project's Schedule view
 - **Project · sprint** — the project the task belongs to, and the active sprint if it's in one

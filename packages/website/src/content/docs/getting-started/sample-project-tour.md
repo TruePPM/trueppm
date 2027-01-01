@@ -1,7 +1,15 @@
 ---
 title: Sample project tour — history & offline demo
 description: A guided walkthrough of the history-aware sample project, including the go-offline demo.
+documentedFor: "0.5"
 ---
+
+:::note[Ships in 0.5]
+The forecast screenshot on this page shows the 0.5 **Forecast** page. In the current release
+the forecast is a bar along the bottom of the Schedule. The Sprints and program Schedule
+screenshots have not been retaken: they still show the previous layout of the navigation
+rail.
+:::
 
 The bundled [sample projects](/getting-started/sample-projects/) load as a
 program already in flight. From 0.4 the flagship **Atlas Platform Launch** sample
@@ -33,7 +41,7 @@ behind" moment is visible in the trend, not just today's number. Migration
 Tooling and GTM Readiness each carry their own 60-day trend with a different
 shape.
 
-![The schedule after a Monte Carlo run: the Forecast bar shows P50, P80 and P95 finish dates, the CPM date, and the top driver](../../../assets/screenshots/monte-carlo.webp)
+![The Forecast page for Migration Tooling after a Monte Carlo run: the P50, P80 and P95 finish dates and the chance of finishing by each date](../../../assets/screenshots/monte-carlo.webp)
 
 ### Sprint velocity with a shape
 

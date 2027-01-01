@@ -3,7 +3,7 @@ import type { Risk } from '@/api/types';
 import { FieldHelp } from '@/components/FieldHelp';
 import { exportRisksToCSV } from '../riskExport';
 import { useDownloadAnnouncer } from '@/hooks/useDownloadAnnouncer';
-import type { SeveritySort } from '../riskFilters';
+import type { RiskOrdering } from '../riskFilters';
 
 /**
  * At-a-glance register summary (issue 1230): total logged, high-and-above, and
@@ -92,8 +92,7 @@ interface RiskRegisterHeaderProps {
   isLowHidden: boolean;
   onToggleLowSeverity: () => void;
   newestSort: boolean;
-  onNewestSortChange: (next: boolean) => void;
-  onSeveritySortChange: (next: SeveritySort) => void;
+  onOrderingChange: (next: RiskOrdering) => void;
   showHeatmap: boolean;
   onToggleHeatmap: () => void;
   onOpenImport: () => void;
@@ -124,8 +123,7 @@ export function RiskRegisterHeader({
   isLowHidden,
   onToggleLowSeverity,
   newestSort,
-  onNewestSortChange,
-  onSeveritySortChange,
+  onOrderingChange,
   showHeatmap,
   onToggleHeatmap,
   onOpenImport,
@@ -224,13 +222,7 @@ export function RiskRegisterHeader({
               ordering governs the table. */}
           <button
             type="button"
-            onClick={() => {
-              const next = !newestSort;
-              onNewestSortChange(next);
-              // Turning Newest on resets the severity column sort so only one
-              // ordering ever governs the table.
-              if (next) onSeveritySortChange('none');
-            }}
+            onClick={() => onOrderingChange(newestSort ? 'none' : 'newest')}
             aria-pressed={newestSort}
             className={[
               'inline-flex items-center gap-1 h-8 px-3 rounded-control text-xs font-medium',

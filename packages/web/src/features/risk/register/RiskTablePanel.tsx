@@ -12,6 +12,7 @@ import {
   nextSeveritySort,
   severityAriaSort,
   type RiskFilter,
+  type RiskOrdering,
   type SeveritySort,
 } from '../riskFilters';
 import type { SelectedCell } from '../RiskMatrix';
@@ -34,9 +35,7 @@ interface RiskTablePanelProps {
   isFiltered: boolean;
   onClearAllFilters: () => void;
   severitySort: SeveritySort;
-  onSeveritySortChange: (next: SeveritySort) => void;
-  newestSort: boolean;
-  onNewestSortChange: (next: boolean) => void;
+  onOrderingChange: (next: RiskOrdering) => void;
   /** Renders one table row; owned by the register so the row keeps its key. */
   renderRow: (risk: Risk) => ReactNode;
 }
@@ -63,9 +62,7 @@ export function RiskTablePanel({
   isFiltered,
   onClearAllFilters,
   severitySort,
-  onSeveritySortChange,
-  newestSort,
-  onNewestSortChange,
+  onOrderingChange,
   renderRow,
 }: RiskTablePanelProps) {
   // Right edge-fade affordance (web rule 290) — the table's scroll container
@@ -173,16 +170,12 @@ export function RiskTablePanel({
                       </th>
                       <th
                         scope="col"
-                        aria-sort={newestSort ? 'none' : severityAriaSort(severitySort)}
+                        aria-sort={severityAriaSort(severitySort)}
                         className="px-4 py-3 w-[148px]"
                       >
                         <button
                           type="button"
-                          onClick={() => {
-                            // Column sort and Newest are mutually exclusive.
-                            onNewestSortChange(false);
-                            onSeveritySortChange(nextSeveritySort(severitySort));
-                          }}
+                          onClick={() => onOrderingChange(nextSeveritySort(severitySort))}
                           className="inline-flex items-center gap-1 font-medium text-neutral-text-secondary
                         hover:text-neutral-text-primary text-xs uppercase tracking-wide
                         focus:outline-none focus:ring-2 focus:ring-brand-primary

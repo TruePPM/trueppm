@@ -350,7 +350,7 @@ export default defineConfig({
             { slug: "getting-started/migrating-from-project-online", badge: { text: "0.5", variant: "caution" } },
             { slug: "getting-started/install-on-your-phone", badge: { text: "0.5", variant: "caution" } },
             { slug: "getting-started/sample-projects", badge: { text: "0.5", variant: "caution" } },
-            { slug: "getting-started/sample-project-tour" },
+            { slug: "getting-started/sample-project-tour", badge: { text: "0.5", variant: "caution" } },
             { slug: "getting-started/evaluation-guide", badge: { text: "0.5", variant: "caution" } },
             { slug: "getting-started/upgrade", badge: { text: "0.5", variant: "caution" } },
           ],
