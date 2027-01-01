@@ -40,7 +40,7 @@
    "x": 0,
    "y": 0,
    "w": 1440,
-   "h": 1835,
+   "h": 1925,
    "title": "Pass 7B · Index",
    "page": "overview"
   },
@@ -48,7 +48,7 @@
    "x": 0,
    "y": 2395,
    "w": 1440,
-   "h": 1835,
+   "h": 1925,
    "title": "Pass 7B · Index (dark)",
    "page": "overview"
   },
@@ -112,7 +112,7 @@
    "x": 10180,
    "y": 0,
    "w": 720,
-   "h": 3600,
+   "h": 3720,
    "title": "A · Notes, acceptance, questions",
    "page": "a"
   },
@@ -360,7 +360,7 @@
    "x": 10180,
    "y": 0,
    "w": 720,
-   "h": 4350,
+   "h": 4520,
    "title": "D1 · Notes, acceptance, questions",
    "page": "d"
   },
@@ -480,7 +480,7 @@
    "x": 10020,
    "y": 0,
    "w": 720,
-   "h": 5100,
+   "h": 5170,
    "title": "D2 · Notes, acceptance, questions",
    "page": "e"
   },

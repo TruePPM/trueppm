@@ -4,15 +4,16 @@ A static render of two Claude Design canvases, "TruePPM Redesign — Pass 7A" an
 2027-01-01. Open `index.html` in a browser. Every frame is plain HTML and CSS with no script, and
 fonts load from Google Fonts. Click a frame's title to open it at full size.
 
-None of this is built yet. The issues carry the work.
+Almost none of this is built yet: only part of 7B · C has shipped (#3299). The issues carry the work.
 
 | Section | Frames | Issue(s) |
 |---|---|---|
 | 7A · 0 Overview | `7a/frames/Main.html` | |
 | 7A · 1 Phone search | `7a/frames/S1-*` | #2104 |
-| 7A · 2 Resizing onto a weekend | `7a/frames/S2-*` | #2562, and #5674 for what tools may do |
+| 7A · 2 Resizing onto a weekend | `7a/frames/S2-*` | #2562 |
 | 7A · 3 One backlog | `7a/frames/S3-*` | #3358 |
 | 7A · 4 One time log | `7a/frames/S4-*` | #3358, and #5673 for reading Jira time |
+| 7A · 5 Tools moving a finish | `7a/frames/S5-*` | #5674 |
 | 7B · 0 Overview | `7b/frames/Main.html` | |
 | 7B · A Task statuses | `7b/frames/A*` | #3165 |
 | 7B · B Team hours | `7b/frames/B*` | #2711 |
@@ -22,24 +23,20 @@ None of this is built yet. The issues carry the work.
 
 Every frame has a `-dark` twin in the dark theme, except the notes and the 7A overview.
 
-## Decided after these were drawn
+## Later decisions
 
-These were settled later on 2027-01-01. The frames are left as drawn, so **these win**:
+Everything decided on 2027-01-01 after the first version is now in the frames: who may accept a
+change to a running sprint (7A · 2 and 3, 7B · D2), what a Scrum Master may change about statuses
+(7B · A), and the gate review invite and gate record (7B · D1). ADR-0102, ADR-1048, ADR-1050 and
+ADR-1485 carry the same decisions.
 
-- **7A · 2, AC2.22 (#2562).** The design says an Admin's own slip waits for the Scrum Master or
-  Product Owner. Another project Admin may also accept it. The same goes for work added to a
-  running sprint (7A · 3, #3358). See ADR-0102 and ADR-1485.
-- **7B · A (#3165).** A Scrum Master chooses what a new status counts as, but may not remove a
-  status when its tasks would land in one that counts as something else. See ADR-1050.
-- **7B · D2 (#1442).** When the person who ran leveling is the team's only Scrum Master or Product
-  Owner, another Admin decides. The design says the request is a scope change of kind `slip`.
-  ADR-1485 leaves the kind open.
-- **7B · D1 (#2983).** The design fills in the gate review invite for the PM to copy and says it is
-  not sent. TruePPM sends it instead, as ADR-1048 already had it. Each gate's basic record stays in
-  the Community edition, as drawn. An organization-wide audit trail is Enterprise.
+Still open:
 
-Where a note says an ADR "needs a line", that line has been added to ADR-0102, ADR-1485 and
-ADR-1050, except the status-order rule in 7B · A, which is still to be added to ADR-1050 (#3165).
+- **7B · A (#3165):** the status-order rule is still to be added to ADR-1050.
+- **7B · B (#2711):** whether the existing capacity panel, which shows planned hours per person, may sit beside the team hours card (B.Q1).
+- **7B · D1 (#2983):** who receives the gate review invite. The send step isn't drawn until that is decided.
+- **7B · D2 (#1442):** which kind of scope change a leveling request records.
+- **7B · C (#3299):** shipped without some of this design. #5688 tracks the rest.
 
 ## Layout
 

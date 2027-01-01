@@ -72,8 +72,7 @@ keeps a **basic record** in OSS: each result and change, who made it, when, and 
 Entries are only ever added, and the PM can export them. That is the PM's own record, which the
 principle above already places in OSS. An audit trail across the organization, and sign-off by
 mandated approvers with evidence, stay Enterprise. The gate review is still sent from the
-`PhaseGateConfig` template, as row (b) says; the Redesign Pass 7 frames that only copy the
-invite do not change that. Not built yet.
+`PhaseGateConfig` template, as row (b) says. Who receives it is still open. Not built yet.
 
 The `services.py` comments #3337 flagged (lines 1473 and 1636 at audit time) say the
 sprint-capacity read is "NOT cross-program resource leveling or a cross-portfolio heat

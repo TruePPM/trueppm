@@ -29,6 +29,10 @@
   {
    "id": "s4",
    "name": "4 · One time log #3358b"
+  },
+  {
+   "id": "s5",
+   "name": "5 · Tools moving a finish #5674"
   }
  ],
  "boards": {
@@ -148,7 +152,7 @@
    "x": 5620,
    "y": 0,
    "w": 760,
-   "h": 6436,
+   "h": 6480,
    "title": "2 · Notes, options, acceptance",
    "page": "s2"
   },
@@ -220,7 +224,7 @@
    "x": 5620,
    "y": 0,
    "w": 760,
-   "h": 4170,
+   "h": 4200,
    "title": "3 · Notes, options, acceptance",
    "page": "s3"
   },
@@ -327,6 +331,46 @@
    "h": 960,
    "title": "4D · dark",
    "page": "s4"
+  },
+  "S5-Setting.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "5A · #5674 Desktop 1440: the setting and its states (light)",
+   "page": "s5"
+  },
+  "S5-Results.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 960,
+   "title": "5B · #5674 What the tool and people see, and phone 390 (light)",
+   "page": "s5"
+  },
+  "S5-Notes.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 760,
+   "h": 1410,
+   "title": "5 · Notes, acceptance, questions",
+   "page": "s5"
+  },
+  "S5-Setting-dark.dc.html": {
+   "x": 0,
+   "y": 1420,
+   "w": 1440,
+   "h": 900,
+   "title": "5A · dark",
+   "page": "s5"
+  },
+  "S5-Results-dark.dc.html": {
+   "x": 1520,
+   "y": 1420,
+   "w": 1440,
+   "h": 960,
+   "title": "5B · dark",
+   "page": "s5"
   }
  },
  "order": [
@@ -366,7 +410,12 @@
   "S4-Popover-dark.dc.html",
   "S4-Timesheet-dark.dc.html",
   "S4-States-dark.dc.html",
-  "S4-Phone-dark.dc.html"
+  "S4-Phone-dark.dc.html",
+  "S5-Setting.dc.html",
+  "S5-Results.dc.html",
+  "S5-Notes.dc.html",
+  "S5-Setting-dark.dc.html",
+  "S5-Results-dark.dc.html"
  ],
  "notes": {
   "t0": {
@@ -440,6 +489,22 @@
    "kind": "title1",
    "maxW": 1400,
    "page": "s4"
+  },
+  "t9": {
+   "x": 0,
+   "y": -300,
+   "text": "5 · Tools moving a finish #5674",
+   "kind": "title1",
+   "maxW": 1400,
+   "page": "s5"
+  },
+  "t10": {
+   "x": 0,
+   "y": 1190,
+   "text": "Dark",
+   "kind": "title1",
+   "maxW": 1400,
+   "page": "s5"
   }
  },
  "designSystems": []
