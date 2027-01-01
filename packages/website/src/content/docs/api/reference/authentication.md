@@ -366,6 +366,21 @@ this and keep their existing, more restrictive rules:
   every push to a minted, team-visible integration credential, not an
   individual's personal one).
 
+## Metrics token (`metricsTokenAuth`)
+
+:::note[Ships in 0.5]
+A monitoring system will be able to read the four scrape targets with a token the operator
+sets in the `TRUEPPM_METRICS_TOKEN` environment variable. In 0.4 those routes accept only a
+superuser's own credential.
+:::
+
+The token goes in the same header as any other, `Authorization: Bearer <token>`. It will
+not expire, and it will allow a `GET` on `/api/v1/health/beat/`,
+`/api/v1/health/dead-letter/`, `/api/v1/health/email/` and `/api/v1/health/mcp/`. Every
+other route and method will answer `401`. See
+[The metrics token](/administration/dead-letter-alerting/#the-metrics-token) to create and
+rotate it.
+
 ## Single sign-on (OIDC / OAuth2)
 
 Self-service login against your own identity provider (built-in presets for

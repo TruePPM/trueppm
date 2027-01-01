@@ -99,8 +99,8 @@ account and are for operators and scrapers.
 |---|---|---|---|
 | `GET /api/v1/health/` | None | **Nothing.** Returns `200 {"status": "ok"}` while the Django process is up. | `200` only |
 | `GET /api/v1/readyz` *(no trailing slash)* | None | A bounded `SELECT 1` against PostgreSQL, a **write-then-read round-trip** against Valkey, and whether this image's migrations match the schema. Body: `{"status", "checks": {database, cache, migrations}, "migration_state"}`. | `200` / `503` |
-| `GET /api/v1/health/beat/` | Workspace operator | Celery Beat heartbeat freshness. See [Beat Liveness](/administration/beat-liveness/). | `200` / `503` |
-| `GET /api/v1/health/dead-letter/` | Workspace operator | Prometheus gauge of permanently failed tasks. See [Dead-letter Alerting](/administration/dead-letter-alerting/). | `200` |
+| `GET /api/v1/health/beat/` | Workspace operator, or from 0.5 the [metrics token](/administration/dead-letter-alerting/#the-metrics-token) | Celery Beat heartbeat freshness. See [Beat Liveness](/administration/beat-liveness/). | `200` / `503` |
+| `GET /api/v1/health/dead-letter/` | Workspace operator, or from 0.5 the [metrics token](/administration/dead-letter-alerting/#the-metrics-token) | Prometheus gauge of permanently failed tasks. See [Dead-letter Alerting](/administration/dead-letter-alerting/). | `200` |
 | `GET /api/v1/health/system/` | Workspace operator | The full operator view behind [System Health](/administration/system-health/). | `200` |
 
 :::caution[`/api/v1/health/` is a liveness probe, never a readiness probe]

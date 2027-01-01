@@ -639,7 +639,8 @@ The other three signals do not, and each needs a job you add yourself:
 - **Beat staleness** reads a [Blackbox
   Exporter](https://github.com/prometheus/blackbox_exporter) probe of
   `/api/v1/health/beat/` (200 = fresh heartbeat, 503 = stale). Point a Blackbox
-  probe job whose name matches `.*beat.*` at that endpoint, or the beat-liveness
+  probe job whose name matches `.*beat.*` at that endpoint ([working
+  config](/administration/beat-liveness/#wiring-it-into-kubernetes--monitoring)), or the beat-liveness
   panel and `TruePPMBeatStale` alert stay empty. Celery Beat itself upserts a
   heartbeat row every 30s that the endpoint reads.
 - **Dead-letter** reads the `trueppm_task_dead_letter_parked` gauge, which is
@@ -653,9 +654,9 @@ The other three signals do not, and each needs a job you add yourself:
 - **Outbound email** reads four gauges — `trueppm_email_sends_failed_recent`,
   `trueppm_email_sends_delivered_recent`, `trueppm_email_queue_aging`, and
   `trueppm_email_transport_unavailable` — which are likewise Prometheus text
-  exposition, served by `/api/v1/health/email/`. Add a scrape job for that path
-  (the same job that scrapes `/api/v1/health/dead-letter/` will do; both are
-  workspace-operator-gated and want the same bearer token) or `TruePPMEmailDeliveryFailing`,
+  exposition, served by `/api/v1/health/email/`. Add a second scrape job for that path
+  (Prometheus takes one `metrics_path` per job; the
+  [example](/administration/dead-letter-alerting/#wiring-it-into-prometheus) has both) or `TruePPMEmailDeliveryFailing`,
   `TruePPMEmailQueueAging`, and `TruePPMEmailTransportUnavailable` all evaluate
   empty vectors and a dead SMTP relay raises nothing. See [Outbound
   email](/administration/email/#knowing-when-mail-stops-working) for what each
@@ -664,9 +665,13 @@ The other three signals do not, and each needs a job you add yourself:
 :::note[Ships in 0.5: agent refusal gauge]
 `/api/v1/health/mcp/` will serve the Prometheus gauge
 `trueppm_mcp_refusals_recent{constraint}`: agent-token requests refused in the last
-hour. It will need the same workspace-operator bearer token as the two paths above,
-so the same scrape job can read it.
+hour. Add one more scrape job for it, with the same metrics token.
 :::
+
+**All of these endpoints take one credential**, the
+[metrics token](/administration/dead-letter-alerting/#the-metrics-token), which will ship
+in 0.5. It does not expire and it can read these endpoints only. Do not use an access token
+from the login API: it expires after 15 minutes, and the alerts above then go quiet.
 
 **On Helm, scrapes from inside the cluster are blocked by default.** The chart's
 default-deny ingress NetworkPolicy on the api pod only admits the ingress

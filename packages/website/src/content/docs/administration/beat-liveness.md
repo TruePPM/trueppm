@@ -1,6 +1,7 @@
 ---
 title: Beat Liveness
 description: How TruePPM detects a dead Celery Beat process, the heartbeat endpoint that survives total task-infrastructure failure, and how to wire it into monitoring.
+documentedFor: "0.5"
 ---
 
 
@@ -51,8 +52,9 @@ ADR-0081 for the full rationale.
 
 ## The `/api/v1/health/beat/` endpoint
 
-Requires a **workspace operator (superuser)** account — it exposes operational state, so
-it is gated with `IsWorkspaceOperator`. Responses:
+It exposes operational state, so it is not public: a monitoring system reads it with the
+[metrics token](/administration/dead-letter-alerting/#the-metrics-token), and a person
+reads it with a **workspace operator (superuser)** account. Responses:
 
 | Condition | Status | Body |
 |---|---|---|
@@ -64,7 +66,7 @@ The `200` / `503` split lets status-code-driven monitoring alert without parsing
 body.
 
 ```bash
-curl -fsS -H "Authorization: Bearer $ADMIN_JWT" \
+curl -fsS -H "Authorization: Bearer $TRUEPPM_METRICS_TOKEN" \
   https://trueppm.example.com/api/v1/health/beat/
 # exits non-zero (curl -f) when Beat is stale (HTTP 503)
 ```
@@ -98,16 +100,47 @@ probe. Use it as follows:
   at it — readiness needs a dependency-aware check, which is a separate endpoint. See
   [Durability & Redundancy](/administration/durability/#health-and-readiness-endpoints)
   for which endpoint belongs on which probe.
-- **Beat liveness alerting** → scrape `GET /api/v1/health/beat/` from Prometheus (or any
-  monitor) with a bearer token, and alert on a non-`200` status code. This is the
-  recommended external detector for the single-Beat SPOF.
+- **Beat liveness alerting** → probe `GET /api/v1/health/beat/` from the Prometheus
+  Blackbox Exporter (or any monitor that can send a header) with the
+  [metrics token](/administration/dead-letter-alerting/#the-metrics-token), and alert on a
+  non-`200` status code. This is the recommended external detector for the single-Beat
+  SPOF. Do not use an access token from the login API: it expires after 15 minutes, and
+  the probe then reports `401` instead of the state of Beat.
 
-  :::caution[Requires a superuser token]
-  As of 0.4, this endpoint is gated with `IsWorkspaceOperator`, which checks
-  `is_superuser` — a staff-only (`is_staff=True`, `is_superuser=False`) scrape
-  credential now gets `403 Forbidden`. See the
-  [0.4 upgrade notes](/getting-started/upgrade/#dead-letter-and-observability-scrape-credentials-now-require-superuser)
-  if your scrape token was minted for a staff-only account.
+  ```yaml
+  # Blackbox Exporter
+  modules:
+    trueppm_beat:
+      prober: http
+      http:
+        valid_status_codes: [200]
+        authorization:
+          type: Bearer
+          credentials_file: /etc/blackbox/trueppm-token
+  ```
+
+  ```yaml
+  # Prometheus. The chart's TruePPMBeatStale rule matches job names containing "beat".
+  scrape_configs:
+    - job_name: trueppm-beat-health
+      metrics_path: /probe
+      params:
+        module: [trueppm_beat]
+      static_configs:
+        - targets: ["https://trueppm.example.com/api/v1/health/beat/"]
+      relabel_configs:
+        - source_labels: [__address__]
+          target_label: __param_target
+        - source_labels: [__param_target]
+          target_label: instance
+        - target_label: __address__
+          replacement: blackbox-exporter:9115
+  ```
+
+  :::note[Ships in 0.5]
+  The metrics token will ship in 0.5. On 0.4 the probe needs a superuser's full-access
+  [personal access token](/features/personal-access-tokens/) instead. An account that is
+  staff but not superuser gets `403 Forbidden`.
   :::
 - **No external monitoring?** → the `beat.check_stale_heartbeat` WARNING in the worker
   logs is your fallback signal; forward worker logs to your aggregator and alert on the

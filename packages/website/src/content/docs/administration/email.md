@@ -455,17 +455,16 @@ that reports:
 
 ### Prometheus metrics and alerts
 
-`GET /api/v1/health/email/` serves four gauges in Prometheus text-exposition format
-(workspace-operator-only; scrape it with a bearer token). Like the dead-letter gauge, these are
-**not** OTLP metrics and need their own scrape job — see
-[OpenTelemetry & OTLP export](/administration/observability/).
+`GET /api/v1/health/email/` serves four gauges in Prometheus text-exposition
+format. Like the dead-letter gauge, these are **not** OTLP metrics and need their own scrape job. The
+[example](/administration/dead-letter-alerting/#wiring-it-into-prometheus) includes it.
 
-:::caution[Requires a superuser token]
-As of 0.4, this endpoint is gated with `IsWorkspaceOperator`, which checks
-`is_superuser` — a staff-only (`is_staff=True`, `is_superuser=False`) scrape
-credential now gets `403 Forbidden`. See the
-[0.4 upgrade notes](/getting-started/upgrade/#dead-letter-and-observability-scrape-credentials-now-require-superuser)
-if your scrape token was minted for a staff-only account.
+:::note[Ships in 0.5]
+The scrape credential, the
+[metrics token](/administration/dead-letter-alerting/#the-metrics-token), will ship in 0.5.
+It does not expire and it can read the monitoring endpoints only. On 0.4 the job needs a
+superuser's full-access [personal access token](/features/personal-access-tokens/); an
+account that is staff but not superuser gets `403 Forbidden`.
 :::
 
 | Gauge | Meaning |

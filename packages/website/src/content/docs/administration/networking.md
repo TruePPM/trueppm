@@ -932,15 +932,15 @@ container starts, and Django's migration table makes concurrent runs safe.
 | `/api/v1/health/` | none (`AllowAny`) | **Nothing.** It returns `{"status": "ok"}` if the process is running and can route a request. | `200` only | Liveness. A load balancer target check where you want "is the process up". |
 | `/api/v1/readyz` | none (`AllowAny`) | Database reachable, cache reachable, and every migration shipped in the image applied. | `200` ready, **`503`** not ready | **Readiness — the right choice for an external LB's target-group health check.** It removes a pod whose datastore is down or whose schema and code disagree mid-upgrade. |
 | `/api/v1/edition/` | none (`AllowAny`) | Nothing. Returns edition, version, and build SHA. | `200` only | Build identification, not health. |
-| `/api/v1/health/beat/` | **workspace operator only** (`IsWorkspaceOperator`) | Celery Beat heartbeat freshness. | `200` / `503` | Authenticated monitoring (Prometheus with a token). **Not usable as an LB probe** — it 403s without credentials. |
+| `/api/v1/health/beat/` | workspace operator, or from 0.5 the [metrics token](/administration/dead-letter-alerting/#the-metrics-token) | Celery Beat heartbeat freshness. | `200` / `503` | Authenticated monitoring (Prometheus with a token). **Not usable as an LB probe** — it 401s without credentials. |
 | `/api/v1/health/system/` | **workspace operator only** (`IsWorkspaceOperator`) | Deep system status for the admin UI. | `200` | Admin diagnostics. **Not an LB probe.** |
-| `/api/v1/health/dead-letter/`, `/api/v1/health/email/` | **workspace operator only** (`IsWorkspaceOperator`) | Dead-letter and email gauges, Prometheus text exposition. | `200` | Scrape targets, with credentials. **Not LB probes.** |
-| `/api/v1/health/mcp/` (ships in 0.5) | **workspace operator only** (`IsWorkspaceOperator`) | Agent refusal gauge, Prometheus text exposition. | `200` | Scrape target, with credentials. **Not an LB probe.** |
+| `/api/v1/health/dead-letter/`, `/api/v1/health/email/` | workspace operator, or from 0.5 the [metrics token](/administration/dead-letter-alerting/#the-metrics-token) | Dead-letter and email gauges, Prometheus text exposition. | `200` | Scrape targets, with credentials. **Not LB probes.** |
+| `/api/v1/health/mcp/` (ships in 0.5) | workspace operator, or from 0.5 the [metrics token](/administration/dead-letter-alerting/#the-metrics-token) | Agent refusal gauge, Prometheus text exposition. | `200` | Scrape target, with credentials. **Not an LB probe.** |
 
 Only `/api/v1/health/` is anonymous under the `/api/v1/health/` prefix; a test pins
 that. Every other path beneath it (`beat`, `system`, `dead-letter`, `email`, and the
-`retention` and `telemetry/test` routes, some of which write) needs a workspace
-operator, so none of them can serve as a probe target and none should be exposed to
+`retention` and `telemetry/test` routes, some of which write) needs a credential:
+a workspace operator's, or the metrics token on the four scrape targets. So none of them can serve as a probe target and none should be exposed to
 the internet for that purpose.
 
 :::note[Ships in 0.5]
@@ -1030,7 +1030,7 @@ this deployment shape needs no other outbound access at all. See
 | kubelet (node) | API pods | 8000/tcp | Yes (Kubernetes) | Liveness and readiness probes. |
 | API, Celery worker, Celery beat, backup CronJob, demo-seed Job | PostgreSQL | 5432/tcp | **Yes** | Primary data store. Never expose to the internet. |
 | API, Celery worker, Celery beat, demo-seed Job | Valkey | 6379/tcp | **Yes** | Broker, channel layer, WebSocket tickets, scheduling locks. Never expose to the internet. |
-| Prometheus / your monitoring | API | 8000/tcp | Optional | Scrapes `/api/v1/health/beat/`, `/health/dead-letter/`, `/health/email/`, and from 0.5 `/health/mcp/` — all staff-authenticated, so the scraper needs a token. |
+| Prometheus / your monitoring | API | 8000/tcp | Optional | Scrapes `/api/v1/health/beat/`, `/health/dead-letter/`, `/health/email/`, and from 0.5 `/health/mcp/` with the [metrics token](/administration/dead-letter-alerting/#the-metrics-token). |
 | Operators | API pod, via `kubectl port-forward` | 8000/tcp (local) | Optional | The supported route to Django admin; no firewall rule needed. |
 
 ### Outbound

@@ -372,6 +372,16 @@ def test_prod_refuses_invalid_key_fallback(name: str) -> None:
     assert "weak-entry" not in str(exc.value)
 
 
+def test_prod_refuses_a_weak_metrics_token() -> None:
+    """A guessable scrape credential stops the boot, and is not echoed."""
+    with (
+        mock.patch.object(base, "TRUEPPM_METRICS_TOKEN", "weak-entry"),
+        pytest.raises(RuntimeError, match="Refusing to start: TRUEPPM_METRICS_TOKEN") as exc,
+    ):
+        _load_prod(backend=_S3, allow_local=False)
+    assert "weak-entry" not in str(exc.value)
+
+
 def test_prod_refuses_unencrypted_database_url() -> None:
     """A DATABASE_URL without sslmode and no opt-in stops the boot (#1550)."""
     with pytest.raises(RuntimeError, match="sslmode=require"):

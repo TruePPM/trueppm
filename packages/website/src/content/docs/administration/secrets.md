@@ -11,7 +11,7 @@ bootstrap Secret ship in 0.5
 ([#3405](https://gitlab.com/trueppm/trueppm/-/issues/3405),
 [#4043](https://gitlab.com/trueppm/trueppm/-/issues/4043)). In the current
 release you list your Secret under `envFrom`, write any `ExternalSecret` yourself,
-and restart the Deployments by hand after changing a Secret. The
+and restart the Deployments by hand after changing a Secret. The `TRUEPPM_METRICS_TOKEN` key also ships in 0.5. The
 `observability.otlp.headersSecret` deprecation described under
 [Migrating per-feature Secret values](#migrating-per-feature-secret-values) also
 ships in 0.5; the current release does not warn about it.
@@ -45,6 +45,7 @@ The chart reads secrets from two places, and only one of them is yours:
 | `INTEGRATION_ENCRYPTION_KEY` | Yes | Fernet key that encrypts stored integration credentials. |
 | `JWT_SIGNING_KEY` | No | Signs access and refresh tokens. Defaults to `SECRET_KEY`. |
 | `SECRET_KEY_FALLBACKS`, `TRUEPPM_JWT_SIGNING_KEY_FALLBACKS`, `TRUEPPM_INTEGRATION_ENCRYPTION_KEY_FALLBACKS` | No | Older keys, comma-separated, accepted for verify or decrypt during a rotation. See [Security](/administration/security/). |
+| `TRUEPPM_METRICS_TOKEN`, `TRUEPPM_METRICS_TOKEN_FALLBACKS` | No | The [metrics token](/administration/dead-letter-alerting/#the-metrics-token) Prometheus scrapes with. Your monitoring system needs a copy and must not read this Secret, so a separate Secret referenced from `env:` is the better place. |
 | `TRUEPPM_DEFAULT_FILE_STORAGE`, `TRUEPPM_S3_BUCKET_NAME` | One storage choice is required | Object storage for attachments. Set `TRUEPPM_ALLOW_LOCAL_ATTACHMENT_STORAGE=true` instead to use the media volume. |
 | `TRUEPPM_S3_ACCESS_KEY_ID`, `TRUEPPM_S3_SECRET_ACCESS_KEY`, `TRUEPPM_S3_ENDPOINT_URL` | For non-AWS S3 | Credentials scoped to the attachments bucket. On AWS, use IRSA or an instance profile instead. |
 | `EMAIL_HOST_PASSWORD` | When SMTP needs auth | SMTP password. See [Email](/administration/email/). |

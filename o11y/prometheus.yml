@@ -10,11 +10,13 @@ scrape_configs:
       - targets: ["otel-collector:8889"]
   # Optional: a Blackbox Exporter probe of the beat-health endpoint powers the
   # beat-liveness panel and the TruePPMBeatStale alert. Uncomment and add a
-  # blackbox-exporter service to wire it up.
+  # blackbox-exporter service to wire it up. The endpoint needs the metrics token, so
+  # use a module that sends it, not the stock http_2xx. See docs → Administration →
+  # Beat liveness for the module.
   # - job_name: trueppm-beat-health
   #   metrics_path: /probe
   #   params:
-  #     module: [http_2xx]
+  #     module: [trueppm_beat]
   #   static_configs:
   #     - targets: ["http://api:8000/api/v1/health/beat/"]
   #   relabel_configs:
@@ -27,9 +29,9 @@ scrape_configs:
   # Optional: the "Dead-letter parked tasks" panel reads
   # `trueppm_task_dead_letter_parked`, which is Prometheus text exposition served
   # by the API — NOT an OTLP metric, so the collector job above does not carry it.
-  # The endpoint requires a staff account, so the scrape needs a bearer token;
-  # without this job the panel stays blank. See docs → Administration →
-  # Dead-letter alerting.
+  # The endpoint needs the metrics token (TRUEPPM_METRICS_TOKEN on the api service),
+  # which does not expire; a login JWT stops working after 15 minutes. Without this
+  # job the panel stays blank. See docs → Administration → Dead-letter alerting.
   # - job_name: trueppm-dead-letter
   #   metrics_path: /api/v1/health/dead-letter/
   #   authorization:

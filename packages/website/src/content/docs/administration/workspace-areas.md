@@ -153,7 +153,8 @@ list only.
 
 For operators, `GET /api/v1/health/mcp/` serves the Prometheus gauge
 `trueppm_mcp_refusals_recent{constraint}`: agent-token requests refused in the last
-hour. It needs the same operator credential as `/api/v1/health/email/`.
+hour. A scraper reads it with the
+[metrics token](/administration/dead-letter-alerting/#the-metrics-token), like `/api/v1/health/email/`.
 
 MCP clients read the same switches with the `get_workspace_capabilities` tool, which
 calls `GET /api/v1/workspace/capabilities/`.

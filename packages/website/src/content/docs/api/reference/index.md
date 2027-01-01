@@ -96,7 +96,7 @@ The deliverability path ships in 0.5. In 0.4 the same body is served at
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/v1/health/email/` | Outbound-email delivery gauges, Prometheus text format. Workspace operator only |
+| GET | `/api/v1/health/email/` | Outbound-email delivery gauges, Prometheus text format. Workspace operator, or from 0.5 the [metrics token](/administration/dead-letter-alerting/#the-metrics-token) |
 | GET | `/api/v1/health/email/deliverability/` | SPF, DKIM and DMARC posture of the From-address domain (JSON). Workspace operator only; shares the `email_settings_probe` rate limit |
 
 :::note[Ships in 0.5]

@@ -19,6 +19,7 @@ Two enforcement paths share the same validator:
 from __future__ import annotations
 
 import os
+import re
 import urllib.parse
 import uuid
 from collections.abc import Callable, Mapping, Sequence
@@ -891,6 +892,92 @@ def check_key_fallbacks(
             getattr(settings, "INTEGRATION_ENCRYPTION_KEY_FALLBACKS", None), debug=debug
         ),
     ]
+
+
+# ---------------------------------------------------------------------------
+# Metrics scrape token. A static, non-expiring bearer value, so its only protection
+# is that it cannot be guessed and is not some other credential in disguise.
+# ---------------------------------------------------------------------------
+
+_METRICS_TOKEN_NAME = "TRUEPPM_METRICS_TOKEN"
+# RFC 6750 b64token. A space, comma, or non-ASCII byte would either fail to survive
+# the Authorization header or split a FALLBACKS entry in two.
+_BEARER_TOKEN_RE = re.compile(r"[A-Za-z0-9._~+/-]+=*")
+
+
+def validate_metrics_token(
+    token: str | None,
+    fallbacks: Sequence[str] | None,
+    *,
+    other_secrets: Sequence[str | None] = (),
+    debug: bool,
+) -> list[CheckMessage]:
+    """Return deploy errors for a weak or misused ``TRUEPPM_METRICS_TOKEN``.
+
+    Args:
+        token: The primary token; empty means the credential is off.
+        fallbacks: ``TRUEPPM_METRICS_TOKEN_FALLBACKS`` entries, checked the same way.
+        other_secrets: Values the token must not equal. The token is handed to a
+            monitoring system, so reusing a signing key here would give that system
+            the power to mint sessions.
+        debug: Skips every check, so a developer can use a short value.
+
+    Returns:
+        One error per problem. Messages never contain a token.
+    """
+    if debug:
+        return []
+    fallbacks = list(fallbacks or [])
+    if not token:
+        if not fallbacks:
+            return []
+        return [
+            Error(
+                f"{_METRICS_TOKEN_NAME}_FALLBACKS is set but {_METRICS_TOKEN_NAME} is empty.",
+                hint="Fallbacks are ignored without a primary token. Set one or clear both.",
+                id="trueppm.E018",
+            )
+        ]
+
+    labeled = [(_METRICS_TOKEN_NAME, token)]
+    labeled += [(f"{_METRICS_TOKEN_NAME}_FALLBACKS[{i}]", v) for i, v in enumerate(fallbacks)]
+    errors: list[CheckMessage] = []
+    for label, value in labeled:
+        problem = None
+        if not value:
+            problem = "is empty (stray comma?)"
+        elif len(value) < MIN_SECRET_KEY_LENGTH:
+            problem = f"is {len(value)} characters; minimum is {MIN_SECRET_KEY_LENGTH}"
+        elif _is_placeholder_key(value):
+            problem = "is a documented placeholder"
+        elif not _BEARER_TOKEN_RE.fullmatch(value):
+            problem = "contains characters that are not valid in a bearer token"
+        elif value.startswith("tppm_"):
+            problem = "is a TruePPM API token, which can do more than read metrics"
+        elif value in other_secrets:
+            problem = "is the same value as SECRET_KEY or JWT_SIGNING_KEY"
+        if problem:
+            errors.append(Error(f"{label} {problem}.", hint=_TOKEN_URLSAFE_HINT, id="trueppm.E018"))
+    return errors
+
+
+@register(Tags.security, deploy=True)
+def check_metrics_token(
+    app_configs: Sequence[object] | None = None,
+    **kwargs: object,
+) -> list[CheckMessage]:
+    """Django system check entry point — reads live settings."""
+    from django.conf import settings
+
+    return validate_metrics_token(
+        getattr(settings, "TRUEPPM_METRICS_TOKEN", None),
+        getattr(settings, "TRUEPPM_METRICS_TOKEN_FALLBACKS", None),
+        other_secrets=(
+            getattr(settings, "SECRET_KEY", None),
+            getattr(settings, "JWT_SIGNING_KEY", None),
+        ),
+        debug=bool(getattr(settings, "DEBUG", False)),
+    )
 
 
 # ---------------------------------------------------------------------------

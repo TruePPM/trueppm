@@ -15,6 +15,7 @@ from trueppm_api.core.security_checks import (
     validate_frontend_base_url,
     validate_integration_encryption_key,
     validate_integration_encryption_key_fallbacks,
+    validate_metrics_token,
     validate_project_soft_delete_retention,
     validate_secret_key,
     validate_secret_key_fallbacks,
@@ -41,6 +42,8 @@ from .base import (
     SECRET_KEY_FALLBACKS,
     SIMPLE_JWT,
     STORAGES,
+    TRUEPPM_METRICS_TOKEN,
+    TRUEPPM_METRICS_TOKEN_FALLBACKS,
     TRUEPPM_PROJECT_SOFT_DELETE_RETENTION_DAYS,
 )
 
@@ -128,6 +131,17 @@ _fallback_errors = [
 ]
 if _fallback_errors:
     raise RuntimeError(_REFUSING_TO_START + "; ".join(str(e.msg) for e in _fallback_errors))
+
+# The metrics scrape token is a static credential on an internet-facing route, so a
+# guessable or malformed one stops the boot. Unset is fine: the feature is then off.
+_metrics_token_errors = validate_metrics_token(
+    TRUEPPM_METRICS_TOKEN,
+    TRUEPPM_METRICS_TOKEN_FALLBACKS,
+    other_secrets=(SECRET_KEY, JWT_SIGNING_KEY),
+    debug=DEBUG,
+)
+if _metrics_token_errors:
+    raise RuntimeError(_REFUSING_TO_START + "; ".join(str(e.msg) for e in _metrics_token_errors))
 
 # Persistent connections for production load.
 DATABASES["default"]["CONN_MAX_AGE"] = 600

@@ -7894,12 +7894,15 @@
         "/api/v1/health/beat/": {
             "get": {
                 "operationId": "v1_health_beat_retrieve",
-                "description": "Returns the last recorded Celery Beat heartbeat and whether it is stale (older than TRUEPPM_BEAT_STALE_SECONDS). Responds **200** when fresh and **503** when stale or never recorded, so status-code-driven monitoring (e.g. Prometheus with a bearer token) can alert without parsing the body. Requires a workspace operator (superuser) account — it exposes operational state. Basic unauthenticated liveness lives at `/api/v1/health/`.",
+                "description": "Returns the last recorded Celery Beat heartbeat and whether it is stale (older than TRUEPPM_BEAT_STALE_SECONDS). Responds **200** when fresh and **503** when stale or never recorded, so status-code-driven monitoring (e.g. a Blackbox probe with a bearer token) can alert without parsing the body. Requires the metrics token or a workspace operator (superuser) account — it exposes operational state. Basic unauthenticated liveness lives at `/api/v1/health/`.",
                 "summary": "Celery Beat heartbeat status",
                 "tags": [
                     "meta"
                 ],
                 "security": [
+                    {
+                        "metricsTokenAuth": []
+                    },
                     {
                         "personalApiTokenAuth": []
                     },
@@ -7966,12 +7969,15 @@
         "/api/v1/health/dead-letter/": {
             "get": {
                 "operationId": "v1_health_dead_letter_retrieve",
-                "description": "Prometheus 0.0.4 text exposition of permanently dead-lettered Celery tasks currently awaiting operator action, labelled by `task_name`. Derived on read from the `FailedTask` table — no metrics client or scrape agent runs in-process (ADR-0084). A gauge, not a counter: the value falls when a task is dismissed, retried, or purged. Requires a workspace operator (superuser) account; scrape with a bearer token. The OSS receiver also emits a structured WARNING log line per new dead-letter, so log-based alerting works without scraping this endpoint.",
+                "description": "Prometheus 0.0.4 text exposition of permanently dead-lettered Celery tasks currently awaiting operator action, labelled by `task_name`. Derived on read from the `FailedTask` table — no metrics client or scrape agent runs in-process (ADR-0084). A gauge, not a counter: the value falls when a task is dismissed, retried, or purged. Requires the metrics token (`TRUEPPM_METRICS_TOKEN`), which is the credential to scrape with, or a workspace operator (superuser) account. The OSS receiver also emits a structured WARNING log line per new dead-letter, so log-based alerting works without scraping this endpoint.",
                 "summary": "Dead-letter parked-task metrics (Prometheus)",
                 "tags": [
                     "meta"
                 ],
                 "security": [
+                    {
+                        "metricsTokenAuth": []
+                    },
                     {
                         "personalApiTokenAuth": []
                     },
@@ -8094,12 +8100,15 @@
         "/api/v1/health/email/": {
             "get": {
                 "operationId": "v1_health_email_retrieve",
-                "description": "Prometheus 0.0.4 text exposition of outbound-email health, so a dead SMTP relay pages someone instead of waiting to be noticed on the System Health page (#2886). Four gauges, all derived on read from committed state — no metrics client or scrape agent runs in-process (ADR-0084):\n\n- `trueppm_email_sends_failed_recent` — notification emails that permanently failed (attempts exhausted) in the last hour.\n- `trueppm_email_sends_delivered_recent` — notification emails delivered in the last hour. Paired with the above, `failed > 0 and delivered == 0` is the dead-relay fingerprint.\n- `trueppm_email_queue_aging` — emails still queued more than an hour after the notification was created, i.e. the drain is not completing rows at all.\n- `trueppm_email_transport_unavailable` — `1` when the workspace has an SMTP transport configured whose stored credential will not decrypt, so no mail can be sent until an operator re-enters it; `0` otherwise.\n\nRequires a workspace operator (superuser) account; scrape with a bearer token. Needs its own scrape job — these are not OTLP metrics.",
+                "description": "Prometheus 0.0.4 text exposition of outbound-email health, so a dead SMTP relay pages someone instead of waiting to be noticed on the System Health page (#2886). Four gauges, all derived on read from committed state — no metrics client or scrape agent runs in-process (ADR-0084):\n\n- `trueppm_email_sends_failed_recent` — notification emails that permanently failed (attempts exhausted) in the last hour.\n- `trueppm_email_sends_delivered_recent` — notification emails delivered in the last hour. Paired with the above, `failed > 0 and delivered == 0` is the dead-relay fingerprint.\n- `trueppm_email_queue_aging` — emails still queued more than an hour after the notification was created, i.e. the drain is not completing rows at all.\n- `trueppm_email_transport_unavailable` — `1` when the workspace has an SMTP transport configured whose stored credential will not decrypt, so no mail can be sent until an operator re-enters it; `0` otherwise.\n\nRequires the metrics token (`TRUEPPM_METRICS_TOKEN`), which is the credential to scrape with, or a workspace operator (superuser) account. Needs its own scrape job — these are not OTLP metrics.",
                 "summary": "Outbound-email health metrics (Prometheus)",
                 "tags": [
                     "meta"
                 ],
                 "security": [
+                    {
+                        "metricsTokenAuth": []
+                    },
                     {
                         "personalApiTokenAuth": []
                     },
@@ -8238,6 +8247,9 @@
                     "meta"
                 ],
                 "security": [
+                    {
+                        "metricsTokenAuth": []
+                    },
                     {
                         "personalApiTokenAuth": []
                     },
@@ -141237,6 +141249,11 @@
                 "type": "http",
                 "scheme": "bearer",
                 "bearerFormat": "JWT"
+            },
+            "metricsTokenAuth": {
+                "type": "http",
+                "scheme": "bearer",
+                "description": "Metrics token. Send as `Authorization: Bearer <token>`, where the token is the value the operator set in `TRUEPPM_METRICS_TOKEN`. It does not expire, and it authorizes a GET on the operations that list this scheme and nothing else. Off when the variable is unset."
             },
             "personalApiTokenAuth": {
                 "type": "http",

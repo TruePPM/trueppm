@@ -12,7 +12,12 @@ from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 from rest_framework import serializers, status
-from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework.decorators import (
+    api_view,
+    authentication_classes,
+    permission_classes,
+    throttle_classes,
+)
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -22,6 +27,10 @@ from rest_framework.views import APIView
 from trueppm_api.apps.access.permissions import IsNotTokenAuthenticated, IsWorkspaceOperator
 from trueppm_api.apps.observability.diagnostics import SCHEMA, Leaf, Rows, build_bundle
 from trueppm_api.apps.observability.models import BeatHeartbeat, PurgeRun
+from trueppm_api.apps.observability.scrape_auth import (
+    METRICS_AUTHENTICATION_CLASSES,
+    IsMetricsScraperOrWorkspaceOperator,
+)
 from trueppm_api.apps.observability.selectors import (
     get_readiness,
     get_system_health,
@@ -162,9 +171,9 @@ def readyz(_request: Request) -> Response:
         "Returns the last recorded Celery Beat heartbeat and whether it is stale "
         "(older than TRUEPPM_BEAT_STALE_SECONDS). Responds **200** when fresh and "
         "**503** when stale or never recorded, so status-code-driven monitoring "
-        "(e.g. Prometheus with a bearer token) can alert without parsing the body. "
-        "Requires a workspace operator (superuser) account — it exposes operational "
-        "state. Basic unauthenticated liveness lives at `/api/v1/health/`."
+        "(e.g. a Blackbox probe with a bearer token) can alert without parsing the "
+        "body. Requires the metrics token or a workspace operator (superuser) account "
+        "— it exposes operational state. Basic unauthenticated liveness lives at `/api/v1/health/`."
     ),
     responses={
         200: inline_serializer(
@@ -179,7 +188,8 @@ def readyz(_request: Request) -> Response:
     tags=["meta"],
 )
 @api_view(["GET"])
-@permission_classes([IsWorkspaceOperator])
+@authentication_classes(METRICS_AUTHENTICATION_CLASSES)
+@permission_classes([IsMetricsScraperOrWorkspaceOperator])
 def beat_health(_request: Request) -> Response:
     """Report Beat liveness for admin diagnostics and token-auth monitoring.
 
@@ -208,8 +218,9 @@ def beat_health(_request: Request) -> Response:
         "tasks currently awaiting operator action, labelled by `task_name`. "
         "Derived on read from the `FailedTask` table — no metrics client or "
         "scrape agent runs in-process (ADR-0084). A gauge, not a counter: the "
-        "value falls when a task is dismissed, retried, or purged. Requires a "
-        "workspace operator (superuser) account; scrape with a bearer token. The "
+        "value falls when a task is dismissed, retried, or purged. Requires the "
+        "metrics token (`TRUEPPM_METRICS_TOKEN`), which is the credential to scrape "
+        "with, or a workspace operator (superuser) account. The "
         "OSS receiver also emits a structured WARNING log line per new dead-letter, so "
         "log-based alerting works without scraping this endpoint."
     ),
@@ -221,7 +232,8 @@ def beat_health(_request: Request) -> Response:
     tags=["meta"],
 )
 @api_view(["GET"])
-@permission_classes([IsWorkspaceOperator])
+@authentication_classes(METRICS_AUTHENTICATION_CLASSES)
+@permission_classes([IsMetricsScraperOrWorkspaceOperator])
 def dead_letter_metrics(_request: Request) -> HttpResponse:
     """Expose the parked dead-letter gauge in Prometheus text format.
 
@@ -266,8 +278,9 @@ def dead_letter_metrics(_request: Request) -> HttpResponse:
         "- `trueppm_email_transport_unavailable` — `1` when the workspace has an SMTP "
         "transport configured whose stored credential will not decrypt, so no mail "
         "can be sent until an operator re-enters it; `0` otherwise.\n\n"
-        "Requires a workspace operator (superuser) account; scrape with a bearer "
-        "token. Needs its own scrape job — these are not OTLP metrics."
+        "Requires the metrics token (`TRUEPPM_METRICS_TOKEN`), which is the credential "
+        "to scrape with, or a workspace operator (superuser) account. Needs its own "
+        "scrape job — these are not OTLP metrics."
     ),
     responses={
         (200, "text/plain"): OpenApiResponse(
@@ -277,7 +290,8 @@ def dead_letter_metrics(_request: Request) -> HttpResponse:
     tags=["meta"],
 )
 @api_view(["GET"])
-@permission_classes([IsWorkspaceOperator])
+@authentication_classes(METRICS_AUTHENTICATION_CLASSES)
+@permission_classes([IsMetricsScraperOrWorkspaceOperator])
 def email_metrics(_request: Request) -> HttpResponse:
     """Expose the outbound-email health gauges in Prometheus text format.
 
@@ -715,7 +729,8 @@ def diagnostics_bundle(_request: Request) -> Response:
     tags=["meta"],
 )
 @api_view(["GET"])
-@permission_classes([IsWorkspaceOperator])
+@authentication_classes(METRICS_AUTHENTICATION_CLASSES)
+@permission_classes([IsMetricsScraperOrWorkspaceOperator])
 def mcp_metrics(_request: Request) -> HttpResponse:
     """Expose ``trueppm_mcp_refusals_recent{constraint}``, derived from committed rows."""
     from trueppm_api.apps.agents.services import recent_refusals_by_constraint

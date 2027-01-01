@@ -1375,6 +1375,13 @@ gets `403 Forbidden`. Before upgrading:
   silently (a gauge that stops updating, not a loud error) the moment the new
   code is live.
 
+:::note[Ships in 0.5]
+From 0.5, a scrape job will not need an account at all: the
+[metrics token](/administration/dead-letter-alerting/#the-metrics-token) reads the
+monitoring endpoints and nothing else. Until then, use a superuser's full-access personal
+access token, not a JWT. An access JWT expires after 15 minutes.
+:::
+
 See [Dead-letter Alerting](/administration/dead-letter-alerting/#wiring-it-into-prometheus)
 and [Beat Liveness](/administration/beat-liveness/#wiring-it-into-kubernetes--monitoring)
 for the affected scrape configs.

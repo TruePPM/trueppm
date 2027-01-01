@@ -800,7 +800,9 @@ MAP_RENDER="$(url_render \
   --set env.DATABASE_URL.secretKeyRef.name=op-db \
   --set env.DATABASE_URL.secretKeyRef.key=url \
   --set env.REDIS_URL.secretKeyRef.name=op-cache \
-  --set env.REDIS_URL.secretKeyRef.key=cache-url)"
+  --set env.REDIS_URL.secretKeyRef.key=cache-url \
+  --set env.TRUEPPM_METRICS_TOKEN.secretKeyRef.name=op-metrics \
+  --set env.TRUEPPM_METRICS_TOKEN.secretKeyRef.key=token)"
 
 # The map form gets the same structural sweep: it is the shape most likely to end
 # up double-emitted, because the operator's own secretKeyRef looks correct on its
@@ -832,6 +834,10 @@ map_api_ref() {
   || fail "api does not read DATABASE_URL from the operator's Secret op-db/url (got '$(map_api_ref DATABASE_URL)') (#2810)"
 [ "$(map_api_ref REDIS_URL)" = "op-cache/cache-url" ] \
   || fail "api does not read REDIS_URL from the operator's Secret op-cache/cache-url (got '$(map_api_ref REDIS_URL)') (#2810)"
+# The documented wiring for the Prometheus scrape credential (#5670): without it the
+# API never learns the token and every scrape answers 401.
+[ "$(map_api_ref TRUEPPM_METRICS_TOKEN)" = "op-metrics/token" ] \
+  || fail "api does not read TRUEPPM_METRICS_TOKEN from the operator's Secret op-metrics/token (got '$(map_api_ref TRUEPPM_METRICS_TOKEN)') (#5670)"
 
 # The backup CronJob is the workload nobody watches until a restore, so assert it
 # resolves identically rather than trusting it to have been updated too.

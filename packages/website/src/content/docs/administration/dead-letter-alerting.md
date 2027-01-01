@@ -93,10 +93,11 @@ Prometheus.
 
 ## The `/api/v1/health/dead-letter/` metrics endpoint
 
-For metrics-based alerting, scrape the Prometheus-text endpoint. It requires a
-**workspace operator (superuser)** account — it exposes operational state, so it is
-gated with `IsWorkspaceOperator` and is bearer-scrapeable, mirroring
-`/api/v1/health/beat/` (see [Beat Liveness](/administration/beat-liveness/)).
+For metrics-based alerting, scrape the Prometheus-text endpoint. It exposes
+operational state, so it is not public: a scraper reads it with the
+[metrics token](#the-metrics-token), and a person reads it with a **workspace operator
+(superuser)** account. `/api/v1/health/beat/` takes the same credentials (see
+[Beat Liveness](/administration/beat-liveness/)).
 
 It emits a single gauge, `trueppm_task_dead_letter_parked`, labeled by task name:
 
@@ -107,7 +108,7 @@ trueppm_task_dead_letter_parked{task_name="scheduling.recalculate"} 3
 ```
 
 ```bash
-curl -fsS -H "Authorization: Bearer $ADMIN_JWT" \
+curl -fsS -H "Authorization: Bearer $TRUEPPM_METRICS_TOKEN" \
   https://trueppm.example.com/api/v1/health/dead-letter/
 ```
 
@@ -125,21 +126,80 @@ held in worker memory would be invisible to the scraper. Reading committed
 `FailedTask` rows means the web process sees exactly what the worker recorded.
 :::
 
+### The metrics token
+
+The metrics token is a value you generate and give to both TruePPM and your monitoring
+system. Do not use an access token from the login API for this: it expires after 15
+minutes, the scrape then gets `401`, and the alert stops working without telling you.
+
+:::note[Ships in 0.5]
+`TRUEPPM_METRICS_TOKEN` and `TRUEPPM_METRICS_TOKEN_FALLBACKS` will ship in 0.5. On 0.4,
+the only credential for these endpoints that outlasts a scrape is a superuser's
+full-access [personal access token](/features/personal-access-tokens/) with no expiry.
+It can read and change everything that superuser can, so keep it in a file only
+Prometheus can read, and replace it with the metrics token when you upgrade.
+:::
+
+**What it can do.** It authorizes a `GET` on four paths, and nothing else:
+
+| Path | What it reveals |
+|---|---|
+| `/api/v1/health/beat/` | The time of the last Celery Beat heartbeat, and whether it is stale |
+| `/api/v1/health/dead-letter/` | Background task names and how many of each are parked |
+| `/api/v1/health/email/` | Counts of sent, failed and waiting emails, and whether the SMTP credential is usable |
+| `/api/v1/health/mcp/` | Counts of refused agent requests, by the rule that refused them |
+
+Every other path answers it with `401`, and so does every method except `GET`. It is not
+a user account: it holds no role, and no project data, email address or task argument is
+on these four paths. It does not expire. Anyone who holds it can read those four paths
+until you rotate it.
+
+**Create it.** Use at least 32 characters. The API refuses to start on a shorter value,
+on a documented placeholder, on a `tppm_` API token, and on a copy of your `SECRET_KEY`
+or `JWT_SIGNING_KEY`. Leave the variable unset and the metrics token is off.
+
+On Docker Compose, add it to `.env` and recreate the containers:
+
+```bash
+echo "TRUEPPM_METRICS_TOKEN=$(python3 -c 'import secrets; print(secrets.token_urlsafe(50))')" >> .env
+```
+
+On Helm, keep it in a Secret of its own. Prometheus needs to read this Secret, and it
+must not be able to read the application Secret, which holds your signing keys.
+
+```bash
+TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(50))')"
+kubectl create secret generic trueppm-metrics -n trueppm --from-literal=token="$TOKEN"
+kubectl create secret generic trueppm-metrics -n monitoring --from-literal=token="$TOKEN"
+```
+
+```yaml
+# TruePPM values
+env:
+  TRUEPPM_METRICS_TOKEN:
+    secretKeyRef: {name: trueppm-metrics, key: token}
+```
+
+Run `helm upgrade` with those values, and the pods restart with the token.
+
+**Rotate it.** The API accepts the values in `TRUEPPM_METRICS_TOKEN_FALLBACKS`
+(comma-separated) as well as the primary, so the scrape does not miss a sample:
+
+1. Set `TRUEPPM_METRICS_TOKEN` to the new token and `TRUEPPM_METRICS_TOKEN_FALLBACKS`
+   to the old one, and restart the API. On Helm, create the new token as a second
+   Secret, `trueppm-metrics-2`, point `TRUEPPM_METRICS_TOKEN` at it, and add
+   `TRUEPPM_METRICS_TOKEN_FALLBACKS` with a `secretKeyRef` to the old Secret. Because
+   the values changed, `helm upgrade` restarts the pods.
+2. When every API pod has restarted, give Prometheus the new token.
+3. Remove `TRUEPPM_METRICS_TOKEN_FALLBACKS` and restart the API. The old token now gets
+   `401`.
+
+If the token leaked, skip the overlap: replace it, leave the fallback list empty, and
+accept a short gap in the samples.
+
 ### Wiring it into Prometheus
 
-The endpoint is **authenticated**, so it is not a drop-in unauthenticated scrape
-target. Configure the scrape job with a bearer token:
-
-:::caution[Requires a superuser token]
-As of 0.4, this endpoint is gated with `IsWorkspaceOperator`, which checks
-`is_superuser` — a staff-only (`is_staff=True`, `is_superuser=False`) account's JWT
-now gets `403 Forbidden`. If your scrape credential was minted for a staff-only
-service account, mint a new token for a superuser account (e.g. the one created by
-`create_admin`) before upgrading, or the dead-letter gauge silently stops updating
-and the alert rule below goes dark. See the
-[0.4 upgrade notes](/getting-started/upgrade/#dead-letter-and-observability-scrape-credentials-now-require-superuser)
-for the full list of affected endpoints.
-:::
+Put the token in a file that Prometheus can read, and add one scrape job per path:
 
 ```yaml
 scrape_configs:
@@ -148,10 +208,28 @@ scrape_configs:
     scheme: https
     authorization:
       type: Bearer
-      credentials: <admin-jwt>      # or credentials_file: /etc/prometheus/trueppm-token
+      credentials_file: /etc/prometheus/trueppm-token
+    static_configs:
+      - targets: ["trueppm.example.com"]
+
+  - job_name: trueppm-email
+    metrics_path: /api/v1/health/email/
+    scheme: https
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/trueppm-token
     static_configs:
       - targets: ["trueppm.example.com"]
 ```
+
+With kube-prometheus-stack, put the jobs under
+`prometheus.prometheusSpec.additionalScrapeConfigs` and list `trueppm-metrics` under
+`prometheus.prometheusSpec.secrets`. The token is then mounted at
+`/etc/prometheus/secrets/trueppm-metrics/token`.
+
+`/api/v1/health/beat/` returns JSON and reports through its status code, so it needs a
+Blackbox Exporter probe instead of a scrape job. See
+[Beat Liveness](/administration/beat-liveness/#wiring-it-into-kubernetes--monitoring).
 
 This example scrapes through your public hostname, so it reaches the api pod
 through the ingress controller. If you point the job at the api Service from
@@ -174,7 +252,18 @@ groups:
           severity: warning
         annotations:
           summary: "TruePPM has permanently-failed background tasks awaiting action"
+      - alert: TruePPMScrapeDown
+        expr: up{job=~"trueppm-.*"} == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Prometheus cannot read a TruePPM metrics endpoint"
 ```
+
+Keep the second rule. The first one cannot fire while the scrape is failing, whether the
+cause is a wrong token, a NetworkPolicy or an outage, and a gauge with no samples looks
+the same as a gauge at zero.
 
 Because the metric is a gauge of *currently parked* work, the alert clears
 automatically once the parked tasks are retried, dismissed, or purged — no manual

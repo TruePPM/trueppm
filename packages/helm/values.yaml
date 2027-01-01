@@ -1681,6 +1681,11 @@ env:
 # TRUEPPM_INTEGRATION_ENCRYPTION_KEY_FALLBACKS (comma-separated OLDER keys, verify/decrypt only).
 # See administration/security "Rotating secrets without downtime".
 #
+# The Prometheus scrape credential, TRUEPPM_METRICS_TOKEN (and _FALLBACKS while you
+# rotate it), is better kept in a Secret of its own, because Prometheus needs a copy and
+# must not read this one. Point `env.TRUEPPM_METRICS_TOKEN` at it with a secretKeyRef.
+# See administration/dead-letter-alerting "The metrics token".
+#
 # The API image bundles the S3 backend, so those two keys suffice on AWS S3
 # (credentials resolve via IRSA / instance profile). For SeaweedFS, MinIO, or
 # another non-AWS endpoint also set TRUEPPM_S3_ENDPOINT_URL,
@@ -1919,7 +1924,8 @@ dashboards:
 # Thresholds are tunable below. The beat-staleness rule reads a Blackbox-Exporter
 # probe series of /api/v1/health/beat/, and the dead-letter rule reads the
 # `trueppm_task_dead_letter_parked` gauge — which is Prometheus text exposition on
-# /api/v1/health/dead-letter/, NOT an OTLP metric, so it needs its own scrape job;
+# /api/v1/health/dead-letter/, NOT an OTLP metric, so it needs its own scrape job.
+# Both read their endpoint with env.TRUEPPM_METRICS_TOKEN, which does not expire;
 # see docs → Administration → Observability for both wirings.
 # https://docs.trueppm.com/administration/observability/
 alerts:

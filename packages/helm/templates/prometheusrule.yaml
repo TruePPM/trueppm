@@ -17,6 +17,8 @@ Signals:
 The three email rules read gauges served as Prometheus text exposition by
 /api/v1/health/email/, so they need that endpoint added to a scrape job the same
 way the dead-letter rule does — see docs -> Administration -> Observability.
+The scrape credential is TRUEPPM_METRICS_TOKEN: a login JWT expires after 15
+minutes, and every rule that reads these endpoints then goes quiet, not red.
 Before #2886 not one rule in this file mentioned email, so a dead SMTP relay
 raised no alert anywhere; the System Health card that was supposed to cover it
 could not fire either.

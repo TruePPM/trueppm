@@ -81,6 +81,16 @@ JWT_SIGNING_KEY_FALLBACKS = parse_key_list(
     )
 )
 
+# The metrics-only scrape credential: a static bearer value accepted on the GET
+# monitoring routes under /api/v1/health/ (beat, dead-letter, email, mcp) and nowhere
+# else. Unset = off, and only a superuser's own credential reads those routes. Stripped
+# because a Secret built from a file usually carries a trailing newline. FALLBACKS lists
+# the outgoing value(s) during a rotation; prod validates every entry at boot.
+TRUEPPM_METRICS_TOKEN: str = env("TRUEPPM_METRICS_TOKEN", default="").strip()
+TRUEPPM_METRICS_TOKEN_FALLBACKS: list[str] = parse_key_list(
+    env("TRUEPPM_METRICS_TOKEN_FALLBACKS", default="")
+)
+
 DEBUG = False
 
 ALLOWED_HOSTS: list[str] = []

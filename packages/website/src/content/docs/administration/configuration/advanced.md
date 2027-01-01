@@ -21,7 +21,9 @@ single-valued and rotating it invalidates everything it protected.
 `TRUEPPM_DB_TRANSACTION_POOLING`, `DATABASE_DIRECT_URL` and `TRUEPPM_CELERY_HEAVY_QUEUE`
 also ship in 0.5; in 0.4 there is no connection-pooler path and every task shares one
 queue. `TRUEPPM_SEED_BUNDLED_TEMPLATES` also ships in 0.5; in 0.4 the bundled
-starter templates are always written. Every other setting on this page is in 0.4.
+starter templates are always written. `TRUEPPM_METRICS_TOKEN` and
+`TRUEPPM_METRICS_TOKEN_FALLBACKS` also ship in 0.5; in 0.4 only a superuser's own
+credential reads the monitoring endpoints. Every other setting on this page is in 0.4.
 :::
 
 | Variable | Default | Description |
@@ -30,6 +32,8 @@ starter templates are always written. Every other setting on this page is in 0.4
 | `SECRET_KEY_FALLBACKS` | _(empty)_ | Comma-separated additional `SECRET_KEY` values (the incoming key during phase 1, the outgoing key after phase 2) accepted for verifying signed values (cookies, reset links) during a rotation (add the new key here first, then promote it; see the two-phase runbook). Never used to sign. Each entry gets the same strength check as `SECRET_KEY`; a bad one stops boot. When `JWT_SIGNING_KEY` is unset, JWT verification also honors these. See [Rotating secrets without downtime](/administration/security/#rotating-secrets-without-downtime). |
 | `TRUEPPM_JWT_SIGNING_KEY_FALLBACKS` | _(empty; inherits `SECRET_KEY_FALLBACKS` when `JWT_SIGNING_KEY` is unset)_ | Comma-separated additional JWT signing keys (incoming, then outgoing) accepted for **verification only**, so in-flight tokens survive a `JWT_SIGNING_KEY` rotation. New tokens are always signed with the primary. Empty means rotation signs everyone out. The bare `JWT_SIGNING_KEY_FALLBACKS` is still read as a legacy fallback; the `TRUEPPM_` name wins when both are set. |
 | `TRUEPPM_INTEGRATION_ENCRYPTION_KEY_FALLBACKS` | _(empty)_ | Comma-separated additional Fernet keys (incoming, then outgoing) tried for **decryption only**; writes always use `INTEGRATION_ENCRYPTION_KEY`. Run `reencrypt_integration_secrets` and then drop the entry. The bare `INTEGRATION_ENCRYPTION_KEY_FALLBACKS` is still read as a legacy fallback; the `TRUEPPM_` name wins when both are set. |
+| `TRUEPPM_METRICS_TOKEN` | _(empty; off)_ | Bearer token a monitoring system uses to read `/api/v1/health/beat/`, `/dead-letter/`, `/email/` and `/mcp/`. It does not expire and opens nothing else. At least 32 characters, or prod refuses to boot. See [the metrics token](/administration/dead-letter-alerting/#the-metrics-token). |
+| `TRUEPPM_METRICS_TOKEN_FALLBACKS` | _(empty)_ | Comma-separated older metrics tokens, also accepted while you rotate. Ignored when `TRUEPPM_METRICS_TOKEN` is unset (prod refuses to boot on that combination). |
 | `TRUEPPM_REFRESH_TOKEN_REMEMBER_DAYS` | `30` | Session length when a user checks **"Keep me signed in"** at login: a persistent refresh cookie (survives browser close) and matching token lifetime, in days. |
 | `TRUEPPM_REFRESH_TOKEN_SESSION_HOURS` | `12` | Sliding idle lifetime for a **not-remembered** login (the default, and all SSO logins): the refresh cookie is a session cookie (dropped on browser close) and the token expires after this many idle hours. |
 | `TRUEPPM_EDITION` | `community` | Edition discriminator read by `/api/v1/edition/`. Set to `enterprise` in the enterprise Helm chart so the React shell can make the post-login redirect decision without importing enterprise code (ADR-0029). Never set this in an OSS deployment. |
