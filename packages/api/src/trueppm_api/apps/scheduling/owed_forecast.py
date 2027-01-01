@@ -46,6 +46,7 @@ def may_record_forecast(project_id: Any, user_id: Any) -> bool:
         user_id is not None
         and ProjectMembership.objects.filter(
             project_id=project_id,
+            project__is_deleted=False,
             user_id=user_id,
             user__is_active=True,
             is_deleted=False,
@@ -94,6 +95,7 @@ def _owed_to(project: Any) -> Any:
     return (
         ProjectMembership.objects.filter(
             project_id=project.pk,
+            project__is_deleted=False,
             is_deleted=False,
             user__is_active=True,
             role__gte=Role.SCHEDULER,
