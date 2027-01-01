@@ -24,6 +24,7 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.projects.agent_scope import AGENT_AREA_COVERS
 from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
 from trueppm_api.apps.projects.models import (
     SCOPE_MCP_READ,
@@ -627,6 +628,8 @@ class TestDecisionsAgentRead:
             "baselines": "read",
         }
         assert _agent_client(member, scope).get(_decisions_url(project)).status_code == 403
+        # The Agents page says so beside the switch that causes the refusal.
+        assert "decision log" in AGENT_AREA_COVERS["schedule"]
 
     def test_rows_add_no_query_each(
         self,
