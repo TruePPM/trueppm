@@ -35,6 +35,7 @@ from __future__ import annotations
 from typing import Any
 
 from django.db import OperationalError, connection, connections, models, router
+from psycopg.pq import TransactionStatus
 
 #: PostgreSQL ``deadlock_detected``.
 DEADLOCK_SQLSTATE = "40P01"
@@ -51,6 +52,24 @@ def is_deadlock_abort(exc: BaseException) -> bool:
         isinstance(exc, OperationalError)
         and getattr(exc.__cause__, "sqlstate", None) == DEADLOCK_SQLSTATE
     )
+
+
+def transaction_is_aborted() -> bool:
+    """Whether the open transaction can no longer commit.
+
+    For a handler that catches ``Exception`` around best-effort work. After a database
+    error PostgreSQL refuses every later statement and turns COMMIT into ROLLBACK without
+    an error, so a handler that logs and carries on loses the whole write while the
+    request answers as if it had been saved. Such a handler must re-raise when this is
+    true. It is false outside a transaction, and after an error that a savepoint inside
+    the ``try`` has already rolled back.
+    """
+    if not connection.in_atomic_block:
+        return False
+    if connection.needs_rollback or connection.connection is None:
+        return True
+    status = connection.connection.info.transaction_status
+    return bool(status in (TransactionStatus.INERROR, TransactionStatus.UNKNOWN))
 
 
 def bound_transaction_waits(*, lock_ms: int, statement_ms: int) -> None:

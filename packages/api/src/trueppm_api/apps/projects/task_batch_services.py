@@ -241,6 +241,7 @@ def undo_paste_many_operation(
     from trueppm_api.apps.projects.batch_ledgers import BatchOperationKind
     from trueppm_api.apps.projects.change_undone import announce_change_undone
     from trueppm_api.apps.projects.models import PasteManyOperation, SyncBatchOperationStatus
+    from trueppm_api.apps.projects.views import collect_webhooks
 
     # Archived is *lifecycle state, not authority*, so it is a property of the plan
     # rather than of the caller and does not belong to the view layer alone (#3354).
@@ -250,7 +251,7 @@ def undo_paste_many_operation(
     # transaction so nothing is opened on a write that must not happen.
     assert_project_not_archived(operation.project_id)
 
-    with transaction.atomic():
+    with transaction.atomic(), collect_webhooks():
         operation = PasteManyOperation.objects.select_for_update().get(pk=operation.pk)
         if operation.undone_at is not None:
             return dict(operation.result_summary.get("undo") or {"deleted": 0, "kept": 0})
@@ -673,6 +674,7 @@ def undo_bulk_edit_operation(operation: BulkEditOperation, request: Request) -> 
         Task,
     )
     from trueppm_api.apps.projects.services import CommitmentSlipDeferred
+    from trueppm_api.apps.projects.views import collect_webhooks, webhook_savepoint
     from trueppm_api.apps.resources.services import assignment_units
     from trueppm_api.apps.scheduling.services import collect_recalculates
     from trueppm_api.apps.sync.broadcast import broadcast_board_event
@@ -680,7 +682,7 @@ def undo_bulk_edit_operation(operation: BulkEditOperation, request: Request) -> 
     # Same lifecycle floor as `undo_paste_many_operation` — see its comment (#3354).
     assert_project_not_archived(operation.project_id)
 
-    with transaction.atomic(), collect_recalculates():
+    with transaction.atomic(), collect_webhooks(), collect_recalculates():
         operation = BulkEditOperation.objects.select_for_update().get(pk=operation.pk)
         if operation.undone_at is not None:
             return dict(
@@ -721,7 +723,7 @@ def undo_bulk_edit_operation(operation: BulkEditOperation, request: Request) -> 
                 continue
             task = rows[task_id]
             try:
-                with transaction.atomic():
+                with webhook_savepoint(), transaction.atomic():
                     _restore_bulk_edit_row(task, entry, request.user, context)
             except (
                 APIException,
@@ -947,6 +949,7 @@ def undo_import_fix_operation(
     from trueppm_api.apps.projects import amend
     from trueppm_api.apps.projects.batch_ledgers import BatchOperationKind
     from trueppm_api.apps.projects.change_undone import announce_change_undone
+    from trueppm_api.apps.projects.views import collect_webhooks
 
     # Same lifecycle floor as the two undos above (#3354). `CsvImportUndoView` has
     # always carried `IsProjectNotArchived`, so this closes no open hole — it is here
@@ -954,7 +957,7 @@ def undo_import_fix_operation(
     # is the one exception is the one a non-view caller will reach for.
     assert_project_not_archived(csv_import_request.project_id)
 
-    with transaction.atomic():
+    with transaction.atomic(), collect_webhooks():
         csv_import_request = CsvImportRequest.objects.select_for_update().get(
             pk=csv_import_request.pk
         )

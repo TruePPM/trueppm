@@ -47,8 +47,9 @@ reviewed code, and several are connected unconditionally to signals fired on
 every task write. Giving each a savepoint added two queries per receiver per
 row, which scaled with bulk writes and broke the bounded-query guards. Its
 Python exception is still contained and logged exactly as ``send_robust``
-would, but a ``DatabaseError`` it raises inside an atomic block **can still
-poison the caller's transaction**, as it always could before #4084 — a
+would, but a ``DatabaseError`` it raises inside an atomic block aborts the
+caller's transaction. That error is **re-raised**: the write is already lost, and
+containing the exception would let the request answer as if it had been saved. A
 first-party receiver must not issue a query that can fail, or must open its
 own savepoint. The helper skips all of this when no receiver is connected.
 
@@ -127,6 +128,8 @@ from typing import Any
 from celery.exceptions import SoftTimeLimitExceeded
 from django.db import connection, transaction
 from django.dispatch import Signal
+
+from trueppm_api.core.db import transaction_is_aborted
 
 logger = logging.getLogger(__name__)
 
@@ -208,6 +211,9 @@ def dispatch_extension_signal(signal: Signal, *, sender: type[Any] | None, **kwa
             raise
         except Exception as err:
             results.append((receiver, err))
+            if transaction_is_aborted():
+                _log_failures(sender, results)
+                raise
         else:
             results.append((receiver, response))
     for receiver in async_receivers:

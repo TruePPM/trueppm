@@ -51,6 +51,7 @@ from typing import Any
 import django.dispatch
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import DataError, connection, transaction
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.history.signals import history_record_created
@@ -554,6 +555,20 @@ def test_first_party_receiver_gets_no_savepoint_and_failure_is_still_logged(
 
 
 @pytest.mark.django_db
+def test_first_party_database_error_reaches_the_sender_that_lost_its_transaction() -> None:
+    """Contained, it would let the caller COMMIT an aborted transaction as if it had saved."""
+    signal = django.dispatch.Signal()
+
+    def broken(sender: object, **kwargs: object) -> None:
+        with connection.cursor() as cur:
+            cur.execute("SELECT 1 / 0")
+
+    broken.__module__ = _OSS_MODULE
+    signal.connect(broken)
+    with pytest.raises(DataError), transaction.atomic():
+        dispatch_extension_signal(signal, sender=None)
+
+
 def test_external_receiver_gets_one_savepoint() -> None:
     statements = _dispatch_capturing(_external_noop)
     assert len(statements) == 2  # SAVEPOINT + RELEASE SAVEPOINT

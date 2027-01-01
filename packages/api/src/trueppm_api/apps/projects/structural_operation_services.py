@@ -732,7 +732,7 @@ def undo_structural_operation(
         assert_graph_feasible,
         capture_graph_state,
     )
-    from trueppm_api.apps.projects.views import _dispatch_webhook_batch
+    from trueppm_api.apps.projects.views import _dispatch_webhook_batch, collect_webhooks
     from trueppm_api.apps.scheduling.services import collect_recalculates
 
     # `StructuralOperationViewSet` already carries `IsProjectNotArchived`, so this is
@@ -744,7 +744,7 @@ def undo_structural_operation(
     # and stays in the view's vocabulary (see this function's docstring).
     assert_project_not_archived(operation.project_id)
 
-    with transaction.atomic(), collect_recalculates():
+    with transaction.atomic(), collect_webhooks(), collect_recalculates():
         locked = StructuralOperation.objects.select_for_update().get(pk=operation.pk)
         if locked.status == SyncBatchOperationStatus.UNDONE:
             return dict(locked.result_summary.get("undo", {}))

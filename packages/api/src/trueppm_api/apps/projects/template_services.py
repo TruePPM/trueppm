@@ -326,13 +326,14 @@ def undo_template_application(
         nothing_to_undo,
     )
     from trueppm_api.apps.projects.task_delete import announce_deletes, watch_deletes
+    from trueppm_api.apps.projects.views import collect_webhooks
 
     # Lifecycle floor, mirroring `enqueue_template_apply` above and the two
     # `task_batch_services` undos: an undo soft-deletes rows, which is a write, and
     # an archived plan takes no writes from any caller (#3354).
     assert_project_not_archived(application.project_id)
 
-    with transaction.atomic():
+    with transaction.atomic(), collect_webhooks():
         # Two undos of one application can both pass the view's status check. The second
         # waits here and gets the first one's answer, so nothing is announced twice.
         status, recorded = (

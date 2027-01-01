@@ -502,10 +502,10 @@ def _save_or_defer_slip(ser: Any, row_id: Any, ctx: _ApplyContext, result: Batch
         UNSCHEDULABLE_CHANGE_CODE,
         UnschedulableTaskChange,
     )
-    from trueppm_api.apps.projects.views import save_task_unless_noop
+    from trueppm_api.apps.projects.views import save_task_unless_noop, webhook_savepoint
 
     try:
-        with transaction.atomic():
+        with webhook_savepoint(), transaction.atomic():
             saved, _changed, noop = save_task_unless_noop(ser)
             if noop:
                 return _NOOP_ROW

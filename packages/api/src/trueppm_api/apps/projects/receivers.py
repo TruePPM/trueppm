@@ -18,6 +18,7 @@ from django.dispatch import receiver
 from simple_history.models import HistoricalRecords
 
 from trueppm_api.apps.projects.signals import task_status_changed
+from trueppm_api.core.db import transaction_is_aborted
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +92,8 @@ def _on_task_status_changed(
     except SoftTimeLimitExceeded:
         raise
     except Exception:
+        if transaction_is_aborted():
+            raise
         logger.exception(
             "task_status_changed: burndown upsert failed for sprint=%s task=%s",
             sprint.pk,
@@ -135,6 +138,8 @@ def _register_task_soft_delete_receiver() -> None:
         except SoftTimeLimitExceeded:
             raise
         except Exception:
+            if transaction_is_aborted():
+                raise
             logger.exception(
                 "task soft-delete: failed to reset promoted_task_id for task=%s",
                 instance.pk,
@@ -235,6 +240,8 @@ def _register_milestone_rollup_receiver() -> None:
         except SoftTimeLimitExceeded:
             raise
         except Exception:
+            if transaction_is_aborted():
+                raise
             logger.exception(
                 "milestone rollup: recompute failed for task=%s milestone=%s",
                 instance.pk,
@@ -276,6 +283,8 @@ def _register_backlog_pull_rollback_receiver() -> None:
         except SoftTimeLimitExceeded:
             raise
         except Exception:
+            if transaction_is_aborted():
+                raise
             logger.exception(
                 "backlog rollback: failed to reset BacklogItem for deleted task=%s",
                 instance.pk,

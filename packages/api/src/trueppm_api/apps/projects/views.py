@@ -9,7 +9,7 @@ import functools
 import logging
 import re
 import uuid
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar, cast
 
@@ -8237,6 +8237,20 @@ def task_deletes_have_webhooks(project_id: str) -> bool:
     return bool(_webhook_dispatch().project_event_has_subscribers(project_id, "task.deleted"))
 
 
+@contextlib.contextmanager
+def collect_webhooks() -> Iterator[None]:
+    """``webhooks.dispatch.collect_webhooks``, for the write paths in this app."""
+    with _webhook_dispatch().collect_webhooks():
+        yield
+
+
+@contextlib.contextmanager
+def webhook_savepoint() -> Iterator[None]:
+    """``webhooks.dispatch.webhook_savepoint``, for the write paths in this app."""
+    with _webhook_dispatch().webhook_savepoint():
+        yield
+
+
 def _dispatch_webhook_batch(
     project_id: str, event_type: str, payloads: list[dict[str, Any]]
 ) -> None:
@@ -9256,6 +9270,7 @@ class TaskViewSet(
         """Delete one task and answer with its receipt (ADR-1719)."""
         return Response(self._delete_with_receipt(self.get_object()))
 
+    @collect_webhooks()
     def _delete_with_receipt(self, instance: Task) -> dict[str, Any]:
         """Soft-delete ``instance`` and describe what went with it.
 
@@ -9622,6 +9637,7 @@ class TaskViewSet(
             return refused
         return Response({"restored": ids}, status=status.HTTP_200_OK)
 
+    @collect_webhooks()
     def _restore_trashed(
         self, request: Request, tasks: Sequence[Task], token: UndoToken | None
     ) -> Response | None:
@@ -9653,7 +9669,7 @@ class TaskViewSet(
         payloads = [restored_payload(t, request.user, via=via) for t in tasks]
         task = tasks[0]
         try:
-            with transaction.atomic():
+            with webhook_savepoint(), transaction.atomic():
                 before = capture_graph_state(project_id)
                 # #5046: a parent whose live children are all backlog, epic or
                 # recurring is a leaf to the CPM, so the check below (no live child at
@@ -9774,6 +9790,7 @@ class TaskViewSet(
         },
     )
     @action(detail=False, methods=["post"], url_path="delete-untouched-seeded")
+    @collect_webhooks()
     def delete_untouched_seeded(self, request: Request) -> Response:
         """ "Delete untouched rows (N)" from the seed banner (#2731, ADR-0799 §3).
 
@@ -13700,7 +13717,7 @@ class _TaskGroupingViewBase(IdempotencyMixin, APIView):
             # reconcile and nothing for the client to compensate (#2914).
             # The collector covers a dissolved phase's cross-project links, whose far
             # ends are enqueued inside ``perform_ungroup``.
-            with transaction.atomic(), collect_recalculates():
+            with transaction.atomic(), collect_webhooks(), collect_recalculates():
                 if operation == "group":
                     body = perform_group(
                         project, request, payload.get("task_ids"), payload.get("name")
@@ -14099,7 +14116,7 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
 
         # The collector holds the deleted-edge fan-out and the batch's own recalc list
         # for one sorted enqueue at the end of the block.
-        with transaction.atomic(), collect_recalculates():
+        with transaction.atomic(), collect_webhooks(), collect_recalculates():
             # One edge query for the whole batch, collected before any delete op
             # cascades its edges away (#4592).
             bulk_cross_edges = cross_project_edge_rows(tasks=task_subtrees(doomed_rows))

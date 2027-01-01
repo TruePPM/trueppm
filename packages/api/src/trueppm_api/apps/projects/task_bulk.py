@@ -1239,6 +1239,7 @@ def _apply_moves_checked_once(
         assert_graph_feasible,
         capture_graph_state,
     )
+    from trueppm_api.apps.projects.views import webhook_savepoint
 
     if sum(op.get("op") == "reparent" for op in operations) < 2:
         return False
@@ -1246,7 +1247,7 @@ def _apply_moves_checked_once(
     trial = BulkOutcome()
     ctx.restructure.defer_graph_check = True
     try:
-        with transaction.atomic(savepoint=True):
+        with webhook_savepoint(), transaction.atomic(savepoint=True):
             _apply_each_operation(operations, ctx, trial)
             assert_graph_feasible(ctx.project.pk, before)
     except GroupingRejected:
@@ -1271,6 +1272,7 @@ def _apply_each_operation(
         commitment_slip_conflict_body,
         record_deferred_slip,
     )
+    from trueppm_api.apps.projects.views import webhook_savepoint
 
     for index, op in enumerate(operations):
         handler = _OP_HANDLERS.get(op.get("op", ""))
@@ -1279,7 +1281,7 @@ def _apply_each_operation(
             continue
         before = _outcome_lengths(out)
         try:
-            with transaction.atomic(savepoint=True):
+            with webhook_savepoint(), transaction.atomic(savepoint=True):
                 handler(index, op, ctx, out)
                 if _outcome_lengths(out) == before:
                     # The handler neither applied nor reported — defensive only.
@@ -1826,6 +1828,7 @@ def apply_dependency_edges(
     confirms the graph the accepted links leave before any of them is kept.
     """
     from trueppm_api.apps.projects.dependency_batch import DependencyBatchGraph
+    from trueppm_api.apps.projects.views import webhook_savepoint
 
     if not edge_rows:
         return set()
@@ -1837,7 +1840,7 @@ def apply_dependency_edges(
     survivors = _guard_edge_graph(resolved, ctx, out, graph)
     before = (len(out.dep_applied), len(out.dep_rejected))
     try:
-        with transaction.atomic(savepoint=True):
+        with webhook_savepoint(), transaction.atomic(savepoint=True):
             recalc_project_ids = _write_edges(survivors, ctx, out, graph)
             if not graph.confirm():
                 raise _GraphNotConfirmed
@@ -1909,6 +1912,7 @@ def _write_edges(
     """
     from trueppm_api.apps.projects.cross_project_slip import CrossProjectSlipBlocked
     from trueppm_api.apps.projects.serializers import CycleDetectedError, DependencySerializer
+    from trueppm_api.apps.projects.views import webhook_savepoint
 
     context = {**_row_serializer_context(ctx), "dependency_batch": graph}
     recalc_project_ids: set[str] = set()
@@ -1923,7 +1927,7 @@ def _write_edges(
         }
         before = (len(out.dep_applied), len(out.dep_rejected))
         try:
-            with transaction.atomic(savepoint=True):
+            with webhook_savepoint(), transaction.atomic(savepoint=True):
                 ser = DependencySerializer(data=payload, context=context)
                 ser.is_valid(raise_exception=True)
                 # Writing through the serializer rather than Dependency.objects is not

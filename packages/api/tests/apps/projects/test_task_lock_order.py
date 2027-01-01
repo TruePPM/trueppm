@@ -20,6 +20,10 @@ joins the task used to lock it plain ``FOR UPDATE`` as well (a running timer, a 
 scope change), and those paths are raced here too; ``test_task_lock_joins.py`` refuses any
 new one.
 
+A third lock comes after both: writing a webhook delivery locks the webhook row until
+commit. So the order is task rows, then the project, then webhooks, and the last section
+races the deletes that announce more than one event.
+
 Each race is forced: the child write takes the project row and does not commit until the
 task locker is observably waiting on it.
 """
@@ -45,7 +49,9 @@ from rest_framework.test import APIClient
 from tests.apps.projects.test_retro_lock_order import _hold_and_contend
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.integrations.models import TaskLink
+from trueppm_api.apps.projects import models as project_models
 from trueppm_api.apps.projects import services as project_services
+from trueppm_api.apps.projects import views as project_views
 from trueppm_api.apps.projects.inbound_sync import upsert_inbound_task
 from trueppm_api.apps.projects.models import (
     Calendar,
@@ -53,6 +59,7 @@ from trueppm_api.apps.projects.models import (
     InboundTaskLink,
     Project,
     ProjectApiToken,
+    ProjectTemplate,
     ScopeChangeKind,
     ScopeChangeStatus,
     Sprint,
@@ -64,16 +71,20 @@ from trueppm_api.apps.projects.models import (
     TaskRecurrenceRule,
     TaskRelation,
     TaskSuggestedAssignee,
+    TemplateApplication,
+    TemplateApplicationStatus,
     bulk_soft_delete_tasks,
     cascade_task_synced_children_restore,
     restore_task_synced_children_by_id,
 )
 from trueppm_api.apps.projects.structural_operation_services import _restore_dependencies
+from trueppm_api.apps.projects.task_batch_services import record_paste_many_operation
 from trueppm_api.apps.projects.tasks import close_sprint
 from trueppm_api.apps.sync.sequence import OWNER_RESOLVERS
 from trueppm_api.apps.sync.tasks import detach_recurrence_occurrences
 from trueppm_api.apps.timetracking import services as timer_services
 from trueppm_api.apps.timetracking.models import ActiveTimer, TimeEntry
+from trueppm_api.apps.webhooks.models import Webhook, WebhookDelivery
 
 Gate = Callable[[], None]
 
@@ -639,6 +650,149 @@ def test_a_scope_decision_and_its_task_leaving_the_sprint_do_not_deadlock(
     assert results["holder"] in _SETTLED, results
     assert results["contender"] in _SETTLED, results
     assert _deadlocks() == before
+
+
+# --------------------------------------------------------------------------- #
+# Webhook rows are locked last, after the tasks and the project
+# --------------------------------------------------------------------------- #
+#
+# Writing a delivery locks its webhook row until commit. Deleting a committed sprint task
+# announces ``sprint.scope_changed`` before it draws the project's cursor, and every other
+# delete announces itself after. ``collect_webhooks`` holds both until the last write.
+
+
+def _webhook(user: Any, project: Project, *events: str) -> Webhook:
+    return Webhook.objects.create(
+        project=project,
+        url="https://hooks.example.com/t",
+        events=list(events),
+        secret="s",
+        created_by=user,
+    )
+
+
+def _sent(event: str) -> list[str]:
+    return [
+        str(payload.get("id"))
+        for payload in WebhookDelivery.objects.filter(event_type=event)
+        .order_by("sequence_number")
+        .values_list("payload", flat=True)
+    ]
+
+
+def _bulk_delete(user: Any, project: Project, row: SprintScopeChange) -> Callable[[], str]:
+    body = {"operations": [{"op": "delete", "id": str(row.task_id)}]}
+    url = f"/api/v1/projects/{project.pk}/tasks/bulk/"
+    return lambda: _answer(_client(user).post(url, body, format="json"))
+
+
+def _sync_upload_delete(user: Any, project: Project, row: SprintScopeChange) -> Callable[[], str]:
+    body = {
+        "client_batch_id": "5a1c7b1e-0b7e-4d57-9a54-0d2a7f1f1779",
+        "changes": {"tasks": {"created": [], "updated": [], "deleted": [str(row.task_id)]}},
+    }
+    url = f"/api/v1/projects/{project.pk}/sync/"
+    return lambda: _answer(_client(user).post(url, body, format="json"))
+
+
+def _undo_paste(user: Any, project: Project, row: SprintScopeChange) -> Callable[[], str]:
+    operation = record_paste_many_operation(project, user, [row.task_id])
+    assert operation is not None
+    url = f"/api/v1/paste-many-operations/{operation.pk}/undo/"
+    return lambda: _answer(_client(user).post(url))
+
+
+def _delete_untouched(user: Any, project: Project, row: SprintScopeChange) -> Callable[[], str]:
+    Task.objects.filter(pk=row.task_id).update(
+        source_kind="template", seeded_at=timezone.now(), edited_at=None
+    )
+    body = {"project": str(project.pk)}
+    url = "/api/v1/tasks/delete-untouched-seeded/"
+    return lambda: _answer(_client(user).post(url, body, format="json"))
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "leave",
+    [_delete_task, _bulk_delete, _sync_upload_delete, _undo_paste, _delete_untouched],
+    ids=lambda f: f.__name__.lstrip("_"),
+)
+def test_a_delete_out_of_a_sprint_and_another_delete_do_not_deadlock(
+    user: Any, project: Project, task: Task, leave: Callable[..., Callable[[], str]]
+) -> None:
+    """The plain delete holds the project and wants the webhook while the other starts."""
+    other = Task.objects.create(project=project, name="Plain", duration=1, wbs_path="2")
+    row = _pending_injection(project, task)
+    SprintScopeChange.objects.filter(pk=row.pk).update(status=ScopeChangeStatus.ACCEPTED)
+    Task.objects.filter(pk=task.pk).update(sprint_pending=False)
+    leaving = leave(user, project, row)
+    _webhook(user, project, "task.deleted", "sprint.scope_changed")
+    before = _deadlocks()
+
+    def holder(gate: Gate) -> str:
+        _bound_lock_waits()
+        announce = project_views._announce_deleted_tasks
+        me = threading.get_ident()
+
+        def gated(*args: Any) -> None:
+            if threading.get_ident() == me:
+                gate()
+            announce(*args)
+
+        with patch.object(project_views, "_announce_deleted_tasks", gated):
+            return _answer(_client(user).delete(f"/api/v1/tasks/{other.pk}/"))
+
+    def contender() -> str:
+        _bound_lock_waits()
+        return leaving()
+
+    results = _hold_and_contend(holder, contender)
+    answer = "207" if leave is _bulk_delete else "200"
+    assert results == {"contender_blocked": True, "holder": "200", "contender": answer}
+    assert _deadlocks() == before
+    assert not Task.objects.filter(pk__in=[task.pk, other.pk], is_deleted=False).exists()
+    assert sorted(_sent("task.deleted")) == sorted([str(task.pk), str(other.pk)])
+    assert len(_sent("sprint.scope_changed")) == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_undos_of_one_template_delete_and_announce_once(
+    user: Any, project: Project, task: Task
+) -> None:
+    """Both pass the view's status check; the second waits and repeats the first's answer."""
+    Task.objects.filter(pk=task.pk).update(edited_at=None)
+    application = TemplateApplication.objects.create(
+        template=ProjectTemplate.objects.create(name="T", structure={}),
+        project=project,
+        applied_by=user,
+        status=TemplateApplicationStatus.SUCCESS,
+        created_task_ids=[task.pk],
+    )
+    _webhook(user, project, "task.deleted", "schedule.change_undone")
+    url = f"/api/v1/template-applications/{application.pk}/undo/"
+
+    def undo() -> tuple[int, Any]:
+        _bound_lock_waits()
+        resp = _client(user).post(url)
+        return resp.status_code, resp.json().get("undo")
+
+    def holder(gate: Gate) -> tuple[int, Any]:
+        delete = project_models.bulk_soft_delete_tasks
+        me = threading.get_ident()
+
+        def gated(tasks: Any) -> int:
+            if threading.get_ident() == me:
+                gate()
+            return delete(tasks)
+
+        with patch.object(project_models, "bulk_soft_delete_tasks", gated):
+            return undo()
+
+    results = _hold_and_contend(holder, undo)
+    once = (200, {"deleted": 1, "kept": 0})
+    assert results == {"contender_blocked": True, "holder": once, "contender": once}
+    assert _sent("task.deleted") == [str(task.pk)]
+    assert len(_sent("schedule.change_undone")) == 1
 
 
 @pytest.mark.django_db
