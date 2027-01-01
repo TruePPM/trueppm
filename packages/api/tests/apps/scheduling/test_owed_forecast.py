@@ -1,11 +1,14 @@
-"""The forecast a project is owed without anybody pressing Run (#5650, #5651)."""
+"""The forecast a project is owed without anybody pressing Run (#5650, #5651).
+
+The conftest fixture ``_monte_carlo_runs_to_completion`` runs a queued simulation where it
+is queued, as the worker would a moment later.
+"""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from datetime import date, timedelta
-from types import SimpleNamespace
 from typing import Any
+from unittest import mock
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -37,7 +40,6 @@ from trueppm_api.apps.scheduling.owed_forecast import (
 )
 from trueppm_api.apps.scheduling.tasks import (
     _run_program_schedule,
-    execute_monte_carlo_task_run,
     recalculate_program_schedule,
     recalculate_schedule,
 )
@@ -46,18 +48,6 @@ from trueppm_api.apps.taskruns.models import TaskRun, TaskRunStatus
 pytestmark = pytest.mark.django_db
 
 User = get_user_model()
-
-
-@pytest.fixture(autouse=True)
-def _run_in_place(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Run a queued simulation where it is queued, as the worker would a moment later."""
-
-    def _inline(*, task_run_id: str, project_id: str, **kwargs: Any) -> None:
-        task = SimpleNamespace(request=SimpleNamespace(id="inline"), name="inline")
-        execute_monte_carlo_task_run(task, task_run_id, project_id, **kwargs)
-
-    monkeypatch.setattr(scheduling_views, "_enqueue_monte_carlo_on_commit", _inline)
-    yield
 
 
 @pytest.fixture
@@ -182,16 +172,14 @@ def test_what_stops_an_owed_forecast(owner: Any, blocker: str) -> None:
     assert queue_owed_forecasts([project.pk]) == 0
 
 
-def test_a_failure_to_queue_never_reaches_the_recalculation(
-    owner: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_failure_to_queue_never_reaches_the_recalculation(owner: Any) -> None:
     application = _apply(owner)
-
-    def _boom(**_kwargs: Any) -> None:
-        raise RuntimeError("no")
-
-    monkeypatch.setattr(scheduling_views, "_enqueue_monte_carlo_on_commit", _boom)
-    assert queue_owed_forecasts([application.project_id]) == 0
+    # Not monkeypatch: conftest patches this name too, and monkeypatch can undo after it,
+    # leaving conftest's in-place stand-in installed for every later test.
+    with mock.patch.object(
+        scheduling_views, "_enqueue_monte_carlo_on_commit", side_effect=RuntimeError("no")
+    ):
+        assert queue_owed_forecasts([application.project_id]) == 0
 
 
 def _forecastable(program: Any) -> list[Project]:
