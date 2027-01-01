@@ -15,6 +15,7 @@
  */
 
 import { taskMatchesLabels } from '@/components/filters/labelFilter';
+import { MAX_QUERY_LENGTH } from '@/components/filters/shared/sharedFilters';
 import type { DorState, Task } from '@/types';
 import type { ProductBacklog } from './types';
 
@@ -35,6 +36,22 @@ export const EMPTY_GROOMING_FILTERS: GroomingFilters = {
   unestimatedOnly: false,
   labelIds: [],
 };
+
+const DOR_STATES: ReadonlySet<string> = new Set<DorState>(['idea', 'refine', 'ready']);
+
+const list = (params: URLSearchParams, key: string): string[] => [
+  ...new Set((params.get(key) ?? '').split(',').filter(Boolean)),
+];
+
+/** Read the grooming filter out of a query string. Values it does not know are ignored. */
+export function parseGroomingFilters(params: URLSearchParams): GroomingFilters {
+  return {
+    query: (params.get('q') ?? '').slice(0, MAX_QUERY_LENGTH),
+    dorStates: list(params, 'dor').filter((v): v is DorState => DOR_STATES.has(v)),
+    unestimatedOnly: params.get('unestimated') === '1',
+    labelIds: list(params, 'label'),
+  };
+}
 
 /** Lowercase + strip diacritics so "Pólaris" matches "polaris". */
 export function normalize(value: string): string {

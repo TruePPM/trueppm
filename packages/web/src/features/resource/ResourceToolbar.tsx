@@ -289,25 +289,30 @@ export function ResourceToolbar({
       </div>
 
       {/* Secondary row: status filters + resource search (timeline mode only).
-          Rendered only at md+ — at sm these controls live inside the overflow
-          menu on the primary row (#568 rules 110–112). */}
-      {viewMode === 'timeline' && breakpoint !== 'sm' && (
+          Rendered at md+ — at sm the status filters live inside the overflow menu on
+          the primary row (#568 rules 110–112). A name filter that a link brought to a
+          phone keeps its box, or nothing would show it or clear it. */}
+      {viewMode === 'timeline' && (breakpoint !== 'sm' || resourceSearch !== '') && (
         <div className="flex items-center gap-3 px-4 py-1 bg-neutral-surface border-t border-neutral-border/50 text-xs text-neutral-text-secondary">
-          <span className="text-xs uppercase tracking-wide text-neutral-text-secondary/70 flex-shrink-0">
-            Status
-          </span>
-          {ALL_STATUSES.map((s) => (
-            <label key={s} className="flex items-center gap-1 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={statusFilters.includes(s)}
-                onChange={() => toggleStatus(s)}
-                className="accent-brand-primary"
-                aria-label={STATUS_LABELS[s]}
-              />
-              <span>{STATUS_LABELS[s]}</span>
-            </label>
-          ))}
+          {breakpoint !== 'sm' && (
+            <>
+              <span className="text-xs uppercase tracking-wide text-neutral-text-secondary/70 flex-shrink-0">
+                Status
+              </span>
+              {ALL_STATUSES.map((s) => (
+                <label key={s} className="flex items-center gap-1 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={statusFilters.includes(s)}
+                    onChange={() => toggleStatus(s)}
+                    className="accent-brand-primary"
+                    aria-label={STATUS_LABELS[s]}
+                  />
+                  <span>{STATUS_LABELS[s]}</span>
+                </label>
+              ))}
+            </>
+          )}
           <div className="ml-4 flex items-center gap-1.5 border border-neutral-border rounded h-6 px-2 bg-neutral-surface min-w-[140px]">
             <svg
               width="11"

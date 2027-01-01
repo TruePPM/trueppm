@@ -90,6 +90,7 @@ import { LINK_REFUSAL_TOAST_MS, linkRefusalMessage } from '@/hooks/restoreRefusa
 import { useScheduleStore, type ScheduleActionToast } from '@/stores/scheduleStore';
 import { applyAssigneeCopies, ownersFromSource, type AssigneeCopy } from './copyAssignees';
 import { FilterBar } from '@/components/filters/shared/FilterBar';
+import { useSavedViews } from '@/features/savedViews/useSavedViews';
 import { useMyTasksFilter } from '@/hooks/useMyTasksFilter';
 import { FilterCheck } from '@/components/filters/shared/FilterPanel';
 import { SCHEDULE_FILTERS } from '@/components/filters/shared/sharedFilters';
@@ -1528,6 +1529,7 @@ export function ScheduleView() {
     drawn: filterableRows,
     onMineChange: setMine,
   });
+  const savedViews = useSavedViews({ projectId, home: 'schedule', off: !shellV2 });
   const rowFilter = useMemo(
     () => classifyScheduleRows(filterableRows, shellV2 ? filter.ids : null),
     [filterableRows, shellV2, filter.ids],
@@ -5587,6 +5589,7 @@ export function ScheduleView() {
           baselineBarsDrawn={chartOptions.showBaselineBars === true}
           onToggleBaseline={() => setBaselineBarsVisible(!chartPrefs.baselineBarsVisible)}
           filter={filter}
+          savedViews={savedViews}
           filterViewOnly={
             <>
               <FilterCheck

@@ -222,7 +222,38 @@ def _board_view_v2_to_v3(payload: Mapping[str, Any]) -> dict[str, Any]:
     return upgraded
 
 
-register_surface(SURFACE_BOARD_SAVED_VIEW, current_version=3)
+# The keys added in v4 (#2445, ADR-1795), when a saved view stopped being Board-only: the
+# view it was saved on, the rest of the shared task filter, and the Product backlog's own
+# two filters. Every default means "no constraint".
+BOARD_VIEW_V4_DEFAULTS: dict[str, Any] = {
+    "home_view": "board",
+    "filter_q": "",
+    "filter_status": [],
+    "filter_sprint": None,
+    "filter_epic": None,
+    "filter_critical": False,
+    "filter_blocked": False,
+    "filter_leaf": False,
+    "filter_readiness": [],
+    "filter_unestimated": False,
+}
+
+
+def _board_view_v3_to_v4(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Backfill the cross-view keys onto a Board-only (v3) saved view.
+
+    Only the Board could save a view before v4, so ``home_view`` is known rather than
+    guessed.
+    """
+    upgraded = dict(payload)
+    for key, default in BOARD_VIEW_V4_DEFAULTS.items():
+        # A fresh list per payload: the defaults are module state.
+        upgraded.setdefault(key, list(default) if isinstance(default, list) else default)
+    return upgraded
+
+
+register_surface(SURFACE_BOARD_SAVED_VIEW, current_version=4)
 register_migration(SURFACE_BOARD_SAVED_VIEW, 0, _board_view_v0_to_v1)
 register_migration(SURFACE_BOARD_SAVED_VIEW, 1, _board_view_v1_to_v2)
 register_migration(SURFACE_BOARD_SAVED_VIEW, 2, _board_view_v2_to_v3)
+register_migration(SURFACE_BOARD_SAVED_VIEW, 3, _board_view_v3_to_v4)

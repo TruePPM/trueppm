@@ -2,12 +2,19 @@ const STORAGE_KEY = 'trueppm.heatmap.window.v1';
 const OPTIONS = [4, 8, 12, 16] as const;
 export type WeeksWindow = (typeof OPTIONS)[number];
 
-export function readPersistedWindow(): WeeksWindow {
+/** The window as the URL and storage spell it. */
+export type WeeksWindowToken = `${WeeksWindow}`;
+
+export function parseWeeksToken(raw: string | null): WeeksWindowToken | undefined {
+  return OPTIONS.map((n): WeeksWindowToken => `${n}`).find((token) => token === raw);
+}
+
+/** The window this browser remembers, or undefined when none was ever picked. */
+export function readPersistedWeeksToken(): WeeksWindowToken | undefined {
   try {
-    const v = Number.parseInt(localStorage.getItem(STORAGE_KEY) ?? '', 10);
-    return (OPTIONS as readonly number[]).includes(v) ? (v as WeeksWindow) : 8;
+    return parseWeeksToken(localStorage.getItem(STORAGE_KEY));
   } catch {
-    return 8;
+    return undefined;
   }
 }
 

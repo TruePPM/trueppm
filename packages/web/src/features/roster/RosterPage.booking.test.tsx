@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router';
 import type { RosterLoad } from '@/api/types';
 import { RosterPage } from './RosterPage';
 
@@ -63,9 +64,11 @@ const loadReads = () =>
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={client}>
-      <RosterPage />
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <RosterPage />
+      </QueryClientProvider>
+    </MemoryRouter>,
   );
   return client;
 }

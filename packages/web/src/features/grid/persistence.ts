@@ -1,5 +1,5 @@
 /**
- * localStorage I/O for Grid view mode + group-by selection.
+ * localStorage I/O and URL parsing for Grid view mode + group-by selection.
  *
  * Per ADR-0053, mode and group-by are persisted per-project under the
  * `trueppm.grid.<setting>.<projectId>.v1` key convention. A corrupt or
@@ -22,10 +22,18 @@ function groupByKey(projectId: string): string {
   return `trueppm.grid.groupBy.${projectId}.v1`;
 }
 
+/** A mode from the URL or storage, or undefined when it is not one the Grid has. */
+export function parseMode(raw: string | null): GridMode | undefined {
+  return raw && MODE_VALUES.has(raw) ? (raw as GridMode) : undefined;
+}
+
+export function parseGroupBy(raw: string | null): GridGroupBy | undefined {
+  return raw && GROUP_BY_VALUES.has(raw) ? (raw as GridGroupBy) : undefined;
+}
+
 export function loadMode(projectId: string): GridMode | undefined {
   try {
-    const raw = window.localStorage.getItem(modeKey(projectId));
-    return raw && MODE_VALUES.has(raw) ? (raw as GridMode) : undefined;
+    return parseMode(window.localStorage.getItem(modeKey(projectId)));
   } catch {
     return undefined;
   }
@@ -41,8 +49,7 @@ export function saveMode(projectId: string, mode: GridMode): void {
 
 export function loadGroupBy(projectId: string): GridGroupBy | undefined {
   try {
-    const raw = window.localStorage.getItem(groupByKey(projectId));
-    return raw && GROUP_BY_VALUES.has(raw) ? (raw as GridGroupBy) : undefined;
+    return parseGroupBy(window.localStorage.getItem(groupByKey(projectId)));
   } catch {
     return undefined;
   }

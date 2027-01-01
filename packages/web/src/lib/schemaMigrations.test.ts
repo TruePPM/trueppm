@@ -8,9 +8,23 @@ import {
   registerMigration,
 } from './schemaMigrations';
 
+/** What v4 adds to a Board-only view (ADR-1795). */
+const V4 = {
+  home_view: 'board',
+  filter_q: '',
+  filter_status: [],
+  filter_sprint: null,
+  filter_epic: null,
+  filter_critical: false,
+  filter_blocked: false,
+  filter_leaf: false,
+  filter_readiness: [],
+  filter_unestimated: false,
+};
+
 describe('schemaMigrations registry', () => {
   it('reports the current version for a registered surface', () => {
-    expect(currentVersion(SURFACE_BOARD_SAVED_VIEW)).toBe(3);
+    expect(currentVersion(SURFACE_BOARD_SAVED_VIEW)).toBe(4);
   });
 
   it('defaults an unregistered surface to version 1', () => {
@@ -28,9 +42,9 @@ describe('schemaMigrations registry', () => {
       const { payload, version } = migratePayload(SURFACE_BOARD_SAVED_VIEW, {
         sort: 'start_date',
       });
-      expect(version).toBe(3);
+      expect(version).toBe(4);
       expect(payload).toEqual({
-        schema_version: 3,
+        schema_version: 4,
         sort: 'start_date', // existing value preserved
         show_wip: true,
         show_col_tints: true,
@@ -41,6 +55,7 @@ describe('schemaMigrations registry', () => {
         filter_priority: [],
         filter_due: [],
         filter_labels: [],
+        ...V4,
       });
     });
 
@@ -55,14 +70,15 @@ describe('schemaMigrations registry', () => {
         risk_linked_only: true,
       };
       const { payload, version } = migratePayload(SURFACE_BOARD_SAVED_VIEW, v1);
-      expect(version).toBe(3);
+      expect(version).toBe(4);
       expect(payload).toEqual({
         ...v1,
-        schema_version: 3,
+        schema_version: 4,
         filter_assignees: [],
         filter_priority: [],
         filter_due: [],
         filter_labels: [],
+        ...V4,
       });
     });
 
@@ -80,8 +96,8 @@ describe('schemaMigrations registry', () => {
         filter_due: ['overdue'],
       };
       const { payload, version } = migratePayload(SURFACE_BOARD_SAVED_VIEW, v2);
-      expect(version).toBe(3);
-      expect(payload).toEqual({ ...v2, schema_version: 3, filter_labels: [] });
+      expect(version).toBe(4);
+      expect(payload).toEqual({ ...v2, schema_version: 4, filter_labels: [], ...V4 });
     });
 
     it('does not overwrite a label selection that is already present', () => {
@@ -92,9 +108,9 @@ describe('schemaMigrations registry', () => {
       expect(payload.filter_labels).toEqual(['lbl-7']);
     });
 
-    it('leaves an already-current (v3) payload untouched except stamping the version', () => {
+    it('leaves an already-current (v4) payload untouched except stamping the version', () => {
       const current = {
-        schema_version: 3,
+        schema_version: 4,
         sort: 'priority',
         show_wip: false,
         show_col_tints: false,
@@ -105,9 +121,10 @@ describe('schemaMigrations registry', () => {
         filter_priority: ['high'],
         filter_due: ['overdue'],
         filter_labels: ['lbl-1'],
+        ...V4,
       };
       const { payload, version } = migratePayload(SURFACE_BOARD_SAVED_VIEW, current);
-      expect(version).toBe(3);
+      expect(version).toBe(4);
       expect(payload).toEqual(current);
     });
   });

@@ -55,6 +55,10 @@ and mode-specific keyboard handlers (Outline gets Tab/Shift+Tab/Alt+arrow).
 
 ### 2. Mode dispatch — component state with localStorage persistence
 
+> **Amended by ADR-1795 (2027-01-01):** the mode and the grouping are also carried in the
+> URL (`?mode=`, `?group=`), so a copied link opens the sender's grouping for that visit.
+> A mode is still not a route, and the remembered preference below still applies otherwise.
+
 Mode is a `useState<GridMode>` value inside `GridView`, NOT a URL search param. Reasons:
 
 - Issue #334 specifies the toggle is **not a route**. A `?mode=outline` query string would

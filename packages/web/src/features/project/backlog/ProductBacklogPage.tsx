@@ -89,6 +89,9 @@ import { BacklogTruncatedNotice } from './components/BacklogTruncatedNotice';
 import { countStories, filterBacklog, matchesFilters } from './filter';
 import { GroomingFilterBar } from './components/GroomingFilterBar';
 import { useGroomingFilters } from './hooks/useGroomingFilters';
+import { useStoredUrlSetting } from '@/hooks/useUrlSettings';
+import { SavedViewsButton } from '@/features/savedViews/SavedViewsSection';
+import { useSavedViews } from '@/features/savedViews/useSavedViews';
 import { MobileGroomingPage } from './components/mobile/MobileGroomingPage';
 import {
   UNGROUPED_KEY,
@@ -138,6 +141,8 @@ import { Tooltip } from '@/components/Tooltip';
 type BacklogView = 'epic' | 'ranked';
 
 const VIEW_STORAGE_KEY = 'trueppm.backlog.view';
+const parseBacklogView = (raw: string | null): BacklogView | undefined =>
+  raw === 'epic' || raw === 'ranked' ? raw : undefined;
 
 /**
  * Row grid. The leading cell is the drag handle (epic view) or the rank number (ranked
@@ -784,18 +789,20 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
   // any filter is active, drag-reorder is suspended (a filtered subset persisted
   // through the ADR-0110 reorder path would corrupt server-side ranks).
   const filterCtl = useGroomingFilters();
+  const savedViews = useSavedViews({ projectId: projectId ?? null, home: 'backlog' });
 
-  // "By epic / Ranked" view, persisted across visits (web-rule 180). Default to the
-  // epic-grouped draggable view; ranked is the flat, read-only score-ordered preview.
-  const [view, setView] = useState<BacklogView>(() =>
-    typeof window !== 'undefined' && window.localStorage.getItem(VIEW_STORAGE_KEY) === 'ranked'
-      ? 'ranked'
-      : 'epic',
-  );
-  function changeView(next: BacklogView) {
-    setView(next);
-    if (typeof window !== 'undefined') window.localStorage.setItem(VIEW_STORAGE_KEY, next);
-  }
+  // "By epic / Ranked" view, persisted across visits (web-rule 180) and carried by a copied
+  // link. Default to the epic-grouped draggable view; ranked is the flat, read-only
+  // score-ordered preview. The key is `layout` because `view` names a saved view.
+  const layout = useStoredUrlSetting<BacklogView>({
+    key: 'layout',
+    parse: parseBacklogView,
+    scope: null,
+    load: () => parseBacklogView(window.localStorage.getItem(VIEW_STORAGE_KEY)),
+    save: (next) => window.localStorage.setItem(VIEW_STORAGE_KEY, next),
+  });
+  const view = layout.value ?? 'epic';
+  const changeView = (next: BacklogView) => layout.set(next);
 
   // Context-aware "+ New" (ADR-0131, 1179): a `story` create intent for this project
   // focuses the inline quick-add (the create flow native to the backlog), then clears.
@@ -1357,6 +1364,7 @@ function DesktopGroomingView({ seed }: { seed: BacklogSeedState }) {
         {!allEmpty && (
           <GroomingFilterBar
             controls={filterCtl}
+            savedViews={<SavedViewsButton views={savedViews} />}
             matchCount={filteredMatchCount}
             totalCount={totalCount}
             labels={labels}

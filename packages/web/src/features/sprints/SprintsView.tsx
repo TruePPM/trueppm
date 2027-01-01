@@ -8,6 +8,9 @@ import {
   type RefObject,
 } from 'react';
 import { usePageSearchParams } from '@/hooks/usePageSearchParams';
+import { useUrlWriter, type UrlChanges } from '@/hooks/useUrlSettings';
+import { useViewConfigUrl } from '@/hooks/useViewConfigUrl';
+import { STATUS_FACET_ORDER } from '@/components/filters/statusFilter';
 import { useQueryClient } from '@tanstack/react-query';
 import { ROLE_ADMIN, ROLE_MEMBER, ROLE_SCHEDULER } from '@/lib/roles';
 import { useProjectId } from '@/hooks/useProjectId';
@@ -208,37 +211,91 @@ function useSelectedSprint(
   return { selectedSprintId, selectedSprint, setSelectedSprintId };
 }
 
+/** The filter a link asks for (`?owner=`, `?status=`), or null when it names none. */
+function linkedSprintFilter(params: URLSearchParams): SprintFilterValue | null {
+  if (!params.has('owner') && !params.has('status')) return null;
+  const statuses = (params.get('status') ?? '')
+    .split(',')
+    .map((v) => v.trim().toUpperCase())
+    .filter((v) => (STATUS_FACET_ORDER as string[]).includes(v));
+  return {
+    assignee: params.get('owner')?.trim() || 'anyone',
+    statuses: new Set(statuses as TaskStatus[]),
+  };
+}
+
+function sprintFilterParams({ assignee, statuses }: SprintFilterValue): UrlChanges {
+  return {
+    owner: assignee === 'anyone' ? null : assignee,
+    status: statuses.size > 0 ? [...statuses].join(',') : null,
+  };
+}
+
+const isSprintFilterOn = (f: SprintFilterValue) => f.assignee !== 'anyone' || f.statuses.size > 0;
+
+const sprintFilterSig = (f: SprintFilterValue) =>
+  `${f.assignee}|${STATUS_FACET_ORDER.filter((s) => f.statuses.has(s)).join()}`;
+
+/** The filter keys in the address bar when they are one sprint's remembered filter. */
+interface RememberedInUrl {
+  sprintId: string;
+  sig: string;
+}
+
 /**
- * The per-sprint backlog filter (#299), persisted in sessionStorage keyed by the
- * active sprint id. Hydrates fresh on active-sprint rollover.
+ * The per-sprint backlog filter (#299), remembered in sessionStorage under the active
+ * sprint id, so a sprint rollover starts fresh. The URL carries it with the shared filter's
+ * `owner` and `status` keys; a link outranks the remembered filter and is not saved over it.
+ *
+ * Keys that say what a sprint's own filter says are not a link's: they go with that sprint.
+ * Compared by value, so this also holds after a reload, when nothing else tells them apart.
  */
 function useSprintFilter(activeSprint: ApiSprint | null) {
+  const [searchParams, write] = useUrlWriter();
   const [filterOpen, setFilterOpen] = useState(false);
-  const [filter, setFilter] = useState<SprintFilterValue>(EMPTY_FILTER);
-  const [filterHydratedFor, setFilterHydratedFor] = useState<string | null>(null);
+  const sprintId = activeSprint?.id ?? null;
+  const [chosen, setChosen] = useState<{ sprintId: string; filter: SprintFilterValue } | null>(
+    null,
+  );
+  const remembered = useMemo(() => {
+    if (sprintId === null) return EMPTY_FILTER;
+    if (chosen?.sprintId === sprintId) return chosen.filter;
+    return readStoredFilter(sprintId) ?? EMPTY_FILTER;
+  }, [sprintId, chosen]);
+  const inUrl = useMemo(() => linkedSprintFilter(searchParams), [searchParams]);
+  const urlSig = inUrl && sprintFilterSig(inUrl);
 
-  useEffect(() => {
-    if (!activeSprint) {
-      setFilter(EMPTY_FILTER);
-      setFilterHydratedFor(null);
-      return;
-    }
-    if (filterHydratedFor === activeSprint.id) return;
-    const stored = readStoredFilter(activeSprint.id);
-    setFilter(stored ?? EMPTY_FILTER);
-    setFilterHydratedFor(activeSprint.id);
-  }, [activeSprint, filterHydratedFor]);
+  const [own, setOwn] = useState<RememberedInUrl | null>(null);
+  let nextOwn = own?.sig === urlSig ? own : null;
+  if (sprintId !== null && urlSig !== null && urlSig === sprintFilterSig(remembered)) {
+    nextOwn = own?.sig === urlSig && own.sprintId === sprintId ? own : { sprintId, sig: urlSig };
+  }
+  if (nextOwn !== own) setOwn(nextOwn);
+  const leftOver = nextOwn !== null && nextOwn.sprintId !== sprintId;
+
+  const linked = leftOver ? null : inUrl;
+  const mirror = linked === null && (leftOver || isSprintFilterOn(remembered));
+  useViewConfigUrl(mirror ? sprintFilterParams(remembered) : {});
 
   const handleFilter = useCallback(() => setFilterOpen((open) => !open), []);
   const handleFilterChange = useCallback(
     (next: SprintFilterValue) => {
-      setFilter(next);
-      if (activeSprint) writeStoredFilter(activeSprint.id, next);
+      if (sprintId !== null) {
+        setChosen({ sprintId, filter: next });
+        writeStoredFilter(sprintId, next);
+      }
+      write(sprintFilterParams(next));
     },
-    [activeSprint],
+    [sprintId, write],
   );
 
-  return { filter, filterOpen, setFilterOpen, handleFilter, handleFilterChange };
+  return {
+    filter: linked ?? remembered,
+    filterOpen,
+    setFilterOpen,
+    handleFilter,
+    handleFilterChange,
+  };
 }
 
 /**
@@ -636,7 +693,16 @@ export function SprintsView() {
   const myTeamsCount = myTeams.data?.length ?? 0;
   // Toggle only useful when the user has assignments in ≥ 2 active sprints.
   const showLensToggle = myTeamsCount >= 2;
-  const [scope, setScope] = useState<SprintScope>('project');
+  const [scopeParams, writeScope] = useUrlWriter();
+  // A link cannot select a lens whose switcher this reader does not get. While the read is
+  // in flight the link is honored (with a loading line, not an empty lens); once it has
+  // answered with fewer than two sprints, or failed with nothing cached, this is the
+  // project view. The URL is left alone, so a later successful read still applies it.
+  const scope: SprintScope =
+    scopeParams.get('scope') === 'teams' && (myTeams.isLoading || showLensToggle)
+      ? 'teams'
+      : 'project';
+  const setScope = (next: SprintScope) => writeScope({ scope: next === 'teams' ? next : null });
   const [planOpen, setPlanOpen] = useState(false);
   // Cadence generator (#2968) — stand up a run of iterations in one pass instead
   // of opening PlanSprintModal a dozen times.
@@ -786,7 +852,13 @@ export function SprintsView() {
 
       {scope === 'teams' ? (
         <div className="flex-1 overflow-y-auto pb-6">
-          <MultiTeamLens entries={lensEntries} />
+          {myTeams.isLoading ? (
+            <p role="status" className="px-6 py-4 text-sm text-neutral-text-secondary">
+              Loading your teams…
+            </p>
+          ) : (
+            <MultiTeamLens entries={lensEntries} />
+          )}
         </div>
       ) : (
         <>

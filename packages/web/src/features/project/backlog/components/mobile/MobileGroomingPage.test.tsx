@@ -77,6 +77,9 @@ vi.mock('@/hooks/useAdminSettingsAccess', () => ({
   useAdminSettingsAccess: () => ({ verdict: 'admin', refetch: () => {} }),
 }));
 vi.mock('@/hooks/useProjectId', () => ({ useProjectId: () => 'proj-1' }));
+vi.mock('@/features/savedViews/useSavedViews', () => ({
+  useSavedViews: () => ({ views: [], activeId: null }),
+}));
 vi.mock('@/hooks/useProject', () => ({
   useProject: () => ({
     data: { effective_methodology: h.effectiveMethodology },
@@ -184,6 +187,17 @@ describe('MobileGroomingPage (issue 1044)', () => {
     h.data = { ...b, truncated: true, limit: 500, health: { ...b.health, storyCount: 3000 } };
     render(<MobileGroomingPage />);
     expect(screen.getByText(/but 3000 stories already are groomed here/)).toBeInTheDocument();
+  });
+
+  it('shows a label filter a link brought, and takes it off (#3886)', () => {
+    rtlRender(
+      <MemoryRouter initialEntries={['/backlog?label=l1']}>
+        <MobileGroomingPage />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Labels: 1' }));
+    expect(screen.queryByRole('button', { name: /^Labels:/ })).not.toBeInTheDocument();
+    expect(screen.getByText('Failover handling')).toBeInTheDocument();
   });
 
   it('qualifies the no-match copy as loaded-only when truncated (#2344)', async () => {

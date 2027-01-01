@@ -154,6 +154,30 @@ afterEach(() => {
 
 // ---------------------------------------------------------------------------
 
+describe('HeatmapPage — settings in the URL (#3886)', () => {
+  const asked = () => heatmapMock.mock.calls.at(-1)?.slice(1);
+
+  it('opens the week, window and grouping a link names, over the stored window', () => {
+    localStorage.setItem('trueppm.heatmap.window.v1', '16');
+    heatmapMock.mockReturnValue(heatmapSuccess([person()]));
+    renderWithProvidersAndRouter(<HeatmapPage />, {
+      // A Wednesday: the heatmap asks for whole weeks, so it opens on that Monday.
+      initialEntries: ['/heatmap?week=2026-03-04&weeks=4&group=role'],
+    });
+    expect(asked()).toEqual(['2026-03-02', 4, 'role']);
+    expect(localStorage.getItem('trueppm.heatmap.window.v1')).toBe('16');
+    localStorage.clear();
+  });
+
+  it('ignores a week, window and grouping it does not know', () => {
+    heatmapMock.mockReturnValue(heatmapSuccess([person()]));
+    renderWithProvidersAndRouter(<HeatmapPage />, {
+      initialEntries: ['/heatmap?week=2026-02-31&weeks=5&group=project'],
+    });
+    expect(asked()).toEqual([currentWeekMonday(), 8, 'none']);
+  });
+});
+
 describe('HeatmapPage — permission gate (rule 94, #3844)', () => {
   it('shows the permission notice for a role below Scheduler, not the grid', () => {
     roleMock.mockReturnValue({ role: ROLE_MEMBER, roleLabel: 'Member', isLoading: false });

@@ -72,7 +72,7 @@
  *   member_added / member_role_changed / member_removed → invalidate members
  *   team_member_changed → invalidate team-members[teamId] (facet/role reassign, ADR-0078)
  *   board_config_updated → invalidate boardConfig
- *   board_view_created / board_view_updated / board_view_deleted → invalidate boardViews
+ *   board_view_created / board_view_updated / board_view_deleted → invalidate the saved-view list
  *   guardrail_policy_updated → invalidate guardrail-policy (#3773 — a second Owner/Admin
  *                  with Project Settings → Guardrails open concurrently sees the change
  *                  live; payload is signal-only, so this always refetches)
@@ -138,6 +138,7 @@ import { SeqGate } from '@/hooks/wsSeqGate';
 import { toast } from '@/components/Toast/toast';
 import type { Task, TaskLink } from '@/types';
 import type { CpmError } from '@/stores/schedulerStore';
+import { boardSavedViewsKey } from '@/hooks/boardSavedViewsKey';
 import { invalidateMyWork } from '@/hooks/myWorkQueryKeys';
 import {
   invalidateCommitmentHealth,
@@ -1532,7 +1533,7 @@ function registerMembershipAndBoardHandlers(on: OnFn, deps: WsHandlerDeps): void
     void queryClient.invalidateQueries({ queryKey: ['boardConfig', projectIdRef.current] });
   });
   on(['board_view_created', 'board_view_updated', 'board_view_deleted'], () => {
-    void queryClient.invalidateQueries({ queryKey: ['boardViews', projectIdRef.current] });
+    void queryClient.invalidateQueries({ queryKey: boardSavedViewsKey(projectIdRef.current) });
   });
 
   // --- Project label catalog (#2847) ---

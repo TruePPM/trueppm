@@ -173,7 +173,34 @@ function boardViewV2ToV3(payload: Record<string, unknown>): Record<string, unkno
   return upgraded;
 }
 
-registerSurface(SURFACE_BOARD_SAVED_VIEW, 3);
+/**
+ * The keys added in v4 (ADR-1795), when a saved view stopped being Board-only. Mirror of the
+ * API-side `BOARD_VIEW_V4_DEFAULTS`; every default means "no constraint".
+ */
+const BOARD_VIEW_V4_DEFAULTS: Record<string, unknown> = {
+  home_view: 'board',
+  filter_q: '',
+  filter_status: [],
+  filter_sprint: null,
+  filter_epic: null,
+  filter_critical: false,
+  filter_blocked: false,
+  filter_leaf: false,
+  filter_readiness: [],
+  filter_unestimated: false,
+};
+
+/** Backfill the cross-view keys onto a Board-only (v3) saved view. */
+function boardViewV3ToV4(payload: Record<string, unknown>): Record<string, unknown> {
+  const upgraded = { ...payload };
+  for (const [key, value] of Object.entries(BOARD_VIEW_V4_DEFAULTS)) {
+    if (upgraded[key] === undefined) upgraded[key] = value;
+  }
+  return upgraded;
+}
+
+registerSurface(SURFACE_BOARD_SAVED_VIEW, 4);
 registerMigration(SURFACE_BOARD_SAVED_VIEW, 0, boardViewV0ToV1);
 registerMigration(SURFACE_BOARD_SAVED_VIEW, 1, boardViewV1ToV2);
 registerMigration(SURFACE_BOARD_SAVED_VIEW, 2, boardViewV2ToV3);
+registerMigration(SURFACE_BOARD_SAVED_VIEW, 3, boardViewV3ToV4);

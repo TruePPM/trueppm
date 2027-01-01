@@ -431,16 +431,16 @@ def test_post_dedupes_filter_facet_values(pm_client, project):
 
 
 def test_post_stamps_current_schema_version(pm_client, project):
-    """A fresh write is born at schema_version=3 (#2385 bumped the surface)."""
+    """A fresh write is born at the current schema_version (4 since ADR-1795)."""
     resp = pm_client.post(
         _url(project.pk),
         {"name": "Versioned", "config": VALID_CONFIG},
         format="json",
     )
     assert resp.status_code == 201
-    assert resp.json()["schema_version"] == 3
+    assert resp.json()["schema_version"] == 4
     view = BoardSavedView.objects.get(pk=resp.json()["id"])
-    assert view.schema_version == 3
+    assert view.schema_version == 4
 
 
 def test_get_upgrades_a_stale_v1_row_on_read(pm_client, pm, project):
@@ -460,7 +460,7 @@ def test_get_upgrades_a_stale_v1_row_on_read(pm_client, pm, project):
     resp = pm_client.get(_url(project.pk))
     assert resp.status_code == 200
     data = next(v for v in resp.json() if v["id"] == str(view.pk))
-    assert data["schema_version"] == 3
+    assert data["schema_version"] == 4
     assert data["config"]["filter_assignees"] == []
     assert data["config"]["filter_priority"] == []
     assert data["config"]["filter_due"] == []
@@ -481,7 +481,7 @@ def test_patch_with_config_stamps_current_schema_version(pm_client, project, sav
     )
     assert resp.status_code == 200
     saved_view.refresh_from_db()
-    assert saved_view.schema_version == 3
+    assert saved_view.schema_version == 4
     assert saved_view.config["filter_priority"] == ["high"]
 
 
@@ -723,3 +723,112 @@ def test_patch_rename_onto_sibling_name_is_400(pm_client, pm, project, saved_vie
 def test_patch_rename_to_own_name_succeeds(pm_client, project, saved_view):
     resp = pm_client.patch(_url(project.pk, saved_view.pk), {"name": "Original"}, format="json")
     assert resp.status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# Saved views on every filtered project view (#2445, ADR-1795)
+# ---------------------------------------------------------------------------
+
+_SHARED_FILTERS = {
+    "home_view": "grid",
+    "filter_q": "pour footings",
+    "filter_status": ["NOT_STARTED", "REVIEW"],
+    "filter_sprint": "none",
+    "filter_epic": "0b0e7c2e-7f5c-4f0e-9d0a-3a2b1c4d5e6f",
+    "filter_critical": True,
+    "filter_blocked": True,
+    "filter_leaf": True,
+    "filter_readiness": ["ready"],
+    "filter_unestimated": True,
+}
+
+
+def _create(client, project, name="Cross-view", **config):
+    return client.post(
+        _url(project.pk), {"name": name, "config": {**VALID_CONFIG, **config}}, format="json"
+    )
+
+
+def test_post_round_trips_the_shared_filters_and_home_view(member_client, project):
+    resp = _create(member_client, project, filter_assignees=["me"], **_SHARED_FILTERS)
+    assert resp.status_code == 201, resp.json()
+    listed = member_client.get(_url(project.pk)).json()[0]["config"]
+    assert {k: listed[k] for k in _SHARED_FILTERS} == _SHARED_FILTERS
+    # "me" stays a word: it means whoever opens the view, not the person who saved it.
+    assert listed["filter_assignees"] == ["me"]
+
+
+def test_a_view_saved_before_v4_reads_as_an_unfiltered_board_view(pm_client, pm, project):
+    BoardSavedView.objects.create(
+        project=project,
+        name="Old",
+        config={**VALID_CONFIG, "filter_labels": ["l1"]},
+        schema_version=3,
+        created_by=pm,
+    )
+    data = pm_client.get(_url(project.pk)).json()[0]
+    assert data["schema_version"] == 4
+    assert data["config"]["home_view"] == "board"
+    assert data["config"]["filter_labels"] == ["l1"]
+    assert data["config"]["filter_q"] == ""
+    assert data["config"]["filter_status"] == []
+    assert data["config"]["filter_sprint"] is None
+    assert data["config"]["filter_critical"] is False
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"home_view": "calendar"},
+        {"home_view": ["grid"]},
+        {"filter_q": "x" * 201},
+        {"filter_q": 7},
+        {"filter_status": ["DONE"]},
+        {"filter_status": "REVIEW"},
+        {"filter_status": ["REVIEW"] * 201},
+        {"filter_sprint": "s" * 129},
+        {"filter_epic": {"id": 1}},
+        {"filter_critical": "yes"},
+        {"filter_unestimated": 1},
+        {"filter_readiness": ["finished"]},
+    ],
+)
+def test_post_rejects_a_malformed_shared_filter(member_client, project, bad):
+    resp = _create(member_client, project, **bad)
+    assert resp.status_code == 400
+    assert next(iter(bad)) in str(resp.json()["config"])
+
+
+def test_patch_by_an_older_client_keeps_the_filters_it_does_not_know(member_client, project):
+    """A 0.4 client repairs a deleted label by sending only the version 3 keys."""
+    view_id = _create(member_client, project, filter_labels=["gone"], **_SHARED_FILTERS).json()[
+        "id"
+    ]
+    resp = member_client.patch(
+        _url(project.pk, view_id),
+        {"config": {**VALID_CONFIG, "filter_labels": []}},
+        format="json",
+    )
+    assert resp.status_code == 200
+    config = resp.json()["config"]
+    assert config["filter_labels"] == []
+    assert {k: config[k] for k in _SHARED_FILTERS} == _SHARED_FILTERS
+
+
+def test_patch_can_still_clear_a_shared_filter(member_client, project):
+    view_id = _create(member_client, project, **_SHARED_FILTERS).json()["id"]
+    resp = member_client.patch(
+        _url(project.pk, view_id),
+        {"config": {**VALID_CONFIG, "filter_q": "", "filter_epic": None}},
+        format="json",
+    )
+    assert resp.json()["config"]["filter_q"] == ""
+    assert resp.json()["config"]["filter_epic"] is None
+
+
+def test_query_bound_matches_the_task_list(member_client, project):
+    """A saved search the task list would refuse could never be applied."""
+    from trueppm_api.apps.projects.serializers import _SAVED_VIEW_QUERY_MAX_LENGTH
+    from trueppm_api.apps.projects.task_filters import MAX_TEXT_LENGTH
+
+    assert _SAVED_VIEW_QUERY_MAX_LENGTH == MAX_TEXT_LENGTH

@@ -10,6 +10,7 @@ import {
   matchesFilters,
   matchesStorySearch,
   normalize,
+  parseGroomingFilters,
   type GroomingFilters,
 } from './filter';
 import type { ProductBacklog } from './types';
@@ -90,7 +91,8 @@ describe('matchesFilters', () => {
     const f: GroomingFilters = {
       query: 'telemetry',
       dorStates: ['refine'],
-      unestimatedOnly: true, labelIds: [],
+      unestimatedOnly: true,
+      labelIds: [],
     };
     expect(matchesFilters(a, f)).toBe(true);
     expect(matchesFilters(b, f)).toBe(false); // wrong DoR
@@ -105,11 +107,13 @@ describe('filterStories', () => {
       story({ id: 'y', name: 'Signal smoothing', dor: 'refine', storyPoints: null }),
       story({ id: 'z', name: 'Loose investigation', dor: 'idea', storyPoints: null }),
     ];
-    expect(filterStories(set, { ...EMPTY_GROOMING_FILTERS, query: 'signal' }).map((s) => s.id)).toEqual([
-      'y',
-    ]);
     expect(
-      filterStories(set, { ...EMPTY_GROOMING_FILTERS, unestimatedOnly: true, labelIds: [] }).map((s) => s.id),
+      filterStories(set, { ...EMPTY_GROOMING_FILTERS, query: 'signal' }).map((s) => s.id),
+    ).toEqual(['y']);
+    expect(
+      filterStories(set, { ...EMPTY_GROOMING_FILTERS, unestimatedOnly: true, labelIds: [] }).map(
+        (s) => s.id,
+      ),
     ).toEqual(['y', 'z']);
     expect(
       filterStories(set, { ...EMPTY_GROOMING_FILTERS, dorStates: ['ready'] }).map((s) => s.id),
@@ -123,7 +127,9 @@ describe('isFilterActive', () => {
     expect(isFilterActive({ ...EMPTY_GROOMING_FILTERS, query: '  ' })).toBe(false);
     expect(isFilterActive({ ...EMPTY_GROOMING_FILTERS, query: 'x' })).toBe(true);
     expect(isFilterActive({ ...EMPTY_GROOMING_FILTERS, dorStates: ['ready'] })).toBe(true);
-    expect(isFilterActive({ ...EMPTY_GROOMING_FILTERS, unestimatedOnly: true, labelIds: [] })).toBe(true);
+    expect(isFilterActive({ ...EMPTY_GROOMING_FILTERS, unestimatedOnly: true, labelIds: [] })).toBe(
+      true,
+    );
   });
 });
 
@@ -168,7 +174,8 @@ describe('filterBacklog / countStories', () => {
   it('drops epic groups with no surviving stories and filters the ungrouped bucket', () => {
     const { epics, ungrouped, matchCount } = filterBacklog(backlog, {
       ...EMPTY_GROOMING_FILTERS,
-      unestimatedOnly: true, labelIds: [],
+      unestimatedOnly: true,
+      labelIds: [],
     });
     // Only S2 (in EP1) and S4 (ungrouped) are unestimated; EP2 drops out entirely.
     expect(epics.map((g) => g.epic.id)).toEqual(['EP1']);
@@ -218,5 +225,22 @@ describe('grooming label facet (#2383)', () => {
     const s = story('s5', 'l1');
     expect(matchesFilters(s, { ...base, labelIds: ['l1'], dorStates: ['ready'] })).toBe(true);
     expect(matchesFilters(s, { ...base, labelIds: ['l1'], dorStates: ['idea'] })).toBe(false);
+  });
+});
+
+describe('parseGroomingFilters', () => {
+  const parse = (query: string) => parseGroomingFilters(new URLSearchParams(query));
+
+  it('is no filter when the address names none', () => {
+    expect(parse('task=t1')).toEqual(EMPTY_GROOMING_FILTERS);
+  });
+
+  it('reads every key, once each, and leaves out a readiness it does not know', () => {
+    expect(parse('q=pump&dor=ready,ready,nonsense&unestimated=1&label=l1,,l2,l1')).toEqual({
+      query: 'pump',
+      dorStates: ['ready'],
+      unestimatedOnly: true,
+      labelIds: ['l1', 'l2'],
+    });
   });
 });

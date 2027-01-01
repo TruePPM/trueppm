@@ -21,6 +21,7 @@ import { useScheduleStore } from '@/stores/scheduleStore';
 import { useDemotionAnnounce } from '../toolbar/useDemotionAnnounce';
 import { FilterBar } from '@/components/filters/shared/FilterBar';
 import type { ViewFilters } from '@/components/filters/shared/useViewFilters';
+import type { SavedViews } from '@/features/savedViews/useSavedViews';
 import { TOOLBAR_FLEX_ATTR } from '../toolbar/toolbarLadder';
 import { ROW_VOCABULARY } from '../rowVocabulary';
 import { describeInsertTarget, type InsertTarget } from '../buildMode/insertTarget';
@@ -343,6 +344,8 @@ export interface ScheduleToolbarV2Props {
   /** The legend's name for a drawn non-active baseline; also a width input. */
   baselineLabel?: string;
   onToggleBaseline: () => void;
+  /** The project's saved views, listed in the filter panel. */
+  savedViews?: SavedViews;
   /** The shared filter, which this bar mounts as its flexible zone. */
   filter: ViewFilters;
   /** The Schedule's own rows for the filter panel, and how many of them are on. */
@@ -666,6 +669,7 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
           view={props.filter}
           viewOnly={props.filterViewOnly}
           viewOnlyCount={props.filterViewOnlyCount}
+          savedViews={props.savedViews}
           compact={!props.phone}
         />
       </div>

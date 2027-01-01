@@ -138,18 +138,18 @@ test.describe('Grid view mode switching (#334)', () => {
       .toBeVisible({ timeout: 10_000 });
   });
 
-  test('mode toggle switches Outline → Flat → Grouped without changing the URL', async ({ page }) => {
+  test('mode toggle switches Outline → Flat → Grouped and keeps the mode in the URL', async ({ page }) => {
     await setup(page);
     await page.goto(`${BASE_URL}/grid`);
     await expect(page.getByRole('treegrid', { name: 'Outline task tree' })).toBeVisible({ timeout: 10_000 });
 
     await page.getByRole('button', { name: 'Flat list' }).click();
     await expect(page.getByRole('grid', { name: 'Item list' })).toBeVisible();
-    await expect(page).toHaveURL(/\/grid$/);
+    await expect(page).toHaveURL(/\/grid\?mode=flat$/);
 
     await page.getByRole('button', { name: 'Grouped' }).click();
     await expect(page.getByLabel('Group by dimension')).toBeVisible();
-    await expect(page).toHaveURL(/\/grid$/);
+    await expect(page).toHaveURL(/\/grid\?mode=grouped$/);
   });
 
   test('selected mode persists across reloads (per-project localStorage)', async ({ page }) => {

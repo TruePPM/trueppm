@@ -63,6 +63,13 @@ beforeEach(() => {
 });
 
 describe('ResourceToolbar', () => {
+  it('keeps the name box on a phone while a link has set it, and only the box (#3886)', () => {
+    bp.current = 'sm';
+    renderToolbar({ resourceSearch: 'ann' });
+    expect(screen.getByRole('searchbox', { name: 'Filter resources by name' })).toHaveValue('ann');
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+
   describe('view mode segmented control', () => {
     it('marks Timeline selected in timeline mode', () => {
       renderToolbar({ viewMode: 'timeline' });

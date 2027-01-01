@@ -23,6 +23,8 @@ import { SprintForecastWidget } from '@/features/project/SprintForecastWidget';
 import type { Methodology, Task } from '@/types';
 import type { ProductBacklog } from '../../types';
 import { filterBacklog } from '../../filter';
+import { SavedViewsButton } from '@/features/savedViews/SavedViewsSection';
+import { useSavedViews, type SavedViews } from '@/features/savedViews/useSavedViews';
 import { useGroomingFilters, type GroomingFilterControls } from '../../hooks/useGroomingFilters';
 import {
   useLoadMoreProductBacklog,
@@ -69,6 +71,7 @@ function MobileGroomingBody({
   dorTone,
   itlLower,
   filterCtl,
+  savedViews,
   matchCount,
   totalCount,
   truncated,
@@ -84,6 +87,7 @@ function MobileGroomingBody({
   dorTone: string;
   itlLower: string;
   filterCtl: GroomingFilterControls;
+  savedViews: SavedViews;
   matchCount: number;
   totalCount: number;
   truncated: boolean;
@@ -145,13 +149,19 @@ function MobileGroomingBody({
 
       {/* Filter toolbar */}
       <div className="space-y-2 border-b border-neutral-border px-4 py-2.5">
-        <GroomingSearchInput
-          value={filterCtl.filters.query}
-          onChange={filterCtl.setQuery}
-          resultCount={matchCount}
-          totalCount={totalCount}
-          fullWidth
-        />
+        {/* Beside the search, not on a row of its own, so the first cards keep their height. */}
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <GroomingSearchInput
+              value={filterCtl.filters.query}
+              onChange={filterCtl.setQuery}
+              resultCount={matchCount}
+              totalCount={totalCount}
+              fullWidth
+            />
+          </div>
+          <SavedViewsButton views={savedViews} />
+        </div>
         <div
           role="group"
           aria-label="Filter by readiness"
@@ -172,6 +182,15 @@ function MobileGroomingBody({
             active={filterCtl.filters.unestimatedOnly}
             onClick={() => filterCtl.setUnestimatedOnly(!filterCtl.filters.unestimatedOnly)}
           />
+          {/* The phone has no label picker, but a link or a saved view can set labels. */}
+          {filterCtl.filters.labelIds.length > 0 && (
+            <ToggleChip
+              label={`Labels: ${filterCtl.filters.labelIds.length}`}
+              size="md"
+              active
+              onClick={() => filterCtl.setLabelIds([])}
+            />
+          )}
         </div>
       </div>
 
@@ -253,6 +272,7 @@ export function MobileGroomingPage() {
   const quickAdd = useQuickAddStory(projectId);
   const canManageBacklog = useCanManageBacklog(projectId);
   const filterCtl = useGroomingFilters();
+  const savedViews = useSavedViews({ projectId: projectId ?? null, home: 'backlog' });
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -405,6 +425,7 @@ export function MobileGroomingPage() {
         dorTone={dorTone}
         itlLower={itl.lower}
         filterCtl={filterCtl}
+        savedViews={savedViews}
         matchCount={matchCount}
         totalCount={totalCount}
         truncated={backlog.truncated}

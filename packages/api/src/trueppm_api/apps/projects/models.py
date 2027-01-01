@@ -7077,23 +7077,33 @@ _VALID_DUE_WINDOWS = frozenset({"overdue", "this_week"})  # codeql[py/unused-glo
 
 
 class BoardSavedView(models.Model):
-    """Per-project named board view configuration.
+    """Per-project named view: a filter someone saved on the Board, Grid, Schedule or backlog.
 
+    The name predates ADR-1795, which opened saved views to every filtered project view.
     Stores the filter/sort/display state that a PM has saved so they can
     quickly restore it. Views are project-scoped and visible to all members.
     Only the creator or a Scheduler-role member may rename or delete a view.
 
-    config JSON schema (v3, #2385):
+    config JSON schema (v4, ADR-1795):
         sort:             "priority" | "start_date" | "percent_complete"
         show_wip:         bool
         show_col_tints:   bool
         evm_mode:         "off" | "spi" | "cpi" | "both"
         show_cost:        bool
         risk_linked_only: bool
-        filter_assignees: list[str]   -- resource ids, or the client's "unassigned" sentinel
+        filter_assignees: list[str]   -- resource ids, "me" (whoever is reading), or the
+                                         client's "unassigned" sentinel
         filter_priority:  list["high" | "medium" | "low" | "unranked"]
         filter_due:       list["overdue" | "this_week"]
         filter_labels:    list[str]   -- label ids (#2385)
+        home_view:        "board" | "grid" | "schedule" | "backlog"  -- where it was saved
+        filter_q:         str
+        filter_status:    list[TaskStatus]
+        filter_sprint:    str | None  -- sprint id or "none"
+        filter_epic:      str | None
+        filter_critical, filter_blocked, filter_leaf: bool
+        filter_readiness: list["idea" | "refine" | "ready"]  -- Product backlog only
+        filter_unestimated: bool                             -- Product backlog only
 
     The four ``filter_*`` keys (#1918, #2385) mirror the board filter-bar facets
     (issue 1091, ADR-0199, ADR-0400) so a saved view carries its filter state

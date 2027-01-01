@@ -107,9 +107,9 @@ def test_board_view_v0_backfills_canonical_keys():
 
     result, version = sm.migrate_payload(sm.SURFACE_BOARD_SAVED_VIEW, stale)
 
-    assert version == 3
+    assert version == 4
     assert result == {
-        "schema_version": 3,
+        "schema_version": 4,
         "sort": "start_date",  # existing value preserved
         "show_wip": True,
         "show_col_tints": True,
@@ -120,6 +120,7 @@ def test_board_view_v0_backfills_canonical_keys():
         "filter_priority": [],
         "filter_due": [],
         "filter_labels": [],
+        **sm.BOARD_VIEW_V4_DEFAULTS,
     }
 
 
@@ -135,14 +136,15 @@ def test_board_view_v1_backfills_empty_filter_facets():
         "risk_linked_only": True,
     }
     result, version = sm.migrate_payload(sm.SURFACE_BOARD_SAVED_VIEW, v1)
-    assert version == 3
+    assert version == 4
     assert result == {
         **v1,
-        "schema_version": 3,
+        "schema_version": 4,
         "filter_assignees": [],
         "filter_priority": [],
         "filter_due": [],
         "filter_labels": [],
+        **sm.BOARD_VIEW_V4_DEFAULTS,
     }
 
 
@@ -166,8 +168,8 @@ def test_board_view_v2_backfills_empty_label_facet():
         "filter_due": ["overdue"],
     }
     result, version = sm.migrate_payload(sm.SURFACE_BOARD_SAVED_VIEW, v2)
-    assert version == 3
-    assert result == {**v2, "schema_version": 3, "filter_labels": []}
+    assert version == 4
+    assert result == {**v2, "schema_version": 4, "filter_labels": [], **sm.BOARD_VIEW_V4_DEFAULTS}
     # The pre-existing facets are carried through untouched.
     assert result["filter_assignees"] == ["res-1"]
 
@@ -185,7 +187,7 @@ def test_board_view_v2_to_v3_preserves_an_existing_label_selection():
 
 def test_board_view_current_payload_unchanged():
     current = {
-        "schema_version": 3,
+        "schema_version": 4,
         "sort": "priority",
         "show_wip": False,
         "show_col_tints": False,
@@ -196,9 +198,11 @@ def test_board_view_current_payload_unchanged():
         "filter_priority": ["high"],
         "filter_due": ["overdue"],
         "filter_labels": ["lbl-1"],
+        **sm.BOARD_VIEW_V4_DEFAULTS,
+        "home_view": "schedule",
     }
     result, version = sm.migrate_payload(sm.SURFACE_BOARD_SAVED_VIEW, current)
-    assert version == 3
+    assert version == 4
     assert result == current
 
 
@@ -236,7 +240,7 @@ def _url(project_id):
 
 
 def test_create_defaults_schema_version_to_current(pm_client, project):
-    """A fresh write is stamped at the surface's current version (3, #2385)."""
+    """A fresh write is stamped at the surface's current version (4, ADR-1795)."""
     resp = pm_client.post(
         _url(project.pk),
         {
@@ -254,9 +258,9 @@ def test_create_defaults_schema_version_to_current(pm_client, project):
     )
     assert resp.status_code == 201
     body = resp.json()
-    assert body["schema_version"] == 3
+    assert body["schema_version"] == 4
     row = BoardSavedView.objects.get(pk=body["id"])
-    assert row.schema_version == 3
+    assert row.schema_version == 4
 
 
 def test_read_upgrades_stale_row_to_current_shape(pm_client, pm, project):
@@ -273,7 +277,7 @@ def test_read_upgrades_stale_row_to_current_shape(pm_client, pm, project):
     assert resp.status_code == 200
     view = next(v for v in resp.json() if v["id"] == str(row.id))
 
-    assert view["schema_version"] == 3
+    assert view["schema_version"] == 4
     # The nine missing keys are backfilled with their documented defaults
     # (six from v0->v1, three filter_* from v1->v2 (#1918), filter_labels from
     # v2->v3 (#2385)).
@@ -288,6 +292,7 @@ def test_read_upgrades_stale_row_to_current_shape(pm_client, pm, project):
         "filter_priority": [],
         "filter_due": [],
         "filter_labels": [],
+        **sm.BOARD_VIEW_V4_DEFAULTS,
     }
     # schema_version is a sibling field, not mixed into the config blob.
     assert "schema_version" not in view["config"]
@@ -308,14 +313,15 @@ def test_read_leaves_current_row_config_intact(pm_client, pm, project):
             "filter_priority": [],
             "filter_due": [],
             "filter_labels": [],
+            **sm.BOARD_VIEW_V4_DEFAULTS,
         },
         created_by=pm,
-        schema_version=3,
+        schema_version=4,
     )
 
     resp = pm_client.get(_url(project.pk))
     view = next(v for v in resp.json() if v["id"] == str(row.id))
 
-    assert view["schema_version"] == 3
+    assert view["schema_version"] == 4
     assert view["config"]["sort"] == "percent_complete"
     assert view["config"]["evm_mode"] == "spi"

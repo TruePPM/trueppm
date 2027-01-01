@@ -10,6 +10,9 @@ import * as roleHook from '@/hooks/useCurrentUserRole';
 import { ROLE_MEMBER, ROLE_SCHEDULER, ROLE_VIEWER } from '@/lib/roles';
 import { auditDialogsAfterEach } from '@/test/a11y';
 
+/** The wire config behind each fixture; only its home matters to this menu. */
+const BOARD_SAVED = { home_view: 'board' } as savedViewsHook.ApiViewConfig;
+
 auditDialogsAfterEach();
 
 const DEFAULT_CONFIG: BoardViewConfig = {
@@ -66,6 +69,9 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof labelsHook.useLabels>);
   vi.spyOn(savedViewsHook, 'useBoardSavedViews').mockReturnValue({
     views: [],
+    isLoaded: true,
+    isError: false,
+    refetch: vi.fn(),
     isLoading: false,
     create: { mutate: vi.fn(), isPending: false } as unknown as ReturnType<
       typeof savedViewsHook.useBoardSavedViews
@@ -165,6 +171,7 @@ describe('BoardViewDropdown', () => {
           id: 'sv-1',
           name: 'Sprint 7',
           config: DEFAULT_CONFIG,
+          saved: BOARD_SAVED,
           schemaVersion: 1,
           createdBy: 7,
           serverVersion: 1,
@@ -172,6 +179,9 @@ describe('BoardViewDropdown', () => {
           updatedAt: '2026-01-01T00:00:00Z',
         },
       ],
+      isLoaded: true,
+      isError: false,
+      refetch: vi.fn(),
       isLoading: false,
       create: { mutate: vi.fn(), isPending: false } as unknown as ReturnType<
         typeof savedViewsHook.useBoardSavedViews
@@ -192,6 +202,40 @@ describe('BoardViewDropdown', () => {
     expect(screen.getByText('Sprint 7').closest('button')).toHaveClass('flex-1', 'min-w-0');
   });
 
+  it('lists only views saved on a Board, including ones saved before homes (ADR-1795)', () => {
+    const view = (id: string, name: string, saved: object) => ({
+      id,
+      name,
+      config: DEFAULT_CONFIG,
+      saved: saved as savedViewsHook.ApiViewConfig,
+      schemaVersion: 4,
+      createdBy: 7,
+      serverVersion: 1,
+      createdAt: '',
+      updatedAt: '',
+    });
+    const noop = { mutate: vi.fn(), isPending: false };
+    vi.spyOn(savedViewsHook, 'useBoardSavedViews').mockReturnValue({
+      views: [
+        view('a', 'Old board view', {}),
+        view('b', 'Board view', { home_view: 'board' }),
+        view('c', 'Grid view', { home_view: 'grid' }),
+      ],
+      isLoaded: true,
+      isError: false,
+      refetch: vi.fn(),
+      isLoading: false,
+      create: noop,
+      update: noop,
+      remove: noop,
+    } as unknown as ReturnType<typeof savedViewsHook.useBoardSavedViews>);
+    renderDropdown({ currentUserId: '7' });
+    fireEvent.click(screen.getByRole('button', { name: /board view/i }));
+    expect(screen.getByText('Old board view')).toBeInTheDocument();
+    expect(screen.getByText('Board view')).toBeInTheDocument();
+    expect(screen.queryByText('Grid view')).not.toBeInTheDocument();
+  });
+
   it('reveals the saved-view delete button on keyboard focus, not only on hover (rule 417, #3619)', () => {
     // `opacity-0 group-hover:opacity-100` alone leaves the delete "×" button
     // invisible to a keyboard user who Tabs onto it without hovering — a
@@ -204,6 +248,7 @@ describe('BoardViewDropdown', () => {
           id: 'sv-1',
           name: 'Sprint 7',
           config: DEFAULT_CONFIG,
+          saved: BOARD_SAVED,
           schemaVersion: 1,
           createdBy: 7,
           serverVersion: 1,
@@ -211,6 +256,9 @@ describe('BoardViewDropdown', () => {
           updatedAt: '2026-01-01T00:00:00Z',
         },
       ],
+      isLoaded: true,
+      isError: false,
+      refetch: vi.fn(),
       isLoading: false,
       create: { mutate: vi.fn(), isPending: false } as unknown as ReturnType<
         typeof savedViewsHook.useBoardSavedViews
@@ -240,6 +288,7 @@ describe('BoardViewDropdown', () => {
           id: 'sv-1',
           name: 'Sprint 7',
           config: DEFAULT_CONFIG,
+          saved: BOARD_SAVED,
           schemaVersion: 1,
           createdBy: 7,
           serverVersion: 1,
@@ -247,6 +296,9 @@ describe('BoardViewDropdown', () => {
           updatedAt: '2026-01-01T00:00:00Z',
         },
       ],
+      isLoaded: true,
+      isError: false,
+      refetch: vi.fn(),
       isLoading: false,
       create: { mutate: vi.fn(), isPending: false } as unknown as ReturnType<
         typeof savedViewsHook.useBoardSavedViews
@@ -277,6 +329,7 @@ describe('BoardViewDropdown', () => {
           id: 'sv-mine',
           name: 'Mine',
           config: DEFAULT_CONFIG,
+          saved: BOARD_SAVED,
           schemaVersion: 1,
           createdBy: 7,
           serverVersion: 1,
@@ -287,6 +340,7 @@ describe('BoardViewDropdown', () => {
           id: 'sv-theirs',
           name: 'Theirs',
           config: DEFAULT_CONFIG,
+          saved: BOARD_SAVED,
           schemaVersion: 1,
           createdBy: 8,
           serverVersion: 1,
@@ -294,6 +348,9 @@ describe('BoardViewDropdown', () => {
           updatedAt: '',
         },
       ],
+      isLoaded: true,
+      isError: false,
+      refetch: vi.fn(),
       isLoading: false,
       create: { mutate: vi.fn(), isPending: false },
       update: { mutate: vi.fn(), isPending: false },
@@ -312,6 +369,7 @@ describe('BoardViewDropdown', () => {
           id: 'sv-1',
           name: 'Sprint 7',
           config: { ...DEFAULT_CONFIG, showCost: true },
+          saved: BOARD_SAVED,
           schemaVersion: 1,
           createdBy: 7,
           serverVersion: 1,
@@ -319,6 +377,9 @@ describe('BoardViewDropdown', () => {
           updatedAt: '2026-01-01T00:00:00Z',
         },
       ],
+      isLoaded: true,
+      isError: false,
+      refetch: vi.fn(),
       isLoading: false,
       create: { mutate: vi.fn(), isPending: false } as unknown as ReturnType<
         typeof savedViewsHook.useBoardSavedViews
@@ -348,6 +409,9 @@ describe('BoardViewDropdown', () => {
     const mutateMock = vi.fn();
     vi.spyOn(savedViewsHook, 'useBoardSavedViews').mockReturnValue({
       views: [],
+      isLoaded: true,
+      isError: false,
+      refetch: vi.fn(),
       isLoading: false,
       create: { mutate: mutateMock, isPending: false } as unknown as ReturnType<
         typeof savedViewsHook.useBoardSavedViews
@@ -384,6 +448,7 @@ describe('saved-view meta line (#2394, frame D1)', () => {
             ...DEFAULT_CONFIG,
             filters: { assignees: ['a', 'b'], priority: ['high'], due: [], labels },
           },
+          saved: BOARD_SAVED,
           schemaVersion: 3,
           createdBy: null,
           serverVersion: 1,
@@ -391,6 +456,9 @@ describe('saved-view meta line (#2394, frame D1)', () => {
           updatedAt: '',
         },
       ],
+      isLoaded: true,
+      isError: false,
+      refetch: vi.fn(),
       isLoading: false,
       create: { mutate: vi.fn(), isPending: false },
       update: { mutate: vi.fn(), isPending: false },
@@ -440,12 +508,16 @@ describe('BoardViewDropdown delete gate (#4595)', () => {
         id: `sv-${name}`,
         name,
         config: DEFAULT_CONFIG,
+        saved: BOARD_SAVED,
         schemaVersion: 1,
         createdBy: i === 0 ? 7 : 8,
         serverVersion: 1,
         createdAt: '',
         updatedAt: '',
       })),
+      isLoaded: true,
+      isError: false,
+      refetch: vi.fn(),
       isLoading: false,
       create: { mutate: vi.fn(), isPending: false },
       update: { mutate: vi.fn(), isPending: false },
@@ -486,6 +558,7 @@ describe('BoardViewDropdown delete gate (#4595)', () => {
           id: 'sv-null',
           name: 'Orphan',
           config: DEFAULT_CONFIG,
+          saved: BOARD_SAVED,
           schemaVersion: 1,
           createdBy: null,
           serverVersion: 1,
@@ -493,6 +566,9 @@ describe('BoardViewDropdown delete gate (#4595)', () => {
           updatedAt: '',
         },
       ],
+      isLoaded: true,
+      isError: false,
+      refetch: vi.fn(),
       isLoading: false,
       create: { mutate: vi.fn(), isPending: false },
       update: { mutate: vi.fn(), isPending: false },
