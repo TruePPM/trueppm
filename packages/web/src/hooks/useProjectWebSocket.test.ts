@@ -5356,6 +5356,23 @@ describe('useProjectWebSocket — Overview rollup invalidation (#2912)', () => {
     expectOverviewInvalidated(invalidateSpy);
   });
 
+  it('refreshes both project forecasts once per CPM burst (#5134)', () => {
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+    const calls = (read: string) =>
+      invalidateSpy.mock.calls.filter(
+        ([filters]) =>
+          JSON.stringify(filters?.queryKey) === JSON.stringify(['project', 'proj-1', read]),
+      ).length;
+
+    for (let i = 0; i < 3; i++) dispatch('task_dates_updated', { tasks: [], truncated: false });
+    expect(calls('forecast')).toBe(0);
+    flushDebounce();
+
+    expect(calls('forecast')).toBe(1);
+    expect(calls('sprint-forecast')).toBe(1);
+  });
+
   it('marks the baseline moves stale, and only those, after a CPM recompute (#5134)', () => {
     const moves = ['baselines', 'proj-1', 'b1', 'variance', 'moves', 1];
     const others = [

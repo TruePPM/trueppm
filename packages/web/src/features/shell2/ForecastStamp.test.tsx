@@ -33,6 +33,10 @@ vi.mock('@/hooks/useSprints', () => ({
   },
 }));
 
+vi.mock('@/hooks/useIterationLabel', () => ({
+  useIterationLabel: () => ({ lower: 'sprint', lowerPlural: 'sprints' }),
+}));
+
 const stamp = () => screen.getByTestId('shell2-forecast-stamp').textContent;
 
 describe('ForecastStamp', () => {
@@ -63,6 +67,16 @@ describe('ForecastStamp', () => {
     headline.velocity = { p80_date: '2026-07-10', horizon_saturated: true };
     rerender(<ForecastStamp projectId="p1" />);
     expect(stamp()).toBe('Team forecast:P80Jul 10or later');
+  });
+
+  it('says how far the team date can be trusted, as the server reported it (#5134)', async () => {
+    headline.kind = 'team_velocity';
+    headline.velocity = { p80_date: '2026-07-10', horizon_saturated: false };
+    const user = userEvent.setup();
+    render(<ForecastStamp projectId="p1" />);
+
+    await user.click(screen.getByRole('button', { name: /forecast horizon/i }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('no run reached the horizon');
   });
 
   it('keeps the schedule date, labeled as such, when there is no team date or no kind', () => {

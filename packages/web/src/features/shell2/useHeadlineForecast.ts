@@ -5,6 +5,8 @@ export interface TeamHeadline {
   p80: string;
   /** Some runs reached the end of the simulated sprints, so the date is a lower bound. */
   orLater: boolean;
+  /** The server's `horizon_saturated` as sent, for the horizon help: null is unknown. */
+  saturated: boolean | null;
 }
 
 /**
@@ -27,6 +29,12 @@ export function useHeadlineForecast(projectId: string): {
   const p80 = isTeam ? velocity.data?.p80_date : null;
   return {
     settled: !kind.isLoading && !(isTeam && velocity.isLoading),
-    team: p80 ? { p80, orLater: velocity.data?.horizon_saturated === true } : null,
+    team: p80
+      ? {
+          p80,
+          orLater: velocity.data?.horizon_saturated === true,
+          saturated: velocity.data?.horizon_saturated ?? null,
+        }
+      : null,
   };
 }

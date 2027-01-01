@@ -10,6 +10,7 @@ import { useProgram } from '@/hooks/useProgram';
 import { useProjectUnavailable } from '@/hooks/useProjectUnavailable';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useShellStats } from '@/hooks/useShellStats';
+import { ForecastHorizonHelp } from '@/features/sprints/ForecastHorizonHelp';
 import { useHeadlineForecast } from './useHeadlineForecast';
 import { useMonteCarloResult } from '@/hooks/useMonteCarloResult';
 import { useCapabilities } from '@/features/capabilities/useCapabilities';
@@ -102,6 +103,7 @@ export function ForecastStamp({ projectId }: { projectId: string }) {
         <span>P80</span>
         <span className={STAMP_DATE}>{fmtUtcShort(team.p80)}</span>
         {team.orLater && <span className="text-p1-text-3">or later</span>}
+        <ForecastHorizonHelp basis="velocity" saturated={team.saturated} />
       </span>
     );
   }
