@@ -114,7 +114,8 @@ export function fmtSlip(
 ): string | null {
   if (typeof v !== 'number') return null;
   const kind = unit === 'working_days' ? 'working' : 'calendar';
-  return `${v > 0 ? `+${v}` : v} ${kind} ${Math.abs(v) === 1 ? 'day' : 'days'}`;
+  const signed = v > 0 ? `+${v}` : v;
+  return `${signed} ${kind} ${Math.abs(v) === 1 ? 'day' : 'days'}`;
 }
 
 function fmtCount(v: string | number | null | undefined): string | null {

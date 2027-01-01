@@ -3983,6 +3983,14 @@ const MODE_CHIP_FLOOR_PX = 28;
 function TaskNameLabel(props: TaskNameContentProps) {
   const { task, isCriticalStyle, isSummaryStyle, resourcePool, authoringCandidates } = props;
   const nameWrite = useFieldWrite(task.id, 'name');
+  // Screen-reader suffixes for the name; the Gantt bar they describe is canvas-only.
+  const assignedSuffix =
+    task.assignees.length > 0
+      ? ` — assigned to ${task.assignees.map((a) => a.name).join(', ')}`
+      : '';
+  const noteSuffix = task.latestNoteAt
+    ? `, last note ${formatRelative(new Date(task.latestNoteAt))}`
+    : '';
   return (
     <>
       {/* No min-width (#5355): a floor pushes the controls after it out of the
@@ -4014,7 +4022,7 @@ function TaskNameLabel(props: TaskNameContentProps) {
           Not an `aria-label` on the name: that would replace the per-token
           "unresolved" / "overridden" text above (#2211). */}
       <span className="sr-only">
-        {`${task.isCritical ? ' (critical path)' : ''}${task.assignees.length > 0 ? ` — assigned to ${task.assignees.map((a) => a.name).join(', ')}` : ''}${task.latestNoteAt ? `, last note ${formatRelative(new Date(task.latestNoteAt))}` : ''}`}
+        {`${task.isCritical ? ' (critical path)' : ''}${assignedSuffix}${noteSuffix}`}
       </span>
       <CellWriteStatus write={nameWrite} />
       {task.latestNoteAt && (
@@ -4103,6 +4111,9 @@ function TaskNameRowControls(props: TaskNameContentProps) {
   const shellV2Row = useFeatureFlag(SCHEDULE_SHELL_V2_FLAG);
   const capHidden = useScheduleV2OpeningStore((s) => s.hiddenByParent.get(task.id) ?? 0);
   const revealAllChildren = useScheduleV2OpeningStore((s) => s.revealAll);
+  const plannedTargets = plannedBadge?.sprintNames.length
+    ? `, targeted for ${plannedBadge.sprintNames.join(', ')}`
+    : '';
   return (
     <>
       {/* `4 inside` / `4 hidden` (#3025) classifies the row, so it leads the
@@ -4128,7 +4139,7 @@ function TaskNameRowControls(props: TaskNameContentProps) {
               ? `Planned for ${plannedBadge.sprintNames[0]} — not a committed date`
               : `${plannedBadge.count} tasks planned for upcoming ${itl.lower}s — not committed dates`
           }
-          aria-label={`${plannedBadge.count} planned${plannedBadge.sprintNames.length ? `, targeted for ${plannedBadge.sprintNames.join(', ')}` : ''}. Not committed dates. Activate to show in the Unscheduled tray.`}
+          aria-label={`${plannedBadge.count} planned${plannedTargets}. Not committed dates. Activate to show in the Unscheduled tray.`}
           data-testid="planned-badge"
         >
           {plannedBadge.count} planned

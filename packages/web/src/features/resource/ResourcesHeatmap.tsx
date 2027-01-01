@@ -187,6 +187,9 @@ export function ResourcesHeatmap({ projectId, weeks, resources }: Props) {
           const peakWeekNum = weeks[peakWeekIndex]?.includes('-W')
             ? `W${weeks[peakWeekIndex].split('-W')[1]}`
             : weeks[peakWeekIndex];
+          const kindSuffix = tileKind(resource.resource_kind)
+            ? `, ${kindLabel(resource.resource_kind!)}`
+            : '';
 
           return (
             <button
@@ -194,7 +197,7 @@ export function ResourcesHeatmap({ projectId, weeks, resources }: Props) {
               type="button"
               onClick={() => openDrawer(resource, isOver ? peakWeekIndex : 0)}
               className="w-full flex items-center gap-3 px-4 py-3 bg-neutral-surface border-b border-neutral-border/40 last:border-0 text-left min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-inset"
-              aria-label={`${resource.name}${tileKind(resource.resource_kind) ? `, ${kindLabel(resource.resource_kind!)}` : ''}${isOver ? ', over-allocated' : ''}, peak ${peakText} in ${peakWeekNum}`}
+              aria-label={`${resource.name}${kindSuffix}${isOver ? ', over-allocated' : ''}, peak ${peakText} in ${peakWeekNum}`}
             >
               {/* Avatar */}
               {tileKind(resource.resource_kind) ? (

@@ -99,16 +99,18 @@ function openFacts(t: Task, ctx: BoardCardContext, now: Date): CardFact[] {
   const limit = ctx.ageLimitDays[t.status];
   const aging = daysAgo !== null && limit !== undefined && daysAgo > limit;
   if (daysAgo !== null && (aging || isStalled)) {
+    const why = aging ? `, limit ${limit}d` : ', stalled';
     facts.push({
       key: 'aging',
-      text: `${daysAgo}d in this column${aging ? `, limit ${limit}d` : ', stalled'}`,
+      text: `${daysAgo}d in this column${why}`,
       watch: true,
     });
   }
   if (ctx.showSpi && t.spi != null) {
+    const band = t.spiBand ? `, ${SPI_WORD[t.spiBand]}` : '';
     facts.push({
       key: 'spi',
-      text: `SPI ${t.spi.toFixed(2)}${t.spiBand ? `, ${SPI_WORD[t.spiBand]}` : ''}`,
+      text: `SPI ${t.spi.toFixed(2)}${band}`,
       watch: t.spiBand === 'at_risk' || t.spiBand === 'behind',
     });
   }
