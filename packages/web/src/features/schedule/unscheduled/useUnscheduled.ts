@@ -2,6 +2,7 @@ import { useCallback, useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { TaskBulkResponse } from '@/hooks/useTaskMutations';
+import { refetchAfterRefusal } from '@/lib/optimisticWrites';
 import type { CanonicalLinkType } from '../deps/linkTypes';
 
 /** A task the engine can date, and the link that explains the date. */
@@ -117,11 +118,17 @@ interface Accepted {
 /** The four bulk acts and the link preview. Each write is one request, so one change. */
 export function useUnscheduledWrites(projectId: string | null) {
   const queryClient = useQueryClient();
-  const refresh = useCallback(() => {
-    for (const root of ['tasks', 'dependencies', 'unscheduled', 'project-resource-pool']) {
-      void queryClient.invalidateQueries({ queryKey: [root, projectId] });
-    }
-  }, [queryClient, projectId]);
+  const refresh = useCallback(
+    (error: Error | null) => {
+      // A refusal must not refetch the task list under a drag still waiting for its dates.
+      if (error) refetchAfterRefusal(queryClient, ['tasks', projectId]);
+      else void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
+      for (const root of ['dependencies', 'unscheduled', 'project-resource-pool']) {
+        void queryClient.invalidateQueries({ queryKey: [root, projectId] });
+      }
+    },
+    [queryClient, projectId],
+  );
 
   const accept = useMutation({
     mutationFn: async (args: { taskIds: string[]; provenance: UnscheduledProvenance }) =>
@@ -132,12 +139,12 @@ export function useUnscheduledWrites(projectId: string | null) {
           computed_at: args.provenance.computed_at,
         })
       ).data,
-    onSettled: refresh,
+    onSettled: (_data, error) => refresh(error),
   });
   const bulk = useMutation({
     mutationFn: async (body: Record<string, unknown>) =>
       (await apiClient.post<TaskBulkResponse>(`/projects/${projectId}/tasks/bulk/`, body)).data,
-    onSettled: refresh,
+    onSettled: (_data, error) => refresh(error),
   });
   return {
     accept: accept.mutateAsync,

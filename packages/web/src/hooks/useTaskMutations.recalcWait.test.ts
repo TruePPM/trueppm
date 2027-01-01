@@ -7,6 +7,10 @@ import { createElement, type ReactNode } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  useUnscheduledWrites,
+  type UnscheduledProvenance,
+} from '@/features/schedule/unscheduled/useUnscheduled';
 import { useTaskDelete } from '@/features/taskDelete/useTaskDelete';
 import { useSchedulerStore } from '@/stores/schedulerStore';
 import { useWsConnectionStore } from '@/stores/wsConnectionStore';
@@ -15,6 +19,7 @@ import { useRemoveAssignment, useUpdateAssignment } from './useAssignmentMutatio
 import { useUpdateTaskStatus } from './useBoardTasks';
 import { useBaselineDecision } from './useChangeset';
 import { useAttachLabel } from './useLabels';
+import { useDecideCommitmentRequest } from './useMyCommitmentRequests';
 import { useQueueReorder } from './useQueueReorder';
 import { useSlipDecision } from './useScopeChangeActions';
 import { useRescheduleTask, useUpdateTask } from './useTaskMutations';
@@ -34,10 +39,13 @@ const MOVED = { start: '2030-02-01', finish: '2030-02-05' };
 const LATER = { start: '2030-03-01', finish: '2030-03-05' };
 
 const requests: { resolve: () => void; reject: () => void }[] = [];
+/** The body of the next refusal. */
+let refusalBody: object = {};
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   requests.length = 0;
+  refusalBody = {};
   send.mockImplementation(
     () =>
       new Promise((resolve, reject) => {
@@ -47,7 +55,7 @@ beforeEach(() => {
             reject(
               Object.assign(new Error('refused'), {
                 isAxiosError: true,
-                response: { status: 409, data: {} },
+                response: { status: 409, data: refusalBody },
               }),
             ),
         });
@@ -231,7 +239,30 @@ describe('the wait after an accepted drag', () => {
 });
 
 describe('any other refused write during the wait', () => {
-  const refusals: { name: string; useWrite: () => () => void }[] = [
+  const refusals: { name: string; useWrite: () => () => void; body?: object }[] = [
+    {
+      name: 'accept dates',
+      useWrite: () => {
+        const { accept } = useUnscheduledWrites('p1');
+        const provenance = { plan_version: 1, computed_at: null } as UnscheduledProvenance;
+        return () => void accept({ taskIds: ['t2'], provenance }).catch(none);
+      },
+    },
+    {
+      name: 'bulk act',
+      useWrite: () => {
+        const { bulk } = useUnscheduledWrites('p1');
+        return () => void bulk({ task_ids: ['t2'] }).catch(none);
+      },
+    },
+    {
+      name: 'stale commitment request',
+      body: { code: 'commitment_slip_stale', detail: 'This date change no longer applies.' },
+      useWrite: () => {
+        const { mutate } = useDecideCommitmentRequest();
+        return () => mutate({ id: 'c1', accept: true });
+      },
+    },
     {
       name: 'field edit',
       useWrite: () => {
@@ -304,12 +335,13 @@ describe('any other refused write during the wait', () => {
     },
   ];
 
-  it.each(refusals)('$name: leaves the accepted drag on screen', async ({ useWrite }) => {
+  it.each(refusals)('$name: leaves the accepted drag on screen', async ({ useWrite, body }) => {
     useWsConnectionStore.getState().markLive();
     const { qc, fetcher, dates, drag, started, view } = setup(useWrite);
     await drag('t1', MOVED);
     await settle(0, 'resolve');
     await started(() => view.result.current.other());
+    refusalBody = body ?? {};
     await settle(1, 'reject');
     await pass(1000);
     expect(dates()).toEqual(MOVED);

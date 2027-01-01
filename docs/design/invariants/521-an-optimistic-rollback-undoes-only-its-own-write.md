@@ -30,7 +30,9 @@ socket live, is extended while a recalculation runs, up to 33 seconds in all. It
 the query client, so it outlives the view, and to one project's list, so another project is
 not held. With no hold open a refusal refetches at once. A refused write that touches
 `['tasks', projectId]` must call `refetchAfterRefusal`, never `invalidateQueries`. The
-refetch that follows an *accepted* write of another kind is not held.
+refetch that follows an *accepted* write of another kind is not held. The offline queue
+flushes (`useBoardOffline.ts`, `useBlockerOffline.ts`) refetch unconditionally on purpose:
+they reconcile after a reconnect, whatever each replayed write answered.
 
 **Order.** A write or removal that starts while another is in flight snapshots a list the
 first one already changed. Put a row back from the order held across all of them
