@@ -55,6 +55,9 @@ let meHandler: () => Promise<{ data: CurrentUser }> = () =>
 // The login screen also reads the public `/edition/` endpoint to learn whether this
 // deployment is a read-only demo (#3926). Default: a normal install.
 let editionPayload: Record<string, unknown> = { edition: 'community', demo_read_only: false };
+// The page polls the public liveness probe. Default: the API is answering.
+let healthHandler: () => Promise<{ data: unknown }> = () =>
+  Promise.resolve({ data: { status: 'ok' } });
 
 // useNavigate and useSearchParams come from the MemoryRouter in renderWithRouter.
 describe('LoginPage', () => {
@@ -64,11 +67,15 @@ describe('LoginPage', () => {
     ssoProviders = [];
     editionPayload = { edition: 'community', demo_read_only: false };
     meHandler = () => Promise.reject(new Error('no me handler set'));
+    healthHandler = () => Promise.resolve({ data: { status: 'ok' } });
     mockedAxios.get.mockImplementation((url: string) => {
       if (typeof url === 'string' && url.includes('/auth/oidc/discover/')) {
         return Promise.resolve({
           data: { provider_present: ssoProviders.length > 0, providers: ssoProviders },
         });
+      }
+      if (typeof url === 'string' && url.endsWith('/v1/health/')) {
+        return healthHandler();
       }
       if (typeof url === 'string' && url.includes('/auth/me/')) {
         return meHandler();
@@ -102,6 +109,86 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText('Email')).toBeInTheDocument();
     expect(screen.getByLabelText('Password')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+  });
+
+  describe('API reachability (#5652)', () => {
+    beforeEach(() => {
+      mockedAxios.isAxiosError.mockReturnValue(false);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      mockedAxios.isAxiosError.mockReset();
+    });
+
+    const notice = () => screen.getByTestId('api-status');
+
+    it('makes no claim until the API has answered, then says operational', async () => {
+      let answer: (v: { data: unknown }) => void = () => {};
+      healthHandler = () => new Promise((resolve) => (answer = resolve));
+      renderWithRouter(<LoginPage />, { initialEntries: ['/login'] });
+
+      expect(screen.queryByText(/status:/)).not.toBeInTheDocument();
+      expect(notice()).toBeEmptyDOMElement();
+      act(() => answer({ data: { status: 'ok' } }));
+      expect(await screen.findByText(/status: operational/)).toBeInTheDocument();
+      expect(notice()).toBeEmptyDOMElement();
+    });
+
+    it.each([
+      ['a gateway error', () => Promise.reject(new Error('502'))],
+      ['the app shell served for an API path', () => Promise.resolve({ data: '<!doctype html>' })],
+    ])('says the server is starting on %s', async (_name, handler) => {
+      healthHandler = handler;
+      renderWithRouter(<LoginPage />, { initialEntries: ['/login'] });
+
+      // The region is mounted empty first: one inserted with its text may not be read out.
+      expect(notice()).toHaveAttribute('role', 'status');
+      expect(notice()).toBeEmptyDOMElement();
+      expect(notice()).toHaveClass('empty:sr-only');
+      await waitFor(() => expect(notice()).toHaveTextContent(/TruePPM is still starting/));
+      expect(screen.queryByText(/operational/)).not.toBeInTheDocument();
+      // Not inside the panel that `hidden md:flex` removes on a phone.
+      expect(notice().closest('.hidden')).toBeNull();
+    });
+
+    it('counts a throttled probe as an API that is up', async () => {
+      mockedAxios.isAxiosError.mockReturnValue(true);
+      healthHandler = () =>
+        Promise.reject(Object.assign(new Error('429'), { response: { status: 429 } }));
+      renderWithRouter(<LoginPage />, { initialEntries: ['/login'] });
+      expect(await screen.findByText(/status: operational/)).toBeInTheDocument();
+    });
+
+    it('recovers by itself, and loads the sign-in options that failed with the API', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      healthHandler = () => Promise.reject(new Error('502'));
+      renderWithRouter(<LoginPage />, { initialEntries: ['/login'] });
+      await waitFor(() => expect(notice()).toHaveTextContent(/still starting/));
+
+      ssoProviders = [{ slug: 'keycloak', display_name: 'Keycloak' }];
+      healthHandler = () => Promise.resolve({ data: { status: 'ok' } });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      expect(await screen.findByText(/status: operational/)).toBeInTheDocument();
+      expect(notice()).toBeEmptyDOMElement();
+      expect(
+        await screen.findByRole('button', { name: 'Continue with Keycloak' }),
+      ).toBeInTheDocument();
+    });
+
+    it('drops the claim when an API that answered stops, without calling it a first start', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      renderWithRouter(<LoginPage />, { initialEntries: ['/login'] });
+      await screen.findByText(/status: operational/);
+
+      healthHandler = () => Promise.reject(new Error('network'));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      await waitFor(() => expect(notice()).toHaveTextContent(/server is not answering/));
+      expect(screen.queryByText(/operational/)).not.toBeInTheDocument();
+    });
   });
 
   it('renders the remember-me checkbox', () => {

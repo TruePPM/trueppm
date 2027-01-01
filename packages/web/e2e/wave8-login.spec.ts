@@ -203,6 +203,7 @@ test.describe('Wave 8 — Login screen', () => {
   });
 
   test('marketing panel shows headline and build info', async ({ page }) => {
+    await setupCatchAll(page); // the health probe answers
     await page.goto('/login');
 
     // The panel is hidden on narrow viewports — test at desktop width.
@@ -213,6 +214,35 @@ test.describe('Wave 8 — Login screen', () => {
     await expect(page.getByText(/CPM v.*live/)).toBeVisible();
     // Footer build info
     await expect(page.getByText(/build .* · status: operational/)).toBeVisible();
+  });
+
+  test('says the server is starting while the API is down, on a phone, and recovers without a reload', async ({
+    page,
+  }) => {
+    let apiUp = false;
+    await setupCatchAll(page);
+    await page.route('**/api/v1/health/', (route) =>
+      apiUp
+        ? route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({ status: 'ok' }),
+          })
+        : // What nginx answers while the API container is still migrating.
+          route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>502 Bad Gateway</h1>' }),
+    );
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/login');
+
+    const notice = page.getByRole('status').filter({ hasText: 'TruePPM is still starting.' });
+    await expect(notice).toBeInViewport();
+    await expect(page.getByText(/status: operational/)).toHaveCount(0);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.getByText(/build .* · status: not answering/)).toBeVisible();
+
+    apiUp = true;
+    await expect(page.getByText(/build .* · status: operational/)).toBeVisible({ timeout: 15_000 });
+    await expect(notice).toHaveCount(0);
   });
 
   test('marketing panel is hidden below md breakpoint', async ({ page }) => {

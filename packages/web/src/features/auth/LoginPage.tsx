@@ -1,5 +1,6 @@
-import { useEffect, useState, useId, type FormEvent } from 'react';
+import { useEffect, useRef, useState, useId, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { queryClient } from '@/lib/queryClient';
 import type { CurrentUser } from '@/hooks/useCurrentUser';
@@ -10,7 +11,9 @@ import { HOME_PATH } from '@/features/shell2/homeModel';
 import { LogoMark } from '@/components/Icons';
 import { OSSChip } from '@/components/OSSChip';
 import { discoverSsoProviders, ssoLoginUrl, type SsoProviderSummary } from '@/hooks/ssoLogin';
+import { useApiReachability } from '@/hooks/useApiReachability';
 import { useDemoMode } from '@/hooks/useDemoMode';
+import { editionQueryOptions } from '@/hooks/useEdition';
 import { docsUrl } from '@/lib/docsUrl';
 import { useRateLimitCooldown } from '@/hooks/useRateLimitCooldown';
 import { retryAfterSeconds, waitPhrase, isRateLimited } from '@/lib/rateLimit';
@@ -166,6 +169,7 @@ export function LoginPage() {
   const errorId = useId();
 
   const navigate = useNavigate();
+  const pageQueryClient = useQueryClient();
   // Which control's sign-in is in flight — so only that button says it is busy.
   const [demoSigningIn, setDemoSigningIn] = useState(false);
 
@@ -178,9 +182,30 @@ export function LoginPage() {
   const { isDemoReadOnly, loginHint } = useDemoMode();
   const demoHint = isDemoReadOnly ? loginHint : null;
 
-  // Discover the enabled providers once on mount so the screen can render a
-  // sign-in button per provider. `discoverSsoProviders` never throws — a failure
-  // degrades to an empty list, leaving the password form as the only path.
+  // The web server answers minutes before the API does on a first install, so this
+  // page can load while nobody can sign in. `recoveries` counts each time the API
+  // came back, and `wasReachable` tells an outage from a first start.
+  const { status: apiStatus, recheck: recheckApi } = useApiReachability();
+  const [recoveries, setRecoveries] = useState(0);
+  const [wasReachable, setWasReachable] = useState(false);
+  const previousApiStatus = useRef(apiStatus);
+  useEffect(() => {
+    const recovered = previousApiStatus.current === 'unreachable' && apiStatus === 'reachable';
+    previousApiStatus.current = apiStatus;
+    if (apiStatus === 'reachable') setWasReachable(true);
+    if (!recovered) return;
+    setRecoveries((n) => n + 1);
+    // `/edition/` settles once per session, failures included, so a read that failed
+    // during startup would hide the demo's sign-in button until a reload.
+    if (pageQueryClient.getQueryState(editionQueryOptions.queryKey)?.status === 'error') {
+      void pageQueryClient.refetchQueries({ queryKey: editionQueryOptions.queryKey });
+    }
+  }, [apiStatus, pageQueryClient]);
+
+  // Discover the enabled providers on mount so the screen can render a sign-in
+  // button per provider, and again when the API comes back, since the first read
+  // failed with it. `discoverSsoProviders` never throws — a failure degrades to an
+  // empty list, leaving the password form as the only path.
   useEffect(() => {
     let active = true;
     void discoverSsoProviders().then((res) => {
@@ -192,7 +217,7 @@ export function LoginPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [recoveries]);
 
   /**
    * Obtain a token, resolve the landing, and navigate. Shared by the password form
@@ -270,6 +295,8 @@ export function LoginPage() {
       } else {
         setError('An unexpected error occurred. Please try again.');
         setErrorSource(source);
+        // The API may have gone away since the last check; if so, say that now.
+        recheckApi();
       }
     } finally {
       setIsSubmitting(false);
@@ -344,6 +371,20 @@ export function LoginPage() {
             Your account is ready. Sign in to get started.
           </div>
         )}
+
+        {/* Always mounted, so the text is announced as a change to a region that was
+            already there (rule 429). In the form column because the right-hand panel,
+            which carries the status line, is hidden on a phone. */}
+        <div
+          role="status"
+          data-testid="api-status"
+          className="empty:sr-only rounded border border-semantic-warning bg-semantic-warning-bg p-3 text-sm text-neutral-text-primary"
+        >
+          {apiStatus === 'unreachable' &&
+            (wasReachable
+              ? 'The TruePPM server is not answering. This page keeps checking, so you do not need to reload.'
+              : 'TruePPM is still starting. This can take a few minutes on a first install. This page keeps checking, so you do not need to reload.')}
+        </div>
 
         {/* Form */}
         <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
@@ -641,7 +682,9 @@ export function LoginPage() {
 
         {/* Panel footer */}
         <p className="relative tppm-mono text-xs text-chrome-text-secondary">
-          v{__APP_VERSION__} · build {__BUILD_SHA__} · status: operational
+          v{__APP_VERSION__} · build {__BUILD_SHA__}
+          {apiStatus === 'reachable' && ' · status: operational'}
+          {apiStatus === 'unreachable' && ' · status: not answering'}
         </p>
       </div>
     </div>
