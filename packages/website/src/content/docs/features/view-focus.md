@@ -108,6 +108,24 @@ focus's suggestion, your own choice, or turned off for the workspace. The API se
 working through 0.5 (a change to it applies to every project you belong to) and is removed
 in the release after.
 
+## Project default
+
+:::note[Ships in 0.5]
+A project-wide starting set of views is not in the 0.4 release.
+:::
+
+A Project Manager or Owner will be able to give a project a default set of views, so a
+team starts from the same tabs. In **More › Customize views…**, arrange your own switches,
+then choose **Set my views as default**. **Clear default** removes it.
+
+- The default will decide every view for anyone who has not chosen otherwise. It
+  replaces the focus suggestions and the methodology's own hides for that project.
+- **Your own choices will still win.** Anyone can show a view the default hides, or hide
+  one it shows. **Use project default** drops your choices for this project, and **Show
+  all** shows everything.
+- A view turned off for the workspace stays off.
+- The default only arranges navigation. It never changes what anyone can open or do.
+
 ## The Today view
 
 Unified Today focus opens each project on a purpose-built **Today** split screen — one

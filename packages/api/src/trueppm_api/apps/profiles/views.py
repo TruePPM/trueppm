@@ -19,7 +19,13 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from trueppm_api.apps.access.permissions import IsProjectMember, McpReadableViewMixin, McpScope
+from trueppm_api.apps.access.permissions import (
+    IsProjectAdmin,
+    IsProjectMember,
+    IsProjectNotArchived,
+    McpReadableViewMixin,
+    McpScope,
+)
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.profiles import pin_order, services
 from trueppm_api.apps.profiles.models import UserPin, UserProfile
@@ -28,6 +34,7 @@ from trueppm_api.apps.profiles.serializers import (
     GettingStartedSerializer,
     PinnedItemSerializer,
     PinReorderSerializer,
+    ProjectViewsDefaultSerializer,
     ProjectViewsErrorSerializer,
     ProjectViewSetSerializer,
     ProjectViewsPatchSerializer,
@@ -321,7 +328,11 @@ class _ProjectViewsBase(APIView):
     )
 
     def _project(self, pk: Any) -> Project:
-        return get_object_or_404(Project.objects.only("id", "methodology"), pk=pk, is_deleted=False)
+        return get_object_or_404(
+            Project.objects.only("id", "methodology", "default_hidden_views"),
+            pk=pk,
+            is_deleted=False,
+        )
 
 
 class ProjectViewsView(McpReadableViewMixin, IdempotencyMixin, _ProjectViewsBase):
@@ -370,6 +381,7 @@ class ProjectViewsView(McpReadableViewMixin, IdempotencyMixin, _ProjectViewsBase
             board_prefs=data.get("board_prefs"),
             sprint_card_seen=data.get("sprint_card_seen"),
             clear_seed=bool(data.get("clear_seed")),
+            use_project_default=bool(data.get("use_project_default")),
         )
         resolved = services.resolve_project_views(request.user, project)
         return Response(ProjectViewSetSerializer(asdict(resolved)).data)
@@ -420,6 +432,47 @@ class ProjectViewsResetView(IdempotencyMixin, _ProjectViewsBase):
         except services.LastPlanLayoutError:
             return _last_plan_layout_response()
         return Response(SeedDiffSerializer(diff).data)
+
+
+class ProjectViewsDefaultView(IdempotencyMixin, APIView):
+    """PUT/DELETE ``/projects/{id}/views/default/``: the project's default view set.
+
+    Admin+ only: unlike the rest of ``/views/`` this changes what other members see
+    when they have made no choice of their own (ADR-1801). It is navigation, not
+    access, and a member's own choice always outranks it. Returns the caller's
+    resolved set.
+    """
+
+    permission_classes = [IsAuthenticated, IsProjectAdmin, IsProjectNotArchived]
+    project_url_kwarg = "pk"
+
+    def _write(self, request: Request, pk: Any, hidden_views: list[str] | None) -> Response:
+        # Full row: ``save()`` records history and the sync version from it.
+        project = get_object_or_404(Project, pk=pk, is_deleted=False)
+        try:
+            services.set_project_default_views(project, hidden_views)
+        except services.LastPlanLayoutError:
+            return _last_plan_layout_response()
+        resolved = services.resolve_project_views(request.user, project)
+        return Response(ProjectViewSetSerializer(asdict(resolved)).data)
+
+    @extend_schema(
+        summary="Set the project's default view set",
+        request=ProjectViewsDefaultSerializer,
+        responses={200: ProjectViewSetSerializer, 400: _LAST_PLAN_LAYOUT_OR_INVALID},
+    )
+    def put(self, request: Request, pk: Any) -> Response:
+        body = ProjectViewsDefaultSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        return self._write(request, pk, body.validated_data["hidden_views"])
+
+    @extend_schema(
+        summary="Clear the project's default view set",
+        request=None,
+        responses={200: ProjectViewSetSerializer},
+    )
+    def delete(self, request: Request, pk: Any) -> Response:
+        return self._write(request, pk, None)
 
 
 class MyGettingStartedView(APIView):

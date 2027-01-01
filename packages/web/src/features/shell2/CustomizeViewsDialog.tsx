@@ -5,14 +5,17 @@ import { ModalDialog } from '@/components/page2/ModalDialog';
 import { Toggle } from '@/features/settings/components/Toggle';
 import {
   useResetProjectViews,
+  useSetProjectDefaultViews,
   useUpdateProjectViews,
   viewsErrorDetail,
 } from '@/hooks/useProjectViews';
 import { useWorkspaceSettings } from '@/features/settings/hooks/useWorkspaceSettings';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { useUpdateViewBadges } from '@/hooks/useViewBadges';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { AREA_LABEL, areaForProjectView } from '@/lib/capabilities';
+import { ROLE_ADMIN } from '@/lib/roles';
 import { lensLabel } from './ViewsRow3';
 
 /** Plan layouts: the server refuses hiding the last visible one (`last_plan_layout`). */
@@ -72,6 +75,8 @@ export function buildRows(
       status = `◌ Suggested hidden · ${lensLabel(view.lens ?? '')}`;
     } else if (!view.visible && view.source === 'user') {
       status = view.at ? `⊖ Hidden by you · ${formatDate(view.at)}` : '⊖ Hidden by you';
+    } else if (view.source === 'project') {
+      status = view.visible ? 'Shown · project default' : '⊖ Hidden by project default';
     } else if (!view.visible && view.source === 'methodology') {
       status = 'Not in this methodology';
     }
@@ -81,8 +86,9 @@ export function buildRows(
 
 /**
  * "Views in {project}" (Redesign Pass 5 · 1B §3): one switch per view with the reason it
- * is shown or hidden, opened from More › Customize views…. Every write is the caller's
- * own per-project row; nothing here changes what anyone else sees or may do.
+ * is shown or hidden, opened from More › Customize views…. The switches write only the
+ * caller's own per-project row. The one shared write is the project default (Admin+,
+ * ADR-1801), which changes what others see until they choose, never what they may do.
  */
 export function CustomizeViewsDialog({
   projectId,
@@ -95,6 +101,10 @@ export function CustomizeViewsDialog({
   const errorId = useId();
   const update = useUpdateProjectViews(projectId);
   const reset = useResetProjectViews(projectId);
+  const setDefault = useSetProjectDefaultViews(projectId);
+  const { role } = useCurrentUserRole(projectId);
+  const canSetDefault = role !== null && role >= ROLE_ADMIN;
+  const hasDefault = Array.isArray(viewSet.project_default);
   const { user } = useCurrentUser();
   const badges = useUpdateViewBadges();
   // Read only when the dialog opens, so the header costs no extra request.
@@ -103,9 +113,14 @@ export function CustomizeViewsDialog({
   const rows = buildRows(viewSet, labelFor, workspaceName, (iso) =>
     formatInstantDate(iso, 'short'),
   );
-  const busy = update.isPending || reset.isPending;
-  const error = viewsErrorDetail(update.error ?? reset.error);
-  const failed = (update.isError || reset.isError) && !error;
+  const busy = update.isPending || reset.isPending || setDefault.isPending;
+  const error = viewsErrorDetail(update.error ?? reset.error ?? setDefault.error);
+  const failed = (update.isError || reset.isError || setDefault.isError) && !error;
+  // What this dialog shows as off, minus areas the workspace turned off: those come
+  // back for everyone when an admin turns the area on.
+  const myHidden = viewSet.views
+    .filter((v) => !v.visible && v.binding !== 'enforced')
+    .map((v) => v.key);
 
   return createPortal(
     // `busy` stays off the dialog: each switch saves on its own, so closing during a
@@ -114,7 +129,7 @@ export function CustomizeViewsDialog({
       open
       onClose={onClose}
       title={`Views in ${projectName}`}
-      description="Only for you, in this project. Hiding a view removes it from your tabs, but it stays reachable from More and by link. It never changes what anyone can see or do."
+      description="The switches are only for you, in this project. Hiding a view removes it from your tabs, but it stays reachable from More and by link. It never changes what anyone can see or do."
       footer={
         <>
           <button
@@ -122,10 +137,12 @@ export function CustomizeViewsDialog({
             className={BTN}
             aria-disabled={busy || undefined}
             onClick={() => {
-              if (!busy) reset.mutate();
+              if (busy) return;
+              if (hasDefault) update.mutate({ use_project_default: true });
+              else reset.mutate();
             }}
           >
-            Reset to {lensLabel(viewSet.lens)} suggestions
+            {hasDefault ? 'Use project default' : `Reset to ${lensLabel(viewSet.lens)} suggestions`}
           </button>
           <button
             type="button"
@@ -174,6 +191,44 @@ export function CustomizeViewsDialog({
             );
           })}
         </ul>
+        {(canSetDefault || hasDefault) && (
+          <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-t border-p1-hairline py-1.5">
+            <div className="min-w-0 flex-1 basis-48">
+              <div className="text-sm">Project default</div>
+              <div className="text-xs text-p1-text-3">
+                {hasDefault
+                  ? 'Set for this project. Your own choices still apply on top.'
+                  : 'None. Each person starts from their own suggestions.'}
+              </div>
+            </div>
+            {canSetDefault && (
+              <>
+                <button
+                  type="button"
+                  className={BTN}
+                  aria-disabled={busy || undefined}
+                  onClick={() => {
+                    if (!busy) setDefault.mutate(myHidden);
+                  }}
+                >
+                  Set my views as default
+                </button>
+                {hasDefault && (
+                  <button
+                    type="button"
+                    className={BTN}
+                    aria-disabled={busy || undefined}
+                    onClick={() => {
+                      if (!busy) setDefault.mutate(null);
+                    }}
+                  >
+                    Clear default
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
         <div className="flex min-h-12 items-center gap-3 border-t border-p1-hairline py-1.5">
           <div className="min-w-0 flex-1">
             <div className="text-sm">Live-state badges on tabs</div>

@@ -340,7 +340,9 @@ export function MoreMenu({
                       <span aria-hidden="true">{t.source === 'seed' ? '◌ ' : '⊖ '}</span>
                       {t.source === 'seed'
                         ? `Suggested for ${lensLabel(t.lens ?? '')}`
-                        : 'Hidden by you'}
+                        : t.source === 'project'
+                          ? 'Hidden by project default'
+                          : 'Hidden by you'}
                     </span>
                   </Link>
                 ))}

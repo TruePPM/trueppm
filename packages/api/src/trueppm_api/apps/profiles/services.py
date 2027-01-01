@@ -56,6 +56,7 @@ from trueppm_api.apps.profiles.models import (
     RoleContext,
     UserProfile,
 )
+from trueppm_api.apps.sync.broadcast import broadcast_board_event
 from trueppm_api.core.extension_providers import (
     guard_single_provider,
     invoke_extension_provider,
@@ -774,6 +775,7 @@ class ResolvedViewSet:
     last_layouts: dict[str, str]
     board_prefs: dict[str, Any] = field(default_factory=dict)
     sprint_cards_seen: list[str] = field(default_factory=list)
+    project_default: list[str] | None = None
 
 
 def is_allocation_manager(user: Any, workspace: Any = None) -> bool:
@@ -853,8 +855,17 @@ def _by_view(hides: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
+def _project_default(project: Any) -> frozenset[str] | None:
+    """The keys the project default hides (ADR-1801), or None when it has no default."""
+
+    stored = project.default_hidden_views
+    if not isinstance(stored, list):
+        return None
+    return frozenset(k for k in stored if k in HIDEABLE_VIEW_KEYS)
+
+
 def _resolve_entries(
-    hides: Any, methodology: str, off: frozenset[str], *, fallback: bool = True
+    hides: Any, project: Any, off: frozenset[str], *, fallback: bool = True
 ) -> list[ResolvedView]:
     """Apply ADR-1478 §3 precedence to one stored entry list.
 
@@ -864,14 +875,18 @@ def _resolve_entries(
     a pool manager would otherwise keep hiding People.
 
     Order: always-on, then the workspace area switch (the only ``enforced`` source),
-    then the user's own entry, then the seed, then the methodology default. With
+    then the user's own entry, then the project default, then the seed, then the
+    methodology default. A project default (ADR-1801) replaces both of the last two:
+    it decides every view, so members with no choice of their own see the same set
+    whatever their lens. With
     ``fallback`` the never-empty rule shows ``schedule`` (``source: always``) when no
     Plan layout would otherwise be visible; writers call it with ``fallback=False``
     to detect and refuse that state instead.
     """
 
     entries = _by_view(hides)
-    m_hidden = _methodology_hidden(methodology)
+    m_hidden = _methodology_hidden(project.methodology)
+    default_hidden = _project_default(project)
     views: list[ResolvedView] = []
     for key in RESOLVED_VIEW_ORDER:
         e = entries.get(key)
@@ -881,6 +896,8 @@ def _resolve_entries(
             views.append(ResolvedView(key, False, "capability", "enforced"))
         elif e is not None and e.get("source") == "user":
             views.append(ResolvedView(key, not e.get("hidden", True), "user", at=e.get("at")))
+        elif default_hidden is not None:
+            views.append(ResolvedView(key, key not in default_hidden, "project"))
         elif e is not None and e.get("source") == "seed":
             views.append(ResolvedView(key, False, "seed", lens=e.get("lens"), at=e.get("at")))
         elif key in m_hidden:
@@ -892,8 +909,8 @@ def _resolve_entries(
     return views
 
 
-def _plan_left(hides: Any, methodology: str, off: frozenset[str]) -> bool:
-    views = _resolve_entries(hides, methodology, off, fallback=False)
+def _plan_left(hides: Any, project: Any, off: frozenset[str]) -> bool:
+    views = _resolve_entries(hides, project, off, fallback=False)
     return any(v.visible for v in views if v.key in PLAN_LAYOUT_KEYS)
 
 
@@ -904,9 +921,14 @@ def _landing(lens: str, methodology: str, views: list[ResolvedView]) -> str | No
     return target if target in visible else None
 
 
+def _sorted_default(project: Any) -> list[str] | None:
+    hidden = _project_default(project)
+    return None if hidden is None else sorted(hidden)
+
+
 def _build(state: ProjectViewState, lens: str, project: Any) -> ResolvedViewSet:
     off = _workspace_off_views(project)
-    views = _resolve_entries(state.hides, project.methodology, off)
+    views = _resolve_entries(state.hides, project, off)
     seeded = [v for v in views if v.source == "seed"]
     # ``seeded_lens`` is the lens the row was resolved under, recorded even when that
     # lens's seed came out empty (e.g. a pm on Waterfall). So the seed line keys on
@@ -924,6 +946,8 @@ def _build(state: ProjectViewState, lens: str, project: Any) -> ResolvedViewSet:
         and lens != resolved_under
         and state.lens_offer_dismissed_for != lens
         and lens in LENS_VIEW_SEEDS
+        # Applying a seed under a project default would change nothing.
+        and _project_default(project) is None
     ):
         lens_offer = lens
     return ResolvedViewSet(
@@ -936,6 +960,7 @@ def _build(state: ProjectViewState, lens: str, project: Any) -> ResolvedViewSet:
         last_layouts=dict(state.last_layouts or {}),
         board_prefs=dict(state.board_prefs or {}),
         sprint_cards_seen=list(state.sprint_cards_seen or []),
+        project_default=_sorted_default(project),
     )
 
 
@@ -1101,7 +1126,7 @@ def set_view_hidden(user: Any, project: Any, key: str, hidden: bool) -> None:
         now = timezone.now().isoformat()
         hides = [e for e in _by_view(state.hides).values() if e["view"] != key]
         hides.append(_entry(key, source="user", hidden=hidden, lens=None, at=now))
-        if hidden and not _plan_left(hides, project.methodology, _workspace_off_views(project)):
+        if hidden and not _plan_left(hides, project, _workspace_off_views(project)):
             raise LastPlanLayoutError(key)
         state.hides = hides
         state.save(update_fields=["hides", "updated_at"])
@@ -1117,6 +1142,7 @@ def update_view_state_flags(
     clear_seed: bool = False,
     board_prefs: dict[str, Any] | None = None,
     sprint_card_seen: Any = None,
+    use_project_default: bool = False,
 ) -> None:
     """Persist dismissals, remembered layouts, Board preferences, or "Show all".
 
@@ -1135,8 +1161,21 @@ def update_view_state_flags(
             state.seed_line_dismissed_at = timezone.now()
             fields.append("seed_line_dismissed_at")
         if clear_seed:
-            state.hides = [e for e in _by_view(state.hides).values() if e["source"] == "user"]
+            kept = _by_view(state.hides)
+            hides = [e for e in kept.values() if e["source"] == "user"]
+            # "Show all" must show all: under a project default, dropping seed entries
+            # reveals nothing, so record the caller's own show for each defaulted view.
+            now = timezone.now().isoformat()
+            mine = {e["view"]: e for e in hides}
+            for key in sorted(_project_default(project) or ()):
+                if key not in mine:
+                    hides.append(_entry(key, source="user", hidden=False, lens=None, at=now))
+            state.hides = hides
             fields.append("hides")
+        if use_project_default:
+            state.hides = [e for e in _by_view(state.hides).values() if e["source"] != "user"]
+            if "hides" not in fields:
+                fields.append("hides")
         if lens_offer_dismissed is not None:
             state.lens_offer_dismissed_for = lens_offer_dismissed
             fields.append("lens_offer_dismissed_for")
@@ -1155,6 +1194,28 @@ def update_view_state_flags(
             state.sprint_cards_seen = [*seen, str(sprint_card_seen)][-50:]
             fields.append("sprint_cards_seen")
         state.save(update_fields=fields)
+
+
+def set_project_default_views(project: Any, hidden_views: list[str] | None) -> None:
+    """Replace (or with ``None`` clear) the project's default view set (ADR-1801).
+
+    Writes no member's row: personal choices stay and keep outranking the default.
+    Raises :class:`LastPlanLayoutError` if a member with no choice of their own would
+    be left with no Plan layout.
+    """
+
+    value = None if hidden_views is None else sorted(set(hidden_views))
+    with transaction.atomic():
+        previous = project.default_hidden_views
+        project.default_hidden_views = value
+        if value is not None and not _plan_left([], project, _workspace_off_views(project)):
+            project.default_hidden_views = previous
+            raise LastPlanLayoutError("project default")
+        project.save(update_fields=["default_hidden_views"])
+        project_id = str(project.pk)
+        transaction.on_commit(
+            lambda: broadcast_board_event(project_id, "project_updated", {"id": project_id})
+        )
 
 
 def apply_lens_seed(user: Any, project: Any, lens: str, *, dry_run: bool) -> dict[str, Any]:
@@ -1180,9 +1241,9 @@ def apply_lens_seed(user: Any, project: Any, lens: str, *, dry_run: bool) -> dic
         new_keys = {e["view"] for e in new_seed}
         hides = user_entries + new_seed
         off = _workspace_off_views(project)
-        if not _plan_left(hides, project.methodology, off):
+        if not _plan_left(hides, project, off):
             raise LastPlanLayoutError(lens)
-        views = _resolve_entries(hides, project.methodology, off)
+        views = _resolve_entries(hides, project, off)
         will_hide = sorted(new_keys - old_seed)
         will_show = sorted(old_seed - new_keys)
         diff: dict[str, Any] = {

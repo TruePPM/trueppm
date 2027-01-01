@@ -2003,7 +2003,7 @@ export interface StatusUpdate {
 }
 
 /** Why a view is or is not shown (ADR-1478 §3). Server-resolved; the web never re-derives it. */
-export type ViewSource = 'always' | 'methodology' | 'capability' | 'seed' | 'user' | 'default';
+export type ViewSource = 'always' | 'methodology' | 'capability' | 'seed' | 'user' | 'project' | 'default';
 /** `enforced` = the workspace turned the area off (AreaOff). Everything else is `advisory`: it still opens from More and by URL. */
 export type ViewBinding = 'advisory' | 'enforced';
 
@@ -2034,6 +2034,8 @@ export interface ProjectViewSet {
   lens_offer: string | null;
   landing: string | null;
   last_layouts: Record<string, string>;
+  /** Views the project default hides; null or absent when the project has none. */
+  project_default?: string[] | null;
   /** Optional only so older fixtures need not set them; the API always sends both. */
   board_prefs?: BoardPrefs;
   sprint_cards_seen?: string[];

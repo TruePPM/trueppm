@@ -8,6 +8,7 @@ from rest_framework.routers import DefaultRouter
 from trueppm_api.apps.integrations.views import TaskLinkViewSet
 from trueppm_api.apps.profiles.views import (
     ProjectViewsApplySeedView,
+    ProjectViewsDefaultView,
     ProjectViewsResetView,
     ProjectViewsView,
 )
@@ -222,6 +223,11 @@ urlpatterns = [
     # Per-user resolved view set (ADR-1478). Self-scoped: every route reads or writes
     # only the caller's own ProjectViewState row.
     path("projects/<pk>/views/", ProjectViewsView.as_view(), name="project-views"),
+    path(
+        "projects/<pk>/views/default/",
+        ProjectViewsDefaultView.as_view(),
+        name="project-views-default",
+    ),
     path(
         "projects/<pk>/views/apply-seed/",
         ProjectViewsApplySeedView.as_view(),

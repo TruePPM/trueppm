@@ -134,6 +134,11 @@ ADR records it per the ADR-0063/0066 convention.
 
 ### Out of scope (deferred — no backend on `main`)
 
+> **Superseded in part (2027-01-01, #1118):** the slip conflict model exists
+> (`CrossProjectSlipConflict`) and the web now shows the conflicts and proposed cross-project
+> links, including on the program schedule. The two bullets below record what was true when
+> this ADR was written.
+
 - **`CrossProjectSlipConflict` badge + acknowledge flow.** No model exists on
   `main` (`grep CrossProjectSlipConflict packages/api/src` → none); its creator is
   the deferred D3 *dispatch* pass. Designing frontend for a nonexistent backend is
