@@ -42,7 +42,7 @@ export function useMineSeed({
   const [state, setState] = useState<{ projectId: string | null; step: 'seeding' | 'done' } | null>(
     null,
   );
-  const step = state && state.projectId === projectId ? state.step : 'deciding';
+  const step = state?.projectId === projectId ? state.step : 'deciding';
   const bare = !hasFilterKeys(searchParams);
   const answering = status === 'first-load' || status === 'filtering';
   const { enabled, isResolving } = mine;

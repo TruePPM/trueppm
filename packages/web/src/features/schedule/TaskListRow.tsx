@@ -1694,7 +1694,7 @@ function useRowActions(ctx: {
           // Same closing toast as the subtree path (#2919): the clone carries no
           // assignees or dependencies, and nothing else says so.
           const sprintUndo =
-            sourceSprint && sourceSprint.state === 'ACTIVE'
+            sourceSprint?.state === 'ACTIVE'
               ? {
                   label: 'Undo',
                   onClick: whenOnline(

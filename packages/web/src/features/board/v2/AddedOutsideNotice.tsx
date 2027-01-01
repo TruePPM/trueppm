@@ -30,7 +30,7 @@ export function AddedOutsideNotice({
   onDismiss: () => void;
 }) {
   // Only under the sprint it was added from: any other scope explains itself.
-  if (!added || added.sprintId !== selectedSprintId) return null;
+  if (added?.sprintId !== selectedSprintId) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-3 rounded-md border border-p1-hairline bg-p1-surface-2 px-3 text-sm text-p1-text-1">
       <p className="m-0 min-w-0 flex-1 basis-60 break-words py-2" data-testid="added-outside">
