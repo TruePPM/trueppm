@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# scripts/check-zap-suppressions.sh — every ZAP suppression states why (#4241).
+# scripts/check-zap-suppressions.sh — every ZAP suppression states why, and no
+# finding reaches a public log or artifact (#4241).
 #
 # .zap/api-scan.conf is the only way a finding of the nightly DAST scan is
 # silenced. A line that lowers a rule (IGNORE, INFO or OUTOFSCOPE) must be
@@ -7,7 +8,9 @@
 # least 30 characters of text. Same discipline as check-sonar-exclusions.sh.
 #
 # It also checks that every log the scan script writes is a CI artifact: a scan
-# that dies early is only diagnosable from the log it left behind.
+# that dies early is only diagnosable from the log it left behind. And because the
+# project's job logs and artifacts are public, api:zap must set `access: developer`
+# on its artifacts and the scanner's stdout and stderr must go to one of those logs.
 #
 # Usage:
 #   scripts/check-zap-suppressions.sh              # check .zap/api-scan.conf
@@ -34,9 +37,40 @@ check() {
   ' "$1"
 }
 
+zap_job() { awk '/^api:zap:/{on=1; next} /^[^ #]/{on=0} on' "$1"; } # <ci file>
+
+artifacts_private() { # <ci file>
+  zap_job "$1" | awk '
+    /^  [^ #]/ { on = ($0 ~ /^  artifacts:/) }
+    on && /^    access: developer *(#.*)?$/ { ok = 1 }
+    END { exit !ok }
+  ' || {
+    echo "$1: api:zap artifacts need \`access: developer\` (the project is public)"
+    return 1
+  }
+}
+
+scanner_redirected() { # <scan script>
+  # Join continuation lines, drop comments; every scanner call must end in the redirect.
+  awk '
+    /^[[:space:]]*#/ { next }
+    { line = line $0 }
+    /\\$/ { sub(/\\$/, " ", line); next }
+    line ~ /zap-api-scan\.py/ {
+      calls++
+      if (line !~ />"\$out\/[A-Za-z0-9_.-]+\.log" 2>&1( \|\| status=\$\?)?[[:space:]]*$/) bad = 1
+    }
+    { line = "" }
+    END { exit (bad || !calls) }
+  ' "$1" || {
+    echo "$1: redirect the scanner with >\"\$out/<name>.log\" 2>&1 (job logs are public)"
+    return 1
+  }
+}
+
 logs_uploaded() { # <scan script> <ci file>
   local log job rc=0
-  job="$(awk '/^api:zap:/{on=1; next} /^[^ #]/{on=0} on' "$2")"
+  job="$(zap_job "$2")"
   for log in $(grep -oE '\$out/[A-Za-z0-9_.-]+\.log' "$1" | sed 's|.*/||' | sort -u); do
     if ! grep -qE -- "^ +- ${log//./\\.}\$" <<<"$job"; then
       echo "$2: api:zap does not upload $log"
@@ -77,6 +111,30 @@ if [ "${1:-}" = "--self-test" ]; then
   logs_uploaded "$tmp/scan.sh" "$tmp/ci.yml" >/dev/null || { echo "SELF-TEST FAILED: uploaded log" >&2; rc=1; }
   printf 'api:zap:\n    paths:\n      - b.log\nother:\n      - a.log\n' >"$tmp/ci.yml"
   ! logs_uploaded "$tmp/scan.sh" "$tmp/ci.yml" >/dev/null || { echo "SELF-TEST FAILED: missing log" >&2; rc=1; }
+  expect() { # <name> <expected exit> <function> <file>
+    local ec
+    "$3" "$4" >/dev/null 2>&1 && ec=0 || ec=$?
+    if [ "$ec" != "$2" ]; then
+      echo "SELF-TEST FAILED: $1 — expected exit $2, got $ec" >&2
+      rc=1
+    fi
+  }
+  private() { printf "$3" >"$tmp/ci.yml"; expect "$1" "$2" artifacts_private "$tmp/ci.yml"; }
+  private "developer-only artifacts" 0 'api:zap:\n  artifacts:\n    access: developer\n    paths:\n      - a.log\n'
+  private "no access key" 1 'api:zap:\n  artifacts:\n    paths:\n      - a.log\n'
+  private "access: all" 1 'api:zap:\n  artifacts:\n    access: all\n'
+  private "commented-out access" 1 'api:zap:\n  artifacts:\n    # access: developer\n    when: always\n'
+  private "access outside artifacts" 1 'api:zap:\n  variables:\n    access: developer\n  artifacts:\n    when: always\n'
+  private "access on another job" 1 'api:zap:\n  artifacts:\n    when: always\nother:\n  artifacts:\n    access: developer\n'
+  redirected() { printf '%s\n' "$3" >"$tmp/scan.sh"; expect "$1" "$2" scanner_redirected "$tmp/scan.sh"; }
+  redirected "redirected scanner" 0 'zap-api-scan.py -t x >"$out/s.log" 2>&1 || status=$?'
+  redirected "redirect on a continuation line" 0 $'zap-api-scan.py -t x \\\n  -S >"$out/s.log" 2>&1'
+  redirected "scanner prints to the job log" 1 $'zap-api-scan.py -t x \\\n  -S || status=$?'
+  redirected "stderr left on the job log" 1 'zap-api-scan.py -t x >"$out/s.log"'
+  redirected "scanner piped through tee" 1 'zap-api-scan.py -t x 2>&1 | tee "$out/s.log"'
+  redirected "redirect only in a comment" 1 $'# zap-api-scan.py >"$out/s.log" 2>&1\nzap-api-scan.py -t x'
+  redirected "second call not redirected" 1 $'zap-api-scan.py >"$out/s.log" 2>&1\nzap-api-scan.py -t x'
+  redirected "no scanner call found" 1 'echo hello'
   [ "$rc" = 0 ] && echo "zap-suppressions self-test: OK"
   exit "$rc"
 fi
@@ -89,6 +147,10 @@ fi
 check "$conf"
 if [ -z "${1:-}" ]; then
   root="$(dirname "$0")/.."
-  logs_uploaded "$root/scripts/ci/zap-api-scan.sh" "$root/.gitlab-ci.yml"
+  rc=0
+  logs_uploaded "$root/scripts/ci/zap-api-scan.sh" "$root/.gitlab-ci.yml" || rc=1
+  artifacts_private "$root/.gitlab-ci.yml" || rc=1
+  scanner_redirected "$root/scripts/ci/zap-api-scan.sh" || rc=1
+  [ "$rc" = 0 ] || exit 1
 fi
 echo "zap-suppressions: OK"

@@ -7,6 +7,13 @@ sends every documented method, writes included, so the database must be disposab
 
 ## Reading a run
 
+The project's job logs are public, so the log shows only ZAP's exit status (0 clean, 1 a
+`FAIL` rule, 2 a `WARN` rule, 3 the scan itself failed) and the coverage counts. The findings
+are in the job's artifacts, which `access: developer` limits to the Developer role and above.
+Do not copy an open finding into a public issue, MR or commit; use a confidential issue.
+`scripts/check-zap-suppressions.sh` fails if the artifact limit or the redirect is removed.
+
+- `zap-scan.log` is the scanner's own output: each rule's result and the URLs it matched.
 - `zap-coverage.json` counts the distinct `/api/v1/` URLs that answered 2xx. Below
   `ZAP_MIN_OK_URLS` the job fails as NOT MEASURED, because a scan that never got in
   passes every passive rule. The first run reached 33; the floor is 25.

@@ -1817,10 +1817,13 @@ api:zap:
     - bash scripts/ci/zap-api-scan.sh
   artifacts:
     when: always
+    # The project is public; an untriaged finding must not be.
+    access: developer
     expire_in: 30 days
     paths:
       - zap-report.json
       - zap-coverage.json
+      - zap-scan.log
       - zap-migrate.log
       - uvicorn-zap.log
 

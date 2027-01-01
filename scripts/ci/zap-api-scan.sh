@@ -50,17 +50,20 @@ json.dump(schema, sys.stdout)
 ' "$base" >/zap/wrk/openapi.json
 
 # -S is safe mode: passive rules only, no active scan. Exit 1 = a FAIL rule,
-# 2 = a WARN (an untriaged finding); both are red.
+# 2 = a WARN (an untriaged finding); both are red. The scanner prints each rule and
+# URL, and this project's job logs are public, so its output goes to an artifact.
 status=0
 zap-api-scan.py -t openapi.json -f openapi -O "$base" -S -c api-scan.conf \
-  -J zap-report.json --hook="$root/.zap/hooks.py" || status=$?
+  -J zap-report.json --hook="$root/.zap/hooks.py" >"$out/zap-scan.log" 2>&1 || status=$?
 cp /zap/wrk/zap-report.json /zap/wrk/zap-coverage.json "$out/" || status=3
+echo "zap exit status: $status (details: zap-report.json and zap-scan.log in the job artifacts, Developer role or higher)"
 
 python3 - "$out/zap-coverage.json" "$min_ok" <<'PY'
 import json, sys
 
 seen = json.load(open(sys.argv[1], encoding="utf-8"))
-print("zap coverage:", seen)
+# Named counts only: this line is in a public log.
+print("zap coverage:", *(f"{key}={seen[key]}" for key in ("messages", "ok_urls", "unauthorized_urls")))
 if seen["ok_urls"] < int(sys.argv[2]):
     sys.exit(f"NOT MEASURED: only {seen['ok_urls']} API URLs answered 2xx, need {sys.argv[2]}")
 PY

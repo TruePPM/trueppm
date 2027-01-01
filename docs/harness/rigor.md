@@ -11,7 +11,8 @@ blueprint (#4874) with one level instead of three.
   `resolve-prev-web-image.sh`, the scripts a tag-pipeline job executes (publish, image push and
   signing helpers, registry and Docker Hub auth, wheel and asset smoke checks) and the scripts
   `release.sh` calls, security-gate inputs (`osv-scanner.toml`, `.trivyignore.yaml`,
-  `.semgrep/**`, `.gitleaks.toml`, the license and suppression checks), SBOM attestation,
+  `.semgrep/**`, `.gitleaks.toml`, the license and suppression checks, and the ZAP scan's
+  `.zap/**`, scan script and suppression check), SBOM attestation,
   `.gitlab/ci-images/**`, Claude Code settings and hooks, and the checker with its config and
   its two libraries (`ledger_lines.py`, `forge_http.py`).
 - `tag_jobs`: in a CI file, only a change to a job a tag pipeline runs, or to a block it
