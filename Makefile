@@ -716,6 +716,10 @@ sync-roadmap: ## Regenerate the roadmap's collapsed issue lists from the public 
 roadmap-sync-check: ## Run the docs:roadmap-sync self-test (in the docs:static CI job) locally
 	@python3 scripts/sync-roadmap-issues.py --self-test
 
+zap-suppressions-check: ## Run the lint:zap-suppressions check (in the lint:repo-static CI job) locally (#4241)
+	@bash scripts/check-zap-suppressions.sh --self-test
+	@bash scripts/check-zap-suppressions.sh
+
 retired-ds-v1-check: ## Run the lint:retired-ds-v1 check (in the lint:repo-static CI job) locally (#2239)
 	@bash scripts/check-retired-ds-v1.sh --self-test
 	@bash scripts/check-retired-ds-v1.sh
@@ -1095,6 +1099,7 @@ pre-push-checks: web-rule-numbers-check
 pre-push-checks: web-row-vocabulary-check
 pre-push-checks: design-system-check
 pre-push-checks: retired-ds-v1-check
+pre-push-checks: zap-suppressions-check
 pre-push-checks: roadmap-sync-check
 pre-push-checks: dropdown-scroll-check
 pre-push-checks: hover-reveal-focus-check
