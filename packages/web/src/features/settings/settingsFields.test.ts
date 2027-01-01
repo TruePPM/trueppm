@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import process from 'node:process';
 import { describe, expect, it } from 'vitest';
 import { ME_SETTINGS_LINKS } from '@/features/me/MeSettingsSubNav';
-import { ROLE_ADMIN, ROLE_SCHEDULER } from '@/lib/roles';
+import { ROLE_ADMIN, ROLE_MEMBER, ROLE_SCHEDULER } from '@/lib/roles';
 import { buildProgramSettingsNav } from './programSettingsNav';
 import { buildProjectSettingsNav } from './projectSettingsNav';
 import { scanSettingsControls, scanSource, type ScannedControl } from './settingsControlScan';
@@ -142,6 +142,17 @@ describe('settings field registry (#2324)', () => {
     expect(unexplained(added)).toEqual(['project/NewPage.tsx: <input> Shiny (anchor: none)']);
   });
 
+  it('sees button-based settings, not only form elements', () => {
+    const added = scanSource(
+      'src/features/settings/project/NewPage.tsx',
+      'export const A = () => <div><button aria-pressed={x} aria-label="Shiny" /><Segmented aria-label="Mode" /><button>Go</button></div>;',
+    );
+    expect(unexplained(added)).toEqual([
+      'project/NewPage.tsx: <button> Shiny (anchor: none)',
+      'project/NewPage.tsx: <Segmented> Mode (anchor: none)',
+    ]);
+  });
+
   it('carries no exclusion for a file or control that is gone', () => {
     const controls = scanSettingsControls();
     const files = new Set(controls.map((c) => c.file));
@@ -163,6 +174,13 @@ describe('settings field registry (#2324)', () => {
     expect(labels(null)).toEqual([]);
     expect(labels(ROLE_SCHEDULER)).toEqual([]);
     expect(labels(ROLE_ADMIN)).toContain('Who sees cost');
+  });
+
+  it('withholds the label-create input from a caller the page does not mount it for', () => {
+    const labels = (role: number | null) =>
+      settingsFieldsFor('project', 'labels', new Set(['labels']), role).map((f) => f.label);
+    expect(labels(null)).not.toContain('New label name');
+    expect(labels(ROLE_MEMBER)).toContain('New label name');
   });
 
   it('finds the words the issue names', () => {

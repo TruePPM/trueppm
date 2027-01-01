@@ -1,4 +1,4 @@
-import { ROLE_ADMIN, ROLE_SCHEDULER } from '@/lib/roles';
+import { ROLE_ADMIN, ROLE_MEMBER, ROLE_SCHEDULER } from '@/lib/roles';
 
 /**
  * The declarative settings-field registry (#2324): one row per control that the
@@ -633,7 +633,15 @@ const ROWS: Row[] = [
     undefined,
     ROLE_ADMIN,
   ],
-  ['project', 'labels', 'New label name', 'create tag chip', 'project/ProjectLabelsPage.tsx'],
+  [
+    'project',
+    'labels',
+    'New label name',
+    'create tag chip',
+    'project/ProjectLabelsPage.tsx',
+    undefined,
+    ROLE_MEMBER,
+  ],
   [
     'project',
     'notifications',

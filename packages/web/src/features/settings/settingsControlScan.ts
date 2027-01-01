@@ -20,7 +20,7 @@ const PERSONAL_PAGES = [
 const INTRINSIC = new Set(['input', 'select', 'textarea']);
 const CONTROL_ROLE = /^(switch|radiogroup|checkbox|radio|combobox|slider|spinbutton)$/;
 const CONTROL_COMPONENT =
-  /(Toggle|RadioGroup|Checkbox|Picker|Select|Combobox|Checklist)$|^Inheritable\w+Field$/;
+  /(Toggle|RadioGroup|Checkbox|Picker|Select|Combobox|Checklist|Segmented|SegmentedControl)$|^Inheritable\w+Field$/;
 
 export interface ScannedControl {
   /** Path relative to `features/settings`, as the registry's `source` spells it. */
@@ -92,10 +92,20 @@ export function scanSource(path: string, text: string): ScannedControl[] {
       const isControl =
         (INTRINSIC.has(tag) && a.type !== 'hidden') ||
         CONTROL_ROLE.test(a.role ?? '') ||
+        // A pressable button holds a saved choice; a plain button is an action.
+        a['aria-pressed'] !== undefined ||
         CONTROL_COMPONENT.test(tag);
       if (isControl) {
         const name =
-          a['aria-label'] ?? a.ariaLabel ?? a.label ?? a['aria-labelledby'] ?? a.id ?? a.type ?? '';
+          a['aria-label'] ??
+          a.ariaLabel ??
+          a.label ??
+          a['aria-labelledby'] ??
+          a.id ??
+          // Tells one unlabelled pressable from another, so one exclusion cannot cover both.
+          a['aria-pressed'] ??
+          a.type ??
+          '';
         found.push({ file, name: `<${tag}> ${name}`.trim(), anchor: here });
         // A radio group's own radios are part of it, not further controls.
         return;

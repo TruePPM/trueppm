@@ -20,9 +20,13 @@ const UNDER_CARD = 'rendered inside or by a registered row or card, which is the
 const HOSTED = 'only a hosted workspace renders it, so search cannot promise it';
 const READ_ONLY = 'read-only diagnostic row, not a setting';
 
+const SNIPPET_PICKER = 'picks which setup snippet is shown; nothing is saved';
+
 export const FILE_EXCLUSIONS: Readonly<Record<string, string>> = {
   '../../components/EntitySelectCombobox.tsx': PRIMITIVE,
   '../../components/import/ImportProjectModal.tsx': DIALOG,
+  '../auth/passwordReset/passwordFields.tsx':
+    'shows or hides what is typed on the public invite page; nothing is saved',
   '../me/ExternalSourceConnectDialog.tsx': DIALOG,
   '../me/LandingChoiceRadioGroup.tsx': PRIMITIVE,
   '../me/RoleContextRadioGroup.tsx': PRIMITIVE,
@@ -65,6 +69,8 @@ export const FILE_EXCLUSIONS: Readonly<Record<string, string>> = {
   'project/AddCalendarPicker.tsx': DIALOG,
   'project/IterationLabelField.tsx': PRIMITIVE,
   'project/PublishTemplateSheet.tsx': DIALOG,
+  'signalPrivacy/CeilingVoteControl.tsx':
+    'a team vote on a proposal that is only there while one is open, not a setting',
   'signalPrivacy/RaiseCeilingDialog.tsx': DIALOG,
   'signalPrivacy/SignalLadder.tsx': ROW,
   'team/FacetToggle.tsx': PRIMITIVE,
@@ -125,12 +131,18 @@ export const CONTROL_EXCLUSIONS: Readonly<Record<string, Readonly<Record<string,
   },
   'program/ProgramCalendarPage.tsx': {
     '<select> Working calendar override': UNDER_CARD,
+    '<button> {displayCalendarId === null}': UNDER_CARD,
   },
   'project/ProjectArchivePage.tsx': {
     '<input> {archiveConfirmId}': DIALOG,
   },
   'project/ProjectCalendarsPage.tsx': {
     '<AddCalendarPicker>': DIALOG,
+    '<button> {inherited}':
+      'the Inherit choice beside the registered override select, which is the anchor',
+  },
+  'project/ProjectGuardrailsPage.tsx': {
+    "<button> {aria['aria-label']}": UNDER_CARD,
   },
   'project/ProjectLabelsPage.tsx': {
     '<div> Label color': ROW,
@@ -144,6 +156,7 @@ export const CONTROL_EXCLUSIONS: Readonly<Record<string, Readonly<Record<string,
   'project/ProjectWorkflowPage.tsx': {
     '<input> {renameAriaLabel}': ROW,
     '<input> {`Age limit in days for ${label}`}': ROW,
+    '<button> {column.visible}': ROW,
     '<ColorSwatchToggle> {`Change color for ${phase.name}`}': ROW,
     '<SwatchPicker>': ROW,
     '<ColorSwatchToggle> {`Change color for ${column.label}`}': ROW,
@@ -196,6 +209,12 @@ export const CONTROL_EXCLUSIONS: Readonly<Record<string, Readonly<Record<string,
     '<anchor> Immediate peer': READ_ONLY,
     '<anchor> X-Forwarded-For': READ_ONLY,
     '<anchor> TRUEPPM_NUM_PROXIES': READ_ONLY,
+  },
+  'workspace/systemHealth/TelemetryCard.tsx': {
+    '<button> {active}': PRIMITIVE,
+    '<Segmented> {b.label}': SNIPPET_PICKER,
+    '<Segmented> Env vars': SNIPPET_PICKER,
+    '<Segmented> Helm values': SNIPPET_PICKER,
   },
   'workspace/systemHealth/RetentionPurgePage.tsx': {
     '<select> {dowId}': SAVED_STATE,
