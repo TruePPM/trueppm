@@ -75,6 +75,9 @@ function BoardSeedBanners({
         tasks={tasks ?? []}
         currentRole={role}
         onDismiss={seed.dismiss}
+        // ⌘Z on a board is for card deletes. A second press, or one after a refused
+        // restore, must not fall through to removing the whole template.
+        undoShortcut={false}
       />
     </>
   );

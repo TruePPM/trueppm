@@ -113,7 +113,6 @@ import { TypeBadge } from './components/TypeBadge';
 import { NotInSprintStrip } from './NotInSprintStrip';
 import { BacklogSeedingState } from './BacklogSeedingState';
 import { SeedBanner } from '@/features/schedule/SeedBanner';
-import { useDeleteUndoKey, useTaskDelete } from '@/features/taskDelete/useTaskDelete';
 import { SeedFailureBanner } from '@/features/schedule/SeedFailureBanner';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import {
@@ -658,8 +657,6 @@ export function ProductBacklogPage() {
   // otherwise read as "the apply failed" without ever being able to confirm it.
   const seed = useBacklogSeed(projectId);
   const { role: currentRole } = useCurrentUserRole(projectId);
-  const { undo: undoDelete } = useTaskDelete(projectId ?? null);
-  useDeleteUndoKey(projectId ?? null, undoDelete);
   return (
     <div className="flex h-full flex-col">
       {/* The failure counterpart of the seeding skeleton (#3422, reusing #3348's

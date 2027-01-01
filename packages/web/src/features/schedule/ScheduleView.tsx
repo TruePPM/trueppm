@@ -173,7 +173,7 @@ import { TaskTrashDialog } from '@/features/project/TaskTrashDialog';
 import { BaselinedAuthorConfirmDialog } from './BaselinedAuthorConfirmDialog';
 import { CaptureBaselineConfirmDialog } from './CaptureBaselineConfirmDialog';
 import { useBaselinedAuthorGate } from './useBaselinedAuthorGate';
-import { useClaimUndoForDeletes, useTaskDelete } from '@/features/taskDelete/useTaskDelete';
+import { useTaskDelete } from '@/features/taskDelete/useTaskDelete';
 import {
   deleteForTrailHandle,
   deleteTrailHandle,
@@ -5203,8 +5203,6 @@ export function ScheduleView() {
   useEffect(() => {
     if (ownsActUndo) return claimActUndo();
   }, [ownsActUndo]);
-  // A delete from the task drawer is not in the trail.
-  useClaimUndoForDeletes(projectId);
 
   // Paste-many (#2724): a multi-row clipboard paste while sitting on a row
   // (not mid cell-edit, which keeps its own single-value paste) is intercepted

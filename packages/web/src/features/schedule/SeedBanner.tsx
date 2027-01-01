@@ -26,6 +26,11 @@ interface SeedBannerProps {
   /** The caller's role on this project; `null` while loading. */
   currentRole: number | null;
   onDismiss: () => void;
+  /**
+   * Whether ⌘Z / Ctrl+Z undoes the apply from anywhere on the page. A host turns it
+   * off when the key belongs to its own edits; the banner button stays.
+   */
+  undoShortcut?: boolean;
 }
 
 /**
@@ -66,6 +71,7 @@ export function SeedBanner({
   tasks,
   currentRole,
   onDismiss,
+  undoShortcut = true,
 }: SeedBannerProps) {
   const { data: application } = useTemplateApplication(applicationId);
   const { data: projectDetail } = useProject(projectId);
@@ -102,7 +108,7 @@ export function SeedBanner({
   // steals the shortcut from a text field: a person mid-edit pressing Cmd+Z
   // means "undo my typing", not "undo the template".
   useEffect(() => {
-    if (!canManage || application?.status !== 'success') return;
+    if (!undoShortcut || !canManage || application?.status !== 'success') return;
     function handleKeyDown(e: KeyboardEvent) {
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z' || e.shiftKey) return;
       // A held key repeats: once the first press has undone a newer act, its repeats
@@ -114,7 +120,7 @@ export function SeedBanner({
       // template apply, with this banner's toast painted behind the open modal.
       // `preventDefault()` in the wizard cannot stop this listener — only
       // arbitration can.
-      // A newer act (paste receipt, outline edit, task delete) also outranks undoing the apply.
+      // A newer act (paste receipt, outline edit) also outranks undoing the apply.
       if (isUndoShortcutClaimed() || isActUndoClaimed()) return;
       const target = e.target as HTMLElement | null;
       if (
@@ -128,7 +134,7 @@ export function SeedBanner({
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [canManage, application?.status, handleUndo]);
+  }, [undoShortcut, canManage, application?.status, handleUndo]);
 
   const handleDeleteUntouched = useCallback(() => {
     if (!confirmingDelete) {
@@ -266,7 +272,13 @@ export function SeedBanner({
             onClick={handleUndo}
             disabled={undoMutation.isPending}
           >
-            Undo apply <span className="text-neutral-text-secondary">{formatChord('mod+z')}</span>
+            Undo apply
+            {undoShortcut && (
+              <>
+                {' '}
+                <span className="text-neutral-text-secondary">{formatChord('mod+z')}</span>
+              </>
+            )}
           </Button>
         </div>
       )}

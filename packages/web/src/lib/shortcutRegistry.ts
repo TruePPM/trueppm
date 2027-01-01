@@ -136,7 +136,7 @@ export function appShortcutGroups(): ShortcutGroup[] {
         { keys: ['←', '→'], label: 'Choose a column for the picked-up card' },
         { keys: ['Esc'], label: 'Put the picked-up card back' },
         { keys: ['⌫', 'Del'], label: 'Delete the focused card' },
-        { keys: [`${mod}Z`], label: 'Undo the last card delete, or applying a template' },
+        { keys: [`${mod}Z`], label: 'Undo the last card delete' },
         { keys: ['/'], label: 'Open the filter panel' },
         { keys: ['⇧', '['], label: 'Collapse or expand all lanes' },
       ],
@@ -215,7 +215,7 @@ export function appShortcutGroups(): ShortcutGroup[] {
       heading: 'Product backlog',
       shortcuts: [
         { keys: [`${mod}⇧M`], label: 'Classify the selected item’s subtree' },
-        { keys: [`${mod}Z`], label: 'Undo the last paste or delete, or applying a template' },
+        { keys: [`${mod}Z`], label: 'Undo the last paste, or applying a template' },
       ],
     },
     {

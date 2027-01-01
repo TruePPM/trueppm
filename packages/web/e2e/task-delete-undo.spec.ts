@@ -106,54 +106,6 @@ test.describe('Board v2', () => {
     await expect(card(page, 'facade')).toBeVisible();
   });
 
-  test('beside the template banner, Ctrl+Z takes back the delete and not the template', async ({
-    page,
-  }) => {
-    // Only a browser runs React between the two window listeners of one keypress.
-    const APP = '33333333-4444-4555-8666-777777777777';
-    const templateUndos: string[] = [];
-    await open(page, 'grid');
-    await page.route(`**/api/v1/template-applications/${APP}/**`, async (route) => {
-      const undo = route.request().method() === 'POST';
-      if (undo) templateUndos.push(route.request().url());
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          id: APP,
-          template: '22222222-3333-4444-8555-666666666666',
-          template_name: 'Scrum product team',
-          template_version: 1,
-          project: PID,
-          status: undo ? 'undone' : 'success',
-          result_summary: { tasks_created: 4 },
-          error_detail: '',
-          created_at: '2026-12-24T00:00:00Z',
-          completed_at: '2026-12-24T00:00:01Z',
-          undone_at: undo ? '2026-12-24T00:01:00Z' : null,
-          ...(undo && { undo: { deleted: 4, kept: 0 } }),
-        }),
-      });
-    });
-    await page.goto(`/projects/${PID}/board?ff=shell_v2&templateApplication=${APP}`);
-    await expect(page.getByTestId('seed-banner-undo')).toBeVisible();
-
-    await card(page, 'facade').focus();
-    await page.keyboard.press('Delete');
-    await expect(pill(page)).toContainText('Deleted “Facade mockup”.');
-    await expect(card(page, 'facade')).toHaveCount(0);
-    await page.keyboard.press('Control+z');
-    await expect(pill(page)).toHaveCount(0);
-    await expect(card(page, 'facade')).toBeVisible();
-    // The restore has been answered, so a template undo from the same press was sent too.
-    expect(templateUndos).toEqual([]);
-    await expect(page.getByText('Restored “Facade mockup”.')).toBeVisible();
-
-    // With no delete left to take back, the key is the banner's.
-    await page.keyboard.press('Control+z');
-    await expect.poll(() => templateUndos.length).toBe(1);
-  });
-
   test('the drawer menu deletes and closes the drawer', async ({ page }) => {
     await open(page, 'board?ff=shell_v2');
     await card(page, 'facade').click();

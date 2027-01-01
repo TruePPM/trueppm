@@ -390,6 +390,24 @@ describe('SeedBanner (#2731, ADR-0799 §1)', () => {
     expect(screen.queryByRole('button', { name: /Undo apply/ })).toBeNull();
   });
 
+  it('a held ⌘Z does not undo the apply (#5650)', async () => {
+    mockGets();
+    render(
+      <SeedBanner
+        projectId="proj-1"
+        applicationId="app-1"
+        tasks={[]}
+        currentRole={ROLE_ADMIN}
+        onDismiss={vi.fn()}
+      />,
+      { wrapper },
+    );
+    await screen.findByTestId('seed-banner');
+    fireEvent.keyDown(window, { key: 'z', metaKey: true, repeat: true });
+    await new Promise((done) => setTimeout(done, 0));
+    expect(postMock).not.toHaveBeenCalled();
+  });
+
   it('the dismiss control calls onDismiss without any request', async () => {
     mockGets();
     const onDismiss = vi.fn();

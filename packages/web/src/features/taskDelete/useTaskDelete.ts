@@ -1,13 +1,12 @@
 import { refusedOffline, whenOnline } from '@/lib/offlineUndo';
 import { useCallback, useEffect } from 'react';
-import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { toast } from '@/components/Toast/toast';
 import { UNDO_WINDOW_MS, useToastStore } from '@/components/Toast/toastStore';
 import type { BulkRowRejection } from '@/hooks/useTaskMutations';
 import { productBacklogKeys } from '@/features/project/backlog/hooks/useProductBacklog';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
-import { claimActUndo, isUndoShortcutClaimed } from '@/hooks/useGlobalShortcut';
 import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import { describeWriteRefusal } from '@/lib/writeRefusal';
 import type { Task } from '@/types';
@@ -24,8 +23,6 @@ import { onNextForecast } from './forecastSignal';
 
 /** Long enough to read a refusal that names another task (WCAG 2.2.1). */
 const REFUSAL_MS = 10_000;
-
-const deleteKey = (projectId: string | null) => ['task-delete', projectId];
 
 export interface DeleteTarget {
   id: string;
@@ -124,7 +121,6 @@ export function useTaskDelete(projectId: string | null) {
   );
 
   const { mutateAsync: remove, isPending } = useMutation({
-    mutationKey: deleteKey(projectId),
     mutationFn: ({ project, targets }: { project: string; targets: DeleteTarget[] }) =>
       sendDelete(project, targets),
     onMutate: async ({ project, targets }) => {
@@ -296,35 +292,14 @@ function forecastSentence(finish: string | null, previous: string | null): strin
 }
 
 /**
- * Keeps ⌘Z from reaching `SeedBanner`, which would undo the whole template, while
- * `projectId` has a delete this tab can take back or one still being sent. Every page
- * that mounts the banner needs this; {@link useDeleteUndoKey} includes it.
- */
-export function useClaimUndoForDeletes(projectId: string | null) {
-  const undoable = useDeleteSession((s) => s.deletes.some((d) => d.projectId === projectId));
-  const sending = useIsMutating({ mutationKey: deleteKey(projectId) }) > 0;
-  const claimed = undoable || sending;
-  useEffect(() => {
-    if (!claimed) return;
-    const release = claimActUndo();
-    // Undoing forgets the delete during the keypress, and React can run this cleanup
-    // before the banner's own listener sees that keypress. Released in a later task,
-    // the claim covers both listeners whichever runs first.
-    return () => void setTimeout(release, 0);
-  }, [claimed]);
-}
-
-/**
  * ⌘Z / Ctrl+Z takes back this tab's newest delete in `projectId`. For views with no
  * undo stack of their own; the Schedule's trail reaches the same deletes itself.
  */
 export function useDeleteUndoKey(projectId: string | null, undo: (entry: UndoableDelete) => void) {
-  useClaimUndoForDeletes(projectId);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z')
         return;
-      if (isUndoShortcutClaimed()) return;
       const el = e.target instanceof HTMLElement ? e.target : null;
       // Typing has its own undo, and it is the one the user means there.
       if (e.defaultPrevented || el?.closest('input, textarea, select, [contenteditable="true"]')) {

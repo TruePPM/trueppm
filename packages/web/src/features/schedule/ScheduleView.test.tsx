@@ -1,4 +1,4 @@
-import { deleteTrailHandle, useDeleteSession } from '@/features/taskDelete/deleteSession';
+import { deleteTrailHandle } from '@/features/taskDelete/deleteSession';
 import { makeReceipt } from '@/features/taskDelete/testReceipt';
 import type { DeleteHandlers } from '@/features/taskDelete/useTaskDelete';
 import { useEffect, type ComponentProps, type ReactNode, type RefObject } from 'react';
@@ -939,8 +939,7 @@ vi.mock('@/components/import/ImportModal', () => ({
 vi.mock('@/features/share/ShareViewDialog', () => ({ ShareViewDialog: () => null }));
 vi.mock('./BaselineManagerModal', () => ({ BaselineManagerModal: () => null }));
 vi.mock('./CaptureBaselineConfirmDialog', () => ({ CaptureBaselineConfirmDialog: () => null }));
-vi.mock('@/features/taskDelete/useTaskDelete', async (original) => ({
-  ...(await original<typeof import('@/features/taskDelete/useTaskDelete')>()),
+vi.mock('@/features/taskDelete/useTaskDelete', () => ({
   useTaskDelete: () => ({ deleteTasks: deleteTaskMutate, undo: vi.fn(), isPending: false }),
 }));
 
@@ -4729,17 +4728,6 @@ describe('ScheduleView — ⌘Z reverses one act, not also the template apply', 
     await act(async () => {});
     pressUndoEverywhere();
     expect(undoTemplateApplyMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('leaves it alone after a delete the trail has no entry for', async () => {
-    // What the task drawer's Delete leaves behind: a session entry and nothing else.
-    const receipt = makeReceipt([{ name: 'Lift' }]);
-    useDeleteSession.setState({ deletes: [{ projectId: 'project-1', receipt }] });
-    onTestFinished(() => useDeleteSession.setState({ deletes: [] }));
-    renderSchedule(['/?templateApplication=app-1']);
-    await act(async () => {});
-    pressUndoEverywhere();
-    expect(undoTemplateApplyMock).not.toHaveBeenCalled();
   });
 
   it('gives ⌘Z to the banner when nothing newer can be undone', async () => {

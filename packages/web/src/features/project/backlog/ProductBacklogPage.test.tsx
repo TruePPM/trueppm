@@ -2,8 +2,6 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, act, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useDeleteSession } from '@/features/taskDelete/deleteSession';
-import { makeReceipt } from '@/features/taskDelete/testReceipt';
 import { MemoryRouter } from 'react-router';
 import type { ReactNode } from 'react';
 import type { DragStartEvent, DragOverEvent, DragEndEvent } from '@dnd-kit/core';
@@ -818,17 +816,6 @@ describe('backlog seed banner', () => {
     renderPage(SEED_URL);
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
     expect(h.undoMutate).toHaveBeenCalledTimes(1);
-  });
-
-  it('gives ⌘Z to the last delete ahead of the template apply', () => {
-    h.applicationStatus = 'success';
-    setData(makeBacklog());
-    const entry = { projectId: h.projectId!, receipt: makeReceipt([{ name: 'Story' }]) };
-    useDeleteSession.setState({ deletes: [entry] });
-    renderPage(SEED_URL);
-    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
-    expect(useDeleteSession.getState().deletes).toEqual([]);
-    expect(h.undoMutate).not.toHaveBeenCalled();
   });
 
   it('offers no undo to a role the server would refuse', () => {
