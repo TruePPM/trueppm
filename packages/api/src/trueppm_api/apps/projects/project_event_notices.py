@@ -119,6 +119,7 @@ def opted_in_members(*, event_type: str, project_id: Any, actor_id: Any = None) 
             project_id=project_id,
             user_id__in=candidates,
             user__is_active=True,
+            project__is_deleted=False,
             is_deleted=False,
         ).values_list("user_id", flat=True)
     )

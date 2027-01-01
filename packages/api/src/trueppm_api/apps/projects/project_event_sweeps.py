@@ -138,6 +138,7 @@ def sweep_overdue_tasks() -> int:
             project_id__in={row["project_id"] for row in recent},
             user_id__in={row["assignee_id"] for row in recent},
             user__is_active=True,
+            project__is_deleted=False,
             is_deleted=False,
         ).values_list("project_id", "user_id")
     )
@@ -208,6 +209,7 @@ def sweep_budget_alerts() -> int:
         project_id__in=started,
         role__gte=Role.ADMIN,
         user__is_active=True,
+        project__is_deleted=False,
         is_deleted=False,
     ).values_list("user_id", "project_id")
     return create_event_notifications_multi_project(
