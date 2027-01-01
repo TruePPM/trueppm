@@ -58,12 +58,14 @@ FROZEN_MCP_TOOLS: dict[str, frozenset[str]] = {
     "get_unscheduled": frozenset({"project_id"}),
     "get_workspace_capabilities": frozenset(),
     "list_baseline_decisions": frozenset({"project_id"}),
+    "list_project_decisions": frozenset({"project_id", "sprint_id=", "limit="}),
     "list_baselines": frozenset({"project_id"}),
     "list_calendars": frozenset(),
     "list_dependencies": frozenset({"project_id"}),
     "list_my_assets": frozenset(
         {"cursor=", "kind=", "label=", "page_size=", "program_id=", "provider=", "q="}
     ),
+    "list_my_time_entries": frozenset({"end=", "start="}),
     "list_my_work": frozenset(),
     "list_phases": frozenset({"project_id"}),
     "list_program_backlog": frozenset({"program_id"}),

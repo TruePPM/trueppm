@@ -1690,7 +1690,8 @@ export interface DecisionNote {
   author: CollabUserMini | null;
   edited_at: string | null;
   created_at: string;
-  task: { id: string; name: string };
+  /** `qualified_id` is the citable reference (`PLAT-T-10`); absent from a pre-0.5 server. */
+  task: { id: string; name: string; qualified_id?: string };
   sprint: DecisionSprintContext | null;
 }
 

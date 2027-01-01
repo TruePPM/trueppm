@@ -92,6 +92,16 @@ _UNTRUSTED_CLOSE = "</untrusted-content>"
 _STATUS_UPDATE_DEFAULT = 5
 _STATUS_UPDATE_MAX = 20
 
+#: How many decisions ``list_project_decisions`` returns by default and at most. The
+#: most is one API page, so the tool never makes a second request.
+_DECISION_DEFAULT = 20
+_DECISION_MAX = 50
+
+#: Longest decision text returned whole. A decision is the answer being asked for, so the
+#: generic limit would cut most of them; a note may run to 10,000 characters, though,
+#: and a list of those would fill a model's context.
+_DECISION_TEXT_LIMIT = 2000
+
 #: The only id shape a tool argument may take (#4302). Every TruePPM primary key is a
 #: UUID, and the arguments are chosen by the calling *model*, which may have read a
 #: prompt-injected task or comment. An unvalidated id is interpolated into a REST
@@ -1257,6 +1267,35 @@ async def _list_baseline_decisions(client: TruePPMClient, project_id: str) -> di
     return _list_result(items, len(items), False)
 
 
+def _decision_result(row: Mapping[str, Any]) -> dict[str, Any]:
+    """Compact one decision note, keeping its text and marking it as user text (#2763).
+
+    ``decision`` is dropped: it is true on every row this endpoint returns.
+    """
+    out = _compact_mapping({k: v for k, v in row.items() if k not in ("body", "decision")})
+    body = row.get("body")
+    if isinstance(body, str) and body:
+        out["body"] = f"{_UNTRUSTED_OPEN}{body[:_DECISION_TEXT_LIMIT]}{_UNTRUSTED_CLOSE}"
+        if len(body) > _DECISION_TEXT_LIMIT:
+            out["body_truncated"] = True
+    return out
+
+
+async def _list_project_decisions(
+    client: TruePPMClient,
+    project_id: str,
+    *,
+    sprint_id: str | None = None,
+    limit: int = _DECISION_DEFAULT,
+) -> dict[str, Any]:
+    """The project's decision log, or one sprint's, in the server's order."""
+    params = {} if sprint_id is None else {"sprint": sprint_id}
+    rows, total, truncated = await client.get_paginated(
+        f"projects/{project_id}/decisions/", params=params, max_rows=limit
+    )
+    return _list_result(rows, total, truncated, compact=_decision_result)
+
+
 async def _list_phases(client: TruePPMClient, project_id: str) -> dict[str, Any]:
     """The project's phases (root-level WBS tasks) with their task counts."""
     rows, total, truncated = await client.get_paginated(f"projects/{project_id}/phases/")
@@ -1376,6 +1415,57 @@ async def _list_my_assets(
     if next_cursor:
         result["truncated"] = True
         result["next_cursor"] = next_cursor
+    return result
+
+
+#: The server's name for each total, and the name the tool returns it under. The two
+#: maps lose their unit without it: ``by_day`` reads as hours as easily as minutes.
+_TIME_TOTALS = {
+    "by_day": "minutes_by_day",
+    "by_cell": "minutes_by_cell",
+    "today_minutes": "today_minutes",
+    "week_minutes": "week_minutes",
+}
+
+
+def _time_entry_result(row: Mapping[str, Any]) -> dict[str, Any]:
+    """Compact one time entry, keeping its note whole and marked as user text.
+
+    The API caps a note at 500 characters and the caller wrote it, so cutting it to the
+    generic limit would answer "what did I note down?" with half a sentence.
+    """
+    out = _compact_mapping({k: v for k, v in row.items() if k != "note"})
+    note = row.get("note")
+    if isinstance(note, str) and note:
+        out["note"] = f"{_UNTRUSTED_OPEN}{note}{_UNTRUSTED_CLOSE}"
+    return out
+
+
+async def _list_my_time_entries(
+    client: TruePPMClient, *, start: str | None = None, end: str | None = None
+) -> dict[str, Any]:
+    """The caller's own logged time in a date range, with the server's totals.
+
+    One request and no arithmetic: every total is the server's, renamed only to say it
+    is minutes. ``total_count`` and ``truncated`` are the server's too.
+    """
+    params = {} if start is None or end is None else {"start": start, "end": end}
+    payload = await client.get("me/time-entries/", params=params)
+    data = payload if isinstance(payload, Mapping) else {}
+    rows = [row for row in _items(data) if isinstance(row, Mapping)]
+    result: dict[str, Any] = {"items": [_time_entry_result(row) for row in rows]}
+    if "total_count" in data:
+        result["total_count"] = data["total_count"]
+    if data.get("truncated"):
+        result["truncated"] = True
+    totals = data.get("totals")
+    if isinstance(totals, Mapping):
+        result["totals"] = {
+            name: totals[key] for key, name in _TIME_TOTALS.items() if key in totals
+        }
+    submission = data.get("submission")
+    if isinstance(submission, Mapping):
+        result["submission"] = _compact_mapping(submission)
     return result
 
 
@@ -2416,6 +2506,43 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         return await _list_baseline_decisions(client, project_id)
 
     @tool()
+    async def list_project_decisions(
+        project_id: str, sprint_id: str | None = None, limit: int = _DECISION_DEFAULT
+    ) -> dict[str, Any]:
+        """The team's decision log: what was decided on this project, by whom, and why.
+
+        Answers "why did we drop that story?" or "why did this slip?". Each item is one
+        decision: ``body`` is the reasoning as its ``author`` wrote it, with
+        ``created_at``, the ``task`` it is about and that task's current ``sprint``
+        (absent for backlog work). Reasons given for moving committed work past a
+        sprint's end, or for accepting or rejecting a scope change, are recorded here
+        too. Newest sprint first, then newest decision; backlog decisions come last.
+
+        Not here: why the baseline changed (``list_baseline_decisions``), changes made
+        or proposed without a reason (``get_sprint_scope_changes``), and retrospective
+        action items. An empty list means nothing was recorded, not that nothing was
+        decided.
+
+        ``truncated: true`` means the log holds more (``total_count``) than were
+        returned; narrow by ``sprint_id``. ``body_truncated: true`` marks a text cut
+        short. The team decides who may read its log, so HTTP 403 means this token's
+        owner may not, and says nothing about what the log holds. Read-only.
+
+        Cite an item's task by ``task.qualified_id`` (``PLAT-T-10``).
+
+        Args:
+            project_id: The project's UUID.
+            sprint_id: Only decisions on tasks now in this sprint. Default: all.
+            limit: How many to return, 1 to 50. Default 20.
+        """
+        _require_uuid("project_id", project_id)
+        if sprint_id is not None:
+            _require_uuid("sprint_id", sprint_id)
+        if not 1 <= limit <= _DECISION_MAX:
+            raise ToolError(f"limit must be between 1 and {_DECISION_MAX}.")
+        return await _list_project_decisions(client, project_id, sprint_id=sprint_id, limit=limit)
+
+    @tool()
     async def list_phases(project_id: str) -> dict[str, Any]:
         """The project's phases — its root-level WBS tasks — with task counts.
 
@@ -2633,6 +2760,52 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
             cursor=cursor,
             page_size=page_size,
         )
+
+    @tool()
+    async def list_my_time_entries(
+        start: str | None = None, end: str | None = None
+    ) -> dict[str, Any]:
+        """Your own logged time, and whether you have submitted the week.
+
+        Answers "what did I log this week, and have I submitted it?". Only your own
+        time: there is no way to ask about another person. All amounts are **minutes**.
+
+        ``totals`` are the server's; quote them rather than adding up ``items``.
+        ``week_minutes`` covers the whole range asked for, whatever its length.
+        ``minutes_by_day`` is keyed by date and ``minutes_by_cell`` by
+        ``<task id>|<date>``, with nothing before the ``|`` for time with no task.
+        ``submission.status`` is ``draft``, ``submitted``, ``approved`` or ``returned``,
+        and describes only the week starting ``submission.week_start`` (the one
+        containing ``start``). Ask one week at a time to check several.
+
+        Paid time off, admin and training have no project. Their hours are here but
+        their notes are not: ``note_withheld: true`` says one exists. A returned week's
+        reason is left out the same way (``return_reason_withheld``); the person can
+        read both on their timesheet. Time on a project closed to agents is missing from
+        the items and the totals, and the result does not say so.
+
+        ``truncated: true`` means the range holds more entries (``total_count``) than
+        were returned. ``minutes_by_cell`` is then partial too; the other totals are
+        complete. Ask for a shorter range to see the rest.
+
+        Cite an entry's task by ``task_qualified_id`` (``PLAT-T-10``). A server from
+        before this tool refuses it with HTTP 401 although the token is valid.
+
+        Args:
+            start: First day, ``YYYY-MM-DD``. Give both or neither; default: the
+                current week, Monday to Sunday.
+            end: Last day, inclusive.
+        """
+        if (start is None) != (end is None):
+            raise ToolError("Give both start and end, or neither for the current week.")
+        for name, value in (("start", start), ("end", end)):
+            if value is None:
+                continue
+            try:
+                date.fromisoformat(value)
+            except (TypeError, ValueError):
+                raise ToolError(f"{name} must be a date written YYYY-MM-DD.") from None
+        return await _list_my_time_entries(client, start=start, end=end)
 
     @tool()
     async def list_programs() -> dict[str, Any]:

@@ -38,9 +38,15 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from trueppm_api.apps.access.permissions import CanLogTime, IsProjectNotArchived
+from trueppm_api.apps.access.permissions import (
+    CanLogTime,
+    IsProjectNotArchived,
+    McpReadableViewMixin,
+    McpScope,
+)
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
-from trueppm_api.apps.projects.models import Task
+from trueppm_api.apps.projects.mcp_settings import mcp_visible_project_ids
+from trueppm_api.apps.projects.models import Task, is_agent_token
 from trueppm_api.apps.scheduling.services import project_today, workspace_clock
 from trueppm_api.apps.timetracking import review, services
 from trueppm_api.apps.timetracking.models import (
@@ -302,7 +308,26 @@ TIME_ENTRIES_FROM_TO_DEPRECATION = Deprecation(
 )
 
 
-class MeTimeEntryWeeklyView(IdempotencyMixin, APIView):
+#: Most entries (and ``by_cell`` keys) one agent read returns. A person's week is far
+#: below it; the range parameters are not bounded, so a model asking for years would
+#: otherwise get every entry ever logged in one response.
+AGENT_TIME_ENTRY_ROWS = 500
+
+
+def _agent_submission_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """The week's state without the reviewer's words, for an agent token.
+
+    ``return_reason`` is text a manager wrote about the whole week. It can name a
+    project that opted out of agent reads, or the health detail behind a PTO entry,
+    and nothing in it can be filtered. The status and its dates still answer "did I
+    submit, and was it returned?".
+    """
+    if not payload["return_reason"]:
+        return payload
+    return {**payload, "return_reason": "", "return_reason_withheld": True}
+
+
+class MeTimeEntryWeeklyView(McpReadableViewMixin, IdempotencyMixin, APIView):
     """``/api/v1/me/time-entries/?start=&end=`` — weekly cross-project rollup (ADR-0185 §4).
 
     POST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4
@@ -319,8 +344,27 @@ class MeTimeEntryWeeklyView(IdempotencyMixin, APIView):
     removed from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by
     ``assertNumQueries``); the totals are folded from the already-fetched rows, and the
     submission is a single indexed lookup, so the read stays a small constant of queries.
+
+    **Agent tokens may read, not write (#5668).** ``McpReadableViewMixin`` admits the
+    owner's own ``mcp:read`` token to GET; POST answers it 403. Logged time is governed
+    by the Resources area. For such a token (:func:`is_agent_token`; a person's session
+    and their own full-access token see everything) the read differs in four ways:
+
+    * time on a project that opted out of agent reads is filtered **in the query**, so
+      it is missing from the rows and from every total alike;
+    * the note on a PTO, admin or training entry is withheld by category (ADR-1495 §4);
+    * the reviewer's ``return_reason`` is withheld (:func:`_agent_submission_payload`);
+    * the rows and ``by_cell`` stop at :data:`AGENT_TIME_ENTRY_ROWS`, flagged by
+      ``truncated``; the other totals still cover the whole range.
+
+    Entries with no project have no team to opt out, so they are returned; the
+    workspace switch, pausing the agent and the Resources area are what stop them.
     """
 
+    # ADR-0678: spans the caller's projects and is assembled by hand, so ``get``
+    # applies the opt-out itself.
+    mcp_scope = McpScope.AGGREGATE
+    agent_area = "resources"
     permission_classes = [IsAuthenticated]
 
     @extend_schema(
@@ -384,7 +428,26 @@ class MeTimeEntryWeeklyView(IdempotencyMixin, APIView):
                             "reviewer": serializers.IntegerField(allow_null=True),
                             "reviewed_at": serializers.CharField(allow_null=True),
                             "return_reason": serializers.CharField(allow_blank=True),
+                            "return_reason_withheld": serializers.BooleanField(
+                                required=False,
+                                help_text=(
+                                    "Agent tokens only: true when the week has a return "
+                                    "reason that was left out. Otherwise absent."
+                                ),
+                            ),
                         },
+                    ),
+                    "truncated": serializers.BooleanField(
+                        required=False,
+                        help_text=(
+                            "Agent tokens only: true when the range holds more entries "
+                            "than `results` and `totals.by_cell` carry. The other totals "
+                            "still cover the whole range."
+                        ),
+                    ),
+                    "total_count": serializers.IntegerField(
+                        required=False,
+                        help_text="Agent tokens only: entries in the range, returned or not.",
                     ),
                 },
             ),
@@ -418,14 +481,22 @@ class MeTimeEntryWeeklyView(IdempotencyMixin, APIView):
                 {start_name: f"'{start_name}' must be on or before '{end_name}'."}
             )
 
+        for_agent = is_agent_token(request.auth)
+        project_time = Q(
+            task__project__memberships__user=user,
+            task__project__memberships__is_deleted=False,
+            task__project__is_deleted=False,  # #4577: trashed project confers no access
+        )
+        visible = mcp_visible_project_ids(request)
+        if visible is not None:
+            # In the query, not on the rows: every total below folds from what it returns.
+            project_time &= Q(task__project_id__in=visible)
+            # Marks the audit row as a consent-scoped read (ADR-0678 T8).
+            request._mcp_scope_filtered = True  # type: ignore[attr-defined]
         entries = list(
             TimeEntry.objects.filter(
-                Q(task__isnull=True)  # non-project time: the owner's own, no project ACL
-                | Q(
-                    task__project__memberships__user=user,
-                    task__project__memberships__is_deleted=False,
-                    task__project__is_deleted=False,  # #4577: trashed project confers no access
-                ),
+                # Non-project time is the owner's own and has no project ACL.
+                Q(task__isnull=True) | project_time,
                 user=user,
                 is_deleted=False,
                 entry_date__range=(start, end),
@@ -433,6 +504,7 @@ class MeTimeEntryWeeklyView(IdempotencyMixin, APIView):
             .select_related("task", "task__project")
             .order_by("entry_date", "created_at")
         )
+        returned = entries[:AGENT_TIME_ENTRY_ROWS] if for_agent else entries
 
         # A row's "today" is its project's; non-project time uses the workspace's.
         clock = workspace_clock()
@@ -441,12 +513,13 @@ class MeTimeEntryWeeklyView(IdempotencyMixin, APIView):
         by_cell: dict[str, int] = {}
         today_minutes = 0
         week_minutes = 0
+        for e in returned:
+            # A task-less entry keys on the empty task id, as the web client's fold does.
+            cell = f"{e.task_id or ''}|{e.entry_date.isoformat()}"
+            by_cell[cell] = by_cell.get(cell, 0) + e.minutes
         for e in entries:
             iso = e.entry_date.isoformat()
             by_day[iso] = by_day.get(iso, 0) + e.minutes
-            # A task-less entry keys on the empty task id, as the web client's fold does.
-            cell = f"{e.task_id or ''}|{iso}"
-            by_cell[cell] = by_cell.get(cell, 0) + e.minutes
             week_minutes += e.minutes
             today = (
                 project_today(e.task.project, workspace=clock)
@@ -466,18 +539,24 @@ class MeTimeEntryWeeklyView(IdempotencyMixin, APIView):
             .first()
         )
 
-        response = Response(
-            {
-                "results": TimeEntryWeeklySerializer(entries, many=True).data,
-                "totals": {
-                    "by_day": by_day,
-                    "by_cell": by_cell,
-                    "today_minutes": today_minutes,
-                    "week_minutes": week_minutes,
-                },
-                "submission": _own_submission_payload(week_start, submission),
-            }
-        )
+        submission_payload = _own_submission_payload(week_start, submission)
+        payload: dict[str, Any] = {
+            "results": TimeEntryWeeklySerializer(
+                returned, many=True, context={"withhold_personal_notes": for_agent}
+            ).data,
+            "totals": {
+                "by_day": by_day,
+                "by_cell": by_cell,
+                "today_minutes": today_minutes,
+                "week_minutes": week_minutes,
+            },
+            "submission": submission_payload,
+        }
+        if for_agent:
+            payload["submission"] = _agent_submission_payload(submission_payload)
+            payload["truncated"] = len(returned) < len(entries)
+            payload["total_count"] = len(entries)
+        response = Response(payload)
         if legacy:
             return mark_deprecated(response, TIME_ENTRIES_FROM_TO_DEPRECATION)
         return response

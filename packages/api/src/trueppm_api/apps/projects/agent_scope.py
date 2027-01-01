@@ -101,9 +101,10 @@ _PROPOSE_FLOOR: dict[str, int] = {
 AGENT_AREA_COVERS: dict[str, str] = {
     "schedule": (
         "Projects, programs, tasks, phases, sprints, risks, labels, custom fields, "
-        "acceptance criteria, history, status updates, forecasts, Monte Carlo, My Work "
-        "and search. Fields inside these reads that carry another area's data are left "
-        "out without that area: baseline fields on a task, the project overview's SPI, "
+        "acceptance criteria, history, the decision log, status updates, forecasts, "
+        "Monte Carlo, My Work and search. Fields inside these reads that carry another "
+        "area's data are left out without that area: baseline fields on a task, "
+        "the project overview's SPI, "
         "schedule band and next-milestone baseline date, the program rollup's baseline "
         "variance, schedule health, program health and project commitment dates, the "
         "baseline count on a program's project list, and the baseline finish and "
@@ -123,7 +124,8 @@ AGENT_AREA_COVERS: dict[str, str] = {
         "explains a computed date."
     ),
     "resources": (
-        "Project cost and rates, utilization, resource allocation, the allocation check, "
+        "Project cost and rates, the logged time of the person the agent acts for, "
+        "utilization, resource allocation, the allocation check, "
         "the resource heat map and summary, program resource contention, the "
         "over-allocated count on the project overview, and the resource assignments and "
         "overallocation flags on each task (left out of task reads without this area)."

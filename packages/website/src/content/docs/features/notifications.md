@@ -320,7 +320,7 @@ picker, evaluated in your own timezone, that governs both digests together
 ## Commitment notices
 
 :::note[Ships in 0.5]
-The two notices below ship with 0.5. The current release sends neither.
+The notices below ship with 0.5. The current release sends none of them.
 :::
 
 Two events tell the people who can accept a change to a sprint's commitment that
@@ -353,6 +353,27 @@ reason. A bulk decision sends you one notice for all your tasks. You get none fo
 own decision, after you leave the project, or for a removal or a date change. This is an
 ordinary row in your preferences: you can mute it, and email is off unless you turn it
 on. It ships in 0.5.
+
+Someone who can accept a change can also move committed work past the sprint's end
+without asking. Nothing awaits a decision then, so the notice will say what was done:
+
+- **The other people who can accept a change** get one notice naming who moved which
+  task, the new expected finish, and the reason. A bulk edit makes one notice for the
+  whole batch. The check after the next recalculation can still send its own at-risk
+  notice for the same task. Both are `sprint.commitment_at_risk` notices, so their in-app
+  row cannot be muted: one person may make this change alone only because the others are
+  told.
+- **The task's assignee** gets one notice, or one for the whole batch. If the same change
+  hands the task to someone else, the new assignee gets it and the previous one does not.
+  It follows *When the planned date or deadline of your task changes*
+  (`task.due_date_changed`), which you can mute. When you move the start of a single task,
+  the assignee gets the ordinary reschedule notice with the old and new dates instead.
+  An assignee who is also one of the people above gets their notice and not this one,
+  except that moving the start of a single task sends them the ordinary reschedule notice
+  as well.
+
+The reason goes only to people who can open the [Decisions log](/features/decisions/#who-can-see-decisions).
+Anyone else is told that a reason was recorded.
 
 ## Schedule notices
 

@@ -140,6 +140,13 @@ it, so the constraint validates against every existing row with no repair).
   information ("dentist", "chemo") that approving hours does not need. The project and
   program export bundles apply the same rule: a task-bound `pto`, `admin` or `training`
   entry ships in `time_entries.json` with a blank `note` (its hours and category kept).
+- **The owner's agent token (#5668, 2027-01-01):** an `mcp:read` token may read the weekly
+  route, so the same category rule withholds the note from it, and the entry says so with
+  `note_withheld`. The owner's session and full-access token still see it. `return_reason`
+  is withheld from the token too: the reviewer writes it about the whole week, so it can
+  name a project that opted out of agent reads or the detail behind a PTO entry. Entries
+  with no project have no team to opt out for them; the workspace switch, pausing the agent
+  and its Resources area are what stop them. The review routes below stay closed to it.
 - **Out of every project rollup:** cost, utilization rate scope, EVM, project export bundle,
   task activity and the seed tooling all join through `task__project`, so a task-less row is
   invisible to them by construction. It is also **out of the per-project sync scope**: the

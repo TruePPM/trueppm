@@ -52,6 +52,10 @@ const EVENT_LABELS: Record<string, { title: string; example: string }> = {
     title: 'When the planned date or deadline of your task changes',
     example: '“Foundation pour” moves to Aug 14',
   },
+  'sprint.task_rescheduled': {
+    title: 'When a task in your sprint is rescheduled',
+    example: '“Foundation pour” in Sprint 4 moves from Aug 7 to Aug 14',
+  },
   // Blocked signal (#855) — kept on by the Signal-only preset.
   'task.blocked': {
     title: 'When a task you own is blocked',

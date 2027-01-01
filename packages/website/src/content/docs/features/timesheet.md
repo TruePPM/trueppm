@@ -196,6 +196,8 @@ If a workspace admin has made you someone's manager, **People › Timesheets** i
 
 The timesheet is a personal, individual-contributor surface: it shows and submits **your** logged time on tasks you can access. It carries no cross-project rollup and no portfolio or governance scope. The one exception, from 0.5, is your reviewer's read of the weeks you submit, described above.
 
+From 0.5 an AI assistant that you connect with your own read-only token will also be able to read your time, and say whether you have submitted the week ([`list_my_time_entries`](/features/mcp-server/#tasks--work)). It will see only your time, and it can't log, edit, or submit any. It won't get the notes on paid time off, admin, or training, or the reason a reviewer gave for returning a week, and time on a project that is closed to agents is left out. To stop it from reading your time at all, turn off **Read** on the agent's [Resources area](/features/agent-oversight/).
+
 ### If you leave a project, or it's archived
 
 Logging, editing, and deleting time are all **live** checks, not one-time checks made when the entry was first created. If a project is archived, or you are removed from it (or demoted below Team Member), logging a new entry, editing or deleting an existing one, or starting a timer there is refused, even though those entries belonged to you and still exist.

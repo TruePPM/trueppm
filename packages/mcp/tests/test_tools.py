@@ -24,7 +24,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 
 from tests.conftest import SAMPLE_API_URL
-from trueppm_mcp.client import ApiError, AuthError, TruePPMClient
+from trueppm_mcp.client import ApiError, AuthError, TruePPMClient, server_version_warning
 from trueppm_mcp.config import Settings
 from trueppm_mcp.server import build_server
 from trueppm_mcp.tools import (
@@ -61,11 +61,13 @@ from trueppm_mcp.tools import (
     _list_calendars,
     _list_dependencies,
     _list_my_assets,
+    _list_my_time_entries,
     _list_my_work,
     _list_phases,
     _list_program_backlog,
     _list_program_status_updates,
     _list_programs,
+    _list_project_decisions,
     _list_projects,
     _list_risks,
     _list_sprints,
@@ -1812,6 +1814,179 @@ async def test_list_my_assets_surfaces_a_refused_token(settings: Settings, statu
             await server.call_tool("list_my_assets", {})
 
 
+def _time_payload(**extra: Any) -> dict[str, Any]:
+    return {
+        "results": [],
+        "totals": {"by_day": {}, "by_cell": {}, "today_minutes": 0, "week_minutes": 0},
+        "submission": {"week_start": "2026-03-02", "submitted": False, "status": "draft"},
+        "truncated": False,
+        "total_count": 0,
+        **extra,
+    }
+
+
+def _time_server(settings: Settings, route: RouteValue) -> tuple[FastMCP, TruePPMClient]:
+    client = _client(settings, {"me/time-entries/": route})
+    return build_server(client), client
+
+
+async def test_list_my_time_entries_returns_the_servers_numbers(settings: Settings) -> None:
+    """Totals that disagree with the rows prove nothing here adds anything up."""
+    seen: list[dict[str, str]] = []
+    note = "x" * 300
+
+    def route(request: httpx.Request) -> httpx.Response:
+        seen.append(dict(request.url.params))
+        return _json(
+            _time_payload(
+                results=[
+                    {
+                        "id": "e-1",
+                        "task": "t-1",
+                        "task_qualified_id": "PLAT-T-10",
+                        "minutes": 30,
+                        "entry_date": "2026-03-02",
+                        "note": note,
+                        "category": "task",
+                    },
+                    {
+                        "id": "e-2",
+                        "task": None,
+                        "task_qualified_id": None,
+                        "minutes": 480,
+                        "entry_date": "2026-03-03",
+                        "note": "",
+                        "note_withheld": True,
+                        "category": "pto",
+                    },
+                ],
+                totals={
+                    "by_day": {"2026-03-02": 31},
+                    "by_cell": {"t-1|2026-03-02": 32},
+                    "today_minutes": 0,
+                    "week_minutes": 999,
+                },
+                submission={
+                    "week_start": "2026-03-02",
+                    "submitted": False,
+                    "submitted_at": None,
+                    "status": "returned",
+                    "return_reason": "",
+                    "return_reason_withheld": True,
+                },
+                truncated=True,
+                total_count=700,
+            )
+        )
+
+    async with _client(settings, {"me/time-entries/": route}) as client:
+        result = await _list_my_time_entries(client)
+    assert seen == [{}]
+    assert result == {
+        "items": [
+            {
+                "id": "e-1",
+                "task": "t-1",
+                "task_qualified_id": "PLAT-T-10",
+                "minutes": 30,
+                "entry_date": "2026-03-02",
+                "category": "task",
+                "note": f"<untrusted-content>{note}</untrusted-content>",
+            },
+            {
+                "id": "e-2",
+                "minutes": 480,
+                "entry_date": "2026-03-03",
+                "note_withheld": True,
+                "category": "pto",
+            },
+        ],
+        "total_count": 700,
+        "truncated": True,
+        "totals": {
+            "minutes_by_day": {"2026-03-02": 31},
+            "minutes_by_cell": {"t-1|2026-03-02": 32},
+            "today_minutes": 0,
+            "week_minutes": 999,
+        },
+        "submission": {
+            "week_start": "2026-03-02",
+            "submitted": False,
+            "status": "returned",
+            "return_reason_withheld": True,
+        },
+    }
+
+
+async def test_list_my_time_entries_empty_week_says_zero(settings: Settings) -> None:
+    async with _client(settings, {"me/time-entries/": _json(_time_payload())}) as client:
+        result = await _list_my_time_entries(client)
+    assert result["items"] == []
+    assert result["total_count"] == 0
+    assert result["totals"]["week_minutes"] == 0
+    assert result["submission"]["status"] == "draft"
+    assert "truncated" not in result
+
+
+async def test_list_my_time_entries_sends_only_the_range(settings: Settings) -> None:
+    """A model naming another person, or anything else, reaches the API with dates only."""
+    seen: list[dict[str, str]] = []
+
+    def route(request: httpx.Request) -> httpx.Response:
+        seen.append(dict(request.url.params))
+        return _json(_time_payload())
+
+    server, client = _time_server(settings, route)
+    async with client:
+        await server.call_tool(
+            "list_my_time_entries",
+            {"start": "2026-03-02", "end": "2026-03-08", "user": "someone-else"},
+        )
+    assert seen == [{"start": "2026-03-02", "end": "2026-03-08"}]
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        ({"start": "2026-03-02"}, "both start and end"),
+        ({"end": "2026-03-02"}, "both start and end"),
+        ({"start": "", "end": "2026-03-02"}, "start must be a date"),
+        ({"start": "2026-03-02", "end": "last friday"}, "end must be a date"),
+    ],
+)
+async def test_list_my_time_entries_refuses_bad_dates_before_any_request(
+    settings: Settings, args: dict[str, object], message: str
+) -> None:
+    def route(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"request sent: {request.url}")
+
+    server, client = _time_server(settings, route)
+    async with client:
+        with pytest.raises(ToolError, match=message):
+            await server.call_tool("list_my_time_entries", args)
+
+
+@pytest.mark.parametrize("status", [401, 403])
+async def test_list_my_time_entries_surfaces_a_refused_token(
+    settings: Settings, status: int
+) -> None:
+    server, client = _time_server(settings, httpx.Response(status, json={"detail": "no"}))
+    async with client:
+        with pytest.raises(ToolError, match=f"HTTP {status}"):
+            await server.call_tool("list_my_time_entries", {})
+
+
+async def test_list_my_time_entries_on_an_older_server_names_the_version(
+    settings: Settings,
+) -> None:
+    """A 0.4 server answers a valid agent token 401 here, which reads as a bad token."""
+    server, client = _time_server(settings, httpx.Response(401, json={"detail": "no"}))
+    async with client:
+        client.version_warning = server_version_warning("0.4.0")
+        with pytest.raises(ToolError, match=r"runs version 0\.4\.0"):
+            await server.call_tool("list_my_time_entries", {})
+
+
 async def test_list_programs_surfaces_caller_role(settings: Settings) -> None:
     routes: Routes = {
         "programs/": _json(
@@ -2222,6 +2397,79 @@ async def test_changeset_and_decision_trail_pass_through(settings: Settings) -> 
         trail = await _list_baseline_decisions(client, "p-1")
     assert got == changeset
     assert trail == {"items": [{"id": "d-1", "kind": "kept"}], "total_count": 1}
+
+
+def _decision(**extra: Any) -> dict[str, Any]:
+    return {
+        "id": "n-1",
+        "body": "Dropped the story: the vendor pulled out.",
+        "decision": True,
+        "pinned": False,
+        "author": {"id": "7", "username": "ada", "display_name": "Ada Lee"},
+        "edited_at": None,
+        "created_at": "2026-03-02T09:00:00Z",
+        "task": {"id": "t-1", "name": "Login", "qualified_id": "PLAT-T-10"},
+        "sprint": None,
+        **extra,
+    }
+
+
+async def test_list_project_decisions_keeps_the_reasoning_and_marks_it(
+    settings: Settings,
+) -> None:
+    """Longer than the generic text limit, so a cut there would lose the answer."""
+    seen: list[dict[str, str]] = []
+    long = "w" * 300
+    huge = "h" * 2001
+
+    def route(request: httpx.Request) -> httpx.Response:
+        seen.append(dict(request.url.params))
+        rows = [_decision(body=long), _decision(id="n-2", body=huge), _decision(id="n-3")]
+        return _json({"count": 9, "next": None, "previous": None, "results": rows})
+
+    async with _client(settings, {"projects/p-1/decisions/": route}) as client:
+        got = await _list_project_decisions(client, "p-1", limit=2)
+        await _list_project_decisions(client, "p-1", sprint_id="s-1")
+    assert seen == [{}, {"sprint": "s-1"}]
+    assert got["total_count"] == 9
+    assert got["truncated"] is True
+    first, second = got["items"]
+    assert first == {
+        "id": "n-1",
+        "body": f"<untrusted-content>{long}</untrusted-content>",
+        "pinned": False,
+        "author": {"id": "7", "username": "ada", "display_name": "Ada Lee"},
+        "created_at": "2026-03-02T09:00:00Z",
+        "task": {"id": "t-1", "name": "Login", "qualified_id": "PLAT-T-10"},
+    }
+    assert second["body"] == f"<untrusted-content>{'h' * 2000}</untrusted-content>"
+    assert second["body_truncated"] is True
+
+
+@pytest.mark.parametrize("limit", [0, 51])
+async def test_list_project_decisions_refuses_a_limit_out_of_range(
+    settings: Settings, limit: int
+) -> None:
+    def route(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"request sent: {request.url}")
+
+    project = "123e4567-e89b-12d3-a456-426614174000"
+    client = _client(settings, {f"projects/{project}/decisions/": route})
+    async with client:
+        with pytest.raises(ToolError, match="between 1 and 50"):
+            await build_server(client).call_tool(
+                "list_project_decisions", {"project_id": project, "limit": limit}
+            )
+
+
+async def test_list_project_decisions_surfaces_a_closed_log(settings: Settings) -> None:
+    """A refusal must not read as an empty log."""
+    project = "123e4567-e89b-12d3-a456-426614174000"
+    refused = httpx.Response(403, json={"detail": "Decisions are visible to the team."})
+    client = _client(settings, {f"projects/{project}/decisions/": refused})
+    async with client:
+        with pytest.raises(ToolError, match="HTTP 403"):
+            await build_server(client).call_tool("list_project_decisions", {"project_id": project})
 
 
 async def test_get_baseline_comparison_names_both_baselines_and_the_calendar(

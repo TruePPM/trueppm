@@ -13,12 +13,13 @@ an import cycle.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 from django.db import transaction
 from django.db.models import F, QuerySet
 
-from trueppm_api.apps.access.models import Role
+from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.access.permissions import _membership_role
 from trueppm_api.apps.projects.models import Project, ProjectDecisionsPolicy, TaskNote
 
@@ -122,20 +123,47 @@ def can_read_decisions(
     return bool(oversight_visible)
 
 
+def decision_reader_ids(project_id: Any, user_ids: Iterable[Any]) -> set[Any]:
+    """Which of ``user_ids`` pass :func:`can_read_decisions`, without a request.
+
+    For a server-side sender about to put a decision's reason in front of someone who
+    did not ask for it: the same rule (Team Member and up, or anyone in the project once
+    the team opted in), so a notice can never show a reason the log would refuse.
+    """
+    roles = dict(
+        ProjectMembership.objects.filter(
+            project_id=project_id,
+            user_id__in=list(user_ids),
+            is_deleted=False,
+            project__is_deleted=False,
+        ).values_list("user_id", "role")
+    )
+    readers = {uid for uid, role in roles.items() if role >= Role.MEMBER}
+    if (
+        len(readers) < len(roles)
+        and ProjectDecisionsPolicy.objects.filter(
+            project_id=project_id, oversight_visible=True
+        ).exists()
+    ):
+        return set(roles)
+    return readers
+
+
 def decision_notes_queryset(project_id: Any, sprint_id: str | None = None) -> QuerySet[TaskNote]:
     """Decision-flagged, non-deleted notes for a project, optionally one sprint.
 
     Ordered newest-sprint-first then newest-decision-first so the web client can group
     by sprint with the most recent sprint (and the backlog group, sprint null) leading.
     ``select_related`` pulls the task + sprint + author so the serializer renders the
-    task/sprint context and the author mini without an N+1.
+    task/sprint context and the author mini without an N+1, and the project for the key
+    in the task's qualified reference.
     """
     qs = TaskNote.objects.filter(
         task__project_id=project_id,
         task__is_deleted=False,
         is_deleted=False,
         decision=True,
-    ).select_related("author", "task", "task__sprint")
+    ).select_related("author", "task__project", "task__sprint")
     if sprint_id is not None:
         qs = qs.filter(task__sprint_id=sprint_id)
     # NULLS LAST on sprint start so the backlog (sprint-less) group trails the dated

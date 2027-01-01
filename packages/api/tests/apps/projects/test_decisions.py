@@ -15,6 +15,7 @@ project Admin opts in.
 
 from __future__ import annotations
 
+import secrets
 from datetime import date
 from unittest.mock import Mock, patch
 
@@ -23,7 +24,11 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.projects.agent_scope import AGENT_AREA_COVERS
+from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
 from trueppm_api.apps.projects.models import (
+    SCOPE_MCP_READ,
+    ApiToken,
     Calendar,
     Project,
     ProjectDecisionsPolicy,
@@ -307,12 +312,17 @@ class TestDecisionsList:
         active_sprint: Sprint,
         memberships: None,
     ) -> None:
+        Project.objects.filter(pk=project.pk).update(code="PLAT")
         task.sprint = active_sprint
         task.save(update_fields=["sprint"])
         decided = _make_note(task, member, "sprint decision", decision=True)
         r = member_client.get(_decisions_url(project))
         row = next(x for x in r.data["results"] if x["id"] == str(decided.pk))
-        assert row["task"] == {"id": str(task.pk), "name": "Foundation"}
+        assert row["task"] == {
+            "id": str(task.pk),
+            "name": "Foundation",
+            "qualified_id": f"PLAT-T-{int(task.short_id, 16)}",
+        }
         assert row["sprint"]["id"] == str(active_sprint.pk)
         assert row["sprint"]["name"] == "Sprint 2"
         assert row["sprint"]["state"] == SprintState.ACTIVE
@@ -556,3 +566,87 @@ class TestDecisionsPolicy:
             (str(project.pk), "decision_policy_changed", expected),
             (str(project.pk), "decisions_policy_changed", expected),
         ]
+
+
+# ---------------------------------------------------------------------------
+# 5. Read by an agent (``mcp:read``) token: the MCP ``list_project_decisions`` tool (#1059)
+# ---------------------------------------------------------------------------
+
+
+def _agent_client(owner: object, agent_scope: dict[str, str] | None = None) -> APIClient:
+    raw = f"{TOKEN_PREFIX}{secrets.token_hex(32)}"
+    ApiToken.objects.create(
+        name="agent",
+        token_hash=sha256_hex(raw),
+        token_prefix=raw[:8],
+        created_by=owner,
+        owner=owner,
+        scopes=[SCOPE_MCP_READ],
+        agent_scope=agent_scope,
+    )
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+    return c
+
+
+@pytest.mark.django_db
+class TestDecisionsAgentRead:
+    """The agent reads exactly what its owner could, minus what the team closed to agents."""
+
+    def test_agent_reads_the_log_its_owner_reads(
+        self, project: Project, task: Task, member: object, memberships: None
+    ) -> None:
+        _make_note(task, member, "d", decision=True)
+        r = _agent_client(member).get(_decisions_url(project))
+        assert r.status_code == 200, r.data
+        assert [row["body"] for row in r.data["results"]] == ["d"]
+
+    def test_viewers_agent_is_refused_until_the_team_opts_in(
+        self, project: Project, task: Task, member: object, viewer: object, memberships: None
+    ) -> None:
+        _make_note(task, member, "d", decision=True)
+        agent = _agent_client(viewer)
+        assert agent.get(_decisions_url(project)).status_code == 403
+        ProjectDecisionsPolicy.objects.create(project=project, oversight_visible=True)
+        assert agent.get(_decisions_url(project)).status_code == 200
+
+    def test_a_project_closed_to_agents_is_not_read(
+        self, project: Project, task: Task, member: object, memberships: None
+    ) -> None:
+        _make_note(task, member, "d", decision=True)
+        Project.objects.filter(pk=project.pk).update(mcp_enabled=False)
+        assert _agent_client(member).get(_decisions_url(project)).status_code in (403, 404)
+        assert _client_for(member).get(_decisions_url(project)).status_code == 200
+
+    def test_an_agent_without_the_schedule_area_is_refused(
+        self, project: Project, task: Task, member: object, memberships: None
+    ) -> None:
+        scope = {
+            "schedule": "none",
+            "dependencies": "read",
+            "resources": "read",
+            "baselines": "read",
+        }
+        assert _agent_client(member, scope).get(_decisions_url(project)).status_code == 403
+        # The Agents page says so beside the switch that causes the refusal.
+        assert "decision log" in AGENT_AREA_COVERS["schedule"]
+
+    def test_rows_add_no_query_each(
+        self,
+        project: Project,
+        task: Task,
+        member: object,
+        memberships: None,
+        django_assert_num_queries: object,
+    ) -> None:
+        """The qualified reference reads the task's project; it must come from the join."""
+        from trueppm_api.apps.projects.decisions_services import decision_notes_queryset
+        from trueppm_api.apps.projects.serializers import DecisionNoteSerializer
+
+        for i in range(3):
+            _make_note(task, member, f"d{i}", decision=True)
+        with django_assert_num_queries(1):  # type: ignore[operator]
+            assert (
+                len(DecisionNoteSerializer(decision_notes_queryset(project.pk), many=True).data)
+                == 3
+            )

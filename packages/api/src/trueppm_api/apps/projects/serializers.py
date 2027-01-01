@@ -5799,6 +5799,11 @@ EFFECTIVE_START_FLOOR_HELP = (
 )
 
 
+#: Context key a view sets when it sends the assignee a reschedule notice itself after
+#: saving, so an applied commitment slip does not announce the same start move twice.
+RESCHEDULE_NOTICE_FOLLOWS = "reschedule_notice_follows"
+
+
 class TaskSerializer(serializers.ModelSerializer[Task]):
     assignee = _TaskAssigneeField(
         queryset=get_user_model()._default_manager.all(), required=False, allow_null=True
@@ -9093,7 +9098,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         # not reach ``super().update()``. Applied after the save so the assignment rides
         # the task write's transaction, CPM re-trigger, and board broadcast (ADR-0774).
         owners = validated_data.pop("owners", None)
-        self._guard_commitment_slip(instance, validated_data)
+        applied_slip = self._guard_commitment_slip(instance, validated_data)
 
         self._apply_project_start_shift(instance, validated_data)
         self._apply_date_gated_start_transition(instance, validated_data)
@@ -9123,6 +9128,16 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
                 owners,
                 actor=self._request_user(),
                 broadcast=self._owners_broadcast_enabled(),
+            )
+        if applied_slip is not None:
+            from trueppm_api.apps.projects.commitment_risk import notify_commitment_slip_assignee
+
+            # After the save, so a write that also reassigns the task tells the new
+            # assignee. Callers that say nothing get the notice: a silent write path is
+            # the failure to avoid, and only the PATCH view sends its own.
+            notify_commitment_slip_assignee(
+                applied_slip,
+                start_notice_follows=bool(self.context.get(RESCHEDULE_NOTICE_FOLLOWS)),
             )
         return updated
 
@@ -9216,21 +9231,22 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         """
         return not self.context.get("suppress_owner_broadcast", False)
 
-    def _guard_commitment_slip(self, instance: Task, validated_data: dict[str, Any]) -> None:
+    def _guard_commitment_slip(self, instance: Task, validated_data: dict[str, Any]) -> Any | None:
         """Run the ADR-1485 D1 commitment-slip guard before any part of this write.
 
         Every task date write that goes through this serializer (REST PATCH/PUT,
         the bulk edit, the sync push, token and agent writes on those routes) meets
         the guard here, after ``planned_finish`` has been resolved into
         ``duration``. Runs before any helper mutates ``instance`` so a deferred slip
-        (``CommitmentSlipDeferred``) leaves the task untouched.
+        (``CommitmentSlipDeferred``) leaves the task untouched. Returns the row of a
+        slip the caller's own authority applied, else ``None``.
         """
         from trueppm_api.apps.projects.services import guard_commitment_slip
 
         reason = validated_data.pop("slip_reason", "") or ""
         if self.context.get("commitment_slip_accepted"):
             # ``_apply_accepted_slip`` replaying a decided slip: this IS the acceptance.
-            return
+            return None
         new_start = validated_data.get("planned_start")
         new_duration = validated_data.get("duration")
         if "planned_start" in validated_data and new_start == instance.planned_start:
@@ -9238,8 +9254,8 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
         if "duration" in validated_data and new_duration == instance.duration:
             new_duration = None
         if new_start is None and new_duration is None:
-            return
-        guard_commitment_slip(
+            return None
+        return guard_commitment_slip(
             instance,
             new_start=new_start,
             new_duration=new_duration,
@@ -17199,6 +17215,14 @@ class _DecisionTaskContextSerializer(serializers.Serializer[Any]):
 
     id = serializers.UUIDField(source="task_id", read_only=True)
     name = serializers.CharField(source="task.name", read_only=True)
+    qualified_id = serializers.SerializerMethodField(
+        help_text="Citable reference (``PLAT-T-10``) that ``GET /resolve/`` accepts back."
+    )
+
+    def get_qualified_id(self, obj: TaskNote) -> str:
+        return format_qualified_ref(
+            obj.task.project.code, format_short_id_display(obj.task.short_id, "T")
+        )
 
 
 @extend_schema_serializer(component_name="DecisionSprintContext")

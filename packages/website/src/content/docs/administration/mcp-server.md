@@ -544,6 +544,12 @@ instead of an `mcp:read` one. That is the same trust model as a person copying a
 task list into a chat window, and no server-side switch reaches it: the credential
 carries their own authority, so restraining it would mean restraining them.
 
+It covers **project** data, so it cannot cover time that belongs to no project. From
+0.5 a person's own agent will be able to read the hours they logged as paid time off,
+admin or training (never the notes). The workspace switch, pausing the agent, and
+turning off **Read** on its [Resources area](/features/agent-oversight/) are what
+stop that.
+
 What the control does guarantee is that a credential minted *as an agent* is
 bound, always, by whichever scope objects. Treat it as the answer to "may an agent
 be pointed at this team's data," not as a data-loss-prevention boundary.
