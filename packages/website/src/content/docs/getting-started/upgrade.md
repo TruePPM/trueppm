@@ -859,6 +859,18 @@ until the whole of `projects.0128` commits, not just for its own index build:
 build is the one that scales with project size, like the task-table builds
 above. The others are sized by their own row counts.
 
+`access.0018`, `integrations.0011` and `timetracking.0004` add the same column and its
+indexes to the membership, task-link and time-entry tables, with the same locks.
+`sync.0004` then fills the column with one `UPDATE` per table, in one transaction. It
+rewrites every row of fifteen tables, among them `projects_task`, `projects_dependency`,
+`projects_project`, task links and time entries. Until it commits, other writes wait.
+A rewritten table can grow to about twice its size until autovacuum catches up, so check
+free disk space first. An interrupted run rolls back and starts again from the beginning.
+
+An upgrade from 0.3 straight to the stable 0.4.0 runs all of these inside the larger
+`..._release_0_4` squashed migrations, so each app's locks last until its whole squash
+commits.
+
 The build time grows with the number of task rows, so on a large install,
 task writes (and, for the constraint, reads) pause for that long on each step.
 Writes from an old pod during a rolling deploy also wait on the lock. We have
