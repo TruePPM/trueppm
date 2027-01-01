@@ -52,6 +52,7 @@ from django.urls import reverse
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 
+from trueppm_api.apps.projects.models import format_qualified_task_ref
 from trueppm_api.apps.projects.program_access import program_of
 
 if TYPE_CHECKING:
@@ -231,8 +232,17 @@ def _project_ref(task: Any) -> dict[str, Any]:
     project = task.project
     program = program_of(project)  # nullable; survives a program deleted mid-request
     return {
-        "project": {"id": str(project.pk), "name": project.name},
+        "project": {"id": str(project.pk), "name": project.name, "code": project.code},
         "program": ({"id": str(program.pk), "name": program.name} if program is not None else None),
+    }
+
+
+def _task_ref(row: Any) -> dict[str, Any]:
+    """The owning task, cited as ``PLAT-T-10`` (``task.project`` is already loaded)."""
+    return {
+        "id": str(row.task_id),
+        "qualified_id": format_qualified_task_ref(row.task),
+        "name": row.task.name,
     }
 
 
@@ -263,7 +273,7 @@ def _file_item(row: Any) -> dict[str, Any]:
         "status": None,
         "preview_type": None,
         "labels": [],
-        "task": {"id": str(row.task_id), "name": row.task.name},
+        "task": _task_ref(row),
         **_project_ref(row.task),
         "added_by": (
             {"id": str(uploaded_by.pk), "display_name": _display_name(uploaded_by)}
@@ -287,7 +297,7 @@ def _link_item(row: Any) -> dict[str, Any]:
         "status": row.status,
         "preview_type": row.preview_type or None,
         "labels": list(row.labels or []),
-        "task": {"id": str(row.task_id), "name": row.task.name},
+        "task": _task_ref(row),
         **_project_ref(row.task),
         # TaskLink has no uploader column — accountability is deferred to the
         # Enterprise audit trail (unlike TaskAttachment.uploaded_by).
@@ -418,6 +428,9 @@ class AssetTaskRefSerializer(serializers.Serializer[Any]):
 
     id = serializers.CharField()
     name = serializers.CharField()
+    qualified_id = serializers.CharField(
+        required=False, help_text="Project-qualified task reference, such as PLAT-T-10."
+    )
 
 
 class AssetUserSerializer(serializers.Serializer[Any]):
@@ -432,6 +445,11 @@ class AssetProjectRefSerializer(serializers.Serializer[Any]):
 
     id = serializers.CharField()
     name = serializers.CharField()
+    code = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text="The project key, such as PLAT. Blank when the project has none.",
+    )
 
 
 class AssetProgramRefSerializer(serializers.Serializer[Any]):

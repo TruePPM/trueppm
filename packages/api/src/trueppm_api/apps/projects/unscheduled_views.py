@@ -92,6 +92,11 @@ class UnscheduledProvenanceSerializer(serializers.Serializer[dict[str, Any]]):
 
 class UnscheduledSerializer(serializers.Serializer[dict[str, Any]]):
     counts = UnscheduledCountsSerializer()
+    qualified_ids = serializers.DictField(
+        child=serializers.CharField(),
+        required=False,
+        help_text="Task id to PLAT-T-10 reference, for this project's tasks listed here.",
+    )
     placeable = PlaceableTaskSerializer(many=True)
     unlinked_ids = serializers.ListField(child=serializers.UUIDField())
     successor_only_ids = serializers.ListField(

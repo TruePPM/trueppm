@@ -1534,6 +1534,8 @@ async def _list_program_status_updates(client: TruePPMClient, program_id: str) -
         }
         if not accessible:
             return out
+        if project.get("code"):
+            out["project_key"] = project["code"]
         update = project.get("latest_update")
         if not isinstance(update, Mapping):
             return {**out, "latest_update": None}

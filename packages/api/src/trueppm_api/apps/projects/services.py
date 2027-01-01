@@ -1054,13 +1054,15 @@ def velocity_summary_unfiltered(project_id: str | uuid.UUID) -> dict[str, Any]:
     # recently-closed Sprint 0 still appears in the chart (marked), rather than
     # vanishing. Statistics below are computed over the eligible subset only.
     closed = list(
-        Sprint.objects.filter(
+        Sprint.objects.select_related("project")
+        .filter(
             project_id=project_id,
             state=SprintState.COMPLETED,
             is_deleted=False,
             # ``id`` breaks ties, so the eight-sprint cut and the stamped list
             # do not follow physical row order (#5329).
-        ).order_by("-closed_at", "id")[:8]
+        )
+        .order_by("-closed_at", "id")[:8]
     )
 
     eligible = [s for s in closed if not s.exclude_from_velocity]
@@ -1185,6 +1187,8 @@ def _velocity_sprint_entries(closed: list[Any]) -> list[dict[str, Any]]:
     and carries none itself, so the trend the team reads matches the velocity the
     stats report.
     """
+    from trueppm_api.apps.projects.models import format_qualified_ref, format_short_id_display
+
     entries: list[dict[str, Any]] = []
     prev_eligible: Sprint | None = None
     for s in reversed(closed):
@@ -1192,6 +1196,9 @@ def _velocity_sprint_entries(closed: list[Any]) -> list[dict[str, Any]]:
         entries.append(
             {
                 "id": str(s.pk),
+                "qualified_id": format_qualified_ref(
+                    s.project.code, format_short_id_display(s.short_id, "SP")
+                ),
                 "name": s.name,
                 "start_date": s.start_date.isoformat(),
                 "finish_date": s.finish_date.isoformat(),

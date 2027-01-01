@@ -14512,9 +14512,14 @@ class TaskClassificationStateView(McpReadableViewMixin, APIView):
                     "max": str(exc.cap),
                 }
             ) from exc
-        return Response(
-            stamp_answer(state, engine_inputs={"state": state, "query": dataclasses.asdict(spec)})
+        body = stamp_answer(
+            state, engine_inputs={"state": state, "query": dataclasses.asdict(spec)}
         )
+        # After the stamp: a citation label is not an input of the answer it hashes.
+        body["qualified_id"] = format_qualified_ref(
+            project.code, format_short_id_display(task.short_id, "T")
+        )
+        return Response(body)
 
 
 def _lock_bulk_targets(
