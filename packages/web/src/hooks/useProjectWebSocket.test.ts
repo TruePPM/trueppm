@@ -3277,6 +3277,16 @@ describe('useProjectWebSocket — recalculating badge lifecycle (#1976)', () => 
     expect(useSchedulerStore.getState().isRecalculating).toBe(true);
   });
 
+  // Everything a finished simulation moves: the date, the bands that read it, the cost.
+  const forecastKeys = (projectId: string) => [
+    ['monte-carlo-latest', projectId],
+    ['monte-carlo-history', projectId],
+    ['shellStats', projectId],
+    ['projectsHealthSummary'],
+    ['project-cost', projectId],
+    ['program-rollup'],
+  ];
+
   it('refetches the forecast when a simulation nobody here started completes (#5650)', () => {
     renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
     const spy = vi.spyOn(qc, 'invalidateQueries');
@@ -3287,8 +3297,9 @@ describe('useProjectWebSocket — recalculating badge lifecycle (#1976)', () => 
     });
     expect(spy).not.toHaveBeenCalledWith({ queryKey: ['monte-carlo-latest', 'proj-1'] });
     dispatch('task_run_completed', { task_run_id: 'mc-1', result_summary: null });
-    expect(spy).toHaveBeenCalledWith({ queryKey: ['monte-carlo-latest', 'proj-1'] });
-    expect(spy).toHaveBeenCalledWith({ queryKey: ['monte-carlo-history', 'proj-1'] });
+    for (const queryKey of forecastKeys('proj-1')) {
+      expect(spy).toHaveBeenCalledWith({ queryKey });
+    }
   });
 
   it('refetches the forecast for a simulation that started before the socket connected', () => {
@@ -3305,8 +3316,8 @@ describe('useProjectWebSocket — recalculating badge lifecycle (#1976)', () => 
       task_name: 'scheduling.monte_carlo',
       result_summary: null,
     });
-    for (const key of ['monte-carlo-latest', 'monte-carlo-history', 'shellStats']) {
-      expect(spy).toHaveBeenCalledWith({ queryKey: [key, 'proj-1'] });
+    for (const queryKey of forecastKeys('proj-1')) {
+      expect(spy).toHaveBeenCalledWith({ queryKey });
     }
   });
 

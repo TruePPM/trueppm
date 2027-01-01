@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import { apiClient } from '@/api/client';
 import { MonteCarloNotStoredError } from '@/lib/monteCarloRun';
-import { invalidateCost } from '../lib/invalidateCost';
+import { invalidateForecast } from '../lib/invalidateForecast';
 
 interface RunOptions {
   n_simulations?: number;
@@ -101,16 +101,6 @@ export function useRunMonteCarlo(projectId: string | undefined) {
       }
       throw new Error('The simulation is taking longer than expected. Try again shortly.');
     },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['monte-carlo-latest', projectId] });
-      void qc.invalidateQueries({ queryKey: ['monte-carlo-history', projectId] });
-      // The band reads this run's P80. Left alone, the badge keeps saying there is no
-      // forecast until some other write happens to refresh it.
-      void qc.invalidateQueries({ queryKey: ['shellStats', projectId] });
-      void qc.invalidateQueries({ queryKey: ['projectsHealthSummary'] });
-      // The same run prices the P50 and P80 cost, which the Overview shows beside the P80
-      // date. Refreshing only the date would pair it with the previous run's cost.
-      invalidateCost(qc, projectId);
-    },
+    onSuccess: () => invalidateForecast(qc, projectId),
   });
 }

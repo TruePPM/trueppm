@@ -153,6 +153,7 @@ import {
   type WsHandlerTable,
 } from './wsHandlerRegistry';
 import { invalidateCost } from '../lib/invalidateCost';
+import { invalidateForecast } from '../lib/invalidateForecast';
 
 interface WsEnvelope {
   event_type: string;
@@ -497,9 +498,7 @@ function registerTaskRunHandlers(on: OnFn, deps: WsHandlerDeps): void {
     // task too, for a run that began before this socket connected: the first forecast of
     // a new project is queued while the client is still navigating to it.
     if ((completedName ?? payload.task_name) === 'scheduling.monte_carlo') {
-      for (const key of ['monte-carlo-latest', 'monte-carlo-history', 'shellStats']) {
-        void queryClient.invalidateQueries({ queryKey: [key, projectIdRef.current] });
-      }
+      invalidateForecast(queryClient, projectIdRef.current);
     }
     // cpm_complete is still also broadcast for compatibility; this handles the task_run path.
     if (wasScheduling) {
