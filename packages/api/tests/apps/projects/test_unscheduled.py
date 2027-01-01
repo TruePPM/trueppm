@@ -28,7 +28,7 @@ from trueppm_api.apps.projects.models import (
 from trueppm_api.apps.resources.models import Resource, TaskResource
 from trueppm_api.apps.scheduling.models import ScheduleRequest, ScheduleRequestStatus
 from trueppm_api.apps.scheduling.tasks import recalculate_schedule
-from trueppm_api.apps.webhooks.models import Webhook
+from trueppm_api.apps.webhooks.models import Webhook, WebhookDelivery
 
 User = get_user_model()
 START = date(2027, 1, 4)  # Monday
@@ -582,7 +582,7 @@ def test_links_are_added_and_taken_back_as_one_request_each(
     with (
         patch("trueppm_api.apps.projects.views._enqueue_recalculate") as enqueue,
         patch("trueppm_api.apps.sync.broadcast.broadcast_board_event") as broadcast,
-        patch("trueppm_api.apps.projects.views._dispatch_webhooks") as dispatch,
+        patch("trueppm_api.apps.webhooks.dispatch._enqueue_deliveries"),
         django_capture_on_commit_callbacks(execute=True),
     ):
         undone = _bulk_links(admin, project, deleted=ids)
@@ -593,9 +593,8 @@ def test_links_are_added_and_taken_back_as_one_request_each(
     # One board event for the links of the batch, and one webhook for each.
     events = [c.args[1] for c in broadcast.call_args_list]
     assert events == ["tasks_bulk_mutated", "tasks_restructured"]
-    assert [c.args for c in dispatch.call_args_list] == [
-        (str(project.pk), "dependency.deleted", {"id": pk}) for pk in ids
-    ]
+    sent = WebhookDelivery.objects.filter(event_type="dependency.deleted")
+    assert sorted(d.payload["id"] for d in sent) == sorted(ids)
 
 
 def test_link_deletes_keep_to_the_project_and_the_role(project: Project, admin: APIClient) -> None:

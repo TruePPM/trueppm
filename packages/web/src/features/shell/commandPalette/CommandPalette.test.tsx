@@ -51,6 +51,9 @@ const MOCK_ITEMS: CommandItem[] = [
 // Mutable so a test can swap in a large task/person set to exercise the caps.
 let mockItems: CommandItem[] = MOCK_ITEMS;
 vi.mock('./useCommandItems', () => ({ useCommandItems: () => mockItems }));
+// `undefined` is the unsettled find-by-key lookup (#3888).
+let mockRefLookup: null | undefined = null;
+vi.mock('@/hooks/usePaletteRefLookup', () => ({ usePaletteRefLookup: () => mockRefLookup }));
 // The no-match fallback (#4504) reads the router + projects list; stub it with a
 // mutable list. Query-gating lives in the real hook, so mirror it here.
 let mockCrossViews: CommandItem[] = [];
@@ -97,6 +100,7 @@ afterEach(() => {
   mockItems = MOCK_ITEMS;
   mockCrossViews = [];
   mockOnline = true;
+  mockRefLookup = null;
 });
 
 describe('CommandPalette', () => {
@@ -132,6 +136,48 @@ describe('CommandPalette', () => {
     render(<CommandPalette />);
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'zzzz' } });
     expect(screen.getByText(/No matches/)).toBeInTheDocument();
+  });
+
+  // #3888: one object, one row.
+  it('folds the other rows for a resolved object into its reference row', () => {
+    const run = vi.fn();
+    mockItems = [
+      { id: 'ref:task:t1', label: 'PLAT-T-10', group: 'reference', tag: 'Task', run },
+      {
+        id: 'task:t1',
+        label: 'Wire OAuth',
+        group: 'task',
+        tag: 'Task',
+        keywords: 'PLAT-T-10',
+        run,
+      },
+      {
+        id: 'omni:story:t1',
+        label: 'Wire OAuth',
+        group: 'story',
+        tag: 'Story',
+        keywords: 'PLAT-T-10',
+        run,
+      },
+    ];
+    open();
+    render(<CommandPalette />);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'PLAT-T-10' } });
+    const rows = screen.getAllByRole('option');
+    expect(rows).toHaveLength(1);
+    // The title stays on screen.
+    expect(rows[0]).toHaveTextContent('PLAT-T-10');
+    expect(rows[0]).toHaveTextContent('Wire OAuth');
+  });
+
+  it('says it is looking up a reference instead of claiming no match (#3888)', () => {
+    mockRefLookup = undefined;
+    mockItems = [];
+    open();
+    render(<CommandPalette />);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: ' plat-t-10 ' } });
+    expect(screen.getByText('Looking up “plat-t-10”…')).toBeInTheDocument();
+    expect(screen.queryByText(/No matches/)).not.toBeInTheDocument();
   });
 
   it('keeps options out of the tab order so Tab/Escape stay on the combobox (#2203)', () => {

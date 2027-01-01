@@ -24,7 +24,7 @@ const REF_LOOKUP_DEBOUNCE_MS = 200;
  *
  * @param query - The raw palette query; sent untouched (the web never parses a ref).
  * @param enabled - Whether the palette is open.
- * @returns The resolution, `null` for no match, or `undefined` while idle/loading.
+ * @returns The resolution, `null` for no match or a failed lookup, or `undefined` while idle/loading.
  */
 export function usePaletteRefLookup(
   query: string,
@@ -40,7 +40,7 @@ export function usePaletteRefLookup(
   // Only the settled query counts, so a stale answer for an earlier keystroke is
   // never shown against what the user has since typed.
   const active = enabled && debounced === trimmed && looksLikeRef(debounced);
-  const { data } = useQuery({
+  const { data, isError, fetchStatus } = useQuery({
     queryKey: ['resolve', 'palette', debounced],
     queryFn: async (): Promise<ResolveResponse | null> => {
       try {
@@ -58,5 +58,7 @@ export function usePaletteRefLookup(
     staleTime: 60_000,
     retry: false,
   });
-  return active ? data : undefined;
+  if (!active) return undefined;
+  // A failed or offline lookup is settled too, so the palette never waits forever.
+  return isError || fetchStatus === 'paused' ? (data ?? null) : data;
 }

@@ -27,6 +27,7 @@ const FORECAST_DEFINITION =
 const ACTIVE_SPRINT = {
   id: SPRINT_ID,
   name: 'Sprint 12',
+  qualified_id: 'SP-12',
   project_id: PROJECT_ID,
   project_name: 'Design App',
   finish_date: '2026-06-01',

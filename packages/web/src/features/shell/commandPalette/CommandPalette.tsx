@@ -18,6 +18,8 @@ import { useProjectId } from '@/hooks/useProjectId';
 import { useProgramId } from '@/hooks/useProgramId';
 import { useCommandPaletteStore } from '@/stores/commandPaletteStore';
 import { QuickLogTime } from '@/features/timeentry/QuickLogTime';
+import { usePaletteRefLookup } from '@/hooks/usePaletteRefLookup';
+import { looksLikeRef } from './refSearch';
 import { filterCommandItems, type CommandItem } from './commandItems';
 import { promoteTopMatches } from './searchRanking';
 import { useCrossProjectViewItems } from './useCrossProjectViewItems';
@@ -187,6 +189,23 @@ function withinResultCaps(
  * actually survived its cap suppresses the omni row — a task truncated out of the
  * project tier must still be reachable through the global one.
  */
+/**
+ * Drop the other rows that open the object a resolved reference (#3888) already
+ * names, so each object has one row. The reference row takes the dropped row's
+ * name as its detail, which keeps the title on screen.
+ */
+function foldIntoRefRow(items: CommandItem[]): CommandItem[] {
+  const ref = items.find((i) => i.group === 'reference');
+  if (!ref) return items;
+  const [, type, id] = ref.id.split(':');
+  const sameObject = new RegExp(`^(?:${type}|jump:${type}|omni:[a-z]+):${id}$`);
+  const twins = items.filter((i) => sameObject.test(i.id));
+  if (twins.length === 0) return items;
+  return items
+    .filter((i) => !twins.includes(i))
+    .map((i) => (i === ref ? { ...i, detail: i.detail ?? twins[0].label } : i));
+}
+
 function applyResultCaps(
   items: CommandItem[],
   query: string,
@@ -195,7 +214,7 @@ function applyResultCaps(
   const counts = new Map<CommandItem['group'], number>();
   const shown = new Set<string>();
   const truncatedGroups = new Set<CommandItem['group']>();
-  const kept = items.filter((item) => {
+  const kept = foldIntoRefRow(items).filter((item) => {
     // `omni:task:<uuid>` duplicates the project tier's `task:<uuid>`. Project
     // groups precede the omni groups, so `shown` is complete by the time it is read.
     if (item.id.startsWith('omni:task:') && shown.has(item.id.slice('omni:'.length))) {
@@ -379,14 +398,24 @@ function PaletteResultsBody({
   truncatedGroups,
   sprintTaskTotal,
   fallback,
+  lookingUp,
 }: {
   items: CommandItem[];
   query: string;
+  /** True while a key or `PLAT-T-10` reference is still being resolved (#3888). */
+  lookingUp: boolean;
   /** True when `items` are the cross-project view fallback, not direct matches. */
   fallback: boolean;
   activeItem: CommandItem | undefined;
   onHover: (item: CommandItem) => void;
 } & TruncationCues) {
+  if (items.length === 0 && lookingUp) {
+    return (
+      <p className="px-4 py-6 text-center text-sm text-neutral-text-secondary">
+        Looking up “{query.trim()}”…
+      </p>
+    );
+  }
   if (items.length === 0) {
     return (
       <p className="px-4 py-6 text-center text-sm text-neutral-text-secondary">
@@ -468,6 +497,10 @@ export function CommandPalette() {
     currentProjectId ? 'project' : currentProgramId ? 'program' : null,
   );
 
+  // Same cache entry as the reference row's lookup; `undefined` means unsettled,
+  // so "No matches" is not claimed before the server has answered (#3888).
+  const lookingUp = usePaletteRefLookup(query, open) === undefined && open && looksLikeRef(query);
+
   const crossProjectViews = useCrossProjectViewItems(open, query);
   const directMatches = useMemo(
     () => promoteTopMatches(filterCommandItems(allItems, query), query),
@@ -503,7 +536,7 @@ export function CommandPalette() {
   const [resultsAnnouncement, setResultsAnnouncement] = useState('');
   useEffect(() => {
     const q = query.trim();
-    if (!open || !q) {
+    if (!open || !q || (lookingUp && items.length === 0)) {
       setResultsAnnouncement('');
       return undefined;
     }
@@ -517,7 +550,7 @@ export function CommandPalette() {
       );
     }, 300);
     return () => window.clearTimeout(id);
-  }, [open, query, items.length, fallback]);
+  }, [open, query, items.length, fallback, lookingUp]);
 
   // Reset query + selection each time the palette opens, and focus the input.
   useEffect(() => {
@@ -686,6 +719,7 @@ export function CommandPalette() {
                 items={items}
                 query={query}
                 fallback={fallback}
+                lookingUp={lookingUp}
                 activeItem={activeItem}
                 onHover={(item) => setActiveIndex(items.indexOf(item))}
                 truncatedGroups={truncatedGroups}

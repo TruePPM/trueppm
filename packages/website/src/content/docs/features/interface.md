@@ -186,7 +186,9 @@ Enter opens it, wherever you are. A reference is resolved on the server, so a ke
 that was renamed still finds the same item and the row shows its current form. The
 lookup covers only projects you are a member of (for a program key, programs you are
 a member of); a reference outside them reads "No matches", the same as one that does
-not exist. Until then, open the project and search its tasks by name.
+not exist. An item found this way is listed once, with its name under the reference,
+and the palette reads "Looking up" until the server answers. Until then, open the
+project and search its tasks by name.
 :::
 
 :::note[Ships in 0.5]

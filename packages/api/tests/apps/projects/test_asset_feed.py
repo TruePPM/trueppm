@@ -166,7 +166,7 @@ def test_project_assets_returns_both_a_file_and_a_link(
     assert file_row["labels"] == []
     assert file_row["provider"] is None
     assert file_row["added_by"]["display_name"]  # uploader captured
-    assert file_row["task"] == {"id": str(task.pk), "name": "Foundation"}
+    assert file_row["task"] == {"id": str(task.pk), "qualified_id": "T-1", "name": "Foundation"}
 
     link_row = next(r for r in results if r["kind"] == "link")
     assert link_row["title"] == "PR 7"
@@ -406,7 +406,7 @@ def test_workspace_feed_aggregates_across_readable_projects_in_different_program
     # Cross-project context: each row carries its own project + program so a
     # workspace-spanning list is unambiguous (ADR-0428 / #1980 consumer).
     by_id = {r["id"]: r for r in rows}
-    assert by_id[str(link_1.pk)]["project"] == {"id": str(proj_1.pk), "name": "One"}
+    assert by_id[str(link_1.pk)]["project"] == {"id": str(proj_1.pk), "name": "One", "code": ""}
     assert by_id[str(link_1.pk)]["program"] == {"id": str(prog_1.pk), "name": "P1"}
     assert by_id[str(file_2.pk)]["project"] == {"id": str(proj_2.pk), "name": "Two"}
     assert by_id[str(file_2.pk)]["program"] == {"id": str(prog_2.pk), "name": "P2"}
@@ -425,7 +425,7 @@ def test_workspace_asset_program_is_null_when_project_has_no_program(
     _make_link(task, url="https://github.com/x/y/pull/1", when=_at(1))
 
     row = _client(user).get(WORKSPACE_URL).data["results"][0]
-    assert row["project"] == {"id": str(proj.pk), "name": "Standalone"}
+    assert row["project"] == {"id": str(proj.pk), "name": "Standalone", "code": ""}
     assert row["program"] is None
 
 

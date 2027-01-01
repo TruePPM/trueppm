@@ -192,6 +192,7 @@ class TestDrivingChain:
         a = next(n for n in data["nodes"] if n["name"] == "A")
         assert a["sprint"] == {
             "id": str(sprint.pk),
+            "qualified_id": f"SP-{int(sprint.short_id, 16)}",
             "name": "S1",
             "finish_date": "2026-03-13",
         }
