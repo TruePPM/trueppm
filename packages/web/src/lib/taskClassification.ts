@@ -50,7 +50,19 @@ const GOVERNANCE_LABEL: Record<GovernanceClass, string> = {
 export function governanceChoices(
   ...current: ReadonlyArray<string | null | undefined>
 ): readonly GovernanceClass[] {
-  return GOVERNANCE_CLASSES.filter((g) => g !== 'hybrid' || current.includes('hybrid'));
+  // A stored Hybrid is listed first, as the current value.
+  return current.includes('hybrid') ? ['hybrid', 'flow', 'gated'] : ['flow', 'gated'];
+}
+
+/** "4 Flow · 2 Hybrid", most common first. Empty when nothing was counted. */
+export function governanceCountsText(
+  counts: Record<GovernanceClass, number>,
+  separator = ' · ',
+): string {
+  return GOVERNANCE_CLASSES.filter((g) => counts[g] > 0)
+    .sort((a, b) => counts[b] - counts[a])
+    .map((g) => `${counts[g]} ${GOVERNANCE_LABEL[g]}`)
+    .join(separator);
 }
 
 /** A stored `governance_class` in words. */
@@ -80,7 +92,9 @@ export function modeCountsText(counts: Record<WorkMode, number>): string {
 }
 
 export const GOVERNANCE_HELP =
-  "Governance is a label naming which overlay governs this work. It doesn't block anything.";
+  'Governance is a label that says which way of working this follows. It blocks nothing and changes no dates.';
+
+export const HYBRID_NOT_OFFERED = 'Hybrid is no longer offered. Pick another to replace it.';
 
 export const DELIVERY_MODE_DOC =
   'features/task-classification/#delivery-mode--how-the-work-executes-and-rolls-up';

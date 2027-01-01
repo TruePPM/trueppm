@@ -254,6 +254,26 @@ def test_two_matching_assignments_or_labels_are_one_row(world: World) -> None:
     ]
 
 
+def test_governance_class_finds_every_hybrid_task(world: World) -> None:
+    """C.6: a PM finds the Hybrid rows, relabels them, and the filter then finds none."""
+    Task.objects.filter(pk__in=[world.late.pk]).update(governance_class="hybrid")
+    viewer = _client(world.viewer)
+    assert world.names(viewer, governance_class="hybrid") == [world.late.name]
+    assert len(world.rows(viewer, governance_class="flow,hybrid")) == len(world.rows(viewer))
+    ids = viewer.get(
+        URL, {"project": str(world.project.pk), "governance_class": "hybrid", "ids_only": "1"}
+    ).json()
+    assert ids == {"count": 1, "ids": [str(world.late.pk)]}
+    # Composes with the other keys, and stays membership-scoped.
+    assert world.names(viewer, governance_class="hybrid", status="COMPLETE") == []
+    outsider = _client(world.outsider).get(
+        URL, {"project": str(world.project.pk), "governance_class": "hybrid"}
+    )
+    assert outsider.json()["results"] == []
+    Task.objects.filter(pk=world.late.pk).update(governance_class="flow")
+    assert world.names(viewer, governance_class="hybrid") == []
+
+
 def test_status_takes_one_or_many(world: World) -> None:
     client = _client(world.viewer)
     assert world.names(client, status="COMPLETE") == ["Foundation survey"]
@@ -334,6 +354,8 @@ BAD_VALUES = [
     ("label", "red"),
     ("labels", "red"),
     ("due", "tomorrow"),
+    ("governance_class", "Hybrid"),
+    ("governance_class", "flow,nope"),
     ("sprint", "active"),
     ("epic", "none"),
     ("critical", "0"),
@@ -381,6 +403,7 @@ def _matching_params(world: World) -> dict[str, str]:
         "owner": str(world.member_res.pk),
         "status": "IN_PROGRESS",
         "label": str(world.red.pk),
+        "governance_class": "flow",
         "due": "overdue",
         "sprint": str(world.sprint.pk),
         "epic": str(world.epic.pk),

@@ -4,6 +4,7 @@ import {
   fieldLabel,
   humanizeField,
   changeVerb,
+  formatDiffValue,
   summaryVerb,
   isEmptyChange,
 } from './activityFormat';
@@ -47,6 +48,9 @@ describe('activityFormat', () => {
       // through to the raw key would render "parent_governance_inherited" in the
       // Activity tab, which is the bug's "no legible record" in a second form.
       expect(fieldLabel('parent_governance_inherited')).toBe('Governance source');
+    });
+    it('shows a stored Hybrid as Hybrid in history (#5688)', () => {
+      expect(formatDiffValue('governance_class', 'hybrid')).toBe('Hybrid');
     });
   });
 

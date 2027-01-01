@@ -90,6 +90,7 @@ from trueppm_api.apps.projects.models import (
     API_READ_TOKEN_MAX_EXPIRY_DAYS,
     API_TOKEN_SCOPES,
     CPM_OUTPUT_HELP,
+    GOVERNANCE_CLASS_HELP,
     MCP_READ_TOKEN_MAX_EXPIRY_DAYS,
     PROJECT_CUSTOM_FIELD_MAX,
     RESERVED_SCRUM_CEREMONY_NAMES,
@@ -6319,6 +6320,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
 
     class Meta:
         model = Task
+        extra_kwargs = {"governance_class": {"help_text": GOVERNANCE_CLASS_HELP}}
         fields = [
             "id",
             "server_version",
@@ -10295,7 +10297,11 @@ class TaskClassificationSerializer(serializers.Serializer[Any]):
         help_text="Include everything beneath the task, not only the task itself.",
     )
     governance_class = serializers.ChoiceField(
-        choices=GovernanceClass.choices, required=False, allow_null=True, default=None
+        choices=GovernanceClass.choices,
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text=GOVERNANCE_CLASS_HELP,
     )
     delivery_mode = serializers.ChoiceField(
         choices=DeliveryMode.choices, required=False, allow_null=True, default=None
@@ -10484,7 +10490,7 @@ class TaskClassificationStateSerializer(serializers.Serializer[Any]):
     delivery_mode = serializers.ChoiceField(choices=DeliveryMode.choices)
     governance_class = serializers.ChoiceField(
         choices=GovernanceClass.choices,
-        help_text="Advisory: a label naming which overlay governs the work. Nothing enforces it.",
+        help_text=GOVERNANCE_CLASS_HELP,
     )
     default_delivery_mode = serializers.ChoiceField(choices=DeliveryMode.choices)
     default_governance_class = serializers.ChoiceField(choices=GovernanceClass.choices)
@@ -10497,6 +10503,9 @@ class TaskClassificationStateSerializer(serializers.Serializer[Any]):
     )
     mode_counts = TaskModeCountsSerializer(
         help_text="The tasks inside this row, by mode. Phases are not counted. All zero on a task."
+    )
+    governance_counts = TaskGovernanceOptionCountsSerializer(
+        help_text="The same tasks as `mode_counts`, by the governance label each holds now."
     )
     milestones_not_counted = serializers.IntegerField()
     delivery_mode_changed_by = serializers.CharField(allow_null=True)
@@ -18445,6 +18454,7 @@ class TaskScheduleRowSerializer(serializers.ModelSerializer[Task]):
             "assignee": {"read_only": True},
             "blocked_by": {"read_only": True},
             "on_behalf_of": {"read_only": True},
+            "governance_class": {"help_text": GOVERNANCE_CLASS_HELP},
         }
 
     def _full(self) -> TaskSerializer:

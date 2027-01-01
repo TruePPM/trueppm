@@ -35,6 +35,7 @@ from rest_framework.request import Request
 
 from trueppm_api.apps.projects.models import (
     Dependency,
+    GovernanceClass,
     Project,
     Task,
     TaskLabel,
@@ -237,6 +238,19 @@ def _by_status(qs: QuerySet[Task], params: Any, request: Request) -> QuerySet[Ta
     return qs.filter(status__in=statuses)
 
 
+def _by_governance_class(qs: QuerySet[Task], params: Any, request: Request) -> QuerySet[Task]:
+    """``governance_class``: the stored label (ADR-1794), so ``hybrid`` rows can be found."""
+    values = _multi(params, "governance_class")
+    if not values:
+        return qs
+    if not set(values) <= set(GovernanceClass.values):
+        _refuse(
+            "governance_class",
+            f"Unknown value. Valid values: {', '.join(GovernanceClass.values)}.",
+        )
+    return qs.filter(governance_class__in=values)
+
+
 def _by_label(qs: QuerySet[Task], params: Any, request: Request) -> QuerySet[Task]:
     """``label`` (alias ``labels``): the task carries any of the given live labels.
 
@@ -325,6 +339,7 @@ SHARED_FILTERS: dict[str, _Filter] = {
     "owner": _by_owner,
     "status": _by_status,
     "label": _by_label,
+    "governance_class": _by_governance_class,
     "due": _by_due,
     "sprint": _by_sprint,
     "epic": _by_epic,
@@ -404,6 +419,13 @@ SHARED_FILTER_PARAMETERS: list[OpenApiParameter] = [
         "label",
         "Comma-separated label UUIDs; returns tasks carrying ANY of them. A malformed "
         "UUID is a 400.",
+    ),
+    _parameter(
+        "governance_class",
+        "Comma-separated governance labels; returns tasks holding ANY of them. Exact and "
+        "case-sensitive, from: `flow`, `gated`, `hybrid`. An unknown value is a 400. "
+        "`hybrid` is deprecated as a value to set (use `flow` or `gated`); filter by it "
+        "to find the tasks that still hold it.",
     ),
     _parameter(
         "due",

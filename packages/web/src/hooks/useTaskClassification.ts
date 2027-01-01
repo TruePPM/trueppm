@@ -131,6 +131,7 @@ export interface TaskClassificationState {
   default_governance_class: GovernanceClass;
   rolls_up_as: RollupBasis;
   /** The tasks inside a phase, by mode. All zero on a task. */
+  governance_counts: Record<GovernanceClass, number>;
   mode_counts: Record<WorkMode, number>;
   milestones_not_counted: number;
   delivery_mode_changed_by: string | null;

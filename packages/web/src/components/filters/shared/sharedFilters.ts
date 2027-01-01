@@ -9,8 +9,9 @@
  * It also holds the capability table: which values a view cannot apply. The API has no
  * view, so "not applied here" exists only on this side.
  */
-import type { TaskStatus } from '@/types';
+import type { GovernanceClass, TaskStatus } from '@/types';
 import { STATUS_FACET_ORDER } from '@/components/filters/statusFilter';
+import { GOVERNANCE_CLASSES } from '@/lib/taskClassification';
 
 /** Canonical URL keys, in chip order. The same names are the API's query parameters. */
 export const SHARED_FILTER_KEYS = [
@@ -18,6 +19,7 @@ export const SHARED_FILTER_KEYS = [
   'owner',
   'status',
   'label',
+  'governance_class',
   'due',
   'sprint',
   'epic',
@@ -41,6 +43,8 @@ export interface SharedFilters {
   owner: string[];
   status: TaskStatus[];
   label: string[];
+  /** Governance labels, `hybrid` included: it is how the rows still holding it are found. */
+  governance: GovernanceClass[];
   overdue: boolean;
   /** Sprint UUID or `none`; null when the key is absent. */
   sprint: string | null;
@@ -60,6 +64,7 @@ export const NO_FILTERS: SharedFilters = {
   owner: [],
   status: [],
   label: [],
+  governance: [],
   overdue: false,
   sprint: null,
   epic: null,
@@ -140,6 +145,13 @@ export function parseSharedFilters(params: URLSearchParams): ParsedSharedFilters
     else refuse('label', value);
   }
 
+  const governance: GovernanceClass[] = [];
+  for (const value of tokens(params, 'governance_class')) {
+    const lower = value.toLowerCase() as GovernanceClass;
+    if (GOVERNANCE_CLASSES.includes(lower)) governance.push(lower);
+    else refuse('governance_class', value);
+  }
+
   const legacyOverdue = tokens(params, LEGACY_DUE).includes('overdue');
   let overdue = legacyOverdue;
   for (const value of tokens(params, 'due')) {
@@ -179,6 +191,7 @@ export function parseSharedFilters(params: URLSearchParams): ParsedSharedFilters
     owner: unique(owner),
     status: unique(status),
     label: unique(label),
+    governance: unique(governance),
     overdue,
     sprint,
     epic,
@@ -227,6 +240,7 @@ export function serializeSharedFilters(
   if (filters.owner.length > 0) out.owner = filters.owner.join(',');
   if (filters.status.length > 0) out.status = filters.status.join(',');
   if (filters.label.length > 0) out.label = filters.label.join(',');
+  if (filters.governance.length > 0) out.governance_class = filters.governance.join(',');
   if (filters.overdue) out.due = 'overdue';
   if (filters.sprint) out.sprint = filters.sprint;
   if (filters.epic) out.epic = filters.epic;
@@ -393,6 +407,8 @@ export function withoutEntry(
       return { ...filters, status: filters.status.filter((v) => v !== value) };
     case 'label':
       return { ...filters, label: filters.label.filter((v) => v !== value) };
+    case 'governance_class':
+      return { ...filters, governance: filters.governance.filter((v) => v !== value) };
     case 'due':
       return { ...filters, overdue: false };
     case 'sprint':

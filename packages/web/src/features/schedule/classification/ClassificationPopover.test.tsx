@@ -182,7 +182,7 @@ describe('ClassificationPopover', () => {
   it('keeps each axis to its own words', () => {
     setup();
     const mode = screen.getByRole('group', { name: 'Delivery mode' });
-    const governance = screen.getByRole('group', { name: 'Governance' });
+    const governance = screen.getByRole('group', { name: 'Governance label' });
     expect(mode.textContent).not.toMatch(/gated|flow|hybrid/i);
     expect(governance.textContent).not.toMatch(/waterfall|scrum|kanban/i);
   });

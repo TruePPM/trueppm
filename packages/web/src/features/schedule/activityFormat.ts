@@ -1,3 +1,4 @@
+import { governanceLabel } from '@/lib/taskClassification';
 import type { TaskActivityEntry } from '@/hooks/useTaskHistory';
 import { INHERIT_SOURCE, inheritedFrom } from '@/features/settings/components/provenance';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
@@ -160,6 +161,7 @@ export function formatDiffValue(field: string, val: unknown): string {
   if (typeof val === 'boolean') return val ? 'Yes' : 'No';
   const text = scalarText(val);
   if (field === 'status') return STATUS_LABELS[text] ?? text;
+  if (field === 'governance_class') return governanceLabel(text);
   if (field === 'percent_complete') {
     const n = Number(text);
     return Number.isFinite(n) ? `${Math.round(n)}%` : text;

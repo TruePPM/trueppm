@@ -20,12 +20,13 @@ const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
 const parse = (qs: string) => parseSharedFilters(new URLSearchParams(qs));
 
-const FULL = `q=beam&owner=me,${A}&status=IN_PROGRESS,REVIEW&label=${B}&due=overdue&sprint=${A}&epic=${B}&critical=1&blocked=1&leaf=1`;
+const FULL = `q=beam&owner=me,${A}&status=IN_PROGRESS,REVIEW&label=${B}&governance_class=hybrid,flow&due=overdue&sprint=${A}&epic=${B}&critical=1&blocked=1&leaf=1`;
 const FULL_FILTERS: SharedFilters = {
   q: 'beam',
   owner: ['me', A],
   status: ['IN_PROGRESS', 'REVIEW'],
   label: [B],
+  governance: ['hybrid', 'flow'],
   overdue: true,
   sprint: A,
   epic: B,
@@ -59,6 +60,7 @@ describe('parseSharedFilters', () => {
     ['q', `q=${'x'.repeat(MAX_QUERY_LENGTH + 1)}`],
     ['status', 'status=CANCELLED'],
     ['label', 'label=nope'],
+    ['governance_class', 'governance_class=nope'],
     ['due', 'due=soon'],
     ['sprint', 'sprint=nope'],
     ['epic', 'epic=nope'],

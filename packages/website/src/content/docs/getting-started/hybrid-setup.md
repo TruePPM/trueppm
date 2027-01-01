@@ -26,7 +26,7 @@ In the **Schedule** view, add phases, indent tasks under them, add milestones wi
 ## 3. Classify the work
 
 Each task has a governance class and a delivery mode, which you can set on one task or
-cascade over a subtree. `GATED` marks work governed by a gate; `FLOW` marks work managed
+cascade over a subtree. `GATED` labels work that follows phases and gates; `FLOW` marks work managed
 by flow. The governance class is a label: it blocks nothing. See [Task classification](/features/task-classification/).
 
 ## 4. The agile work inside

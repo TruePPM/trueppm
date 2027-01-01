@@ -510,11 +510,14 @@ describe('buildReviewLines (S14)', () => {
 
   it('balances updated + unchanged + left alone + refused against the denominator', () => {
     const lines = buildReviewLines(
-      buildFieldProjection({ ...EMPTY_BULK_EDIT_SPEC, duration: { mode: 'set', op: 'to', value: 5 } }, [
-        task('changes', { duration: 2 }),
-        task('same', { duration: 5 }),
-        task('sum', { isSummary: true }),
-      ]),
+      buildFieldProjection(
+        { ...EMPTY_BULK_EDIT_SPEC, duration: { mode: 'set', op: 'to', value: 5 } },
+        [
+          task('changes', { duration: 2 }),
+          task('same', { duration: 5 }),
+          task('sum', { isSummary: true }),
+        ],
+      ),
     );
     const c = lines[0].counts;
     expect(c).toEqual({ updated: 1, unchanged: 1, leftAlone: 1, refused: 0 });
@@ -537,9 +540,9 @@ describe('buildReviewLines (S14)', () => {
       { ...EMPTY_BULK_EDIT_SPEC, percentComplete: { mode: 'set', op: 'to', value: 100 } },
       [task('a', { status: 'IN_PROGRESS' as Task['status'] })],
     );
-    expect(buildReviewLines(projection, { autoPromoteTarget: 'COMPLETE' })[0].notes.join(' ')).toContain(
-      'Complete',
-    );
+    expect(
+      buildReviewLines(projection, { autoPromoteTarget: 'COMPLETE' })[0].notes.join(' '),
+    ).toContain('Complete');
     // Without a resolved role it discloses the promotion without inventing a status.
     const vague = buildReviewLines(projection, { autoPromoteTarget: null })[0].notes.join(' ');
     expect(vague).toContain('promoted');
@@ -561,7 +564,9 @@ describe('buildResultLines (S17–S19)', () => {
       projection(),
       bulkResponse({
         applied: [{ index: 0, id: 'ok', op: 'update', outcome: 'updated' }],
-        rejected: [{ index: 2, id: 'locked', code: 'forbidden', message: 'You may not edit this task.' }],
+        rejected: [
+          { index: 2, id: 'locked', code: 'forbidden', message: 'You may not edit this task.' },
+        ],
         skipped: [{ index: 3, id: 'skipped', code: 'milestone_gate', message: 'left unchanged' }],
       } as Partial<TaskBulkResponse>),
       [],
@@ -675,7 +680,7 @@ describe('summarizeBulkEditSpec', () => {
         [task('t1')],
       ),
     ).toBe(
-      'Planned start 2026-03-12 · Clear planned finish · Governed by gated · Progress from waterfall',
+      'Planned start 2026-03-12 · Clear planned finish · Labeled Gated · Progress from waterfall',
     );
   });
 
@@ -706,16 +711,18 @@ describe('preflightSelection', () => {
 describe('sharedValue', () => {
   it('returns the common value when the rows agree', () => {
     expect(
-      sharedValue([task('a', { deliveryMode: 'scrum' }), task('b', { deliveryMode: 'scrum' })], (t) =>
-        t.deliveryMode ?? null,
+      sharedValue(
+        [task('a', { deliveryMode: 'scrum' }), task('b', { deliveryMode: 'scrum' })],
+        (t) => t.deliveryMode ?? null,
       ),
     ).toBe('scrum');
   });
 
   it('returns mixed when they disagree, rather than inventing a single value', () => {
     expect(
-      sharedValue([task('a', { deliveryMode: 'scrum' }), task('b', { deliveryMode: 'kanban' })], (t) =>
-        t.deliveryMode ?? null,
+      sharedValue(
+        [task('a', { deliveryMode: 'scrum' }), task('b', { deliveryMode: 'kanban' })],
+        (t) => t.deliveryMode ?? null,
       ),
     ).toBe('mixed');
   });

@@ -446,6 +446,13 @@ are Breaking too. A Breaking change can merge only with an allowlist entry that 
 one of the headings below, which is why each accepted break has a row here. (`scripts/check-schema-breaking.py`;
 not diffed: `format`, `nullable` and constraint changes.)
 
+### `hybrid` deprecated on `governance_class`
+
+From 0.5 the schema will mark the value `hybrid` of a task's `governance_class` as deprecated;
+use `flow` or `gated`. The API will keep accepting and returning it, and no removal is
+planned. If that changes, it will be announced at least one minor release ahead. A new child
+of a Hybrid parent takes the project default, never `hybrid`.
+
 ### `task` on the weekly time-entry read is nullable
 
 `GET /api/v1/me/time-entries/` (the weekly read) will no longer guarantee `task` on every

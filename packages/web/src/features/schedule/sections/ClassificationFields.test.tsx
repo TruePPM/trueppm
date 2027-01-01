@@ -86,7 +86,7 @@ describe('for the person who plans the work', () => {
     expect(screen.getByRole('combobox', { name: 'Governance' }).textContent).not.toMatch(
       /waterfall|scrum|kanban|milestone/i,
     );
-    expect(screen.getByText(/It doesn't block anything/)).toBeInTheDocument();
+    expect(screen.getByText(/It blocks nothing and changes no dates/)).toBeInTheDocument();
   });
 
   it('does not offer Hybrid to a task that does not hold it (ADR-1794)', () => {
@@ -100,6 +100,9 @@ describe('for the person who plans the work', () => {
     expect(governance).toHaveValue('hybrid');
     expect(screen.queryByRole('option', { name: /Unknown/ })).not.toBeInTheDocument();
     expect(mutate).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('Hybrid is no longer offered. Pick another to replace it.'),
+    ).toBeInTheDocument();
     await userEvent.selectOptions(governance, 'Flow');
     expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ governance_class: 'flow' }));
   });

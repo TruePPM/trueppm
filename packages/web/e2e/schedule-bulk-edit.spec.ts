@@ -16,6 +16,7 @@ import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { toggleAuthorMode, expectScheduleMode } from './fixtures/schedule-mode';
 import { setupTaskStore, type TaskStoreHandle } from './fixtures/task-store';
 import { setupScheduleColumns } from './fixtures/shell2';
+import { taskMatchBody } from './fixtures/task-match';
 
 const PROJECT_ID = 'e2e-bulk-0000-0000-0000-000000002756';
 const BASE_URL = `/projects/${PROJECT_ID}/schedule`;
@@ -563,5 +564,45 @@ test.describe('Undoing a bulk edit (#2792, #3392)', () => {
     fail = false;
     await page.getByRole('button', { name: /retry|try again/i }).click();
     await expect(page.getByRole('heading', { name: 'No batches yet' })).toBeVisible();
+  });
+});
+
+test.describe('Finding and clearing Hybrid labels (#5688)', () => {
+  test('filter by Hybrid, relabel in one bulk edit, and none are left', async ({ page }) => {
+    const store = await setup(page);
+    for (const id of ['t1', 't2']) {
+      store.updateRow(id, (task) => ({ ...task, governance_class: 'hybrid' }));
+    }
+    // The match read is a server answer: computed from the same rows the store serves,
+    // so it changes when the bulk write lands. Everything else falls through to the store.
+    await page.route(/\/api\/v1\/tasks\/\?.*ids_only=1/, (route) =>
+      route.fulfill({ json: taskMatchBody(route.request().url(), store.rows()) }),
+    );
+    await page.goto(BASE_URL);
+    await expect(page.getByText('Survey the site')).toBeVisible();
+
+    await page.getByRole('button', { name: /^Filter/ }).click();
+    const panel = page.getByRole('dialog', { name: /^Filters/ });
+    await panel.getByRole('button', { name: /^Governance label/ }).click();
+    await panel.getByRole('checkbox', { name: /^Hybrid/ }).check();
+    await panel.getByRole('checkbox', { name: 'Only matching rows' }).check();
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(/governance_class=hybrid/);
+    await expect(page.getByText('Frame the walls')).toHaveCount(0);
+
+    await selectRows(page, ['t1', 't2']);
+    await page.keyboard.press('ControlOrMeta+Shift+KeyK');
+    await page.getByTestId('bulk_governance_class-flow').click();
+    await page.getByTestId('bulk-edit-apply').click();
+    await expect(page.getByTestId('bulk-edit-result')).toContainText('2 changes applied');
+    await page.getByTestId('bulk-edit-done').click();
+
+    await expect
+      .poll(() => store.rows().filter((t) => t.governance_class === 'hybrid'))
+      .toEqual([]);
+    await expect(
+      page.getByRole('button', { name: /^Remove (filter )?Governance: Hybrid/ }),
+    ).toBeVisible();
+    await expect(page.getByText(/0 of 4 tasks match/).first()).toBeVisible();
   });
 });

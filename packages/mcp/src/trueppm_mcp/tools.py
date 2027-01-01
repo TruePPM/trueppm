@@ -1797,8 +1797,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         A task has no "inherited" flag for its mode: compare ``delivery_mode`` with
         ``default_delivery_mode``.
 
-        ``governance_class`` is advisory. Nothing enforces it, so do not tell a user that
-        ``gated`` work is blocked. Carries a ``_provenance`` stamp.
+        ``governance_class`` is a descriptive label. It blocks nothing and changes no dates,
+        so do not tell a user that ``gated`` work is blocked. Carries a ``_provenance`` stamp.
 
         Args:
             project_id: The project's UUID.

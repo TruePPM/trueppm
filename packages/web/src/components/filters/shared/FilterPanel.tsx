@@ -11,6 +11,7 @@ import { ChevronDownIcon, XMarkIcon } from '@/components/Icons';
 import { Button } from '@/components/Button';
 import { FOCUS_RING, PAGE_BUTTON } from '@/components/page2/classes';
 import { labelDotStyle } from '@/lib/labelColors';
+import { GOVERNANCE_CLASSES, governanceLabel } from '@/lib/taskClassification';
 import { STATUS_FACET_ORDER, statusDisplayName } from '@/components/filters/statusFilter';
 import { MAX_QUERY_LENGTH, OWNER_ME, type SharedFilters } from './sharedFilters';
 import { SavedViewsSection } from '@/features/savedViews/SavedViewsSection';
@@ -192,7 +193,7 @@ function OptionList({
   );
 }
 
-type FieldKey = 'owner' | 'status' | 'label' | 'sprint' | 'epic';
+type FieldKey = 'owner' | 'status' | 'label' | 'governance' | 'sprint' | 'epic';
 
 const toggleIn = <T,>(list: readonly T[], value: T): T[] =>
   list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
@@ -418,6 +419,24 @@ export function FilterPanel({
             isChecked={(id) => filters.label.includes(id)}
             onPick={(id) => update((c) => ({ ...c, label: toggleIn(c.label, id) }))}
             empty="No labels on this project yet."
+          />
+        </Field>
+        <Field {...fieldProps('governance', 'Governance label', filters.governance.length)}>
+          <OptionList
+            label="Governance label"
+            options={GOVERNANCE_CLASSES.map((g) => ({
+              id: g,
+              name: governanceLabel(g),
+              count: view.governanceCounts.get(g) ?? 0,
+            }))}
+            isChecked={(id) => (filters.governance as string[]).includes(id)}
+            onPick={(id) =>
+              update((c) => {
+                const next = toggleIn<string>(c.governance, id);
+                return { ...c, governance: GOVERNANCE_CLASSES.filter((g) => next.includes(g)) };
+              })
+            }
+            empty=""
           />
         </Field>
         <Field {...fieldProps('sprint', 'Sprint', 0, labelOf('sprint'))}>

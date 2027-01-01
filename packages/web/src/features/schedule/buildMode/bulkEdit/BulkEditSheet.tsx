@@ -13,6 +13,7 @@ import { claimUndoShortcut } from '@/hooks/useGlobalShortcut';
 import type { TaskBulkResponse } from '@/hooks/useTaskMutations';
 import type { BulkEditUndo } from './useBulkEdit';
 import type { ApiSprint, DeliveryMode, GovernanceClass, ProjectResource, Task } from '@/types';
+import { governanceCountsText, governanceLabel } from '@/lib/taskClassification';
 import { iterationLabelForms, type IterationLabelForms } from '@/lib/iterationLabel';
 import {
   EMPTY_BULK_EDIT_SPEC,
@@ -91,8 +92,8 @@ const DEFAULT_ITERATION_FORMS = iterationLabelForms(null);
 
 const GOVERNANCE_OPTIONS: Array<{ value: GovernanceClass | null; label: string }> = [
   { value: null, label: 'Leave' },
-  { value: 'gated', label: 'gated' },
-  { value: 'flow', label: 'flow' },
+  { value: 'gated', label: 'Gated' },
+  { value: 'flow', label: 'Flow' },
 ];
 
 const DELIVERY_OPTIONS: Array<{ value: DeliveryMode | null; label: string; disabled?: boolean }> = [
@@ -411,10 +412,10 @@ export function BulkEditSheet({
               )}
               <RadioRow
                 name="bulk_governance_class"
-                label="Governed by"
+                label="Governance label"
                 options={GOVERNANCE_OPTIONS}
                 value={spec.governanceClass}
-                mixedLabel={mixedSuffix(sharedValue(tasks, (t) => t.governanceClass ?? null))}
+                mixedLabel={governanceSuffix(tasks)}
                 onChange={(v) => {
                   touch('governanceClass');
                   setSpec((s) => ({ ...s, governanceClass: v }));
@@ -568,6 +569,15 @@ function isActiveSprint(sprints: ApiSprint[], id: string | null): boolean {
  * widens to `string` here — the comparison is still the only one that can match,
  * since no `GovernanceClass` or `DeliveryMode` member is spelled "mixed".
  */
+/** What the selection holds now. A mixed one is counted, so a Hybrid row is never hidden. */
+function governanceSuffix(tasks: Task[]): string | null {
+  const counts: Record<GovernanceClass, number> = { flow: 0, gated: 0, hybrid: 0 };
+  for (const t of tasks) if (t.governanceClass) counts[t.governanceClass] += 1;
+  const shared = sharedValue(tasks, (t) => t.governanceClass ?? null);
+  if (shared === 'mixed') return governanceCountsText(counts, ', ') || 'Mixed';
+  return shared === null ? null : governanceLabel(shared);
+}
+
 function mixedSuffix(shared: string | null): string | null {
   if (shared === 'mixed') return 'Mixed';
   return shared;

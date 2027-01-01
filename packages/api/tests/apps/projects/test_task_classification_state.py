@@ -69,6 +69,14 @@ def _get(client: APIClient, task: Task, **params: Any) -> Any:
 
 
 class TestState:
+    def test_counts_a_stored_hybrid_under_its_own_name(self, owner: APIClient, phase: Task) -> None:
+        inside = Task.objects.filter(
+            project_id=phase.project_id, wbs_path__descendant=str(phase.wbs_path)
+        ).exclude(pk=phase.pk)
+        inside.filter(delivery_mode="scrum").update(governance_class="hybrid")
+        counts = _get(owner, phase).json()["governance_counts"]
+        assert counts == {"flow": 1, "gated": 0, "hybrid": 2}
+
     def test_counts_the_tasks_inside_a_phase(self, owner: APIClient, phase: Task) -> None:
         body = _get(owner, phase).json()
         # 2.1 is a phase and 20 is a sibling whose code only starts with "2".

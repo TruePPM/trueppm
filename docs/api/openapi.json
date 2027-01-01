@@ -55319,7 +55319,7 @@
         "/api/v1/projects/{project_pk}/tasks/{task_pk}/classification/": {
             "get": {
                 "operationId": "v1_projects_tasks_classification_retrieve",
-                "description": "Read one task's classification, and preview a cascade without running it.\n\n``delivery_mode`` decides how progress rolls up and how the forecast samples the\nwork. ``governance_class`` is advisory: nothing enforces it.\n\nNaming ``delivery_mode`` or ``governance_class`` in the query fills ``preview`` with\nwhat ``PATCH /projects/{pk}/tasks/classification/`` would do for the same values.\nNothing is written. Every project member may read this, archived projects included:\nthe preview is worked out from tasks the caller can already list.",
+                "description": "Read one task's classification, and preview a cascade without running it.\n\n``delivery_mode`` decides how progress rolls up and how the forecast samples the\nwork. ``governance_class`` is a descriptive label: it blocks nothing and changes no dates.\n\nNaming ``delivery_mode`` or ``governance_class`` in the query fills ``preview`` with\nwhat ``PATCH /projects/{pk}/tasks/classification/`` would do for the same values.\nNothing is written. Every project member may read this, archived projects included:\nthe preview is worked out from tasks the caller can already list.",
                 "summary": "A task's delivery mode and governance class, with a dry run of a change",
                 "parameters": [
                     {
@@ -55364,7 +55364,7 @@
                             "minLength": 1,
                             "x-trueppm-enum": "open"
                         },
-                        "description": "* `gated` - Gated\n* `flow` - Flow\n* `hybrid` - Hybrid"
+                        "description": "A descriptive label. It blocks nothing and changes no dates. `hybrid` is deprecated: use `flow` or `gated`. The API still accepts it, and no removal is planned.\n\n* `gated` - Gated\n* `flow` - Flow\n* `hybrid` - Hybrid"
                     },
                     {
                         "in": "query",
@@ -74335,6 +74335,14 @@
                             "format": "date"
                         },
                         "description": "ISO 8601 YYYY-MM-DD; keep tasks whose span start (scheduled_start, falling back to early_start) is at or before this date (already started by the window)."
+                    },
+                    {
+                        "in": "query",
+                        "name": "governance_class",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Comma-separated governance labels; returns tasks holding ANY of them. Exact and case-sensitive, from: `flow`, `gated`, `hybrid`. An unknown value is a 400. `hybrid` is deprecated as a value to set (use `flow` or `gated`); filter by it to find the tasks that still hold it."
                     },
                     {
                         "in": "query",
@@ -103205,6 +103213,7 @@
                     },
                     "governance_class": {
                         "nullable": true,
+                        "description": "A descriptive label. It blocks nothing and changes no dates. `hybrid` is deprecated: use `flow` or `gated`. The API still accepts it, and no removal is planned.\n\n* `gated` - Gated\n* `flow` - Flow\n* `hybrid` - Hybrid",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/GovernanceClassEnum"
@@ -103563,7 +103572,12 @@
                         "nullable": true
                     },
                     "governance_class": {
-                        "$ref": "#/components/schemas/GovernanceClassEnum"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/GovernanceClassEnum"
+                            }
+                        ],
+                        "description": "A descriptive label. It blocks nothing and changes no dates. `hybrid` is deprecated: use `flow` or `gated`. The API still accepts it, and no removal is planned.\n\n* `gated` - Gated\n* `flow` - Flow\n* `hybrid` - Hybrid"
                     },
                     "delivery_mode": {
                         "$ref": "#/components/schemas/DeliveryModeEnum"
@@ -129436,7 +129450,12 @@
                         "nullable": true
                     },
                     "governance_class": {
-                        "$ref": "#/components/schemas/GovernanceClassEnum"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/GovernanceClassEnum"
+                            }
+                        ],
+                        "description": "A descriptive label. It blocks nothing and changes no dates. `hybrid` is deprecated: use `flow` or `gated`. The API still accepts it, and no removal is planned.\n\n* `gated` - Gated\n* `flow` - Flow\n* `hybrid` - Hybrid"
                     },
                     "delivery_mode": {
                         "$ref": "#/components/schemas/DeliveryModeEnum"
@@ -130858,7 +130877,7 @@
                                 "$ref": "#/components/schemas/GovernanceClassEnum"
                             }
                         ],
-                        "description": "Advisory: a label naming which overlay governs the work. Nothing enforces it.\n\n* `gated` - Gated\n* `flow` - Flow\n* `hybrid` - Hybrid"
+                        "description": "A descriptive label. It blocks nothing and changes no dates. `hybrid` is deprecated: use `flow` or `gated`. The API still accepts it, and no removal is planned.\n\n* `gated` - Gated\n* `flow` - Flow\n* `hybrid` - Hybrid"
                     },
                     "default_delivery_mode": {
                         "$ref": "#/components/schemas/DeliveryModeEnum"
@@ -130881,6 +130900,14 @@
                             }
                         ],
                         "description": "The tasks inside this row, by mode. Phases are not counted. All zero on a task."
+                    },
+                    "governance_counts": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TaskGovernanceOptionCounts"
+                            }
+                        ],
+                        "description": "The same tasks as `mode_counts`, by the governance label each holds now."
                     },
                     "milestones_not_counted": {
                         "type": "integer"
@@ -130935,6 +130962,7 @@
                     "governance_class",
                     "governance_class_changed_at",
                     "governance_class_changed_by",
+                    "governance_counts",
                     "milestones_not_counted",
                     "mode_counts",
                     "options",
@@ -131276,7 +131304,12 @@
                         "nullable": true
                     },
                     "governance_class": {
-                        "$ref": "#/components/schemas/GovernanceClassEnum"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/GovernanceClassEnum"
+                            }
+                        ],
+                        "description": "A descriptive label. It blocks nothing and changes no dates. `hybrid` is deprecated: use `flow` or `gated`. The API still accepts it, and no removal is planned.\n\n* `gated` - Gated\n* `flow` - Flow\n* `hybrid` - Hybrid"
                     },
                     "delivery_mode": {
                         "$ref": "#/components/schemas/DeliveryModeEnum"
@@ -132808,7 +132841,12 @@
                         "nullable": true
                     },
                     "governance_class": {
-                        "$ref": "#/components/schemas/GovernanceClassEnum"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/GovernanceClassEnum"
+                            }
+                        ],
+                        "description": "A descriptive label. It blocks nothing and changes no dates. `hybrid` is deprecated: use `flow` or `gated`. The API still accepts it, and no removal is planned.\n\n* `gated` - Gated\n* `flow` - Flow\n* `hybrid` - Hybrid"
                     },
                     "delivery_mode": {
                         "$ref": "#/components/schemas/DeliveryModeEnum"
@@ -133504,7 +133542,8 @@
                                 "$ref": "#/components/schemas/GovernanceClassEnum"
                             }
                         ],
-                        "readOnly": true
+                        "readOnly": true,
+                        "description": "A descriptive label. It blocks nothing and changes no dates. `hybrid` is deprecated: use `flow` or `gated`. The API still accepts it, and no removal is planned.\n\n* `gated` - Gated\n* `flow` - Flow\n* `hybrid` - Hybrid"
                     },
                     "delivery_mode": {
                         "allOf": [
@@ -134596,7 +134635,12 @@
                         "nullable": true
                     },
                     "governance_class": {
-                        "$ref": "#/components/schemas/GovernanceClassEnum"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/GovernanceClassEnum"
+                            }
+                        ],
+                        "description": "A descriptive label. It blocks nothing and changes no dates. `hybrid` is deprecated: use `flow` or `gated`. The API still accepts it, and no removal is planned.\n\n* `gated` - Gated\n* `flow` - Flow\n* `hybrid` - Hybrid"
                     },
                     "delivery_mode": {
                         "$ref": "#/components/schemas/DeliveryModeEnum"

@@ -5,7 +5,7 @@ import { postOrderRollup } from './postOrderRollup';
  * How a Schedule outline row presents its delivery mode (#2737, ADR-0801).
  *
  * The two hybrid axes are orthogonal and only one of them describes *how work
- * executes*: `delivery_mode`. `governance_class` is a label naming which overlay governs
+ * executes*: `delivery_mode`. `governance_class` is a label saying which way of working follows
  * and is deliberately NOT rendered here — a row cannot carry two competing
  * glance signals without one of them being read as the other, and the axis a
  * planner needs to see at a glance is the one the rollup engine keys on.

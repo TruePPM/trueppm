@@ -588,7 +588,7 @@ value the selection doesn't actually have.
 | Plan | **Duration** | Set an absolute number of working days, or increase / reduce every item by an amount |
 | Plan | **Percent complete** | Set an absolute percentage, or increase / reduce every item by an amount |
 | Placement & policy | **Sprint** | Move the selection into a planned or running sprint, or take it out of its sprint |
-| Placement & policy | **Governed by** / **Progress from** | The two classification axes — the same pair `⌘ ⇧ M` sets, applied to just these items |
+| Placement & policy | **Governance label** / **Progress from** | The two classification axes — the same pair `⌘ ⇧ M` sets, applied to just these items |
 | People | **Owner** | Add a person from the project roster, with an allocation percent |
 
 ### Undoing a bulk edit
