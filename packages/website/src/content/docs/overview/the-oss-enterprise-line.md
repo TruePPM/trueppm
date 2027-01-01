@@ -66,7 +66,8 @@ is for organizations that need to compare and choose between futures across prog
 - Promoting a chosen scenario into the plan.
 - Financial and strategic-coverage deltas between scenarios.
 - Constraint-solving optimization that proposes a schedule across programs or across
-  scenarios. Leveling one program, including with an exact solver, is part of the open core.
+  scenarios. Leveling one program, including with an exact solver, will be part of the open core;
+  neither exists yet.
 
 These are planned for the enterprise edition and are not available today. They sit
 alongside the rest of the enterprise list on the [roadmap](/overview/roadmap/#planned-enterprise-edition),
@@ -83,7 +84,7 @@ Ask two questions, in order:
    comparison, a promotion into the plan, or a solver that recommends one schedule over
    others across programs or scenarios is alternatives and which. It belongs to the
    enterprise edition. A leveling pass or exact solver that resolves the resources of one
-   program is scheduling that program, and it is free.
+   program will be scheduling that program, and it will be free. Neither exists yet.
 
 The single-project what-if is the boundary case, and it is free deliberately: asking
 "what happens if this slips three days" answers a question about reality. It is the saved,
