@@ -350,7 +350,7 @@ export function truncateWbsPath(path: string, maxChars: number): string {
   // Keep first segment + ellipsis + last segment, padded to maxChars budget.
   const parts = path.split('.');
   if (parts.length <= 2) return path.slice(0, maxChars - 1) + '…';
-  return `${parts[0]}.…${parts[parts.length - 1]}`;
+  return `${parts[0]}.…${parts.at(-1)!}`;
 }
 
 /** Add n calendar days to an ISO date string. */

@@ -43,7 +43,7 @@ export function resolvePair(
   const a = baselines.find((b) => b.id === from);
   const b = baselines.find((x) => x.id === to);
   if (a && b && a.id !== b.id) return [a, b];
-  return [baselines[baselines.length - 2], baselines[baselines.length - 1]];
+  return [baselines.at(-2)!, baselines.at(-1)!];
 }
 
 /** Project › Compare baselines (`/projects/:projectId/baselines/compare`, ADR-1756 U1). */
