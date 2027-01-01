@@ -500,7 +500,6 @@ This narrows "Admin keeps the ability to decide" in the #3461 amendment.
 2. **Slips follow the same rule** (ADR-1485 D1, amended the same day). Requests made by
    resource leveling are stricter: there the requester can never accept, whatever facet they
    hold.
-
 3. **A different Admin may still accept** while the team has a Scrum Master or Product Owner,
    recorded as `admin_override`, as today. Otherwise a sprint is stuck while the Scrum Master
    is away. Decided later the same day, on #2562.
