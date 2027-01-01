@@ -2,7 +2,9 @@
 
 ## Status
 
-Proposed (2026-09-05). Resolves #3165. Extends ADR-0039 (board column config) and
+Accepted (2026-12-31), as written. Proposed 2026-09-05. Resolves #3165. Statuses (steps 1-5)
+are built in 0.6 and transitions (step 6) in 0.7; neither is in 0.5, and the
+configurable-status half of #3338 leaves 0.5 with them. Extends ADR-0039 (board column config) and
 the lane model introduced in #2967. Unblocks the mapping layer of the Taiga importer
 (#3164) and every importer after it.
 

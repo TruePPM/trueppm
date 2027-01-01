@@ -37,6 +37,11 @@ claimed by in-flight worktrees (0185 time-tracking/mobile, 0186 MCP, 0187 SSO,
 > `usage_ceiling`, in tokens, iterations or calls and never in money. See ADR-1751.
 > Time-varying ramp curves stay unbuilt.
 
+> **Note (2027-01-01, ADR-1718 accepted).** "The engine is resource-agnostic" in this record
+> now reads "`schedule()` is resource-agnostic". The scheduler library will carry resources
+> and assignments as data, and only an explicit leveling pass will read them. The warning
+> overlay this record describes stays in force.
+
 ## Context
 
 **P3M layer:** Programs and Projects / Operations → **OSS** (confirmed by `enterprise-check`,
