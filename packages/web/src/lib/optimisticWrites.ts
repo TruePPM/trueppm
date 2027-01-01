@@ -67,10 +67,10 @@ export function beginOptimisticWrite<T extends object>(
   const seq = ++sequence;
 
   let caches = ledgers.get(queryClient);
-  if (!caches) ledgers.set(queryClient, (caches = new Map()));
+  if (!caches) ledgers.set(queryClient, (caches = new Map<string, Map<string, FieldRecord>>()));
   const cacheId = JSON.stringify(queryKey);
   let records = caches.get(cacheId);
-  if (!records) caches.set(cacheId, (records = new Map()));
+  if (!records) caches.set(cacheId, (records = new Map<string, FieldRecord>()));
 
   write(values as Partial<T>);
   // Read back: the cache may keep an equal, older reference (structural sharing).

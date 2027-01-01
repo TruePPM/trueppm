@@ -2,19 +2,20 @@ import { createElement, type ReactNode } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { apiClient } from '@/api/client';
 import type { Task } from '@/types';
 import { usePromoteTask, useRescheduleTask } from './useTaskMutations';
 
+const patchMock = vi.hoisted(() => vi.fn());
+
 vi.mock('@/api/client', () => ({
-  apiClient: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+  apiClient: { get: vi.fn(), post: vi.fn(), patch: patchMock, delete: vi.fn() },
 }));
 
 const KEY = ['tasks', 'p1'];
 
 interface Deferred {
-  resolve: () => void;
-  reject: () => void;
+  resolve: (this: void) => void;
+  reject: (this: void) => void;
 }
 
 function setup() {
@@ -33,11 +34,11 @@ const requests: Deferred[] = [];
 
 beforeEach(() => {
   requests.length = 0;
-  vi.mocked(apiClient.patch).mockImplementation(
+  patchMock.mockImplementation(
     () =>
       new Promise((resolve, reject) => {
         requests.push({
-          resolve: () => resolve({ data: {} } as never),
+          resolve: () => resolve({ data: {} }),
           reject: () => reject(new Error('refused')),
         });
       }),
