@@ -54,7 +54,7 @@ class WebhookEventType(models.TextChoices):
     # ADR-1485 D4/D6 (#5130): the project's headline forecast kind switched
     # (CPM/Monte Carlo <-> team velocity). Ids and enums only, no velocity figures.
     SCHEDULE_FINISH_CHANGED = "schedule.finish_changed", "Schedule Finish Changed"
-    # ADR-1485 D6 (#5131): a structural act was reversed (references the reversed
+    # ADR-1485 D6 (#5131): a recorded act was reversed (references the reversed
     # ledger ``event_id``), and a sprint scope change is awaiting a decision. The
     # decided counterpart reuses ``sprint.scope_changed`` (one vocabulary with the
     # WS ``sprint_scope_changed`` fact, #4406). ``sprint.commitment_at_risk`` is

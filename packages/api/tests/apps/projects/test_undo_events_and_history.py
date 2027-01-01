@@ -158,6 +158,15 @@ LEDGERS: list[tuple[str, Maker]] = [
     ("bulk_edit", _bulk_edit),
 ]
 CREATING = LEDGERS[:3]
+#: The documented ``summary`` keys (features/webhooks.md): the HTTP response alone cannot
+#: catch a renamed key, since the payload is built from the same dict.
+SUMMARY_KEYS = {
+    "paste": {"deleted", "kept"},
+    "csv_import": {"deleted", "kept"},
+    "template": {"deleted", "kept"},
+    "classification": {"reverted", "kept"},
+    "bulk_edit": {"reverted", "kept", "refused"},
+}
 
 
 @pytest.mark.parametrize(("kind", "make"), LEDGERS, ids=[k for k, _ in LEDGERS])
@@ -175,6 +184,7 @@ def test_an_undo_is_announced_once_and_names_what_it_reversed(
     (payload,) = _sent("schedule.change_undone")
     op.refresh_from_db()
     assert payload.pop("_meta")
+    assert set(payload["summary"]) == SUMMARY_KEYS[kind]
     assert payload == {
         "project": str(project.pk),
         "event_id": str(op.pk),
