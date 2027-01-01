@@ -2337,7 +2337,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         The verdict carries ``commit_mode`` (``apply`` or ``review``) and
         ``review_reasons``; use them as sent rather than re-deriving them.
         ``people_load`` is ``count_only`` with no rows when your role may not see
-        per-person load; ``sprint_commitment.slips`` lists committed tasks that would
+        per-person load, and counts bookings as well as assigned work;
+        ``sprint_commitment.slips`` lists committed tasks that would
         finish after their sprint's end, and ``accept_authority`` is always false for
         a token, so a slip you cause becomes a request. Nothing is saved.
         For an agent token, load on projects closed to agent reads is not counted.
@@ -2450,6 +2451,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         (``member_availability``). Days
         at or under capacity are omitted. ``includes_estimate`` means part of the
         load is estimated from a task's assignee with no explicit assignment.
+        Bookings made on the Team tab are not counted here; ``get_allocation_check``
+        counts them.
         ``truncated: true`` means some resources' days were left out (their
         ``overallocated`` flag still holds); narrow the window. Without ``start`` and
         ``end`` the server picks a window of up to 8 weeks either side of today, so

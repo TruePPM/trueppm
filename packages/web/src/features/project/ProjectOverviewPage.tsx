@@ -979,7 +979,7 @@ function utilizationReasonLabel(reason: OverviewData['team_utilization_reason'])
  * time, and cannot place load for an assignee with no linked resource.
  */
 export const UTILIZATION_ESTIMATE_NOTE =
-  'An assignee without a resource assignment counts as full time; a task whose assignee has no linked resource is not counted.';
+  'An assignee without a resource assignment counts as full time; a task whose assignee has no linked resource is not counted. Bookings made on the Team tab are not counted.';
 
 function buildUtilizationMetric(
   overview: OverviewData | undefined,

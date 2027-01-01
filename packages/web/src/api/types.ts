@@ -1536,6 +1536,15 @@ export interface PeopleLoadCell {
   overallocated: boolean;
   /** The week's load includes a full-time estimate for an open task whose assignee has no resource assignment of theirs (#4936). */
   includes_estimate?: boolean;
+  /** A Team tab booking adds load beyond the person's task units on that project. */
+  includes_booking?: boolean;
+  /** All of the week's load is bookings: no task adds to it. */
+  booking_only?: boolean;
+  /**
+   * The booking check judges a week by its busiest day, and that day is over capacity.
+   * `load_pct` averages the week, so it can be 100 or less. Null in the what-if's `after`.
+   */
+  busiest_day_over?: boolean | null;
   reason: 'no_capacity' | null;
 }
 
@@ -1590,11 +1599,23 @@ export interface PeopleLoadWeekTask {
   is_estimate: boolean;
 }
 
+/** A project's booking as one week reads it. The dates can reach outside the week. */
+export interface PeopleLoadWeekBooking {
+  share_pct: number;
+  start: string;
+  end: string;
+  /** Days it adds beyond the project's tasks; 0 when they use it up. */
+  added_days: number;
+}
+
 export interface PeopleLoadWeekProject {
   id: string;
   name: string;
   code: string;
+  /** The tasks' days plus the booking's `added_days`. */
   booked_days: number;
+  /** The person's booking here, when it covers a working day of the week. */
+  booking?: PeopleLoadWeekBooking | null;
   /** Tasks that add to the week; `tasks` can hold fewer. */
   task_count: number;
   tasks: PeopleLoadWeekTask[];

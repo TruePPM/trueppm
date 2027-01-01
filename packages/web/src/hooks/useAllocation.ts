@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { apiClient } from '@/api/client';
+import { invalidateBookingLoad } from '@/hooks/bookingLoad';
 import type {
   AllocationRefusal,
   AllocationRequest,
@@ -126,8 +127,10 @@ export function useSaveAllocation() {
       return res.data;
     },
     // Returned, so the save stays pending until the roster shows what was saved.
-    onSuccess: (_result, body) =>
-      queryClient.invalidateQueries({ queryKey: ['project-resource-pool', body.project] }),
+    onSuccess: (_result, body) => {
+      invalidateBookingLoad(queryClient, body.project);
+      return queryClient.invalidateQueries({ queryKey: ['project-resource-pool', body.project] });
+    },
     onError: (error, body) => {
       const verdict = allocationRefusalVerdict(error);
       if (verdict) queryClient.setQueryData(allocationCheckKey(body), verdict);

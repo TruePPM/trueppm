@@ -4,7 +4,8 @@
 
 Accepted (2026-11-25), #4806. Amended 2026-12-21 (#5146): decision 9 gives agent tokens a
 read. Amended 2026-12-24 (#5327, #330): decisions 10 to 12 add a roster read and judge a
-task assignment.
+task assignment. Amended 2027-01-01 (#5669): decision 8 is replaced by decisions 13 to 16,
+which count bookings in People load and the hire what-if.
 
 ## Context
 
@@ -56,7 +57,7 @@ The Pass 3 design checks an allocation before it is saved and assumes
    itself implies). The proposal's own share is always shown. A project that
    passes the role gate but not the signal gate still lets its Resource Manager
    book; its team's policy withholds the figures, not the booking.
-8. Bookings count only in this check and the reads of decisions 10 and 11. People load, utilization and capacity read
+8. **Superseded 2027-01-01 (#5669) by decisions 13 to 16.** Bookings count only in this check and the reads of decisions 10 and 11. People load, utilization and capacity read
    `TaskResource.units` and are unchanged, so a booking with no task behind it
    does not appear there. The `allocation.load_pct` definition says so.
 9. An agent reads the verdict at `GET /api/v1/projects/{id}/allocation-check/` (#5146).
@@ -72,8 +73,9 @@ The Pass 3 design checks an allocation before it is saved and assumes
    slows inference by repeated checks and does not prevent it.
 10. A roster is read at `GET /api/v1/projects/{id}/roster-load/` (#5327). No existing
     read covers it: `/project-resources/` has the booking and no load;
-    `/projects/{id}/utilization/`, `/resource-allocation/` and `/me/people-load/` read
-    task units and not bookings (decision 8), and the first two see one project; the
+    `/projects/{id}/utilization/` and `/resource-allocation/` read task units and not
+    bookings (decision 14) and see one project; `/me/people-load/` counts bookings
+    (decision 13) but averages a week; the
     check answers for one proposal. Each week is measured by the function the verdict
     uses, over two load queries for the whole roster. A row reports one week, the one
     furthest over its ceiling, so its peak, ceiling and over flag cannot disagree.
@@ -98,6 +100,71 @@ The Pass 3 design checks an allocation before it is saved and assumes
     stands: imports, inline owners and existing clients warn and save. The recorded
     overage is dropped from the activity feed below Scheduler, as the roster entry's is.
     No load figure is stored.
+
+13. **People load and the hire what-if count bookings** (#5669), by decision 3's per-day
+    rule: each project draws the larger of its booked share and its assigned task units,
+    never the sum. Both sides call one function, `utilization.project_draw`. The task side
+    keeps what People load already counted: the full-time estimate for a bare assignee
+    (ADR-1552) and completed tasks. Scope is unchanged (ADR-1314): only projects where the
+    reader is Scheduler or above and the `capacity` signal reaches their band are read, so
+    a booking on any other project adds no row, name or number, and is not hinted at.
+    The same read feeds the Overview's over-allocated count, the program overview's, and
+    the two dry runs (`schedule what-if`, the link dry run), which now count bookings too.
+    Below Scheduler a dry run still gives a count over this project alone; its bookings
+    are already on the roster every member reads.
+14. **Project utilization, team utilization and sprint capacity do not count bookings.**
+    They keep task units and say so beside the figure and in their definitions. So do the
+    surfaces on the same engine: the allocation timeline, program resource contention, the
+    My Work `signals.utilization` figure and the weekly over-allocation digest. The reason is that these
+    figures say how much *work* is assigned on a project or committed to a sprint, and
+    counting a reservation would move them with no change in the work.
+    *Alternative, not taken:* count the booking here as well, which would make one person
+    read the same on every screen. It would raise utilization on projects whose plan did
+    not change and could put a sprint over capacity with no committed task. Counting later
+    is additive; removing it would not be.
+15. **The week average stays, and a week the check calls over is marked.** The check
+    judges a week by its busiest day (decision 3); the People grid divides the week's days
+    by the days available. Both answer a real question, so the percentage does not change.
+    Each cell carries `busiest_day_over`, the check's own verdict (`_week_load`) on the
+    projects the reader may see. It is read over the whole week and over each booking's own
+    days, on each calendar the projects that draw on the person would use, because those are
+    the readings a Team tab can give. The grid's task side is a superset of the check's, so
+    a week the check calls over on visible load is always marked; a week marked because of
+    an estimate or a completed task may still pass the check. A week over only because of
+    hidden load is not marked: the grid says how many projects it leaves out, and a mark
+    would disclose the load. In the what-if's "after" grid the value is null for a week
+    the hire takes work from, because the model moves work by the week and not by the day.
+    *Alternatives, not taken:* showing the busiest day as the percentage (one busy Monday
+    would read as a full week, and the what-if's arithmetic needs the average); changing
+    the check to an average (it would let a booking through that breaks a day).
+16. **Words.** "Booked" and "booking" mean the saved share on the Team tab, on both
+    screens. The People page's figure is "load", made of "days counted". The wire names
+    `booked_days` and `booked` keep their spelling and are defined as days of load.
+
+### Interface for decisions 13 to 16
+
+- **Booking mark.** A dotted line along the bottom of a cell where a booking adds load no
+  task covers (`includes_booking`). It takes no width, so it fits the 13-week grid beside
+  ▲ and ≈. The accessible name says "all from a booking" (`booking_only`) or "part from a
+  booking".
+- **Busiest-day mark.** △ before the percentage, where ▲ sits on an over-allocated cell.
+  The two never appear together: ▲ already says the week is over. The cell keeps the color
+  of its percentage. The accessible name says "over capacity on its busiest day".
+- Each mark is explained by a sentence under the grid, shown only when a cell carries it.
+- **Week panel.** The booking is the first row of its project: "Booked at 60%", its dates,
+  and the days it adds. With no task it reads "no task behind it yet"; used up, "the tasks
+  below use it up, so it adds nothing". A project with only a booking is listed. Under the
+  figure, a △ week says why it is marked.
+- **Empty, error, loading.** Unchanged states; the empty copy says "No load in this range".
+- **Phone.** The same marks; the panel is the existing bottom sheet.
+
+### Gates for decisions 13 to 16
+
+- **enterprise-check:** OSS. One reader's own projects, no portfolio scope, no upsell.
+- **ai-review:** every new fact is a server field with a definition; the web derives none.
+  Read-only. People load stays closed to `mcp:read` tokens, and the definitions that agents
+  do read (utilization, the allocation check) say what they count.
+- **threat-model:** n/a. No reader sees load on a project they could not already read.
 
 ## Consequences
 

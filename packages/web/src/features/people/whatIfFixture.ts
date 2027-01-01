@@ -74,7 +74,7 @@ export const WHAT_IF: CapacityWhatIfResponse = {
   remaining: { before_start: 6, seat_full: 3, other_projects: 0, other_roles: 3 },
   reason: null,
   definitions: {
-    load_pct: 'Load = booked ÷ capacity, time off removed.',
+    load_pct: 'Load = days counted ÷ capacity, time off removed.',
     over_person_weeks: 'Person-weeks over 100%: one person booked past capacity in one week.',
     peak_after_start_pct: 'The highest weekly load from the first whole week on.',
   },

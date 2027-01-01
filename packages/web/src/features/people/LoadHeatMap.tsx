@@ -9,6 +9,7 @@ import { ResourcesIcon } from '@/components/Icons';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { formatRelative } from '@/lib/formatRelative';
 import { gridMove } from './gridKeys';
+import { BookingMark, LoadMarkNotes, loadMarks, loadMarkWords } from './loadMarks';
 import {
   isOverBand,
   loadBand,
@@ -54,7 +55,7 @@ function emptyCopy(
   switch (reason) {
     case 'no_projects':
       return {
-        title: 'No bookings in this range',
+        title: 'No load in this range',
         description:
           'Load shows for projects where you are a Scheduler, Admin or Owner. Ask a project owner for that role to see its people here.',
       };
@@ -67,8 +68,8 @@ function emptyCopy(
       };
     default:
       return {
-        title: 'No bookings in this range',
-        description: 'Nobody is on the roster of your projects or booked in these weeks.',
+        title: 'No load in this range',
+        description: 'Nobody is on the roster of your projects or has work in these weeks.',
       };
   }
 }
@@ -83,7 +84,7 @@ function cellText(pct: number | null): string {
  * Says what every figure in the grid estimates and leaves out (#3882, ADR-1552).
  * The server counts an open task whose assignee holds no resource assignment as
  * full time, and cannot place load for an assignee with no linked resource, so
- * without this the grid reads as complete bookings.
+ * without this the grid reads as complete.
  */
 export const LOAD_ESTIMATE_NOTE =
   '≈ marks a week whose load includes a full-time estimate for a task that has an assignee but no resource assignment. A task whose assignee has no linked resource adds no load.';
@@ -94,12 +95,13 @@ function cellName(
   pct: number | null,
   band: LoadBand,
   estimated: boolean,
+  marks: string,
 ): string {
   const when = `week of ${fmtUtcShort(week)}`;
   const over = isOverBand(band) ? ', over-allocated' : '';
   const est = estimated ? ', includes a full-time estimate' : '';
-  if (pct == null) return `${person.name}, ${when}: no capacity${over}${est}`;
-  return `${person.name}, ${when}: ${pct}% load${over}${est}`;
+  if (pct == null) return `${person.name}, ${when}: no capacity${over}${est}${marks}`;
+  return `${person.name}, ${when}: ${pct}% load${over}${est}${marks}`;
 }
 
 /**
@@ -235,6 +237,7 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
                   cell.load_pct == null && cell.overallocated ? 'gt115' : loadBand(cell.load_pct);
                 const heat = loadBandCell(band);
                 const isActive = r === ar && c === ac;
+                const marks = loadMarks(cell);
                 return (
                   <div
                     key={cell.week_start}
@@ -247,6 +250,7 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
                       cell.load_pct,
                       band,
                       cell.includes_estimate === true,
+                      loadMarkWords(marks),
                     )}
                     tabIndex={isActive ? 0 : -1}
                     onFocus={() => setActive([r, c])}
@@ -258,12 +262,14 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
                       } else onKeyDown(e, r, c);
                     }}
                     data-band={band}
-                    className="chart-heat flex cursor-pointer h-11 items-center justify-center rounded-sm text-xs font-medium tabular-nums focus:outline-none focus:ring-2 focus:ring-p1-focus focus:ring-inset"
+                    className="chart-heat relative flex cursor-pointer h-11 items-center justify-center rounded-sm text-xs font-medium tabular-nums focus:outline-none focus:ring-2 focus:ring-p1-focus focus:ring-inset"
                     style={{ background: heatFill(heat), color: heatInk(heat) }}
                   >
                     {isOverBand(band) && <span aria-hidden="true">▲&nbsp;</span>}
+                    {marks.busiestDayOver && <span aria-hidden="true">△&nbsp;</span>}
                     {cell.includes_estimate === true && <span aria-hidden="true">≈</span>}
                     {cellText(cell.load_pct)}
+                    {marks.booking && <BookingMark />}
                   </div>
                 );
               })}
@@ -272,7 +278,10 @@ function HeatGrid({ data, label }: { data: PeopleLoadResponse; label: string }) 
         </div>
       </div>
       <HeatLegendLine />
-      <p className="text-xs text-p1-text-2">Open a week to see the projects and tasks in it.</p>
+      <LoadMarkNotes cells={data.people.flatMap((p) => p.cells)} />
+      <p className="text-xs text-p1-text-2">
+        Open a week to see the projects, bookings and tasks in it.
+      </p>
       <p className="text-xs text-p1-text-2">
         {data.definitions.load_pct}{' '}
         <span className="text-p1-text-3">· as of {formatRelative(new Date(data.as_of))}</span>

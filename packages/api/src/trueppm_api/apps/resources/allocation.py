@@ -48,6 +48,7 @@ from trueppm_api.apps.projects.utilization import (
     _exception_ranges,
     _first_working_day_in,
     _peak_candidate_days,
+    project_draw,
 )
 from trueppm_api.apps.resources.capacity import CapacityProfile, member_baselines, own_capacity
 from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
@@ -203,7 +204,7 @@ def _week_load(
                 (share if s.booked else tasks)[s.project_id] += s.pct
                 if s.proposal:
                     proposal += s.pct
-        by_project = {pid: max(share[pid], tasks[pid]) for pid in {*share, *tasks}}
+        by_project = {pid: project_draw(share[pid], tasks[pid]) for pid in {*share, *tasks}}
         total = sum(by_project.values(), _ZERO)
         if total <= 0:
             continue
@@ -297,6 +298,35 @@ def _calendar_of(resource: Resource, project: Any) -> _Calendar:
 
 def _over(week: _Week) -> bool:
     return _pct(week.load) > _pct(week.ceiling)
+
+
+def week_is_over(
+    draws: Iterable[tuple[str, bool, Decimal, datetime.date, datetime.date]],
+    working_days: int,
+    exceptions: list[tuple[datetime.date, datetime.date]],
+    window: tuple[datetime.date, datetime.date],
+    capacity: CapacityProfile,
+) -> bool:
+    """Whether the check would call a week over capacity as it stands.
+
+    For ``/me/people-load/``, which averages a week and marks one this judges over. The
+    caller passes only load its reader may see.
+
+    Args:
+        draws: ``(project_id, booked, units, start, end)``, ``booked`` being true for a
+            booking and false for a task.
+        working_days: The calendar's weekday bitmask.
+        exceptions: The calendar's non-working ranges.
+        window: The days judged, inside one week.
+        capacity: The person's capacity.
+    """
+    spans = [
+        _Span(pid, booked, units * _HUNDRED, start, end, hidden=False)
+        for pid, booked, units, start, end in draws
+    ]
+    return _over(
+        _week_load(spans, _Calendar(working_days, exceptions), _monday(window[0]), window, capacity)
+    )
 
 
 def _figure(value: Decimal, withheld: bool) -> float | None:

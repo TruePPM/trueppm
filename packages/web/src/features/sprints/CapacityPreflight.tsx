@@ -1,6 +1,7 @@
 import type { SprintCapacity } from '@/hooks/useSprints';
 import { KindTile } from '@/features/resources/KindTile';
 import { tileKind } from '@/features/resources/resourceKind';
+import { BOOKINGS_NOT_COUNTED } from '@/features/resource/BookingsNotCounted';
 import { capacityPointsChip } from './sprintMath';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { HEALTH_BAND_LABEL } from '@/lib/healthBand';
@@ -253,7 +254,8 @@ export function CapacityPreflight({ capacity, points }: Props) {
       </ul>
 
       <p className="text-xs text-neutral-text-secondary">
-        Hours read resource assignments only; work held only by an assignee is not shown.
+        Hours read resource assignments only; work held only by an assignee is not shown.{' '}
+        {BOOKINGS_NOT_COUNTED}
       </p>
 
       {pointsChip && (

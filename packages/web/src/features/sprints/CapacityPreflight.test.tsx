@@ -35,7 +35,7 @@ describe('CapacityPreflight', () => {
     render(<CapacityPreflight capacity={makeCapacity()} />);
     expect(
       screen.getByText(
-        'Hours read resource assignments only; work held only by an assignee is not shown.',
+        'Hours read resource assignments only; work held only by an assignee is not shown. Bookings made on the Team tab are not counted here.',
       ),
     ).toBeInTheDocument();
   });

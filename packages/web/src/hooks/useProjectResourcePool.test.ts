@@ -462,13 +462,17 @@ describe('useRemoveProjectResource', () => {
     deleteMock.mockResolvedValueOnce({
       data: { detail: 'Removed.', cascaded_assignment_count: 0 },
     });
+    const qc = makeQC();
+    const invalidate = vi.spyOn(qc, 'invalidateQueries');
     const { result } = renderHook(() => useRemoveProjectResource('p1'), {
-      wrapper: makeWrapper(makeQC()),
+      wrapper: makeWrapper(qc),
     });
 
     result.current.mutate({ id: 'pr1', force: false });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    // The row carried a booking, which People load counts.
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['people-load'] });
     expect(deleteMock).toHaveBeenCalledWith('/project-resources/pr1/', { params: {} });
     expect(result.current.data).toEqual({ detail: 'Removed.', cascadedAssignmentCount: 0 });
   });

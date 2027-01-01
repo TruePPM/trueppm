@@ -22,6 +22,7 @@ import { useFeatureFlag } from '@/lib/featureFlags';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { supportCode } from '@/lib/supportCode';
 import { LOAD_ESTIMATE_NOTE, withheldNote } from './LoadHeatMap';
+import { LoadMarkNotes } from './loadMarks';
 import { PEOPLE_PATH } from './peoplePath';
 import {
   clampWindow,
@@ -296,7 +297,7 @@ function emptyCopy(
     case 'no_people':
       return {
         title: 'No people to model',
-        description: 'Nobody is on the roster of your projects or booked in these 13 weeks.',
+        description: 'Nobody is on the roster of your projects or has work in these 13 weeks.',
       };
     case 'no_roles':
       return {
@@ -385,6 +386,7 @@ function Results({ data, onPickStart }: { data: CapacityWhatIfResponse; onPickSt
         {otherRoles && <p className={`m-0 text-p1-text-2 ${TYPE.body}`}>{otherRoles}</p>}
       </section>
       <Grids data={data} />
+      <LoadMarkNotes cells={[...data.before, ...data.after].flatMap((p) => p.cells)} />
       {estimated && <p className="m-0 text-xs text-p1-text-2">{LOAD_ESTIMATE_NOTE}</p>}
       {withheld && <p className="m-0 text-xs text-p1-text-2">{withheld}</p>}
     </>

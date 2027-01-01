@@ -22,7 +22,8 @@ export function UtilizationHelp() {
               <strong className="text-neutral-text-primary">
                 Load comes from resource assignments
               </strong>{' '}
-              (the units on a task).
+              (the units on a task). Bookings made on the Team tab are not counted. The People page
+              counts them.
             </li>
             <li>
               <strong className="text-neutral-text-primary">

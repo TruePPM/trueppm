@@ -4,6 +4,7 @@ import { useId } from 'react';
 import { Link } from 'react-router';
 import type {
   PeopleLoadWeek,
+  PeopleLoadWeekBooking,
   PeopleLoadWeekProject,
   PeopleLoadWeekTask,
   ResourceKind,
@@ -21,6 +22,7 @@ import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { usePeopleLoadWeek } from '@/hooks/usePeopleLoad';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { refSegment } from '@/lib/refPath';
+import { loadMarks } from './loadMarks';
 
 export interface PersonWeekDrawerProps {
   resourceId: string;
@@ -40,7 +42,7 @@ export interface PersonWeekDrawerProps {
 const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 
 /**
- * The projects and tasks behind one cell of the People heat map: a right panel, or a
+ * The projects, bookings and tasks behind one cell of the People heat map: a right panel, or a
  * bottom sheet on a phone. Every figure is the server's
  * (`GET /me/people-load/{resource_id}/`), which lists only projects the grid counts.
  * It is read when the drawer opens. `useFocusTrap` returns focus to the cell on close.
@@ -139,13 +141,20 @@ function WeekBody({ week }: { week: PeopleLoadWeek }) {
           <span className="font-semibold tabular-nums">{figure}</span>
         )}
         <span>
-          {days(week.booked_days)} booked, {days(week.capacity_days)} available
+          {days(week.booked_days)} of load, {days(week.capacity_days)} available
         </span>
         {cell.overallocated && <span className="sr-only">Over-allocated</span>}
       </p>
+      {loadMarks(cell).busiestDayOver && (
+        <p className={`m-0 ${TYPE.body} text-p1-text-1`}>
+          <span aria-hidden="true">△ </span>
+          Over capacity on its busiest day, though not for the week as a whole. The booking check
+          judges a week by its busiest day.
+        </p>
+      )}
       {week.projects.length === 0 ? (
         <p className={`m-0 ${TYPE.body} text-p1-text-2`}>
-          No tasks this week on the projects this view counts.
+          No bookings or tasks this week on the projects this view counts.
         </p>
       ) : (
         week.projects.map((p) => <ProjectSection key={p.id} project={p} />)
@@ -174,6 +183,19 @@ function ProjectSection({ project }: { project: PeopleLoadWeekProject }) {
         </span>
       </div>
       <ul className="m-0 list-none divide-y divide-p1-hairline p-0">
+        {project.booking && (
+          <li className="flex min-h-[44px] flex-col gap-0.5 py-2">
+            <span className={`${TYPE.body} text-p1-text-1`}>
+              Booked at {project.booking.share_pct}%
+            </span>
+            <span className={`${TYPE.meta} tabular-nums text-p1-text-2`}>
+              {bookingMath(project.booking, project.task_count)}
+            </span>
+            <span className={`${TYPE.meta} text-p1-text-2`}>
+              {formatDateRange(project.booking.start, project.booking.end)}
+            </span>
+          </li>
+        )}
         {project.tasks.map((t) => (
           <li key={t.id} className="relative flex min-h-[44px] flex-col gap-0.5 py-2">
             <Link
@@ -192,6 +214,13 @@ function ProjectSection({ project }: { project: PeopleLoadWeekProject }) {
       </ul>
     </section>
   );
+}
+
+/** What the booking adds to the week. Tasks use a booking up; they do not add to it. */
+function bookingMath(booking: PeopleLoadWeekBooking, taskCount: number): string {
+  if (taskCount === 0) return `${days(booking.added_days)}, with no task behind it yet`;
+  if (booking.added_days === 0) return 'The tasks below use it up, so it adds nothing';
+  return `${days(booking.added_days)} more than the tasks below`;
 }
 
 /** How the task reaches its days: its units on each working day, or the full-time estimate. */

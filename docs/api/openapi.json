@@ -12600,7 +12600,7 @@
         "/api/v1/me/people-load/": {
             "get": {
                 "operationId": "v1_me_people_load_retrieve",
-                "description": "``GET /api/v1/me/people-load/`` — weekly load per person across your projects.\n\n**Scope is the viewer's own project roles, and nothing wider.** The projects\ncounted are the live, non-draft projects the requester holds a live\n``ProjectMembership`` on, narrowed to one program with ``?program=``. A program\nrole alone adds no projects: program membership does not grant project access\n(ADR-0070 \"explicit grants only\"), and a load figure is project data. Nothing\nhere is org-wide or cross-portfolio; that heat map is Enterprise.\n\n**A project counts only where the viewer may already read per-person load on\nit**: Scheduler or above, the gate on ``/projects/{id}/utilization/``. And **the\nper-person breakdown is the ADR-0104 ``capacity`` signal**, the same one\nthe sprint capacity panel's member rows sit behind. A project whose policy keeps\nper-person capacity from this reader is dropped from the scope before anything\nis computed. Both gates' drops are counted in ``scope.withheld_project_count``;\nthe capacity-gated ones alone in ``scope.capacity_withheld_project_count``, so the\nfigure says what it leaves out and the UI states only the cause that is true.\nGating at every sink keeps this lens from being a side channel around the\npanel's suppression.\n\nDrafts are excluded for the reason the My Work aggregates exclude them: a\nhalf-built plan's bookings would put someone over capacity on paper.",
+                "description": "``GET /api/v1/me/people-load/`` — weekly load per person across your projects.\n\n**Scope is the viewer's own project roles, and nothing wider.** The projects\ncounted are the live, non-draft projects the requester holds a live\n``ProjectMembership`` on, narrowed to one program with ``?program=``. A program\nrole alone adds no projects: program membership does not grant project access\n(ADR-0070 \"explicit grants only\"), and a load figure is project data. Nothing\nhere is org-wide or cross-portfolio; that heat map is Enterprise.\n\n**A project counts only where the viewer may already read per-person load on\nit**: Scheduler or above, the gate on ``/projects/{id}/utilization/``. And **the\nper-person breakdown is the ADR-0104 ``capacity`` signal**, the same one\nthe sprint capacity panel's member rows sit behind. A project whose policy keeps\nper-person capacity from this reader is dropped from the scope before anything\nis computed. Both gates' drops are counted in ``scope.withheld_project_count``;\nthe capacity-gated ones alone in ``scope.capacity_withheld_project_count``, so the\nfigure says what it leaves out and the UI states only the cause that is true.\nGating at every sink keeps this lens from being a side channel around the\npanel's suppression.\n\nDrafts are excluded for the reason the My Work aggregates exclude them: a\nhalf-built plan's load would put someone over capacity on paper.",
                 "summary": "A person's weekly load across the projects you have a role in",
                 "parameters": [
                     {
@@ -90311,11 +90311,11 @@
                 "properties": {
                     "load_pct": {
                         "type": "string",
-                        "description": "Load = booked ÷ capacity, time off removed: a person's booked days in a week, summed over the projects where you hold the Scheduler role or above and the project's team has shared its capacity signal with your role band, divided by their default units, or their workspace availability baseline where that is lower, on each working day of their own calendar (Monday to Friday when they have none), as a percentage. Bookings on other projects are not counted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate, and a week it reaches is marked as including one."
+                        "description": "Load = days counted ÷ capacity, time off removed: a person's days counted in a week, summed over the projects where you hold the Scheduler role or above and the project's team has shared its capacity signal with your role band, divided by their default units, or their workspace availability baseline where that is lower, on each working day of their own calendar (Monday to Friday when they have none), as a percentage. Each project counts the larger of their booked share and their assigned task units each day, so tasks use up a booking and do not add to it. Load on other projects is not counted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate, and a week it reaches is marked as including one."
                     },
                     "over_person_weeks": {
                         "type": "string",
-                        "description": "Person-weeks over 100%: each week in which one person with this role is booked past their capacity counts once. Before is the load as booked. After moves only the work above 100% on the chosen projects to the modeled hire, from their first whole week, as far as their weekly capacity and ramp allow."
+                        "description": "Person-weeks over 100%: each week in which one person with this role has load past their capacity counts once, bookings included. Before is the load today. After moves only the work above 100% on the chosen projects to the modeled hire, from their first whole week, as far as their weekly capacity and ramp allow."
                     },
                     "peak_after_start_pct": {
                         "type": "string",
@@ -98481,7 +98481,7 @@
                 "properties": {
                     "ratio": {
                         "type": "string",
-                        "description": "Your committed hours on your soonest-ending active sprint divided by your available hours in it, computed as the sprint capacity panel does. One sprint on one project; not your load across projects."
+                        "description": "Your committed hours on your soonest-ending active sprint divided by your available hours in it, computed as the sprint capacity panel does. One sprint on one project; not your load across projects. Bookings are not counted."
                     }
                 },
                 "required": [
@@ -106019,7 +106019,7 @@
                     },
                     "reason": {
                         "nullable": true,
-                        "description": "Why `people` is empty (rule 119): `no_projects` when no project is in scope, `no_people` when the scoped projects have nobody on their roster and nobody booked in the range, `all_withheld` when you hold Scheduler or above on at least one project but every such project's team has not shared its capacity signal with your role band (see `scope.capacity_withheld_project_count`). Null otherwise.\n\n* `no_projects` - no_projects\n* `no_people` - no_people\n* `all_withheld` - all_withheld",
+                        "description": "Why `people` is empty (rule 119): `no_projects` when no project is in scope, `no_people` when the scoped projects have nobody on their roster and no load in the range, `all_withheld` when you hold Scheduler or above on at least one project but every such project's team has not shared its capacity signal with your role band (see `scope.capacity_withheld_project_count`). Null otherwise.\n\n* `no_projects` - no_projects\n* `no_people` - no_people\n* `all_withheld` - all_withheld",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/PeopleLoadReasonEnum"
@@ -106070,6 +106070,19 @@
                         "type": "boolean",
                         "description": "The week's load includes a full-time estimate for an open task the person is the assignee of with no resource assignment of theirs. False when `load_pct` is null."
                     },
+                    "includes_booking": {
+                        "type": "boolean",
+                        "description": "A booking adds load this week beyond the person's assigned task units on that project."
+                    },
+                    "booking_only": {
+                        "type": "boolean",
+                        "description": "All of the week's load is bookings: no task adds to it."
+                    },
+                    "busiest_day_over": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "description": "The booking check's rule, which judges a week by its busiest day, puts the person over capacity on the projects counted here. `load_pct` averages the week, so it can be 100 or less when this is true. Null only in the `after` grid of `/me/capacity-what-if/`, for a week the hire takes work from."
+                    },
                     "reason": {
                         "nullable": true,
                         "description": "Why `load_pct` is null (rule 119): `no_capacity` when the person has no working time that week (all of it time off, or zero units). Null when computed.\n\n* `no_capacity` - no_capacity",
@@ -106084,6 +106097,9 @@
                     }
                 },
                 "required": [
+                    "booking_only",
+                    "busiest_day_over",
+                    "includes_booking",
                     "includes_estimate",
                     "load_pct",
                     "overallocated",
@@ -106104,11 +106120,11 @@
                 "properties": {
                     "load_pct": {
                         "type": "string",
-                        "description": "Load = booked ÷ capacity, time off removed: a person's booked days in a week, summed over the projects where you hold the Scheduler role or above and the project's team has shared its capacity signal with your role band, divided by their default units, or their workspace availability baseline where that is lower, on each working day of their own calendar (Monday to Friday when they have none), as a percentage. Bookings on other projects are not counted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate, and a week it reaches is marked as including one."
+                        "description": "Load = days counted ÷ capacity, time off removed: a person's days counted in a week, summed over the projects where you hold the Scheduler role or above and the project's team has shared its capacity signal with your role band, divided by their default units, or their workspace availability baseline where that is lower, on each working day of their own calendar (Monday to Friday when they have none), as a percentage. Each project counts the larger of their booked share and their assigned task units each day, so tasks use up a booking and do not add to it. Load on other projects is not counted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate, and a week it reaches is marked as including one."
                     },
                     "over_allocated_count": {
                         "type": "string",
-                        "description": "Resources (people, and any AI agent, machine or crew) whose load is over 100% in at least one week of the range, or that have work booked in a week with no capacity."
+                        "description": "Resources (people, and any AI agent, machine or crew) whose load is over 100% in at least one week of the range, or that have work in a week with no capacity."
                     }
                 },
                 "required": [
@@ -106150,7 +106166,7 @@
                     },
                     "project_count": {
                         "type": "integer",
-                        "description": "Projects in scope that book this person in the range."
+                        "description": "Projects in scope with load for this person in the range."
                     },
                     "cells": {
                         "type": "array",
@@ -106188,11 +106204,11 @@
                 "properties": {
                     "project_count": {
                         "type": "integer",
-                        "description": "Projects whose bookings are counted."
+                        "description": "Projects whose load is counted."
                     },
                     "withheld_project_count": {
                         "type": "integer",
-                        "description": "Projects you have a role in but whose per-person load you may not read (below Scheduler, the gate on /projects/{id}/utilization/, or outside the ADR-0104 `capacity` signal audience); their bookings are not counted."
+                        "description": "Projects you have a role in but whose per-person load you may not read (below Scheduler, the gate on /projects/{id}/utilization/, or outside the ADR-0104 `capacity` signal audience); their load is not counted."
                     },
                     "capacity_withheld_project_count": {
                         "type": "integer",
@@ -106261,7 +106277,7 @@
                     "booked_days": {
                         "type": "number",
                         "format": "double",
-                        "description": "Full-time days booked in the week. `cell.load_pct` is this divided by `capacity_days`."
+                        "description": "Full-time days of load in the week. `cell.load_pct` is this divided by `capacity_days`."
                     },
                     "capacity_days": {
                         "type": "number",
@@ -106307,12 +106323,42 @@
                     "window"
                 ]
             },
+            "PeopleLoadWeekBooking": {
+                "type": "object",
+                "properties": {
+                    "share_pct": {
+                        "type": "integer",
+                        "description": "Booked share of full time, percent."
+                    },
+                    "start": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "First day booked, which can be before the week."
+                    },
+                    "end": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Last day booked, which can be after the week."
+                    },
+                    "added_days": {
+                        "type": "number",
+                        "format": "double",
+                        "description": "Days it adds to the week beyond the project's tasks; 0 when they use it up."
+                    }
+                },
+                "required": [
+                    "added_days",
+                    "end",
+                    "share_pct",
+                    "start"
+                ]
+            },
             "PeopleLoadWeekDefinitions": {
                 "type": "object",
                 "properties": {
                     "load_pct": {
                         "type": "string",
-                        "description": "Load = booked ÷ capacity, time off removed: a person's booked days in a week, summed over the projects where you hold the Scheduler role or above and the project's team has shared its capacity signal with your role band, divided by their default units, or their workspace availability baseline where that is lower, on each working day of their own calendar (Monday to Friday when they have none), as a percentage. Bookings on other projects are not counted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate, and a week it reaches is marked as including one."
+                        "description": "Load = days counted ÷ capacity, time off removed: a person's days counted in a week, summed over the projects where you hold the Scheduler role or above and the project's team has shared its capacity signal with your role band, divided by their default units, or their workspace availability baseline where that is lower, on each working day of their own calendar (Monday to Friday when they have none), as a percentage. Each project counts the larger of their booked share and their assigned task units each day, so tasks use up a booking and do not add to it. Load on other projects is not counted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate, and a week it reaches is marked as including one."
                     }
                 },
                 "required": [
@@ -106336,7 +106382,16 @@
                     "booked_days": {
                         "type": "number",
                         "format": "double",
-                        "description": "Sum over all its tasks, listed or not."
+                        "description": "Sum over all its tasks, listed or not, plus the booking's `added_days`."
+                    },
+                    "booking": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PeopleLoadWeekBooking"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "The person's booking on the project, when it covers a working day this week."
                     },
                     "task_count": {
                         "type": "integer",
@@ -106352,6 +106407,7 @@
                 },
                 "required": [
                     "booked_days",
+                    "booking",
                     "code",
                     "id",
                     "name",
@@ -114747,7 +114803,7 @@
                         "type": "integer",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Resources on this project (people, and any AI agent, machine or crew) whose load on it is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units, or their workspace availability baseline where that is lower, on each of their own working days. A week with work booked and no capacity counts too. Shown to Scheduler and above. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
+                        "description": "Resources on this project (people, and any AI agent, machine or crew) whose load on it is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their days counted on this project, each day the larger of their booked share and their assigned task units, divided by their default units, or their workspace availability baseline where that is lower, on each of their own working days. A week with work and no capacity counts too. Shown to Scheduler and above. Load on other projects is not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which leaves bookings out and applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
                     },
                     "over_allocated_reason": {
                         "readOnly": true,
@@ -114859,7 +114915,7 @@
                     },
                     "team_utilization_pct": {
                         "type": "string",
-                        "description": "Booked hours across the project roster this week divided by the roster's working-time capacity this week, as a percentage."
+                        "description": "Assigned hours across the project roster this week divided by the roster's working-time capacity this week, as a percentage. Bookings are not counted."
                     },
                     "critical_task_count": {
                         "type": "string",
@@ -114883,7 +114939,7 @@
                     },
                     "over_allocated_count": {
                         "type": "string",
-                        "description": "Resources on this project (people, and any AI agent, machine or crew) whose load on it is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units, or their workspace availability baseline where that is lower, on each of their own working days. A week with work booked and no capacity counts too. Shown to Scheduler and above. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
+                        "description": "Resources on this project (people, and any AI agent, machine or crew) whose load on it is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their days counted on this project, each day the larger of their booked share and their assigned task units, divided by their default units, or their workspace availability baseline where that is lower, on each of their own working days. A week with work and no capacity counts too. Shown to Scheduler and above. Load on other projects is not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which leaves bookings out and applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
                     },
                     "changes_since": {
                         "type": "string",
@@ -118186,7 +118242,7 @@
                 "properties": {
                     "load_pct": {
                         "type": "string",
-                        "description": "A person's booked hours on a working day divided by their capacity that day (hours per day times their units on this project, or their workspace availability baseline where that is lower), as a percentage; non-working days and calendar time off carry no capacity and are omitted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate on the resource linked to that person, and a day it reaches is marked as including an estimate."
+                        "description": "A person's assigned hours on a working day divided by their capacity that day (hours per day times their units on this project, or their workspace availability baseline where that is lower), as a percentage; non-working days and calendar time off carry no capacity and are omitted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate on the resource linked to that person, and a day it reaches is marked as including an estimate. Bookings are not counted."
                     }
                 },
                 "required": [
@@ -126942,7 +126998,7 @@
                 "properties": {
                     "ratio": {
                         "type": "string",
-                        "description": "Sprint capacity: committed hours on the sprint's tasks divided by available hours in the sprint window (units on this project times the sprint's working days times hours per day, on the person's own calendar or else the project's). One sprint on one project; not a person's load across projects."
+                        "description": "Sprint capacity: committed hours on the sprint's tasks divided by available hours in the sprint window (units on this project times the sprint's working days times hours per day, on the person's own calendar or else the project's). One sprint on one project; not a person's load across projects. Bookings are not counted."
                     }
                 },
                 "required": [

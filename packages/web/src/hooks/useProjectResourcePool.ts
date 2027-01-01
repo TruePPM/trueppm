@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { invalidateBookingLoad } from '@/hooks/bookingLoad';
 import { fetchAllPages } from '@/api/pagination';
 import type { ProjectResource } from '@/types';
 import type { CapacitySource } from '@/features/resource/resourceUtils';
@@ -167,6 +168,8 @@ export function useRemoveProjectResource(projectId: string) {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['project-resource-pool', projectId] });
+      // The row carried the person's booking.
+      invalidateBookingLoad(queryClient, projectId);
     },
   });
 }

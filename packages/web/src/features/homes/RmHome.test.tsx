@@ -30,7 +30,7 @@ const data = {
   ],
   over_allocated_count: 1,
   reason: null,
-  definitions: { load_pct: 'Load = booked ÷ capacity.', over_allocated_count: 'x' },
+  definitions: { load_pct: 'Load = days counted ÷ capacity.', over_allocated_count: 'x' },
 };
 
 describe('RmHome', () => {

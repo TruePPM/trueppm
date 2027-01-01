@@ -345,6 +345,13 @@ def build_program_health_digest(
     return subject, body
 
 
+#: This digest reads each project's own load, which counts task units only (ADR-1500).
+BOOKINGS_NOT_COUNTED = (
+    "Load here is the task work assigned on one project. Bookings made on the Team tab "
+    "are not counted; the People page counts them."
+)
+
+
 def build_resource_overallocation_digest(
     user: Any, local_now: datetime.datetime
 ) -> tuple[str, str]:
@@ -423,7 +430,7 @@ def build_resource_overallocation_digest(
             "No resource on the projects you manage is over capacity in the "
             "week ahead.\n\n"
             "This is a complete report, not a suppressed one — you are seeing it "
-            "because the check ran and found nothing.\n"
+            f"because the check ran and found nothing.\n\n{BOOKINGS_NOT_COUNTED}\n"
         )
         return subject, body
 
@@ -433,7 +440,7 @@ def build_resource_overallocation_digest(
     body = (
         f"Resources over capacity in the week ahead, across {count} {noun}:\n\n"
         + "\n".join(lines)
-        + "\n"
+        + f"\n\n{BOOKINGS_NOT_COUNTED}\n"
     )
     if total_projects > MAX_PROJECTS_PER_DIGEST:
         body += (

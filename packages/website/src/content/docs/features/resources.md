@@ -566,8 +566,11 @@ project's own resource heatmap, so this view never shows you load you could not
 already see one project at a time. A Member or Viewer role on a project, and a
 program role on its own, adds nothing. Draft projects are left out. A project whose team has not shared its capacity signal with your role band is left out too.
 
-- **Load = booked ÷ capacity, time off removed.** Booked is the person's assigned
-  units on each working day, summed across those projects. Capacity is their
+- **Load = days counted ÷ capacity, time off removed.** On each working day, each project
+  counts the larger of the person's assigned units and their
+  [booking](#booking-people-from-the-team-tab) there, and the projects are added up. Tasks
+  use up a booking and do not add to it: booked at 60% with 40% assigned is 60%, and with
+  90% assigned is 90%. Capacity is their
   default units (the Directory record's capacity, not a per-project override) on each
   working day of their own calendar, or Monday to Friday when they have none.
   Time off on their calendar removes that day's capacity.
@@ -576,13 +579,20 @@ program role on its own, adds nothing. Draft projects are left out. A project wh
   says how many resources are over capacity in the range. That count will include AI agents,
   machines and crews from 0.5.
 - A week with no capacity (all of it time off, or 0% availability) shows a dash, not 0%.
-  If work is booked in it, it is over-allocated and carries the **▲**, and the **≈** when
-  that work is an estimate.
+  If there is any load in it, it is over-allocated and carries the **▲**, and the **≈** when
+  that load is an estimate.
+- A **dotted line** under the figure will mark a week where a booking adds load no task
+  covers yet. Someone booked with no tasks will show at their booked share, not as free.
+- **△** will mark a week that is not over 100% as a whole but is over capacity on its
+  busiest day. The [booking check](#checking-an-allocation-before-you-save-it) judges a week by its busiest day and
+  this grid averages the week, so a week at 90% here can still refuse a booking. Time off
+  counts as load in that check. Only load you can see sets the mark.
 - The grid is keyboard navigable: Tab reaches one cell, and the arrow keys, Home
   and End move from there.
-- **Opening a week.** Click a cell, or press Enter or Space on it, to list the projects
-  and tasks behind its figure, each task linked. A task counts its units on each working
-  day it covers that week, so half-time work on two days is 1 day, and the days booked
+- **Opening a week.** Click a cell, or press Enter or Space on it, to list the projects,
+  bookings and tasks behind its figure, each task linked. A booking shows its share, its dates
+  and the days it adds beyond the project's tasks. A task counts its units on each working
+  day it covers that week, so half-time work on two days is 1 day, and the days of load
   over the days available give the cell's percent. A completed task still counts the units
   assigned on it. A task marked **≈** counts as full time because it has an assignee but
   no resource assignment. The list covers the same projects as the grid. Projects that are
@@ -591,7 +601,7 @@ program role on its own, adds nothing. Draft projects are left out. A project wh
   from the server.
 
 If you hold Scheduler or above on no project, or nobody is on those projects'
-rosters or booked in the range, the view says **No bookings in this range**. If you
+rosters or has work in the range, the view says **No load in this range**. If you
 hold Scheduler or above but every such project's team has not shared its capacity
 signal with your role band, it says **Load is withheld for your projects** and
 counts them. A count of projects withheld for that reason also shows under the grid
@@ -634,7 +644,8 @@ The page will show two heat grids on one week axis, **Before** and **After**, wi
 as an outlined "modeled seat" and their start week marked. On a phone it shows one grid at a
 time, six weeks wide. Two figures sum it up:
 
-- **Person-weeks over 100%**: one person booked past their capacity in one week counts once.
+- **Person-weeks over 100%**: one person with load past their capacity in one week counts
+  once. Bookings count, as on the heat map, so a hire can take over booked time too.
 - **Peak after the start date**: the highest weekly load of any one person with the role
   from the hire's first whole week on. It can't be computed if the hire starts after the 13
   weeks, or if nobody with the role has capacity after the start date (0% availability, or
@@ -707,9 +718,12 @@ includes it (that week's load, the peak, a resolution's peak) is empty and marke
 `withheld`. This is not a privacy guarantee: because the check answers whether a
 booking fits, load you cannot see can be inferred from repeated checks.
 
-Bookings count only in this check, the assignment check and the roster load below. The people load view, project utilization and
-sprint capacity read assigned task units, not bookings, so a booking with no tasks
-behind it does not show there.
+Bookings count in this check, the assignment check, the roster load below,
+[the People capacity grid](#load-across-your-projects-people), the hire model and the
+over-allocated count on a project's Overview. Project and team utilization, the allocation
+timeline, program resource contention, sprint capacity and the weekly over-allocation digest
+read assigned task units only, so a booking with no tasks behind it does not show there. Each
+of those says so beside its figures.
 
 Saving a booking that is over the ceiling is refused unless you accept the overage
 **with a reason**. The reason, the week it first breaks and who accepted it are kept
