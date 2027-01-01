@@ -7,6 +7,8 @@ Accepted (2026-05-31) — the three 🔴 blocking questions resolved by Kelly on
 
 > **Amended (2026-12-27, #3461): a decision records whether the team or an admin made it.** See [Amendment: team decisions and admin overrides](#amendment-team-decisions-and-admin-overrides-3461). Who may decide is unchanged.
 
+> **Amended (2027-01-01, #3358): an Admin cannot accept their own addition while the team has a Scrum Master or Product Owner.** See [Amendment: no accepting your own request](#amendment-no-accepting-your-own-request-3358). Not built yet.
+
 ## Context
 
 ADR-0101 shipped mid-sprint scope-injection as **notify-after**: any task linked to an
@@ -478,3 +480,35 @@ capacity on read: wrong as soon as a role changes.
 
 **Migration.** One nullable column with no default and no backfill, so it does not rewrite
 the table, and a pod still running the previous image writes null, which reads as unknown.
+
+## Amendment: no accepting your own request (#3358)
+
+**Problem.** The gate asks who the decider is, never whether they are also the requester. An
+Admin can add work to a running sprint and accept it a moment later, so the pending step
+protects the team from everyone except the person most likely to skip it. The finding came
+from a simulated persona panel, not a user report. Kelly decided it on 2027-01-01.
+
+**Decision.** While the project's default team has a Scrum Master or Product Owner, someone
+who passes the gate only on role >= Admin cannot **accept** a scope change they requested.
+This narrows "Admin keeps the ability to decide" in the #3461 amendment and leaves the rest
+of it alone.
+
+1. **Deciding other people's requests is unchanged.** An Admin may still do that, and it is
+   still recorded as `admin_override`.
+2. **The facet still wins.** An Admin who is also the Scrum Master or Product Owner decides as
+   the team, including on their own request.
+3. **With neither role filled, an Admin still decides**, their own requests included. The
+   #3461 amendment refused a flat 403 for exactly this case, and that reasoning stands.
+4. **Rejecting your own request stays allowed.** It withdraws the request and adds nothing to
+   the sprint.
+5. **A token's request counts as its owner's.** Otherwise an Admin could ask through a token
+   and accept in the browser.
+6. **Slips follow the same rule** (ADR-1485 D1, amended the same day).
+
+**Known limit.** A project Admin can give themselves the Scrum Master or Product Owner facet
+(`IsTeamFacetEditor`) and then decide as the team. The rule makes skipping the team a
+separate, deliberate step. It does not make it impossible.
+
+**Compatibility.** A client that accepts its own additions today will get a 403. That needs an
+API changelog entry and one release of notice, in which the accept still works and returns a
+deprecation warning.

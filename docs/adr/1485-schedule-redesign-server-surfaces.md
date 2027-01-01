@@ -7,6 +7,8 @@ Accepted (2026-11-24)
 
 > **Amendment (2026-12-02, #5128):** D2's `recompute` runs CPM on the whole committed network rather than the downstream subgraph of the moves, and its ceiling ships at 800 tasks rather than 1,000. See the dated note under D2 for why and for the measured p95 figures.
 
+> **Amendment (2027-01-01, #2562, #1442):** under D1, an Admin can no longer apply their own slip directly while the team has a Scrum Master or Product Owner. Under D9, a drop that moves the project finish always needs Confirm. See the dated notes under D1 and D9. Not built yet.
+
 > **Implementation status (2026-11-24, #5125):** design only. **No endpoint, model, field, or webhook event described here exists yet**: verified 2026-11-24 against `packages/api/src/trueppm_api/apps/scheduling/views.py` (only the Monte Carlo what-if exists), `apps/projects/models.py` (`SprintScopeChange` covers injection only, and `Sprint` has no owner field), and `apps/projects/people_load_views.py`. One D1 decision **reverses current behavior**: today an `api:full` token *can* accept and reject scope changes. `scope-changes/<pk>/accept|reject/` and `sprints/<pk>/scope-changes/accept|reject/` are on the pinned token write surface (`packages/api/tests/apps/access/token_write_surface.txt` lines 276–277, 294–295), and `SprintScopeChangeViewSet` has no token refusal.
 
 ## Context
@@ -49,6 +51,12 @@ A **commitment slip** is a write that moves the finish of a task that is *commit
 **Known limit, stated:** the guard is synchronous and covers **direct** writes to committed tasks. A slip caused *downstream* by CPM recalculation (an upstream task moves, and the recalculation pushes a committed task past the end) cannot block, because recalculation is asynchronous (`enqueue_recalculate`). Downstream slips are detected after recalculation and surface as *at risk* in `commitment-status` (D3) plus a `sprint.commitment_at_risk` notice, never silently. The drag verdict (D2) warns about them *before* release, which is where the design puts the decision. The same holds for a structural de-promotion (outdent, ungroup, or undoing a grouping): when a container stops being one, `resync_container_declarations` restores its parked own `duration` (`STRUCTURE_SHADOW_RESTORE_FIELDS`) as a system write with no request, outside the serializer, so the guard never sees it. If that restored duration moves a committed task past the sprint end, it is a downstream slip in this sense: it is not blocked, and it surfaces only through the at-risk path.
 
 *Note (2026-11-24, #2563 implementation):* the guard also does not cover writes that move a committed task's finish without changing its `planned_start` or `duration`. Three are known: changing the task's calendar, changing its constraint date alone, and deleting the last child of an auto-container, which restores `duration` from `own_estimate` in the model layer rather than through a date write. The definition of a slip above stays narrow on purpose: these surface through recalculation like any downstream slip, not through the guard.
+
+*Amended 2027-01-01 (#2562, #1442), decided by Kelly after a simulated persona panel, not a user report. Three changes:*
+
+- **An Admin's own slip waits for the team.** "The caller holds the accept authority: the write applies" now covers a Scrum Master or Product Owner, and an Admin only when the project's default team has neither. Any other Admin gets the same `409` and PENDING row as a caller without the authority, and cannot accept that row (ADR-0102, "no accepting your own request", which also states the known limit). Falling back to the Admin when neither role is filled is what keeps single-admin projects working, the reason a "different person must approve" rule was rejected under Consequences.
+- **Leveling is stricter (#1442).** It never moves committed work in an ACTIVE sprint by itself, even when the new dates stay inside the sprint. The person leveling can ask for it to move, and that request uses this gate and this table. The requester can never accept it, whatever role or facet they hold. With no Scrum Master or Product Owner it goes to another Admin, and if there is none the work stays where it is. One press of leveling can touch several teams' sprints, which a single date change cannot.
+- **Compatibility.** An Admin's date write that saves today will return the `409`. That needs an API changelog entry and one release of notice, in which the write still applies and returns a deprecation warning.
 
 ### D2. `POST /api/v1/projects/{id}/schedule/whatif/`: read-only, two modes
 
@@ -134,6 +142,8 @@ ADR-0067 made Confirm the only commit path for a canvas reschedule or resize. Th
 - **Every other drop** keeps ADR-0067's Confirm.
 - An added Start-no-earlier-than constraint is shown on the chip but doesn't by itself force Confirm.
 
+*Amended 2027-01-01 (#2562):* a drop that moves the **project finish**, earlier or later, is not a clean drop. It needs Confirm, which shows the finish before and after, and the what-if reports it as its own entry in `review_reasons`. It is an open enum, so clients must already accept new values there.
+
 ADR-0067's status gains an "Amended by ADR-1485 (hybrid commit)" note when this ADR is accepted. The web change ships in child 10.
 
 ### D10. AI-readiness additions (ai-review, 2026-11-24, after acceptance)
@@ -170,7 +180,7 @@ These come from the `ai-review` gate run on #5125 after acceptance. There is no 
   - Acceptance latency could stall PMs. Measure "time to decision" on `SprintScopeChange`. The panel's falsification line: refuted if requests are answered within a day.
   - Downstream slips are warned about but not blocked (the stated limit).
   - The evidence thresholds in D4 are guesses until real projects exist (house data is authored demo only).
-- **Accepted cost of D1:** a caller who holds the accept authority can apply their own slip directly, with a required reason. That is transparency (a recorded event plus an unmutable notice to the other accept-authority members), not the team's consent. A "different person must approve" rule was rejected for now because it would block single-admin projects.
+- **Accepted cost of D1:** a caller who holds the accept authority can apply their own slip directly, with a required reason. That is transparency (a recorded event plus an unmutable notice to the other accept-authority members), not the team's consent. A "different person must approve" rule was rejected for now because it would block single-admin projects. *(Narrowed 2027-01-01: see the dated note under D1.)*
 - **Revisit triggers for D1.** Add a per-sprint "decider" designation that *narrows* the authority (additive, not a reversal) if beta shows either:
   - a team member learning of a change to their committed sprint work only after it committed, or
   - the people who should decide sprint scope (PO, delivery lead) not holding Admin on their projects.
