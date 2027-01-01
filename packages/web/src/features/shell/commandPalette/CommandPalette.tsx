@@ -191,8 +191,13 @@ function foldIntoRefRow(items: CommandItem[]): CommandItem[] {
   const ref = items.find((i) => i.group === 'reference');
   if (!ref) return items;
   const [, type, id] = ref.id.split(':');
-  const sameObject = new RegExp(`^(?:${type}|jump:${type}|omni:[a-z]+):${id}$`);
-  const twins = items.filter((i) => sameObject.test(i.id));
+  // Row ids are `<type>:<id>`, `jump:<type>:<id>` or `omni:<group>:<id>`.
+  const suffix = `:${id}`;
+  const twins = items.filter((i) => {
+    if (!i.id.endsWith(suffix)) return false;
+    const prefix = i.id.slice(0, -suffix.length);
+    return prefix === type || prefix === `jump:${type}` || /^omni:[a-z]+$/.test(prefix);
+  });
   if (twins.length === 0) return items;
   return items
     .filter((i) => !twins.includes(i))
