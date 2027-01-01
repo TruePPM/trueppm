@@ -1202,6 +1202,22 @@ grep -q 'trueppm_outbox_depth) > 0$' <<<"$outbox_zero" \
 grep -q 'trueppm_outbox_oldest_age_seconds) > 0$' <<<"$outbox_zero" \
   || fail "alerts.thresholds.outboxOldestAgeSeconds=0 did not render '> 0' in TruePPMOutboxOldestAgeRising — clobbered back to the chart default 900 (#4351)"
 
+# M+2b. A beat probe that fails with anything but a 503 (401 for a wrong metrics token,
+#       0 for no connection) has to raise an alert of its own: TruePPMBeatStale matches
+#       503 only, and `up` stays 1 while the Blackbox Exporter answers (#5670).
+beat_rule() { # <yq path under the TruePPMBeatProbeFailing rule>
+  yq ".spec.groups[].rules[] | select(.alert == \"TruePPMBeatProbeFailing\") | $1" <<<"$outbox_zero"
+}
+beat_probe_expr="$(beat_rule .expr)"
+[ "$beat_probe_expr" = '(min(probe_success{job=~".*beat.*"}) == 0) unless (max(probe_http_status_code{job=~".*beat.*"}) == 503)' ] \
+  || fail "no TruePPMBeatProbeFailing rule covers a beat probe that fails without a 503, such as a 401 for a wrong metrics token (got '$beat_probe_expr') (#5670)"
+[ "$(beat_rule .for)" = "5m" ] \
+  || fail "TruePPMBeatProbeFailing renders for='$(beat_rule .for)', want the alerts.thresholds.beatProbeFailingFor default 5m (#5670)"
+# The dashboard's beat panel must not color that same 401 green.
+beat_panel_steps="$(yq -p json -o json -I 0 '[.panels[] | select(.title == "Celery Beat liveness") | .fieldConfig.defaults.thresholds.steps[] | select(.value > 200) | .color]' "$CHART/dashboards/trueppm-o11y.json")"
+[ "$beat_panel_steps" = '["red"]' ] \
+  || fail "the Celery Beat liveness panel colors a status above 200 '$beat_panel_steps', want red — a 401 from the probe must not look live (#5670)"
+
 probe_zero_api="$(helm template trueppm "$CHART" --set image.tag=latest \
   --set probes.api.readinessInitialDelaySeconds=0 --set probes.api.livenessInitialDelaySeconds=0 \
   --show-only templates/api/deployment.yaml \

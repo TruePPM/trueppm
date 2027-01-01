@@ -1935,6 +1935,9 @@ alerts:
   labels: {}
   thresholds:
     beatStaleFor: "2m"
+    # How long the same probe may fail with anything but a 503 (a wrong metrics token,
+    # a blocked connection) before TruePPMBeatProbeFailing fires.
+    beatProbeFailingFor: "5m"
     outboxDepth: 500
     outboxDepthFor: "10m"
     # Age of the oldest pending outbox row that starts the outboxOldestAgeFor

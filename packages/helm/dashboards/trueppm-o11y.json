@@ -22,7 +22,7 @@
       "id": 1,
       "type": "stat",
       "title": "Celery Beat liveness",
-      "description": "Status of GET /api/v1/health/beat/ via the Prometheus Blackbox Exporter. 200 = fresh heartbeat, 503 = stale/missing beat.",
+      "description": "Status of GET /api/v1/health/beat/ via the Prometheus Blackbox Exporter. 200 = fresh heartbeat, 503 = stale/missing beat. Any other value means the probe itself is failing: 401 is a wrong metrics token, 0 is no connection.",
       "gridPos": { "h": 5, "w": 6, "x": 0, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
       "targets": [
@@ -34,7 +34,7 @@
             { "type": "value", "options": { "200": { "text": "LIVE", "color": "green" } } },
             { "type": "value", "options": { "503": { "text": "STALE", "color": "red" } } }
           ],
-          "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 200 } ] }
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 200 }, { "color": "red", "value": 201 } ] }
         }
       }
     },

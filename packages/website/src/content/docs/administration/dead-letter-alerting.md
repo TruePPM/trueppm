@@ -155,8 +155,9 @@ on these four paths. It does not expire. Anyone who holds it can read those four
 until you rotate it.
 
 **Create it.** Use at least 32 characters. The API refuses to start on a shorter value,
-on a documented placeholder, on a `tppm_` API token, and on a copy of your `SECRET_KEY`
-or `JWT_SIGNING_KEY`. Leave the variable unset and the metrics token is off.
+on a documented placeholder, on a `tppm_` API token, and on a copy of your `SECRET_KEY`,
+`JWT_SIGNING_KEY` or `INTEGRATION_ENCRYPTION_KEY`, including any older key you keep in
+their fallback lists. Leave the variable unset and the metrics token is off.
 
 On Docker Compose, add it to `.env` and recreate the containers:
 
@@ -264,6 +265,12 @@ groups:
 Keep the second rule. The first one cannot fire while the scrape is failing, whether the
 cause is a wrong token, a NetworkPolicy or an outage, and a gauge with no samples looks
 the same as a gauge at zero.
+
+`TruePPMScrapeDown` does not cover the Beat probe. Prometheus scrapes the Blackbox Exporter
+there, so `up` stays at `1` even when TruePPM answers the probe with `401`. Add the
+`TruePPMBeatProbeFailing` rule from
+[Beat Liveness](/administration/beat-liveness/#wiring-it-into-kubernetes--monitoring) for
+that.
 
 Because the metric is a gauge of *currently parked* work, the alert clears
 automatically once the parked tasks are retried, dismissed, or purged — no manual

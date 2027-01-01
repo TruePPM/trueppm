@@ -807,6 +807,7 @@ alone, at boot.
 | `alerts.enabled` | `false` | Ship starter PrometheusRule alerts (**requires the Prometheus Operator CRDs**) covering beat staleness, outbox depth/age, dead-letter, outbound email, backups, and volume capacity. Thresholds tunable under `alerts.thresholds` below. |
 | `alerts.labels` | `{}` | Extra labels stamped on the PrometheusRule, e.g. `release: kube-prometheus-stack` so the operator's `ruleSelector` picks it up. |
 | `alerts.thresholds.beatStaleFor` | `2m` | How long the Beat heartbeat must read stale (via the `/api/v1/health/beat/` Blackbox probe) before the alert fires. |
+| `alerts.thresholds.beatProbeFailingFor` | `5m` | How long the same probe must fail without a 503 (for example a `401` for a wrong metrics token) before `TruePPMBeatProbeFailing` fires. Ships in 0.5. |
 | `alerts.thresholds.outboxDepth` | `500` | Outbox row-count threshold that starts the `outboxDepthFor` clock. |
 | `alerts.thresholds.outboxDepthFor` | `10m` | How long `outboxDepth` must stay breached before the alert fires. |
 | `alerts.thresholds.outboxOldestAge` | `15m` | Age of the oldest pending outbox row that starts the `outboxOldestAgeFor` clock, as a Prometheus duration string (units `y w d h m s`, e.g. `90s`, `1h30m`). `0s` is a valid zero-tolerance value. Ships in 0.5; it replaces `outboxOldestAgeSeconds`. |

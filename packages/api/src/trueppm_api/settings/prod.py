@@ -137,7 +137,14 @@ if _fallback_errors:
 _metrics_token_errors = validate_metrics_token(
     TRUEPPM_METRICS_TOKEN,
     TRUEPPM_METRICS_TOKEN_FALLBACKS,
-    other_secrets=(SECRET_KEY, JWT_SIGNING_KEY),
+    other_secrets=(
+        SECRET_KEY,
+        *SECRET_KEY_FALLBACKS,
+        JWT_SIGNING_KEY,
+        *JWT_SIGNING_KEY_FALLBACKS,
+        INTEGRATION_ENCRYPTION_KEY,
+        *INTEGRATION_ENCRYPTION_KEY_FALLBACKS,
+    ),
     debug=DEBUG,
 )
 if _metrics_token_errors:

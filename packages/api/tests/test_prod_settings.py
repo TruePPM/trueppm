@@ -382,6 +382,41 @@ def test_prod_refuses_a_weak_metrics_token() -> None:
     assert "weak-entry" not in str(exc.value)
 
 
+# A second parseable Fernet key, built from a repeated character rather than random.
+_OLD_FERNET_KEY = "b" * 43 + "="
+
+
+@pytest.mark.parametrize("as_fallback", [False, True])
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("SECRET_KEY", _STRONG_KEY),
+        ("SECRET_KEY_FALLBACKS", ["o" * 50]),
+        ("JWT_SIGNING_KEY", "j" * 50),
+        ("JWT_SIGNING_KEY_FALLBACKS", ["o" * 50]),
+        ("INTEGRATION_ENCRYPTION_KEY", _VALID_FERNET_KEY),
+        ("INTEGRATION_ENCRYPTION_KEY_FALLBACKS", [_OLD_FERNET_KEY]),
+    ],
+)
+def test_prod_refuses_a_metrics_token_that_is_another_key(
+    name: str, value: str | list[str], as_fallback: bool
+) -> None:
+    """The scrape credential may not equal any key, including one kept for rotation."""
+    reused = value[0] if isinstance(value, list) else value
+    with (
+        mock.patch.object(base, "TRUEPPM_METRICS_TOKEN", "m" * 50 if as_fallback else reused),
+        mock.patch.object(base, "TRUEPPM_METRICS_TOKEN_FALLBACKS", [reused] if as_fallback else []),
+        mock.patch.object(base, name, value),
+        pytest.raises(RuntimeError, match=r"TRUEPPM_METRICS_TOKEN.* is the same value as") as exc,
+    ):
+        _load_prod(
+            backend=_S3,
+            allow_local=False,
+            jwt_signing_key="j" * 50 if name == "JWT_SIGNING_KEY" else None,
+        )
+    assert reused not in str(exc.value)
+
+
 def test_prod_refuses_unencrypted_database_url() -> None:
     """A DATABASE_URL without sslmode and no opt-in stops the boot (#1550)."""
     with pytest.raises(RuntimeError, match="sslmode=require"):

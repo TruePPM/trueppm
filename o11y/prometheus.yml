@@ -9,7 +9,7 @@ scrape_configs:
     static_configs:
       - targets: ["otel-collector:8889"]
   # Optional: a Blackbox Exporter probe of the beat-health endpoint powers the
-  # beat-liveness panel and the TruePPMBeatStale alert. Uncomment and add a
+  # beat-liveness panel and the chart's two beat alerts. Uncomment and add a
   # blackbox-exporter service to wire it up. The endpoint needs the metrics token, so
   # use a module that sends it, not the stock http_2xx. See docs → Administration →
   # Beat liveness for the module.

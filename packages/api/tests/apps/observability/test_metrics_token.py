@@ -23,7 +23,7 @@ from rest_framework_simplejwt.tokens import AccessToken
 from trueppm_api.apps.access.permissions import is_workspace_operator
 from trueppm_api.apps.observability.models import BeatHeartbeat
 from trueppm_api.apps.observability.scrape_auth import MetricsScraper, MetricsTokenAuthentication
-from trueppm_api.core.security_checks import validate_metrics_token
+from trueppm_api.core.security_checks import check_metrics_token, validate_metrics_token
 
 TOKEN = "scrape-" + "a1B2" * 10
 NEXT = "scrape-" + "c3D4" * 10
@@ -212,3 +212,23 @@ def test_validator_rejects(token: str, fallbacks: list[str], expected: str) -> N
     for value in (token, *fallbacks):
         assert not value or value not in str(errors[0].msg)
     assert validate_metrics_token(token, fallbacks, debug=True) == []
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "SECRET_KEY",
+        "SECRET_KEY_FALLBACKS",
+        "JWT_SIGNING_KEY",
+        "JWT_SIGNING_KEY_FALLBACKS",
+        "INTEGRATION_ENCRYPTION_KEY",
+        "INTEGRATION_ENCRYPTION_KEY_FALLBACKS",
+    ],
+)
+def test_deploy_check_refuses_a_token_equal_to_any_key(settings: Any, name: str) -> None:
+    """``manage.py check --deploy`` compares against the same keys the boot check does."""
+    settings.DEBUG = False
+    assert check_metrics_token() == []
+    setattr(settings, name, [TOKEN] if name.endswith("_FALLBACKS") else TOKEN)
+    (error,) = check_metrics_token()
+    assert "is the same value as" in str(error.msg)

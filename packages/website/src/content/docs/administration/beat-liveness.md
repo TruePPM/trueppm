@@ -102,8 +102,8 @@ probe. Use it as follows:
   for which endpoint belongs on which probe.
 - **Beat liveness alerting** → probe `GET /api/v1/health/beat/` from the Prometheus
   Blackbox Exporter (or any monitor that can send a header) with the
-  [metrics token](/administration/dead-letter-alerting/#the-metrics-token), and alert on a
-  non-`200` status code. This is the recommended external detector for the single-Beat
+  [metrics token](/administration/dead-letter-alerting/#the-metrics-token), and alert on
+  any failed probe, not only on `503`. This is the recommended external detector for the single-Beat
   SPOF. Do not use an access token from the login API: it expires after 15 minutes, and
   the probe then reports `401` instead of the state of Beat.
 
@@ -120,7 +120,7 @@ probe. Use it as follows:
   ```
 
   ```yaml
-  # Prometheus. The chart's TruePPMBeatStale rule matches job names containing "beat".
+  # Prometheus. The chart's beat rules match job names containing "beat".
   scrape_configs:
     - job_name: trueppm-beat-health
       metrics_path: /probe
@@ -137,8 +137,38 @@ probe. Use it as follows:
           replacement: blackbox-exporter:9115
   ```
 
+  The Helm chart's alerts (`alerts.enabled: true`) include both rules below. Without
+  them, add both yourself:
+
+  ```yaml
+  groups:
+    - name: trueppm-beat
+      rules:
+        - alert: TruePPMBeatStale
+          expr: max(probe_http_status_code{job=~".*beat.*"}) == 503
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "TruePPM Celery Beat is stale (503)"
+        - alert: TruePPMBeatProbeFailing
+          expr: (min(probe_success{job=~".*beat.*"}) == 0) unless (max(probe_http_status_code{job=~".*beat.*"}) == 503)
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "TruePPM beat probe is failing, so a stopped Celery Beat would go unnoticed"
+  ```
+
+  The second rule catches a probe that cannot read the endpoint. A status of `401` means
+  the metrics token is wrong, and `0` means no HTTP response. While that lasts, the first
+  rule cannot fire. An alert on `up == 0` does not catch it either, because `up` stays at
+  `1` for as long as the Blackbox Exporter itself answers.
+
   :::note[Ships in 0.5]
-  The metrics token will ship in 0.5. On 0.4 the probe needs a superuser's full-access
+  The `TruePPMBeatProbeFailing` rule in the chart will ship in 0.5. On 0.4, add it yourself.
+
+  The metrics token will also ship in 0.5. On 0.4 the probe needs a superuser's full-access
   [personal access token](/features/personal-access-tokens/) instead. An account that is
   staff but not superuser gets `403 Forbidden`.
   :::

@@ -8,6 +8,7 @@ object would be rejected at apply time. Thresholds are values-tunable under
 
 Signals:
   - beat staleness — Blackbox probe of /api/v1/health/beat/ returning 503;
+  - beat probe failing — the same probe failing any other way (wrong token, no route);
   - outbox depth rising — trueppm.outbox.depth backlog above threshold;
   - outbox oldest age rising — trueppm.outbox.oldest_age_seconds above threshold;
   - dead-letter present — any dead-lettered task parked;
@@ -55,6 +56,17 @@ spec:
           annotations:
             summary: "TruePPM Celery Beat is stale (503)"
             description: "The beat heartbeat endpoint has reported 503 for over {{ .Values.alerts.thresholds.beatStaleFor | default "2m" }}. Periodic tasks are not being scheduled."
+        - alert: TruePPMBeatProbeFailing
+          # Any probe failure that is not the 503 above: 401 for a wrong metrics token,
+          # 0 for no connection. While it lasts TruePPMBeatStale cannot fire, and `up`
+          # does not show it, because `up` is 1 whenever the Blackbox Exporter answers.
+          expr: (min(probe_success{job=~".*beat.*"}) == 0) unless (max(probe_http_status_code{job=~".*beat.*"}) == 503)
+          for: {{ .Values.alerts.thresholds.beatProbeFailingFor | default "5m" | quote }}
+          labels:
+            severity: warning
+          annotations:
+            summary: "TruePPM beat probe is failing, so a stopped Celery Beat would go unnoticed"
+            description: "The Blackbox probe of /api/v1/health/beat/ has failed without a 503 for over {{ .Values.alerts.thresholds.beatProbeFailingFor | default "5m" }}. Check probe_http_status_code: 401 means the metrics token is wrong, 0 means no HTTP response."
         - alert: TruePPMOutboxDepthRising
           # trueppm_outbox_depth is cluster-wide (every process reads the same
           # PostgreSQL backlog and re-emits it as its own series) — max by, never

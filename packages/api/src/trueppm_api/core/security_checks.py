@@ -919,7 +919,8 @@ def validate_metrics_token(
         fallbacks: ``TRUEPPM_METRICS_TOKEN_FALLBACKS`` entries, checked the same way.
         other_secrets: Values the token must not equal. The token is handed to a
             monitoring system, so reusing a signing key here would give that system
-            the power to mint sessions.
+            the power to mint sessions. That includes the rotation fallbacks, which
+            still verify a JWT.
         debug: Skips every check, so a developer can use a short value.
 
     Returns:
@@ -955,7 +956,10 @@ def validate_metrics_token(
         elif value.startswith("tppm_"):
             problem = "is a TruePPM API token, which can do more than read metrics"
         elif value in other_secrets:
-            problem = "is the same value as SECRET_KEY or JWT_SIGNING_KEY"
+            problem = (
+                "is the same value as SECRET_KEY, JWT_SIGNING_KEY, INTEGRATION_ENCRYPTION_KEY "
+                "or one of their fallbacks"
+            )
         if problem:
             errors.append(Error(f"{label} {problem}.", hint=_TOKEN_URLSAFE_HINT, id="trueppm.E018"))
     return errors
@@ -974,7 +978,11 @@ def check_metrics_token(
         getattr(settings, "TRUEPPM_METRICS_TOKEN_FALLBACKS", None),
         other_secrets=(
             getattr(settings, "SECRET_KEY", None),
+            *(getattr(settings, "SECRET_KEY_FALLBACKS", None) or ()),
             getattr(settings, "JWT_SIGNING_KEY", None),
+            *(getattr(settings, "JWT_SIGNING_KEY_FALLBACKS", None) or ()),
+            getattr(settings, "INTEGRATION_ENCRYPTION_KEY", None),
+            *(getattr(settings, "INTEGRATION_ENCRYPTION_KEY_FALLBACKS", None) or ()),
         ),
         debug=bool(getattr(settings, "DEBUG", False)),
     )

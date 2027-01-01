@@ -629,8 +629,9 @@ alerts:
 The dashboard (**TruePPM — Async & Outbox Health**) charts outbox depth and oldest
 age, dead-letter parked tasks, PostgreSQL backends, and Celery Beat liveness. The
 rules alert on **beat staleness** (the `/api/v1/health/beat/` endpoint returning
-503), **rising outbox depth**, **rising oldest-age**, **dead-lettered tasks**, and
-**outbound email failures**.
+503), from 0.5 also on **a beat probe that fails any other way**, **rising outbox
+depth**, **rising oldest-age**, **dead-lettered tasks**, and **outbound email
+failures**.
 
 :::note[Beat-liveness, dead-letter, and email signals need extra scrape wiring]
 The outbox and database panels read the native `trueppm.*` OTLP metrics directly.
@@ -677,8 +678,11 @@ from the login API: it expires after 15 minutes, and the alerts above then go qu
 default-deny ingress NetworkPolicy on the api pod only admits the ingress
 controller. A Prometheus server or Blackbox exporter in another namespace that
 calls the api Service directly is dropped. The panels go blank, and
-`TruePPMDeadLetterPresent` and `TruePPMBeatStale` never fire, so nothing alerts
-you that anything is wrong. To allow those scrapes, set
+`TruePPMDeadLetterPresent` and `TruePPMBeatStale` never fire. From 0.5,
+`TruePPMBeatProbeFailing` will fire for the blocked beat probe, but nothing in the chart
+alerts on the blocked dead-letter and email scrapes: add
+[`TruePPMScrapeDown`](/administration/dead-letter-alerting/#wiring-it-into-prometheus) for
+those. To allow those scrapes, set
 `networkPolicy.monitoringSelector` to your monitoring namespace (for example
 `{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"monitoring"}}}`).
 Scrapes that go through your public hostname pass the ingress controller and need

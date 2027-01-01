@@ -1448,6 +1448,9 @@
             "beatStaleFor": {
               "type": "string"
             },
+            "beatProbeFailingFor": {
+              "type": "string"
+            },
             "outboxDepth": {
               "type": "integer",
               "minimum": 0
