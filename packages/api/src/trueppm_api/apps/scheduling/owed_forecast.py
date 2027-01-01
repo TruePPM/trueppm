@@ -56,6 +56,8 @@ def may_record_forecast(project_id: Any, user_id: Any) -> bool:
 
 def _owed_to(project: Any) -> Any:
     """The user the owed run is attributed to, or ``None`` when nothing is owed."""
+    from django.db.models import BooleanField, ExpressionWrapper, Q
+
     from trueppm_api.apps.access.models import ProjectMembership, Role
     from trueppm_api.apps.projects.models import TemplateApplication, TemplateApplicationStatus
     from trueppm_api.apps.scheduling.models import MonteCarloRun
@@ -63,7 +65,13 @@ def _owed_to(project: Any) -> Any:
     latest = (
         MonteCarloRun.objects.filter(project_id=project.pk)
         .order_by("-taken_at")
-        .values("triggered_by_id", "distribution")
+        # Whether there is a curve, not the curve: this runs on every recalculation.
+        .values(
+            "triggered_by_id",
+            has_distribution=ExpressionWrapper(
+                Q(distribution__isnull=False), output_field=BooleanField()
+            ),
+        )
         .first()
     )
     if latest is None:
@@ -78,7 +86,7 @@ def _owed_to(project: Any) -> Any:
             .first()
         )
         return applied_by if may_record_forecast(project.pk, applied_by) else None
-    if not project.is_sample or latest["distribution"] is not None:
+    if not project.is_sample or latest["has_distribution"]:
         return None
     # The author the seed gave the history, so the newest run reads like the others.
     if may_record_forecast(project.pk, latest["triggered_by_id"]):

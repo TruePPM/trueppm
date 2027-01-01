@@ -14,10 +14,12 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.projects.bundled_templates import BUNDLED_TEMPLATES
 from trueppm_api.apps.projects.models import (
     Calendar,
     Project,
     ProjectTemplate,
+    Task,
     TemplateApplication,
     TemplateApplicationStatus,
 )
@@ -33,6 +35,7 @@ from trueppm_api.apps.scheduling.owed_forecast import (
 from trueppm_api.apps.scheduling.tasks import (
     _run_program_schedule,
     execute_monte_carlo_task_run,
+    recalculate_program_schedule,
     recalculate_schedule,
 )
 from trueppm_api.apps.taskruns.models import TaskRun, TaskRunStatus
@@ -66,7 +69,13 @@ def _node(ref: str, path: str, *, ranged: bool) -> dict[str, Any]:
     return node
 
 
-def _apply(owner: Any, *, ranged: bool = True, role: int = Role.OWNER) -> TemplateApplication:
+def _apply(
+    owner: Any,
+    *,
+    ranged: bool = True,
+    role: int = Role.OWNER,
+    structure: dict[str, Any] | None = None,
+) -> TemplateApplication:
     project = Project.objects.create(
         name="From a template",
         start_date=date.today() + timedelta(days=7),
@@ -75,7 +84,8 @@ def _apply(owner: Any, *, ranged: bool = True, role: int = Role.OWNER) -> Templa
     ProjectMembership.objects.create(project=project, user=owner, role=role)
     template = ProjectTemplate.objects.create(
         name="Shape",
-        structure={
+        structure=structure
+        or {
             "version": 1,
             "tasks": [_node("a", "1", ranged=ranged), _node("b", "2", ranged=ranged)],
             "dependencies": [
@@ -118,6 +128,22 @@ def test_a_project_from_a_template_gets_its_first_forecast(owner: Any) -> None:
     # Settled once: a later recalculation does not simulate again.
     _recalculate(application.project)
     assert MonteCarloRun.objects.filter(project=application.project).count() == 1
+
+
+@pytest.mark.parametrize(
+    "build", [b for _, _, b in BUNDLED_TEMPLATES], ids=[n for n, _, _ in BUNDLED_TEMPLATES]
+)
+def test_each_bundled_template_writes_its_rows_and_gets_a_forecast(owner: Any, build: Any) -> None:
+    structure = build()
+    application = _apply(owner, structure=structure)
+    project = application.project
+    rows = Task.objects.filter(project=project, is_deleted=False)
+    assert rows.count() == len(structure["tasks"]) > 0
+    assert application.result_summary["first_forecast"] is True
+
+    _recalculate(project)
+
+    assert MonteCarloRun.objects.get(project=project).p80 is not None
 
 
 @pytest.mark.parametrize("case", ["no ranges", "below scheduler"])
@@ -188,6 +214,17 @@ def test_a_loaded_sample_ends_with_a_simulated_forecast(owner: Any) -> None:
         # The authored trend stays; the real run is added to the end of it.
         assert MonteCarloRun.objects.filter(project=project).count() == history[project.pk] + 1
     assert queue_owed_forecasts([p.pk for p in projects]) == 0
+
+
+def test_the_program_recalculation_queues_what_its_samples_are_owed(owner: Any) -> None:
+    program = load_sample("atlas-platform-launch", owner=owner, create_users=True)
+    projects = _forecastable(program)
+    history = {p.pk: MonteCarloRun.objects.filter(project=p).count() for p in projects}
+
+    recalculate_program_schedule.apply(args=[str(program.pk)])
+
+    for project in projects:
+        assert MonteCarloRun.objects.filter(project=project).count() == history[project.pk] + 1
 
 
 def test_a_re_anchored_sample_is_simulated_again(owner: Any) -> None:
