@@ -1,0 +1,1 @@
+- **Offline time entries send on reconnect** (#1428): after the app was opened with no network, a queued time entry could stay unsent until a reload. It is now sent when the connection returns.

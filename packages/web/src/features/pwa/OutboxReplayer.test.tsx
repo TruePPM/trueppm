@@ -147,6 +147,22 @@ describe('OutboxReplayer', () => {
     expect(useOutboxStore.getState().entries.map((x) => x.userId)).toEqual(['7']);
   });
 
+  it('asks who is signed in again on reconnect, only while nobody is confirmed', () => {
+    const refetch = vi.spyOn(QueryClient.prototype, 'refetchQueries');
+    currentUser.value = null;
+    const unconfirmed = mount();
+    window.dispatchEvent(new Event('online'));
+    expect(refetch).toHaveBeenCalledWith({ queryKey: ['current-user'] });
+    unconfirmed.unmount();
+
+    refetch.mockClear();
+    currentUser.value = { id: 7 };
+    mount();
+    window.dispatchEvent(new Event('online'));
+    expect(refetch).not.toHaveBeenCalled();
+    refetch.mockRestore();
+  });
+
   it('does nothing until the live session confirms a user', async () => {
     currentUser.value = null;
     await queueLogTime('7', payload());
