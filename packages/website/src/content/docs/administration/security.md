@@ -64,10 +64,14 @@ IP can make five requests a minute. It mails only active accounts that have a pa
 and it answers the same way whether or not the address has an account.
 
 :::note[Ships in 0.5]
-One account will be sent at most three reset emails within the lifetime of a link (30
+One account will be limited to three reset emails within the lifetime of a link (30
 minutes by default, `TRUEPPM_PASSWORD_RESET_TIMEOUT`), whatever addresses the requests come
-from. Further requests will get the same answer and send nothing, and the links already
-sent will keep working. The API will log a `password reset email held back` warning.
+from. Further requests will get the same answer and send nothing. The links already sent
+will keep working until they expire or one of them is used: setting a new password cancels
+the others. The API will log a `password reset email held back` warning.
+
+The count is not exact. Requests that arrive at the same moment can each pass the check, so
+a burst can send a few more than three.
 :::
 
 ### Blacklist tables and cleanup

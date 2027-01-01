@@ -25,7 +25,7 @@ The rates are in `DEFAULT_THROTTLE_RATES` in `settings/base.py`, or on the throt
 | POST | `api/v1/auth/token/` | write | login, login_account | Sign-in. The password is the credential; also counted per submitted username. |
 | POST | `api/v1/auth/token/refresh/` | write | refresh | The refresh cookie is the credential. |
 | POST | `api/v1/auth/logout/` | write | anon | Clears the caller's own cookie and revokes the token in it. |
-| POST | `api/v1/auth/password/reset/` | email | password_reset, password_reset_account | Mails only an active account that has a password. At most three emails per account within a link's lifetime. |
+| POST | `api/v1/auth/password/reset/` | email | password_reset, password_reset_account | Mails only an active account that has a password. Limited to three emails per account within a link's lifetime. |
 | POST | `api/v1/auth/password/reset/confirm/` | write | password_reset | The emailed uid and token are the credential. |
 | GET | `api/v1/auth/oidc/discover/` | read | oidc_discover | Enabled providers, optionally for an email domain. Does not say whether an account exists. |
 | GET | `api/v1/auth/oidc/login/` | write | oidc_login | Stores a short-lived state value and redirects to the identity provider. |
@@ -58,8 +58,12 @@ Reviewed 2027-01-01 against `core/password_reset.py`.
   so one client could send 300 emails an hour to one person, and a caller who changed
   address had no limit. The `password_reset_account` cap closes this: three emails per
   account within a link's lifetime (30 minutes by default), from any number of addresses.
+  It is a read-then-write count in the cache, not a lock, so parallel requests can each
+  pass it and send a few more than three. It bounds sustained mail, not an exact number.
 - **Can the cap lock somebody out?** Somebody can use up another person's three emails,
-  but each one carries a working link, and the window is as long as the links last.
+  but each one carries a link that works until it expires or one of the others is used,
+  and the window is as long as the links last. Using one sets a new password, which
+  cancels the rest; the owner is then no longer locked out, so the cap costs them nothing.
 
 ## Recommendation: add no spam tool
 

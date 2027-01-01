@@ -174,6 +174,13 @@
 > grep across `packages/api/src`). Non-endpoint `is_staff` reads — `create_admin`
 > (sets the flag), and two seed/sample-data management commands that check it —
 > are unrelated to this RBAC boundary and are out of scope.
+>
+> **Amended (2027-01-01, #5670) — the scrape targets also accept the metrics token.**
+> `beat_health`, `dead_letter_metrics` and `email_metrics`, plus the later
+> `mcp_metrics`, now use `IsMetricsScraperOrWorkspaceOperator`: the
+> `TRUEPPM_METRICS_TOKEN` credential on `GET`, or the same `IsWorkspaceOperator` check
+> for a person. The token is not a user and holds no role, so this adds no admin axis.
+> The other endpoints listed above stay `IsWorkspaceOperator` only.
 
 ## Status
 Accepted (2026-05-31) — implemented in #155

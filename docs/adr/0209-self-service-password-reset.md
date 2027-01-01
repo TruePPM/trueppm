@@ -135,6 +135,13 @@ that a single-probe timing oracle is unreliable. The throttle is the primary
 enumeration defense; the identical body is the secondary. Documented as a known,
 accepted residual so a future reviewer does not "rediscover" it as a finding.
 
+> **Amended 2027-01-01 (#3927).** The per-IP scope bounds a sender, not a recipient: a
+> caller who changes address could mail one person without limit. The request endpoint now
+> also counts per account (`password_reset_account`, three emails within a link's
+> lifetime). Over the cap the response is the same 200, because a 429 would appear only
+> for addresses that have an account. The count is not atomic, so parallel requests can
+> exceed it slightly.
+
 ### SSO hint — static banner, never a per-account signal
 Screen 1 renders a **static** informational banner ("If this account uses single
 sign-on, you'll be guided to your provider instead — resetting a password here won't
@@ -196,6 +203,8 @@ is advisory UX only; the server's `AUTH_PASSWORD_VALIDATORS` are the authority.
   notifications). Documented in the admin docs.
 - **Risk (accepted):** Timing-based enumeration, bounded by the `password_reset`
   throttle (5/min/IP) and the identical response body. Documented above.
+  *(Amended 2027-01-01, #3927: a per-account cap now also limits how many emails one
+  person receives; see the amendment under "No user enumeration".)*
 - **Risk (mitigated):** A leaked reset link is single-use and 30-min-scoped; using it
   invalidates itself (password hash changes) and revokes all other sessions.
 - **Risk (low):** Synchronous SMTP send adds request latency on the exists branch;

@@ -98,6 +98,11 @@ trueppm_task_dead_letter_parked{task_name="scheduling.recalculate_schedule"} 3
 > **Superseded by ADR-0034 amendment (#4009), 2026-09-28.** `IsAdminUser` (`is_staff`)
 > is no longer the gate on this endpoint — see the amendment for the current
 > `IsWorkspaceOperator` (superuser) gate.
+>
+> **Amended 2027-01-01 (#5670).** From 0.5 this endpoint also accepts the metrics token
+> (`TRUEPPM_METRICS_TOKEN`), on `GET` only, through
+> `IsMetricsScraperOrWorkspaceOperator`. An access JWT expires after 15 minutes, so it
+> cannot serve a scraper. A person still needs the `IsWorkspaceOperator` gate.
 
 Computed as `FailedTask.objects.filter(status=DEAD).values("task_name").annotate(n=Count("id"))`.
 This is typed a **gauge**, not a counter: it counts *currently parked* dead-letters, so it falls

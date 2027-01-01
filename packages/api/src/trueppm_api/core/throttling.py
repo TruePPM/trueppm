@@ -310,6 +310,9 @@ class PasswordResetAccountRateThrottle(ConsumableRateThrottle):
     ``throttle_classes``, because a ``429`` that appeared only for some addresses would
     tell the caller which addresses have accounts. Keyed on the account pk, so no email
     address is written to the cache.
+
+    The count is read and then written, like every DRF throttle, so parallel requests can
+    each pass it. It bounds sustained mail to one person, not the exact number.
     """
 
     scope = "password_reset_account"

@@ -397,7 +397,7 @@ class PasswordResetRequestView(APIView):
             "Sends a one-time password reset link to the address if — and only if — "
             "it belongs to an account. The response is identical whether or not the "
             "address exists, so it never reveals which emails have accounts. Rate "
-            "limited (5/min per IP). One account is sent at most three links within a "
+            "limited (5/min per IP). One account is limited to three links within a "
             "link's lifetime (30 minutes by default); further requests get the same "
             "response and send nothing."
         ),
