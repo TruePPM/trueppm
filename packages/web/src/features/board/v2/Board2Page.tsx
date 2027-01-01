@@ -763,6 +763,8 @@ export function Board2Page() {
   const submitNew = ({ name, phaseId }: NewCard) => {
     if (!adding) return;
     const status = adding;
+    // The lane this add was made from, kept so a failure can put the form back there.
+    const submittedLane = addLane;
     const into = phases.find((p) => p.id === phaseId)?.name ?? labelOf(status);
     // Named outright, so reordering the lanes later does not move the card.
     const firstLane = split.tracks.find((t) => t.status === status)?.laneKey;
@@ -792,7 +794,7 @@ export function Board2Page() {
           const at = document.activeElement;
           const takeFocus = at === null || at === document.body || at === addOpener.current;
           setUnsaved({ initialPhaseId: phaseId, initialName: name, takeFocus });
-          setAddLane(addLane);
+          setAddLane(submittedLane);
           setAdding(status);
         },
       );

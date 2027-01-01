@@ -891,6 +891,17 @@ describe('Board2Page', () => {
       expect(screen.getByLabelText('Phase')).toHaveValue('');
     });
 
+    it('puts the form back in the lane it was sent from, not the one opened since', async () => {
+      renderWithRouter(<Board2Page />);
+      const fail = submitThenFail(openForm('Add a card to Discovery'), 'Ship it');
+      // Open the header form, which has no lane, and cancel it before the add fails.
+      fireEvent.keyDown(openForm('Add card'), { key: 'Escape' });
+      await fail();
+      expect(
+        screen.getByTestId('board2-lane').contains(screen.getByRole('form', { name: 'Add card' })),
+      ).toBe(true);
+    });
+
     it('does not take focus from someone who has moved on', async () => {
       renderWithRouter(<Board2Page />);
       const fail = submitThenFail(openForm('Add a card to Discovery'), 'Ship it');
@@ -1284,6 +1295,19 @@ describe('Board2Page', () => {
     expect(screen.getByText(/0 of 1 cards match Tech debt/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear 1 filter' }));
     expect(screen.getByText('Feature')).toBeTruthy();
+  });
+
+  it('Undo after Clear turns Tech debt only back on', () => {
+    h.toastAction.mockClear();
+    seed([t({ id: 'Feature' })]);
+    renderWithRouter(<Board2Page />);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tech debt only' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear 1 filter' }));
+    const undo = h.toastAction.mock.lastCall?.[1] as { onClick: () => void };
+    act(() => undo.onClick());
+    expect(screen.queryByText('Feature')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Filter, 1 active' })).toBeTruthy();
   });
 
   it('puts the secondary controls in the overflow menu', () => {

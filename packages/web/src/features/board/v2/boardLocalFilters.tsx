@@ -209,11 +209,13 @@ export function useBoardLocalFilters(
     count: activeFacetCount(facets) + Number(techDebt),
     toggle,
     reset: () => {
+      // What the returned undo puts back.
+      const beforeReset = { facets, techDebt };
       store(EMPTY_FACETS);
       setTechDebt(false);
       return () => {
-        store(facets);
-        setTechDebt(techDebt);
+        store(beforeReset.facets);
+        setTechDebt(beforeReset.techDebt);
       };
     },
     matches,

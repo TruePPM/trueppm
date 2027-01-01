@@ -1,3 +1,4 @@
+import { compareCodeUnits } from '@/lib/compareStrings';
 import { fmtUtcMedium } from '@/lib/formatUtcDate';
 import type { PublicStatusUpdatePhase, PublicStatusUpdatePhases } from './statusUpdateShareApi';
 
@@ -36,7 +37,7 @@ function dateAxis(items: PublicStatusUpdatePhase[]): Axis | null {
   const dates = items
     .flatMap((p) => [p.cpm_start, p.cpm_finish, p.baseline_start, p.baseline_finish])
     .filter((d): d is string => d != null)
-    .sort();
+    .sort(compareCodeUnits);
   if (dates.length === 0) return null;
   const first = dates[0];
   const last = dates[dates.length - 1];
