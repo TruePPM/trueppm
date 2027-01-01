@@ -21,8 +21,15 @@ export interface LinkStubHost {
 }
 
 /** The host's inputs, or null on shell v1, which has none of these. */
-export function useLinkStubHost(host: LinkStubHost & { shellV2: boolean }): LinkStubHost | null {
-  const { shellV2, engine, outline, showAll, onGoTo, linksVisible, baselineDates } = host;
+export function useLinkStubHost(
+  host: LinkStubHost & {
+    shellV2: boolean;
+    /** Null while the baseline marks are off, so their dates move no stub. */
+    drawnBaselineId: string | null;
+  },
+): LinkStubHost | null {
+  const { shellV2, engine, outline, showAll, onGoTo, linksVisible } = host;
+  const baselineDates = host.drawnBaselineId !== null ? host.baselineDates : null;
   return useMemo(
     () => (shellV2 ? { engine, outline, showAll, onGoTo, linksVisible, baselineDates } : null),
     [shellV2, engine, outline, showAll, onGoTo, linksVisible, baselineDates],

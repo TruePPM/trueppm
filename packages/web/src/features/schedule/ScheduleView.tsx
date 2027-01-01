@@ -3028,7 +3028,8 @@ export function ScheduleView() {
     outline: focus.state,
     showAll: chartPrefs.showAllAtAnyDensity,
     onGoTo: goToLinkedTask,
-    baselineDates: drawnBaselineId !== null ? activeBaselineDates : null,
+    drawnBaselineId,
+    baselineDates: activeBaselineDates,
   });
   const revealRow = useRevealRow({
     active: shellV2,
