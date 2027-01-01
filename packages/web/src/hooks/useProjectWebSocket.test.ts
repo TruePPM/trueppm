@@ -3291,6 +3291,25 @@ describe('useProjectWebSocket — recalculating badge lifecycle (#1976)', () => 
     expect(spy).toHaveBeenCalledWith({ queryKey: ['monte-carlo-history', 'proj-1'] });
   });
 
+  it('refetches the forecast for a simulation that started before the socket connected', () => {
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    dispatch('task_run_completed', {
+      task_run_id: 'unseen-export',
+      task_name: 'export.pdf',
+      result_summary: null,
+    });
+    expect(spy).not.toHaveBeenCalledWith({ queryKey: ['monte-carlo-latest', 'proj-1'] });
+    dispatch('task_run_completed', {
+      task_run_id: 'unseen-mc',
+      task_name: 'scheduling.monte_carlo',
+      result_summary: null,
+    });
+    for (const key of ['monte-carlo-latest', 'monte-carlo-history', 'shellStats']) {
+      expect(spy).toHaveBeenCalledWith({ queryKey: [key, 'proj-1'] });
+    }
+  });
+
   describe('getting-started checklist refetch', () => {
     const CHECKLIST = { queryKey: ['getting-started'] };
 

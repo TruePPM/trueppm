@@ -493,8 +493,10 @@ function registerTaskRunHandlers(on: OnFn, deps: WsHandlerDeps): void {
       invalidateGettingStarted(queryClient);
     }
     // A forecast this client did not ask for (the one a new project is owed, or a
-    // teammate's run) has no mutation here to refresh what shows it.
-    if (completedName === 'scheduling.monte_carlo') {
+    // teammate's run) has no mutation here to refresh what shows it. The event names its
+    // task too, for a run that began before this socket connected: the first forecast of
+    // a new project is queued while the client is still navigating to it.
+    if ((completedName ?? payload.task_name) === 'scheduling.monte_carlo') {
       for (const key of ['monte-carlo-latest', 'monte-carlo-history', 'shellStats']) {
         void queryClient.invalidateQueries({ queryKey: [key, projectIdRef.current] });
       }
