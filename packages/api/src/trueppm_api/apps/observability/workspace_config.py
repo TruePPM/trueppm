@@ -363,9 +363,11 @@ def load_document(
     exactly what a real run does and fails where a real run fails. Callbacks registered for
     commit (recomputes, broadcasts, webhooks) are discarded with it.
 
-    Only settings whose value differs are sent. A file loaded twice therefore writes
-    nothing the second time, and never records a choice nobody made by re-sending the
-    stored value.
+    Only settings whose value differs are sent, so a load never records a choice nobody
+    made by re-sending the stored value. A file may also spell the stored value another
+    way, or ask for one the server overrides, and that is only known after saving. So a
+    load that leaves every setting as it was is rolled back, and loading a file twice
+    writes nothing the second time.
 
     Raises:
         ConfigDocumentError: a value is invalid, the actor lacks the role, or turning an
@@ -389,7 +391,7 @@ def load_document(
             result.changes = list(_diff(before, after))
             result.notes += _retention_warnings(result.changes, after["read_only"]["environment"])
             result.notes += _altered(wanted, after["settings"], "settings.")
-            if not apply:
+            if not apply or _same(before["settings"], after["settings"]):
                 raise _RollBack
     except _RollBack:
         pass
@@ -468,13 +470,21 @@ def _apply_retention(wanted: dict[str, Any], stored: dict[str, Any], *, actor: A
     serializer = RetentionUpdateSerializer(data=data)
     _validate(serializer, "settings.retention")
     apply_retention_update(serializer.validated_data)
+    # What was sent is not what moved: compare what is stored now.
+    now = build_document()["settings"]["retention"]
+    moved = [
+        *(k for k in policies if not _same(stored["policies"].get(k), now["policies"].get(k))),
+        *(f"schedule.{name}" for name in _differing(now["schedule"], stored["schedule"])),
+    ]
+    if not moved:
+        return
     record_audit_event(
         event_type=AuditEventType.SETTINGS_CHANGED,
         actor=actor,
         target_type="workspace",
         target_label="Retention settings",
         metadata={
-            "fields": sorted([*policies, *(f"schedule.{name}" for name in schedule)]),
+            "fields": sorted(moved),
             "fields_basis": FIELDS_BASIS_CHANGED,
             "via_command": "load_workspace_config",
         },

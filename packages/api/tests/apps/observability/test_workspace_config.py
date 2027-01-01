@@ -371,6 +371,55 @@ def test_round_trip_restores_every_section_and_then_changes_nothing(
     assert AuditEvent.objects.count() == audited
 
 
+@pytest.mark.parametrize(
+    ("document", "first_rows"),
+    [
+        # The stored spelling is "03:30:00".
+        (_retention(schedule={"time_of_day_utc": "03:30"}), 0),
+        # The server keeps this window enabled whatever is sent.
+        (
+            _retention(
+                policies={"TRUEPPM_SYNC_BATCH_RETENTION_HOURS": {"enabled": False, "value": 5}}
+            ),
+            1,
+        ),
+        # The serializer trims the name.
+        (_document(name="  Acme  "), 1),
+    ],
+)
+def test_a_value_the_server_rewrites_is_saved_and_audited_only_when_it_moves(
+    operator: Any, load: Any, document: dict[str, Any], first_rows: int
+) -> None:
+    RetentionSchedule.objects.create(singleton_key=1, time_of_day_utc="03:30")
+    Workspace.objects.create(name="Before")
+    audit = AuditEvent.objects.filter(event_type=AuditEventType.SETTINGS_CHANGED)
+    load(document, "--apply")
+    assert audit.count() == first_rows
+
+    def written() -> list[Any]:
+        return [
+            Workspace.history.count(),
+            *Workspace.objects.values_list("updated_at", flat=True),
+            *RetentionSchedule.objects.values_list("updated_at", flat=True),
+            *RetentionPolicy.objects.values_list("updated_at", flat=True),
+        ]
+
+    before = written()
+    load(document, "--apply")
+
+    assert audit.count() == first_rows
+    assert written() == before
+
+
+def test_the_retention_audit_row_names_only_what_moved(operator: Any, load: Any) -> None:
+    RetentionSchedule.objects.create(singleton_key=1, time_of_day_utc="03:30")
+
+    load(_retention(schedule={"time_of_day_utc": "03:30", "on_failure": "stop"}), "--apply")
+
+    row = AuditEvent.objects.get(event_type=AuditEventType.SETTINGS_CHANGED)
+    assert row.metadata["fields"] == ["schedule.on_failure"]
+
+
 def test_a_setting_the_file_leaves_out_is_not_touched(operator: Any, load: Any) -> None:
     RetentionPolicy.objects.create(key="TASK_RUN_RETENTION_DAYS", value=10)
     Workspace.load()
