@@ -120,6 +120,15 @@ export function NotificationRow({ notification, onNavigate }: Props) {
       // deep-link to it so the vote is one click from the inbox (the discovery
       // gap ADR-0104 Amendment B closes). Settings sections are anchors (web-rule 195).
       void navigate(`/projects/${notification.project}/settings#signal-privacy`);
+    } else if (isEvent && notification.event_type.startsWith('risk.')) {
+      // About the risk register, not a task (#3016).
+      void navigate(`/projects/${notification.project}/risk`);
+    } else if (
+      isEvent &&
+      (notification.event_type === 'sprint.activated' ||
+        notification.event_type === 'sprint.closed')
+    ) {
+      void navigate(reachablePath(`/projects/${notification.project}/sprints`, isPathOff));
     } else if (notification.task_id) {
       // Open the drawer on the lens's own landing view, not a hardcoded Schedule: a
       // Scrum Master clicking a story on their board should stay on the board rather

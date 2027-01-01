@@ -474,7 +474,7 @@ def test_a_stored_preference_still_round_trips_for_an_undispatched_event(
     """Defaulting OFF must not make the row read-only. The setting is kept so it
     applies when the dispatcher lands (#3016) — the API just stops claiming it is
     live today."""
-    event = ProjectNotificationEventType.SPRINT_START
+    event = ProjectNotificationEventType.MILESTONE_REACHED
     response = alice_client.patch(
         _url(project), {"matrix": {event: {"email": True}}}, format="json"
     )

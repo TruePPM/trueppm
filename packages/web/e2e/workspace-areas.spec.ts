@@ -117,4 +117,34 @@ test.describe('Workspace area switches', () => {
     const menu = await openAccountMenu(page);
     await expect(menu.getByRole('link', { name: 'Timesheet' })).toHaveCount(0);
   });
+
+  test('turning off an area with data shows the counts and echoes the stamp', async ({ page }) => {
+    const patches = await setup(page, {});
+    // Registered last, so it wins: refuse the first save the way the server does.
+    let refused = false;
+    await page.route('**/api/v1/workspace/', async (r) => {
+      if (r.request().method() !== 'PATCH' || refused) return r.fallback();
+      refused = true;
+      await r.fulfill({
+        status: 400,
+        json: {
+          code: 'counts_required',
+          detail: 'This hides data. Send counts_as_of back to confirm.',
+          counts: { time_cost: { time_entries: 4 } },
+          counts_as_of: 'stamp-1',
+        },
+      });
+    });
+    await page.goto('/settings#areas');
+
+    await page.getByRole('switch', { name: 'Time & cost area' }).click();
+    await expect(page.getByText('time entries: 4', { exact: false })).toBeVisible();
+    await page.getByRole('button', { name: 'Turn Time & cost off' }).click();
+
+    await expect(page.getByRole('switch', { name: 'Time & cost area' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    expect(patches).toEqual([{ time_cost_enabled: false, counts_as_of: 'stamp-1' }]);
+  });
 });

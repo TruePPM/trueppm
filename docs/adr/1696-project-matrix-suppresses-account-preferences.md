@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-25
-- **Issues:** #3016 (this record covers `task_assigned` only), #2904, #3378
+- **Issues:** #3016 (`task_assigned`; §4 adds the risk and sprint rows, 2026-12-31), #2904, #3378
 - **Relates to:** ADR-0075 (per-user preferences and the email outbox), ADR-0085 (per-user
   email for task events), ADR-0086 and ADR-0204 (forward chain for stored payloads),
   ADR-0212 (mention groups), ADR-0292 (Do Not Disturb), ADR-1463 (web push)
@@ -64,8 +64,8 @@ lives on that row. So In-app off in the account preference or in the project row
 the email, whatever the Email cells say.
 
 The map is explicit. An event that is not in it ignores the project matrix, and it does so in
-the open: `event_delivery` reports the row as `false`. This change adds one entry,
-`task.assigned` to `task_assigned`.
+the open: `event_delivery` reports the row as `false`. The first entry is
+`task.assigned` to `task_assigned`; §4 adds four more.
 
 ### 2. The row defaults on, and the all-off seed is read as the default
 
@@ -99,6 +99,44 @@ The switch is one call in `_build_project_matrix_gate`. Do Not Disturb (ADR-0292
 account-wide gate and applies to assignment email under every option. ADR-1463 expects quiet
 hours to apply to web push, so it depends on this answer.
 
+### 4. Risk and sprint rows are opt-in, open to every member
+
+Added 2026-12-31. **The recipient choice is proposed, pending maintainer confirmation.**
+
+| Account event | Project row | Trigger |
+|---|---|---|
+| `risk.opened` | `risk_created` | a risk created Open, or one notice per CSV import (the ADR-0206 `risk.opened` rule; the webhook is not sent on import) |
+| `risk.escalated` | `risk_created` | probability × impact rises (the ADR-0206 `risk.escalated` rule) |
+| `sprint.activated` | `sprint_start` | the activate action (ADR-0147) |
+| `sprint.closed` | `sprint_end` | the close worker commits COMPLETED (ADR-0147); a cancel is not a close |
+
+- **Recipients:** every live, active project member except the person who acted, and then only
+  those whose project row is on. The existing rule this follows is `project.deleted` (#1115),
+  which also addresses the whole membership of the project it is about. Reading risks and
+  sprints is open to Viewer and up, so the notice discloses nothing new. The narrower cohort in
+  `_sprint_lead_recipient_ids` was not used: it exists for people who must decide something,
+  and it would leave a Member with a toggle on their own page that does nothing.
+- **Default off** on every channel in the project row, so the change sends nothing until a
+  member asks. The account row defaults to in-app on, because in a suppress-only model an
+  account "off" would silence a member who had just turned the project row on. For the same
+  reason the four cells read in-app on under the signal-only profile (ADR-1768) too.
+- **Old seeds.** A row created before #2904 was seeded on. The matrix moves from version 2 to
+  3, and a risk or sprint row that still equals that seed exactly is read as off.
+- **Written in the caller's transaction**, under a savepoint, not in an `on_commit` callback.
+  The notification row is the outbox, so it commits with the event, a retried close leaves no
+  duplicate, and only the email-drain nudge is deferred.
+- **No quiet hours**, for as long as §3 is open.
+
+Still not delivered, and why:
+
+- `status_change`: every card move would address the membership.
+  `upsert_grouped_event_notification` groups the rows of one request under one key; it has no
+  time window, so it does not limit a day of separate moves.
+- `task_overdue` needs a scheduled sweep and a rule for repeating the notice.
+- `budget_alert` has no stored threshold.
+- `milestone_reached` needs a trigger: a milestone can be completed by a single task edit or
+  by a bulk edit, and nothing raises one event for both.
+
 ## Alternatives considered
 
 - **Project matrix is authoritative.** The most specific setting wins, so a project cell could
@@ -117,7 +155,7 @@ hours to apply to web push, so it depends on this answer.
 - Turning a project's email cell on may appear to do nothing until the account preference is on
   too, and turning in-app off also stops the email. The docs and the page's help text say so.
 - Each further event needs its own entry in the map and its own answer on volume and
-  recipients. The other seven stay reported as not delivered.
+  recipients. The other four stay reported as not delivered.
 - Events with a project row but no account-level twin need an account-level event first.
 
 ## Implementation notes
@@ -127,7 +165,7 @@ hours to apply to web push, so it depends on this answer.
 - **Django migration:** none. The matrix is a JSON payload upgraded on read by the forward
   chain of ADR-0086 and ADR-0204.
 - **API:** no new endpoint or field. `event_delivery.task_assigned` becomes `true` and the
-  row's defaults change.
+  row's defaults change. §4 turns three more flags `true` and adds four account events.
 - **Query cost:** one preference query per fan-out, whatever the number of recipients or
   projects, and none for an event without a mapped row.
 

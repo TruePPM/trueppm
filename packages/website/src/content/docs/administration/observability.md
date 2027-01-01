@@ -661,6 +661,13 @@ The other three signals do not, and each needs a job you add yourself:
   email](/administration/email/#knowing-when-mail-stops-working) for what each
   gauge means.
 
+:::note[Ships in 0.5: agent refusal gauge]
+`/api/v1/health/mcp/` will serve the Prometheus gauge
+`trueppm_mcp_refusals_recent{constraint}`: agent-token requests refused in the last
+hour. It will need the same workspace-operator bearer token as the two paths above,
+so the same scrape job can read it.
+:::
+
 **On Helm, scrapes from inside the cluster are blocked by default.** The chart's
 default-deny ingress NetworkPolicy on the api pod only admits the ingress
 controller. A Prometheus server or Blackbox exporter in another namespace that

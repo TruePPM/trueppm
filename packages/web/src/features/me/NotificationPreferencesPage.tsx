@@ -145,6 +145,25 @@ const EVENT_LABELS: Record<string, { title: string; example: string }> = {
     title: 'When a task you added to a sprint is accepted or rejected',
     example: '“A task you added to Sprint 4 was rejected by Sam Lee”',
   },
+  // #3016: project-wide events. They also need the matching row in that project's
+  // own notification settings, which is off until the member turns it on, so each
+  // title says so: an "on" switch here alone sends nothing.
+  'risk.opened': {
+    title: 'When a risk is logged, in projects where you turned this on',
+    example: '“New risk: Crane delay”',
+  },
+  'risk.escalated': {
+    title: 'When a risk’s severity rises, in projects where you turned this on',
+    example: '“Risk escalated: Crane delay”',
+  },
+  'sprint.activated': {
+    title: 'When a sprint starts, in projects where you turned this on',
+    example: '“Sprint started: Sprint 4”',
+  },
+  'sprint.closed': {
+    title: 'When a sprint closes, in projects where you turned this on',
+    example: '“Sprint closed: Sprint 4”',
+  },
   'sprint.commitment_at_risk': {
     title: 'When committed work is at risk of missing the sprint end',
     example: '“2 committed tasks at risk of missing the end of Sprint 4”',
@@ -539,8 +558,8 @@ export function NotificationPreferencesPage() {
           <div>
             <h2 className="text-sm font-semibold text-neutral-text-primary">Signal-only</h2>
             <p className="text-sm text-neutral-text-secondary mt-0.5">
-              Signal-only keeps you to blocked work, deadline changes and @mentions. Everything else
-              stays quiet.
+              Signal-only keeps you to blocked work, deadline changes and @mentions, plus risk and
+              sprint notices for any project where you turn them on. Everything else stays quiet.
             </p>
             {/* Visible, not a title tooltip: silence has to read as intent (#1137). Stated
                 from the saved cells, because email for blockers is a per-user opt-in. */}

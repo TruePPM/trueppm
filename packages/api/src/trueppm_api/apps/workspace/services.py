@@ -1482,3 +1482,88 @@ def accept_invite(*, token: str, username: str = "", password: str = "") -> Any:
             },
         )
     return user
+
+
+def notify_agile_hidden(actor: Any) -> list[dict[str, Any]]:
+    """Tell the PO and SM of every project with an active sprint that Agile is hidden.
+
+    Returns the people who actually got an Inbox row: someone who turned off
+    "project settings changed" notices is not reported as notified (ADR-1460).
+    Rows are written in the caller's transaction, so they are their own outbox.
+    The actor is not told about their own action.
+    """
+    from django.db.models import Q
+
+    from trueppm_api.apps.access.models import ProjectMembership
+    from trueppm_api.apps.notifications.models import Notification, NotificationEventType
+    from trueppm_api.apps.notifications.services import (
+        create_event_notifications_multi_project,
+    )
+    from trueppm_api.apps.projects.models import Sprint, SprintState
+    from trueppm_api.apps.teams.models import TeamMembership
+
+    projects = Sprint.objects.filter(
+        state=SprintState.ACTIVE, is_deleted=False, project__is_deleted=False
+    ).values("project_id")
+    holders = TeamMembership.objects.filter(
+        Q(is_scrum_master=True) | Q(is_product_owner=True),
+        is_deleted=False,
+        team__is_deleted=False,
+        team__project_id__in=projects,
+        user__is_active=True,
+    ).select_related("user", "team", "team__project")
+    # A team row can outlive the person's project access; never notify past it.
+    members = set(
+        ProjectMembership.objects.filter(
+            project_id__in=projects, project__is_deleted=False, is_deleted=False
+        ).values_list("project_id", "user_id")
+    )
+    people: dict[Any, dict[str, Any]] = {}
+    rows: dict[tuple[Any, Any], str] = {}
+    for holder in holders:
+        project = holder.team.project
+        if holder.user_id == actor.pk or (project.pk, holder.user_id) not in members:
+            continue
+        person = people.setdefault(
+            holder.user_id,
+            {
+                "user_id": str(holder.user_id),
+                "name": holder.user.get_full_name() or holder.user.get_username(),
+                "roles": set(),
+            },
+        )
+        if holder.is_product_owner:
+            person["roles"].add("product_owner")
+        if holder.is_scrum_master:
+            person["roles"].add("scrum_master")
+        rows[(holder.user_id, project.pk)] = project.name
+    if not rows:
+        return []
+    before = timezone.now()
+    create_event_notifications_multi_project(
+        event_type=NotificationEventType.PROJECT_CONFIG_CHANGED,
+        rows=[
+            (
+                user_id,
+                project_id,
+                f"Agile is now hidden in this workspace ({name})"[:255],
+                "A workspace admin turned Agile off while a sprint was active. Board, "
+                "Sprints and Product backlog are hidden. Nothing was deleted and no "
+                "permission changed.",
+                None,
+            )
+            for (user_id, project_id), name in rows.items()
+        ],
+    )
+    reached = set(
+        Notification.objects.filter(
+            event_type=NotificationEventType.PROJECT_CONFIG_CHANGED,
+            recipient_id__in=list(people),
+            created_at__gte=before,
+        ).values_list("recipient_id", flat=True)
+    )
+    return [
+        {**person, "roles": sorted(person["roles"])}
+        for user_id, person in sorted(people.items(), key=lambda item: item[1]["name"])
+        if user_id in reached
+    ]

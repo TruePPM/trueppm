@@ -1,6 +1,6 @@
 ---
 title: Project notifications
-description: Per-project notification routing — pick which events reach you on which channel, set quiet hours, or pause mention and assignment notices for one project.
+description: Per-project notification routing — pick which events reach you on which channel, set quiet hours, or pause a project's mention, assignment, risk and sprint notices.
 documentedFor: "0.5"
 ---
 
@@ -8,7 +8,7 @@ The **Project Settings → Notifications** page controls how a single project's 
 
 The page has three parts:
 
-1. A **pause-all** switch that stops the notices this page routes: comment mentions and, from 0.5, task assignments. Other events are not affected.
+1. A **pause-all** switch that stops the notices this page routes: comment mentions and, from 0.5, task assignments, risks and sprints. Other events are not affected.
 2. An **event × channel matrix** — one toggle per (event, channel) pair.
 3. A **quiet-hours** window that holds back mention email overnight.
 
@@ -25,27 +25,41 @@ The matrix has one row per event. These are the events a project can notify you 
 | Task I own is overdue | A task you own passes its planned date without completing | Not yet |
 | Task moves to another column | A task changes status / board column | Not yet |
 | Budget threshold crossed | A project budget threshold is exceeded | Not yet |
-| Risk created or escalated | A risk is created or its severity escalates | Not yet |
+| Risk created or escalated | Someone logs a risk in the *Open* state, or an edit raises a risk's severity (probability × impact). A CSV import sends one notice for the whole file | From 0.5 |
 | Milestone reached | A milestone is reached | Not yet |
-| Sprint started | A sprint is activated | Not yet |
-| Sprint closed | A sprint is closed | Not yet |
+| Sprint started | A sprint is activated | From 0.5 |
+| Sprint closed | A sprint finishes closing. Canceling a sprint does not send one | From 0.5 |
 
 :::note[Ships in 0.5]
 In the current release **Task assigned to me** is not routed by this matrix either:
 assignment notices follow only your personal preference, and the row's toggles do
 nothing. From 0.5 the row will gate assignment notices as described in
 [Relationship to your personal preferences](#relationship-to-your-personal-preferences).
+The **Risk created or escalated**, **Sprint started** and **Sprint closed** rows send
+nothing in the current release either.
 :::
 
-**"Not yet" means exactly that: nothing dispatches these seven events, so no
+### Risk and sprint notices
+
+From 0.5, any project member, Viewers included, will be able to follow a project's risks
+or sprints by turning the row on. These rows are about the project rather than about your
+own work, so nobody will get one without asking: they default to off on every channel. You
+will not be told about something you did yourself. The sprint start notice names the sprint
+and its dates, and the close notice names the sprint. Both leave out points and completion figures, which follow your team's
+[signal visibility](/features/settings/signal-privacy/) settings.
+
+Turn **In-app** on to follow an event. **Email** alone sends nothing, because the email is
+sent from the inbox row.
+
+**"Not yet" means exactly that: nothing dispatches these four events, so no
 notification is sent for them on any channel, whatever their toggles say.** The
 page marks each one **not delivered yet**, and the API reports it as a server fact
 so the label can never drift from the truth. Your setting is still saved and will
 apply once the event is wired up — you do not need to come back and re-enable it.
 
 The "Fires when" column above describes what each event will mean once it is
-delivered, not something happening today. Only **Mention (@) in a comment** (and,
-from 0.5, **Task assigned to me**) is routed by this matrix.
+delivered, not something happening today. In the current release only **Mention (@) in a
+comment** is routed by this matrix; the rows marked *From 0.5* will join it.
 
 ## Channels
 
@@ -80,7 +94,9 @@ never drift from what the server actually does.
 When you first open the page, the matrix is seeded with defaults rather than
 everything-on. **An event defaults on only if it is actually delivered** — a
 default of "on" is a promise that something will arrive, and TruePPM will not make
-that promise for an event it does not yet dispatch.
+that promise for an event it does not yet dispatch. The risk and sprint rows will stay off
+by default once they are delivered in 0.5, because they go to anyone in the project who
+turns them on.
 
 | Event | In-app | Email | Slack | Mobile push |
 |-------|:------:|:-----:|:-----:|:-----------:|
@@ -114,7 +130,14 @@ upgrading.** A row with In-app on will be kept as-is. Once you save the page fro
 onward your choice will be stored and never reset: turning In-app off then will turn
 assignment notices off, email included.
 
-The mention and assignment rows are the events TruePPM delivers, and they still default **off** for
+From 0.5, a saved risk or sprint row will be read as off if it still holds exactly its
+original "on" seed. Releases 0.2 and 0.3 seeded these rows on for in-app, email and Slack,
+plus mobile push for the risk row. Nothing read them, so an untouched seed is not a request
+for notices. A row you had
+edited in any cell will be kept. **If you left such a row on because you wanted the notices,
+turn it on again after upgrading.**
+
+The mention and assignment rows still default **off** for
 Slack and mobile push — being dispatched does not make a channel that sends nothing
 deliver. Each cell returns to a sensible on/off default in the same release that
 wires up the missing half.
@@ -122,8 +145,9 @@ wires up the missing half.
 If you have used TruePPM before 0.4, whatever you had stored is kept as-is —
 including a Slack or mobile-push toggle you already had on. These defaults apply to
 a preference row the first time it is created, not to one you already have, and
-nothing rewrites a choice you made, with one exception coming in 0.5: the *Task assigned to me*
-row described above, when it is off on every channel or off only in-app. From 0.4 the column is labeled **not delivered
+nothing rewrites a choice you made, with two exceptions coming in 0.5, both described
+above: a *Task assigned to me* row that is off on every channel or off only in-app, and a
+risk or sprint row that still equals its original seed. From 0.4 the column is labeled **not delivered
 yet** either way, so a stored `on` no longer reads as a promise.
 
 Defaults are applied lazily the first time you open the page — there is no per-member backfill when you join a project. If TruePPM adds a new event type later, your saved preferences are merged with the new defaults on read, so a row that predates the new event still routes correctly.
@@ -136,7 +160,7 @@ In-app notifications are deliberately **exempt** from quiet hours. The in-app in
 
 A zero-width window (from equals until) means "no quiet hours".
 
-**Quiet hours do not hold back assignment email.** If you opted in to email for
+**Quiet hours do not hold back assignment email, and will not hold back risk or sprint email in 0.5.** If you opted in to email for
 **When a task is assigned to you** in your personal preferences, it is sent at any hour. That will stay
 true in 0.5, when this project's *Task assigned to me* row and the pause switch start to
 apply to it: turning off the row's **Email** cell or pausing the project will stop the
@@ -218,14 +242,15 @@ Your matrix is preserved while paused — pausing does not clear your toggles. U
 
 This page is **project-scoped** and orthogonal to your **workspace-level** notification preferences, which live under **Me → Settings → Notifications**. The workspace-level preferences are a per-user, per-event-type channel toggle for each kind of notice you can receive, such as the global `@`-mention inbox feed (the inbox that surfaces mentions across every project you belong to) and **When a task is assigned to you**.
 
-The two interact for the events this page routes: comment mentions and, from 0.5, task assignments. For **email on comment mentions**, a mention emails you only when **both** of these are true (account-wide Do Not Disturb can still hold it back):
+The two interact for the events this page routes: comment mentions and, from 0.5, task assignments, risks and sprints. For **email on comment mentions**, a mention emails you only when **both** of these are true (account-wide Do Not Disturb can still hold it back):
 
 1. The project matrix has the **Email** cell on for *Mention (@) in a comment* (and it is outside quiet hours), **and**
 2. Your email opt-in for that kind of mention is on. For a direct mention or an automatic group such as `@all`, that is your workspace-level mention-email preference. For a mention through a user-defined group, it is the email default its manager set for the group, and your workspace-level preference is not consulted.
 
-The in-app inbox row for a mention, by contrast, is governed by the project matrix alone. The matrix cannot turn on an email your personal preferences turn off, and from 0.5 the only other event this page will route, **Task assigned to me**, will need its personal email opt-in too (see below). For **Task assigned to me**, a project's row can only turn a notice off for you, in that project alone.
+The in-app inbox row for a mention, by contrast, is governed by the project matrix alone. The matrix cannot turn on an email your personal preferences turn off, and from 0.5 the other events this page will route will need their personal email opt-in too (see below). For **Task assigned to me**, a project's row can only turn a notice off for you, in that project alone.
 
-From 0.5, **Task assigned to me** will follow a stricter rule: the project matrix is a
+From 0.5, **Task assigned to me** and the risk and sprint rows will follow a stricter rule,
+shown here for assignments: the project matrix is a
 second gate that can only *suppress*. An assignment notice reaches a channel only when
 your personal **When a task is assigned to you** preference allows it **and** this project's row
 allows it (the cell is on and the project is not paused). The in-app cell comes first:

@@ -79,3 +79,37 @@ describe('WorkspaceAreasPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent("couldn't be saved");
   });
 });
+
+describe('WorkspaceAreasPage counts echo', () => {
+  beforeEach(() => {
+    mutateAsync.mockReset();
+  });
+
+  it('echoes the counts stamp and names who was notified', async () => {
+    const config = { headers: new AxiosHeaders() };
+    mutateAsync
+      .mockRejectedValueOnce(
+        new AxiosError('bad', '400', config, null, {
+          status: 400,
+          statusText: 'Bad Request',
+          headers: {},
+          config,
+          data: {
+            code: 'counts_required',
+            counts_as_of: 'stamp-1',
+            counts: { agile: { sprints: 3, backlog_items: 0 } },
+          },
+        }),
+      )
+      .mockResolvedValue({ notified: [{ name: 'Pat', roles: ['product_owner'] }] });
+    render(<WorkspaceAreasPage />);
+    fireEvent.click(screen.getByRole('switch', { name: 'Agile area' }));
+    expect(await screen.findByText(/sprints: 3/)).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Turn Agile off' }));
+      await Promise.resolve();
+    });
+    expect(mutateAsync).toHaveBeenLastCalledWith({ agileEnabled: false, countsAsOf: 'stamp-1' });
+    expect(screen.getByRole('status')).toHaveTextContent('Pat (Product Owner)');
+  });
+});

@@ -1,5 +1,7 @@
 import { useId } from 'react';
 
+import { useCapabilities } from '@/features/capabilities/useCapabilities';
+import { areaForEvent } from '@/lib/capabilities';
 import { useProjectId } from '@/hooks/useProjectId';
 import {
   PROJECT_NOTIFICATION_CHANNELS,
@@ -26,6 +28,27 @@ export function ProjectNotificationsPage() {
   const projectId = useProjectId();
   const noteId = useId();
   const { preferences, isLoading, error, update } = useProjectNotificationPreferences(projectId);
+  const { off } = useCapabilities();
+  // A workspace-off area's rows are hidden, not deleted: the saved choice comes
+  // back when the area does (ADR-1460).
+  const events = PROJECT_NOTIFICATION_EVENTS.filter((evt) => {
+    const area = areaForEvent(evt.type);
+    return !area || !off.has(area);
+  });
+  // Copy beside the matrix names only the kinds that still have a row.
+  const agileOff = off.has('agile');
+  const followedKinds = agileOff
+    ? 'task assignments and risks'
+    : 'task assignments, risks and sprints';
+  const pausedKinds = agileOff
+    ? 'task assignments and risk'
+    : 'task assignments, risk and sprint';
+  const stoppedKinds = agileOff
+    ? 'task-assignment and risk'
+    : 'task-assignment, risk and sprint';
+  const unheldEmailKinds = agileOff
+    ? 'Task assignment and risk'
+    : 'Task assignment, risk and sprint';
 
   function setCell(event: ProjectNotificationEventType, channel: ProjectNotificationChannel, next: boolean) {
     update.mutate({ matrix: { [event]: { [channel]: next } } });
@@ -73,7 +96,7 @@ export function ProjectNotificationsPage() {
   const deadChannels = PROJECT_NOTIFICATION_CHANNELS.filter((c) =>
     isChannelUndeliverable(preferences?.channelDelivery ?? {}, c.channel),
   );
-  const hasDeadEvents = PROJECT_NOTIFICATION_EVENTS.some(
+  const hasDeadEvents = events.some(
     (evt) => preferences?.eventDelivery[evt.type] === false,
   );
   const deadChannelNames = formatList(deadChannels.map((c) => c.label.toLowerCase()));
@@ -129,8 +152,8 @@ export function ProjectNotificationsPage() {
             </h2>
             <p className="text-[12px] text-neutral-text-secondary leading-snug mt-0.5">
               {preferences.paused
-                ? 'Paused — mentions and task assignments from this project will not reach you. Other notifications are not affected. Your matrix below is kept and applies again when you unpause.'
-                : 'Stops mention and task-assignment notifications from this project. Other notifications are not affected. Useful while you dial in the matrix below.'}
+                ? `Paused — mentions, ${pausedKinds} notifications from this project will not reach you. Other notifications are not affected. Your matrix below is kept and applies again when you unpause.`
+                : `Stops mention, ${stoppedKinds} notifications from this project. Other notifications are not affected. Useful while you dial in the matrix below.`}
             </p>
           </div>
         </div>
@@ -151,7 +174,7 @@ export function ProjectNotificationsPage() {
               Event
               <FieldHelp
                 label="Notification routing"
-                body="Each row is an event that can happen on this project; each column is a delivery channel. Turning a cell on says you want that event on that channel; turning it off silences it. That is a routing choice, not a promise that it reaches you — rows and columns marked not delivered yet send nothing today, and your choice is saved until they do. These are your own rules for this project: each member sets theirs. For task assignments, your personal preference must also allow the channel, so a cell here can turn a channel off but never on. Turning In-app off also stops the email."
+                body={`Each row is an event that can happen on this project; each column is a delivery channel. Turning a cell on says you want that event on that channel; turning it off silences it. That is a routing choice, not a promise that it reaches you — rows and columns marked not delivered yet send nothing today, and your choice is saved until they do. These are your own rules for this project: each member sets theirs. For ${followedKinds}, your personal preference must also allow the channel, so a cell here can turn a channel off but never on. Turning In-app off also stops the email.`}
                 docHref="features/settings/project-notifications/#the-default-matrix"
               />
             </span>
@@ -190,17 +213,17 @@ export function ProjectNotificationsPage() {
           )}
 
           <p className="px-4 py-2 text-[12px] text-neutral-text-secondary border-b border-neutral-border/55">
-            For Task assigned to me, Email sends nothing
-            until you also turn on assignment email in Me → Settings → Notifications. Turning
-            In-app off here also stops the email.
+            For {followedKinds}, Email sends nothing until you also turn on
+            email for that event in Me → Settings → Notifications. Email also needs In-app on in
+            the same row here.
           </p>
 
-          {PROJECT_NOTIFICATION_EVENTS.map((evt, ri) => (
+          {events.map((evt, ri) => (
             <div
               key={evt.type}
               className={[
                 'grid items-center px-4 py-2.5 text-[13px]',
-                ri < PROJECT_NOTIFICATION_EVENTS.length - 1 ? 'border-b border-neutral-border/55' : '',
+                ri < events.length - 1 ? 'border-b border-neutral-border/55' : '',
               ].join(' ')}
               style={{ gridTemplateColumns: `2fr repeat(${PROJECT_NOTIFICATION_CHANNELS.length}, 110px)` }}
             >
@@ -284,7 +307,7 @@ export function ProjectNotificationsPage() {
               <h2 className="text-[13px] font-semibold text-neutral-text-primary">Quiet hours</h2>
               <FieldHelp
                 label="Quiet hours"
-                body="During the window you set, email for comment mentions is held back and is not sent later; the mention stays in your inbox. Task assignment email is not held back. In-app inbox rows are always recorded. The window may wrap past midnight (e.g. 20:00 to 07:00). The times are read in the project's timezone, set under Project → Settings → General; a project that sets none follows the workspace default, which a workspace admin changes under Workspace → Settings → General. It is not a display timezone — times elsewhere in TruePPM are still shown in your own."
+                body={`During the window you set, email for comment mentions is held back and is not sent later; the mention stays in your inbox. ${unheldEmailKinds} email is not held back. In-app inbox rows are always recorded. The window may wrap past midnight (e.g. 20:00 to 07:00). The times are read in the project's timezone, set under Project → Settings → General; a project that sets none follows the workspace default, which a workspace admin changes under Workspace → Settings → General. It is not a display timezone — times elsewhere in TruePPM are still shown in your own.`}
                 docHref="features/settings/project-notifications/#quiet-hours"
               />
             </div>

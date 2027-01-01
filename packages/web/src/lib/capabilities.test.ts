@@ -34,6 +34,8 @@ describe('areaForPath', () => {
     expect(areaForProjectView('grid')).toBeNull();
     expect(areaForEvent('sprint.commitment_at_risk')).toBe('agile');
     expect(areaForEvent('task.moved_sprint')).toBe('agile');
+    expect(areaForEvent('sprint_start')).toBe('agile');
+    expect(areaForEvent('sprint_end')).toBe('agile');
     expect(areaForEvent('resource.overallocation_digest')).toBe('resources');
     expect(areaForEvent('timesheet.returned')).toBe('time_cost');
     expect(areaForEvent('agent.refused')).toBe('agents');

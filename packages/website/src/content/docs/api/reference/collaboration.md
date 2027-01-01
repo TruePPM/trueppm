@@ -34,7 +34,7 @@ replay a dead letter on a closed program's webhook and on an archived project's
 (the webhook may keep failing after close, and those failures stay recoverable).
 
 TruePPM emits **19 event types** across tasks, dependencies, schedule, projects,
-sprints, risks, baselines, and comments (0.5 will add fourteen more, for 33: `task.restored`, `schedule.finish_changed`, `schedule.change_undone`, `sprint.scope_change_requested`, `sprint.commitment_at_risk`, `changeset.opened`, `changeset.entry_added`, `changeset.entry_reasoned`, `baseline.kept`, `time_entry.logged`, `resource.assigned`, `resource.unassigned`, `decision.recorded` and `backlog_item.status_changed`). The full catalog — every event name, what
+sprints, risks, baselines, and comments (0.5 will add fifteen more, for 34: `task.restored`, `schedule.finish_changed`, `schedule.change_undone`, `sprint.scope_change_requested`, `sprint.commitment_at_risk`, `changeset.opened`, `changeset.entry_added`, `changeset.entry_reasoned`, `baseline.kept`, `time_entry.logged`, `resource.assigned`, `resource.unassigned`, `decision.recorded`, `backlog_item.status_changed` and `capabilities.changed`). The full catalog — every event name, what
 triggers it, the payload shape, HMAC signature verification, request headers,
 delivery ordering and gap detection, and the retry schedule — is documented in
 [Webhooks](/features/webhooks/). Start there before subscribing:
@@ -246,6 +246,13 @@ will read with `in_app` on and the other channels as stored, because an assignme
 without an inbox row sends no email either. An `in_app` cell that is off, in this matrix or
 in the account-wide preference, therefore stops the `email` channel too.
 
+From 0.5, `risk_created`, `sprint_start` and `sprint_end` will be `true` as well, under the
+same suppress-only rule and with no quiet hours. `risk_created` pairs with the account-wide
+`risk.opened` and `risk.escalated` events, `sprint_start` with `sprint.activated`, and
+`sprint_end` with `sprint.closed`. All three rows default to off on every channel, so a
+member receives nothing until they turn one on. A pre-0.5 row that still holds exactly the
+values a 0.2 or 0.3 release seeded will read as off.
+
 `apply-preset` takes a preset name, not a preference row:
 
 ```json
@@ -253,7 +260,8 @@ in the account-wide preference, therefore stops the `email` channel too.
 ```
 
 `signal_only` turns in-app on for a task being blocked, a due date moving and, from
-0.5, @mentions (plus the notices that cannot be muted), and turns every other pair off — the escape from a
+0.5, @mentions (plus the notices that cannot be muted, and `risk.*` and `sprint.activated` /
+`sprint.closed`, which send nothing until a project row asks for them), and turns every other pair off — the escape from a
 noisy default without auditing the grid cell by cell. `everything` restores the
 shipped defaults. Any other value returns `400`.
 

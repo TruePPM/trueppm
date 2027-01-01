@@ -141,6 +141,10 @@ a column here.
 | A task you own moves onto the critical path *(0.5)* | ON | OFF |
 | You're added to a project or program *(0.4)* | ON | OFF |
 | Your role on a project or program changes *(0.4)* | ON | OFF |
+| A risk is logged, in a project where you follow risks *(0.5)* | ON | OFF |
+| A risk's severity rises, in a project where you follow risks *(0.5)* | ON | OFF |
+| A sprint starts, in a project where you follow sprints *(0.5)* | ON | OFF |
+| A sprint closes, in a project where you follow sprints *(0.5)* | ON | OFF |
 | Weekly program health digest | OFF | OFF |
 | Weekly resource overallocation digest | OFF | OFF |
 
@@ -151,6 +155,12 @@ channel, including in-app, because a recurring send is traffic you have to
 actually want; every other row is on in-app by default so nothing in your own
 work goes unseen from day one.
 
+The four risk and sprint rows will ship in 0.5, and ON in them will not send anything by
+itself. Each also needs the matching row in a project's own
+[notification settings](/features/settings/project-notifications/#risk-and-sprint-notices),
+which is off until you turn it on. Turning a row off here will mute that event in every
+project.
+
 From 0.5, **When a task is assigned to you** will also be checked against the project's own
 [Task assigned to me](/features/settings/project-notifications/#relationship-to-your-personal-preferences)
 row: a project can turn these notices off for you there, but it cannot turn on
@@ -158,7 +168,8 @@ something you turned off here.
 
 A contributor with no admin access anywhere sees a simplified **Signal-only**
 card first, with two choices: **Use signal-only** (in-app on for
-"blocked" and "due date changed", and from 0.5 for @mentions, everything else off — one click instead of
+"blocked" and "due date changed", and from 0.5 for @mentions and for risk and sprint notices,
+which stay silent until you turn on a project's row; everything else off — one click instead of
 auditing the grid cell-by-cell) or **Show all notification types** to expand
 the full matrix. Workspace/project admins skip the card and land on the full
 matrix directly.
@@ -172,8 +183,9 @@ In the current release every account starts on the full defaults in the table ab
 An account created from 0.5 on by accepting an invitation, by first single sign-on
 login, or in the Django admin will start on signal-only: in-app alerts for blocked
 work, deadline changes and @mentions, plus the scope-change and commitment-risk
-notices that cannot be turned off. Every other event, and
-every email, will be off until you turn it on.
+notices that cannot be turned off. The in-app choices for risk and sprint notices will
+also be on, but they send nothing until you turn on the matching row for a project.
+Every other event, and every email, will be off until you turn it on.
 
 - Accounts that already exist will not change on upgrade, including ones that never
   opened this page.

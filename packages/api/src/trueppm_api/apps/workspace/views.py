@@ -55,8 +55,11 @@ from trueppm_api.apps.workspace import services
 from trueppm_api.apps.workspace.capabilities import (
     CAPABILITY_FIELDS,
     CAPABILITY_WRITE_FIELDS,
+    area_data_counts,
     capabilities_payload,
+    counts_echo_covers,
     may_see_capability_actor,
+    sign_counts_as_of,
 )
 from trueppm_api.apps.workspace.models import (
     AuditEvent,
@@ -112,9 +115,11 @@ from trueppm_api.apps.workspace.serializers import (
     display_name_for,
     initials_for,
 )
+from trueppm_api.apps.workspace.signals import capabilities_changed
 from trueppm_api.core.credential_cutoff import lock_and_recheck_credential_cutoff
 from trueppm_api.core.dateparse import parse_date, parse_datetime
 from trueppm_api.core.export_downloads import stream_export_job_or_error
+from trueppm_api.core.extension_signals import dispatch_extension_signal
 from trueppm_api.core.openapi import CURSOR_PAGINATION_PARAMETERS, state_refusal_400
 from trueppm_api.core.query_params import normalize_instant
 
@@ -327,31 +332,55 @@ def _broadcast_projects_updated(project_ids: list[str]) -> None:
         broadcast_board_event(project_id, "project_updated", {"id": project_id})
 
 
-class _ConfirmRequired(Exception):
-    """Agile is being turned off while sprints are active, without ``confirm_text``."""
+def _broadcast_capabilities_changed(project_ids: list[str], changes: list[dict[str, Any]]) -> None:
+    """Tell every open project board to re-read the area switches (ADR-1460).
 
-    def __init__(self, active: int) -> None:
+    There is no workspace channel, so the event goes to each project's group.
+    """
+    from trueppm_api.apps.sync.broadcast import broadcast_board_event
+
+    for project_id in project_ids:
+        broadcast_board_event(project_id, "capability_changed", {"changes": changes})
+
+
+class _ConfirmRequired(Exception):
+    """A switch-off the admin has not confirmed: missing name or counts echo (ADR-1460)."""
+
+    def __init__(self, active: int, counts: dict[str, dict[str, int]], areas: list[str]) -> None:
         super().__init__(active)
         self.active = active
+        self.counts = counts
+        self.areas = areas
 
     def response(self) -> Response:
-        return Response(
-            {
-                "code": "confirm_required",
-                "detail": (
-                    f"{self.active} sprint(s) are active. To turn Agile off, set "
-                    "confirm_text to the workspace's exact name."
-                ),
-                "active_sprint_count": self.active,
-            },
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+        detail = "This hides data. Send counts_as_of back to confirm."
+        if self.active:
+            # Name both fields: the name may already be right and the echo missing
+            # or expired, which is the only reason this request was refused.
+            detail = (
+                f"{self.active} sprint(s) are active. To turn Agile off, set "
+                "confirm_text to the workspace's exact name"
+            )
+            if self.counts:
+                detail += " and send back the counts_as_of from this response"
+            detail += "."
+        body: dict[str, Any] = {
+            "code": "confirm_required" if self.active else "counts_required",
+            "detail": detail,
+        }
+        if self.active:
+            body["active_sprint_count"] = self.active
+        if self.counts:
+            body["counts"] = self.counts
+            body["counts_as_of"] = sign_counts_as_of(self.areas)
+        return Response(body, status=status.HTTP_400_BAD_REQUEST)
 
 
 class _SwitchChanges(dict[str, bool]):
     """Area key -> new value for each switch a PATCH actually flips, plus its reason."""
 
     reason: str = ""
+    active_sprints: int = 0
 
 
 def _capability_changes(
@@ -359,15 +388,18 @@ def _capability_changes(
 ) -> _SwitchChanges:
     """Check a settings PATCH's area-switch writes and return what will change (ADR-1460).
 
-    Pops the write-only ``capability_reason`` and ``confirm_text`` so the model save
-    never sees them. Refuses any API token that touches a switch, including
+    Pops the write-only ``capability_reason``, ``confirm_text`` and ``counts_as_of``
+    so the model save never sees them. Refuses any API token that touches a switch, including
     ``mcp_enabled``: a token that could turn Agents back on would unlock itself. Turning
     Agile off while a sprint is active needs ``confirm_text`` set to the workspace's
-    exact name, so a stray click cannot hide a running sprint from its team.
+    exact name, so a stray click cannot hide a running sprint from its team. Turning off
+    a hide-only area that holds data needs ``counts_as_of`` echoed from the refusing
+    400, so the admin has been shown what will be hidden.
     """
 
     reason = (data.pop("capability_reason", "") or "").strip()
     confirm = data.pop("confirm_text", "") or ""
+    echo = data.pop("counts_as_of", "") or ""
     changes = _SwitchChanges()
     changes.reason = reason
     if not CAPABILITY_WRITE_FIELDS & set(data):
@@ -379,12 +411,17 @@ def _capability_changes(
     for key, field in CAPABILITY_FIELDS.items():
         if field in data and bool(data[field]) != bool(getattr(workspace, field)):
             changes[key] = bool(data[field])
-    if changes.get("agile") is False:
+    turning_off = [key for key, enabled in changes.items() if not enabled]
+    active = 0
+    if "agile" in turning_off:
         from trueppm_api.apps.projects.models import Sprint, SprintState
 
-        active = Sprint.objects.filter(state=SprintState.ACTIVE).count()
-        if active and confirm != workspace.name:
-            raise _ConfirmRequired(active)
+        active = Sprint.objects.filter(state=SprintState.ACTIVE, is_deleted=False).count()
+    counts = area_data_counts(turning_off)
+    unconfirmed = bool(active) and confirm != workspace.name
+    if unconfirmed or (counts and not counts_echo_covers(echo, list(counts))):
+        raise _ConfirmRequired(active, counts, list(counts))
+    changes.active_sprints = active
     return changes
 
 
@@ -410,8 +447,11 @@ class WorkspaceSettingsView(IdempotencyMixin, APIView):
             "``mcp_enabled``) also need a signed-in session: an API token that sends one "
             "is refused with 403. Turning ``agile_enabled`` off while a sprint is "
             "active needs ``confirm_text`` set to the workspace's exact name, or the "
-            "answer is 400 ``code: confirm_required`` with ``active_sprint_count`` "
-            "(ADR-1460)."
+            "answer is 400 ``code: confirm_required`` with ``active_sprint_count``. "
+            "Turning off a hide-only area that has data needs ``counts_as_of`` echoed "
+            "from that 400 (``code: counts_required``, with ``counts``), within 10 "
+            "minutes. When Agile is turned off with an active sprint, the response's "
+            "``notified`` lists the Product Owners and Scrum Masters told (ADR-1460)."
         ),
     )
     def patch(self, request: Request) -> Response:
@@ -458,6 +498,21 @@ class WorkspaceSettingsView(IdempotencyMixin, APIView):
                     target_label=f"Area: {key}",
                     metadata={"key": key, "enabled": enabled, "reason": switches.reason},
                 )
+            notified: list[dict[str, Any]] = []
+            if switches:
+                if switches.get("agile") is False and switches.active_sprints:
+                    notified = services.notify_agile_hidden(request.user)
+                changed_areas = [{"key": k, "enabled": v} for k, v in switches.items()]
+                dispatch_extension_signal(
+                    capabilities_changed, sender=Workspace, changes=changed_areas
+                )
+                project_ids = [
+                    str(pk)
+                    for pk in Project.objects.filter(is_deleted=False).values_list("pk", flat=True)
+                ]
+                transaction.on_commit(
+                    partial(_broadcast_capabilities_changed, project_ids, changed_areas)
+                )
             if surface_before is not None:
                 moved = notify_workspace_surface_changes(
                     workspace, before=surface_before, actor=request.user
@@ -497,7 +552,10 @@ class WorkspaceSettingsView(IdempotencyMixin, APIView):
                 target_label="Workspace settings",
                 metadata=metadata,
             )
-        return Response(serializer.data)
+        payload = dict(serializer.data)
+        if switches.get("agile") is False:
+            payload["notified"] = notified
+        return Response(payload)
 
     @extend_schema(
         request=None,

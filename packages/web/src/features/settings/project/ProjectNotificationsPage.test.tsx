@@ -13,6 +13,11 @@ auditDialogsAfterEach();
 
 const useProjectId = vi.fn();
 const useProjectNotificationPreferences = vi.fn();
+let offAreas = new Set<string>();
+
+vi.mock('@/features/capabilities/useCapabilities', () => ({
+  useCapabilities: () => ({ off: offAreas }),
+}));
 
 vi.mock('@/hooks/useProjectId', () => ({
   useProjectId: () => useProjectId() as string | undefined,
@@ -46,17 +51,17 @@ function renderPage() {
 }
 
 const SEED: ProjectNotificationPreferences = {
-  // Mirrors the server's #2904 classification: comment_mention and task_assigned are wired.
+  // Mirrors the server's classification: four rows are still dispatched by nothing (#3016).
   eventDelivery: {
     task_assigned: true,
     task_overdue: false,
     comment_mention: true,
     status_change: false,
     budget_alert: false,
-    risk_created: false,
+    risk_created: true,
     milestone_reached: false,
-    sprint_start: false,
-    sprint_end: false,
+    sprint_start: true,
+    sprint_end: true,
   },
   // Mirrors the server's #3378 classification: only in_app and email deliver.
   channelDelivery: { in_app: true, email: true, slack: false, mobile_push: false },
@@ -86,6 +91,7 @@ const SEED: ProjectNotificationPreferences = {
 let mutate: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  offAreas = new Set();
   useProjectId.mockReturnValue('p-1');
   mutate = vi.fn();
   useProjectNotificationPreferences.mockReturnValue({
@@ -103,6 +109,43 @@ describe('ProjectNotificationsPage', () => {
     expect(screen.getByText('Sprint closed')).toBeInTheDocument();
     expect(screen.getAllByRole('switch').length).toBeGreaterThanOrEqual(9 * 4); // 36 toggles + quiet hours
   });
+
+  it('hides the sprint rows, and copy about them, while Agile is off (ADR-1460)', () => {
+    offAreas = new Set(['agile']);
+    renderPage();
+    expect(screen.queryByText('Sprint started')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sprint closed')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /^sprint /i })).not.toBeInTheDocument();
+    expect(screen.getByText('Task assigned to me')).toBeInTheDocument();
+    expect(
+      screen.getByText(/for task assignments and risks, email sends nothing/i),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: /About the Notification routing options/i }),
+    );
+    expect(screen.getByRole('dialog')).toHaveTextContent(/for task assignments and risks,/i);
+    expect(screen.getByRole('dialog')).not.toHaveTextContent(/risks and sprints/i);
+    expect(document.body).not.toHaveTextContent(/sprint/i);
+  });
+
+  it.each([false, true])(
+    'says nothing about sprints in pause or quiet-hours copy while Agile is off (paused: %s)',
+    (paused) => {
+      offAreas = new Set(['agile']);
+      useProjectNotificationPreferences.mockReturnValue({
+        preferences: { ...SEED, paused },
+        isLoading: false,
+        error: null,
+        update: { mutate },
+      });
+      renderPage();
+      fireEvent.click(screen.getByRole('button', { name: /About the Quiet hours options/i }));
+      expect(screen.getByRole('dialog')).toHaveTextContent(
+        /task assignment and risk email is not held back/i,
+      );
+      expect(document.body).not.toHaveTextContent(/sprint/i);
+    },
+  );
 
   it('renders contextual help for the routing matrix and quiet hours (#2266)', () => {
     renderPage();
@@ -183,9 +226,9 @@ describe('ProjectNotificationsPage', () => {
     const pause = screen.getByRole('switch', { name: /pause all project notifications/i });
     expect(pause).toHaveAttribute('aria-checked', 'false');
     expect(pause).toHaveClass('focus-visible:ring-2'); // shared Toggle (#4621)
-    // Pause covers the events the matrix routes (mentions, assignments), not every
+    // Pause covers the events the matrix routes (mentions, assignments, risks, sprints), not every
     // notification: task.blocked still arrives on a paused project.
-    expect(screen.getByText(/stops mention and task-assignment notifications/i)).toBeInTheDocument();
+    expect(screen.getByText(/stops mention, task-assignment, risk and sprint notifications/i)).toBeInTheDocument();
     expect(screen.queryByText(/every notification/i)).not.toBeInTheDocument();
   });
 
@@ -194,9 +237,9 @@ describe('ProjectNotificationsPage', () => {
     expect(screen.getByText(/each member sets their own/i)).toBeInTheDocument();
     expect(screen.queryByText(/override/i)).not.toBeInTheDocument();
     expect(
-      screen.getByText(/email sends nothing until you also turn on assignment email in me/i),
+      screen.getByText(/email sends nothing until you also turn on email for that event in me/i),
     ).toBeInTheDocument();
-    expect(screen.getByText(/in-app off here also stops the email/i)).toBeInTheDocument();
+    expect(screen.getByText(/email also needs in-app on in the same row/i)).toBeInTheDocument();
   });
 
   it('PATCHes paused=true when the kill-switch is toggled on (#589)', async () => {
@@ -228,7 +271,7 @@ describe('ProjectNotificationsPage', () => {
 
     // By title, not text: the explanatory banner repeats the badge wording, so a
     // text query would count 8 (7 badges + the banner's inline reference).
-    expect(screen.getAllByTitle(/not dispatched yet/i)).toHaveLength(7);
+    expect(screen.getAllByTitle(/not dispatched yet/i)).toHaveLength(4);
     // The banner names both axes now (#3378), so it is matched on its own opening
     // rather than on the row-only wording it used to carry.
     expect(screen.getByText(/^Rows and columns marked/i)).toBeInTheDocument();
@@ -349,7 +392,7 @@ describe('ProjectNotificationsPage', () => {
     ).toBeInTheDocument();
     // Dead because of the ROW, on a channel that delivers.
     expect(
-      screen.getByRole('switch', { name: 'Sprint started via Email, not delivered yet' }),
+      screen.getByRole('switch', { name: 'Milestone reached via Email, not delivered yet' }),
     ).toBeInTheDocument();
     // Live on both axes: no state suffix.
     expect(

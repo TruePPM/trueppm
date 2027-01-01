@@ -9,8 +9,10 @@ resolved project views, where an off area is ``binding: enforced``.
 from __future__ import annotations
 
 import secrets
+import time
 from datetime import date, timedelta
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -19,6 +21,12 @@ from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.agents.models import AgentAction, AgentActionVerdict
+from trueppm_api.apps.notifications.models import (
+    Notification,
+    NotificationChannel,
+    NotificationEventType,
+    NotificationPreference,
+)
 from trueppm_api.apps.profiles.models import UserProfile
 from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
 from trueppm_api.apps.projects.models import (
@@ -29,7 +37,9 @@ from trueppm_api.apps.projects.models import (
     Project,
     Sprint,
     SprintState,
+    Task,
 )
+from trueppm_api.apps.webhooks.models import Webhook, WebhookDelivery
 from trueppm_api.apps.workspace.models import (
     AuditEvent,
     AuditEventType,
@@ -226,7 +236,11 @@ def test_agile_off_with_an_active_sprint_needs_the_workspace_name(admin: Any) ->
     wrong = client.patch(URL, {"agile_enabled": False, "confirm_text": "nope"}, format="json")
     assert wrong.status_code == 400
     name = Workspace.load().name
-    ok = client.patch(URL, {"agile_enabled": False, "confirm_text": name}, format="json")
+    ok = client.patch(
+        URL,
+        {"agile_enabled": False, "confirm_text": name, "counts_as_of": resp.data["counts_as_of"]},
+        format="json",
+    )
     assert ok.status_code == 200, ok.data
     assert Workspace.load().agile_enabled is False
 
@@ -331,3 +345,299 @@ def test_only_a_signed_in_admin_sees_who_flipped_a_switch(
         assert agile["changed_by"] is None
         assert agile["changed_at"] is not None
         assert "cap-admin@example.com" not in str(resp.data)
+
+
+def _active_sprint_with_owners(*owners: Any) -> Any:
+    from trueppm_api.apps.teams.models import Team, TeamMembership
+
+    calendar = Calendar.objects.create(name="cal-notify")
+    project = Project.objects.create(name="Apollo", start_date=date.today(), calendar=calendar)
+    Sprint.objects.create(
+        project=project,
+        name="S1",
+        start_date=date.today(),
+        finish_date=date.today() + timedelta(days=14),
+        state=SprintState.ACTIVE,
+    )
+    team, _ = Team.objects.get_or_create(project=project, is_default=True, defaults={"name": "T"})
+    for index, user in enumerate(owners):
+        ProjectMembership.objects.create(project=project, user=user, role=Role.MEMBER)
+        TeamMembership.objects.update_or_create(
+            team=team,
+            user=user,
+            defaults={"is_product_owner": index == 0, "is_scrum_master": index == 1},
+        )
+    return project
+
+
+def _counts_stamp(client: APIClient) -> str:
+    refused = client.patch(URL, {"agile_enabled": False}, format="json")
+    assert refused.status_code == 400
+    return str(refused.data["counts_as_of"])
+
+
+def test_turning_off_an_area_with_data_needs_the_counts_echo(admin: Any) -> None:
+    _active_sprint_with_owners()
+    client = _session(admin)
+    name = Workspace.load().name
+    body = {"agile_enabled": False, "confirm_text": name}
+
+    refused = client.patch(URL, body, format="json")
+    assert refused.status_code == 400
+    assert refused.data["counts"]["agile"]["sprints"] == 1
+
+    for forged in ("2026-01-01T00:00:00Z", "agile@now:bad:signature"):
+        again = client.patch(URL, {**body, "counts_as_of": forged}, format="json")
+        assert again.status_code == 400
+        # The typed name is right, so the text has to ask for the echo too.
+        assert "counts_as_of" in again.data["detail"]
+    assert "counts_as_of" in refused.data["detail"]
+    assert Workspace.load().agile_enabled
+
+    ok = client.patch(URL, {**body, "counts_as_of": refused.data["counts_as_of"]}, format="json")
+    assert ok.status_code == 200
+    assert not Workspace.load().agile_enabled
+
+
+def test_a_stamp_for_another_area_or_an_old_one_does_not_count(admin: Any) -> None:
+    from trueppm_api.apps.workspace.capabilities import counts_echo_covers, sign_counts_as_of
+
+    assert not counts_echo_covers(sign_counts_as_of(["resources"]), ["agile"])
+    with patch("time.time", return_value=time.time() - 3600):
+        old = sign_counts_as_of(["agile"])
+    assert not counts_echo_covers(old, ["agile"])
+
+
+def test_agile_off_notifies_the_owners_of_active_sprints(admin: Any) -> None:
+    po, sm = _user("cap_po", WorkspaceRole.MEMBER), _user("cap_sm", WorkspaceRole.MEMBER)
+    muted = _user("cap_muted", WorkspaceRole.MEMBER)
+    _active_sprint_with_owners(po, sm, muted)
+    from trueppm_api.apps.teams.models import TeamMembership
+
+    TeamMembership.objects.filter(user=muted).update(is_scrum_master=True)
+    NotificationPreference.objects.create(
+        user=muted,
+        event_type=NotificationEventType.PROJECT_CONFIG_CHANGED,
+        channel=NotificationChannel.IN_APP,
+        enabled=False,
+    )
+    client = _session(admin)
+    response = client.patch(
+        URL,
+        {
+            "agile_enabled": False,
+            "confirm_text": Workspace.load().name,
+            "counts_as_of": _counts_stamp(client),
+        },
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert {p["user_id"]: p["roles"] for p in response.data["notified"]} == {
+        str(po.pk): ["product_owner"],
+        str(sm.pk): ["scrum_master"],
+    }
+    told = Notification.objects.filter(event_type=NotificationEventType.PROJECT_CONFIG_CHANGED)
+    assert set(told.values_list("recipient_id", flat=True)) == {po.pk, sm.pk}
+
+
+def test_agile_off_does_not_notify_a_signal_only_account(admin: Any) -> None:
+    """The quiet profile does not keep "project settings changed" on (ADR-1768)."""
+    from trueppm_api.apps.notifications.services import set_signal_only_default
+
+    po, sm = _user("cap_po", WorkspaceRole.MEMBER), _user("cap_sm", WorkspaceRole.MEMBER)
+    _active_sprint_with_owners(po, sm)
+    set_signal_only_default(po, True)
+    client = _session(admin)
+
+    response = client.patch(
+        URL,
+        {
+            "agile_enabled": False,
+            "confirm_text": Workspace.load().name,
+            "counts_as_of": _counts_stamp(client),
+        },
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert [p["user_id"] for p in response.data["notified"]] == [str(sm.pk)]
+    told = Notification.objects.filter(event_type=NotificationEventType.PROJECT_CONFIG_CHANGED)
+    assert list(told.values_list("recipient_id", flat=True)) == [sm.pk]
+
+
+def test_workspace_webhooks_skip_trashed_projects(admin: Any) -> None:
+    from trueppm_api.apps.webhooks.dispatch import dispatch_workspace_webhooks
+
+    calendar = Calendar.objects.create(name="cal-trash")
+    hooks = []
+    for name in ("Live", "Trashed"):
+        project = Project.objects.create(name=name, start_date=date.today(), calendar=calendar)
+        ProjectMembership.objects.create(project=project, user=admin, role=Role.ADMIN)
+        hooks.append(
+            Webhook.objects.create(
+                project=project,
+                url="https://example.com/hook",
+                events=["capabilities.changed"],
+                secret="test-secret-123",
+                created_by=admin,
+            )
+        )
+    Project.objects.filter(pk=hooks[1].project_id).update(is_deleted=True)
+
+    with patch("trueppm_api.apps.webhooks.tasks.deliver_webhook.delay"):
+        dispatch_workspace_webhooks("capabilities.changed", {"changes": []})
+
+    assert list(WebhookDelivery.objects.values_list("webhook_id", flat=True)) == [hooks[0].pk]
+
+
+def test_a_switch_change_reaches_webhooks_and_open_boards(
+    admin: Any, django_capture_on_commit_callbacks: Any
+) -> None:
+    project = _active_sprint_with_owners()
+    ProjectMembership.objects.create(project=project, user=admin, role=Role.ADMIN)
+    Webhook.objects.create(
+        project=project,
+        url="https://example.com/hook",
+        events=["capabilities.changed"],
+        secret="test-secret-123",
+        created_by=admin,
+    )
+    with (
+        patch("trueppm_api.apps.webhooks.tasks.deliver_webhook.delay") as delay,
+        patch("trueppm_api.apps.sync.broadcast.broadcast_board_event") as broadcast,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        response = _session(admin).patch(URL, {"resources_enabled": False}, format="json")
+
+    assert response.status_code == 200
+    delivery = WebhookDelivery.objects.get(event_type="capabilities.changed")
+    assert delivery.payload["changes"] == [{"key": "resources", "enabled": False}]
+    delay.assert_called_once_with(str(delivery.pk))
+    broadcast.assert_any_call(
+        str(project.pk),
+        "capability_changed",
+        {"changes": [{"key": "resources", "enabled": False}]},
+    )
+
+
+def test_refusals_are_counted_from_when_agents_was_turned_off(admin: Any, member: Any) -> None:
+    client = _session(admin)
+    assert client.get(URL).data["agent_refusals_since_off"] is None
+    assert client.patch(URL, {"mcp_enabled": False}, format="json").status_code == 200
+    assert client.get(URL).data["agent_refusals_since_off"] == 0
+
+    assert _bearer(member, SCOPE_MCP_READ).get(CAP_URL).status_code == 403
+
+    assert client.get(URL).data["agent_refusals_since_off"] == 1
+    assert _session(member).get(URL).data["agent_refusals_since_off"] is None
+
+
+def test_the_mcp_refusal_gauge_is_operator_only(admin: Any, member: Any) -> None:
+    assert _session(member).get("/api/v1/health/mcp/").status_code == 403
+    admin.is_superuser = True
+    admin.save(update_fields=["is_superuser"])
+    response = _session(admin).get("/api/v1/health/mcp/")
+    assert response.status_code == 200
+    gauge = 'trueppm_mcp_refusals_recent{constraint="capability_scope"}'
+    assert f"{gauge} 0" in response.content.decode()
+
+    assert _session(admin).patch(URL, {"mcp_enabled": False}, format="json").status_code == 200
+    token_client = _bearer(member, SCOPE_MCP_READ)
+    # One refusal from before the gauge's one-hour window, one inside it.
+    two_hours_ago = timezone.now() - timedelta(hours=2)
+    with patch("django.utils.timezone.now", return_value=two_hours_ago):
+        assert token_client.get(CAP_URL).status_code == 403
+    assert token_client.get(CAP_URL).status_code == 403
+    assert AgentAction.objects.filter(verdict=AgentActionVerdict.REFUSED).count() == 2
+
+    after = _session(admin).get("/api/v1/health/mcp/").content.decode()
+    assert f"{gauge} 1" in after
+
+
+def test_notices_skip_a_revoked_owner_and_the_actor(admin: Any) -> None:
+    from trueppm_api.apps.teams.models import TeamMembership
+
+    po, sm = _user("cap_po", WorkspaceRole.MEMBER), _user("cap_sm", WorkspaceRole.MEMBER)
+    project = _active_sprint_with_owners(po, sm)
+    ProjectMembership.objects.filter(project=project, user=po).update(is_deleted=True)
+    ProjectMembership.objects.create(project=project, user=admin, role=Role.ADMIN)
+    TeamMembership.objects.create(
+        team=TeamMembership.objects.get(user=sm).team, user=admin, is_scrum_master=True
+    )
+    client = _session(admin)
+
+    response = client.patch(
+        URL,
+        {
+            "agile_enabled": False,
+            "confirm_text": Workspace.load().name,
+            "counts_as_of": _counts_stamp(client),
+        },
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert [p["user_id"] for p in response.data["notified"]] == [str(sm.pk)]
+    told = Notification.objects.filter(event_type=NotificationEventType.PROJECT_CONFIG_CHANGED)
+    assert list(told.values_list("recipient_id", flat=True)) == [sm.pk]
+
+
+def test_workspace_webhooks_reach_programs_and_drop_lapsed_owners(admin: Any) -> None:
+    from trueppm_api.apps.access.models import ProgramMembership
+    from trueppm_api.apps.projects.models import Program
+    from trueppm_api.apps.webhooks.dispatch import dispatch_workspace_webhooks
+
+    calendar = Calendar.objects.create(name="cal-hooks")
+    program = Program.objects.create(name="Prog")
+    project = Project.objects.create(
+        name="Apollo", start_date=date.today(), calendar=calendar, program=program
+    )
+
+    def _hook(name: str, project_role: int | None, program_role: int | None) -> Any:
+        owner = _user(name, WorkspaceRole.MEMBER)
+        if project_role is not None:
+            ProjectMembership.objects.create(project=project, user=owner, role=project_role)
+        if program_role is not None:
+            ProgramMembership.objects.create(program=program, user=owner, role=program_role)
+        scope = {"program": program} if program_role is not None else {"project": project}
+        return Webhook.objects.create(
+            url="https://example.com/hook",
+            events=["capabilities.changed"],
+            secret="test-secret-123",
+            created_by=owner,
+            **scope,
+        )
+
+    # A program webhook has no firing project here, so only the program role gates it.
+    program_live = _hook("hook_prog", None, Role.ADMIN)
+    _hook("hook_prog_demoted", None, Role.VIEWER)
+    project_live = _hook("hook_proj", Role.ADMIN, None)
+    _hook("hook_proj_demoted", Role.MEMBER, None)
+    _hook("hook_proj_removed", None, None)
+
+    with patch("trueppm_api.apps.webhooks.tasks.deliver_webhook.delay"):
+        dispatch_workspace_webhooks("capabilities.changed", {"changes": []})
+
+    assert set(WebhookDelivery.objects.values_list("webhook_id", flat=True)) == {
+        program_live.pk,
+        project_live.pk,
+    }
+
+
+def test_time_cost_off_counts_only_live_time_entries(admin: Any) -> None:
+    from trueppm_api.apps.timetracking.models import TimeEntry
+
+    calendar = Calendar.objects.create(name="cal-time")
+    project = Project.objects.create(name="Apollo", start_date=date.today(), calendar=calendar)
+    task = Task.objects.create(project=project, name="T", duration=1)
+    for deleted in (False, True):
+        TimeEntry.objects.create(
+            task=task, user=admin, entry_date=date.today(), minutes=30, is_deleted=deleted
+        )
+
+    refused = _session(admin).patch(URL, {"time_cost_enabled": False}, format="json")
+
+    assert refused.status_code == 400
+    assert refused.data["code"] == "counts_required"
+    assert refused.data["counts"] == {"time_cost": {"time_entries": 1}}

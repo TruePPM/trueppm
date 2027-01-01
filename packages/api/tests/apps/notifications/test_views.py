@@ -549,6 +549,7 @@ class TestNotificationPreferences:
     def test_apply_signal_only_preset(self, alice_client: APIClient, alice: object) -> None:
         """signal_only keeps in-app ON for blocked + deadline-changed, all else OFF."""
         from trueppm_api.apps.notifications.models import (
+            PROJECT_OPT_IN_EVENTS,
             SIGNAL_ONLY_EVENTS,
             UNMUTABLE_IN_APP_EVENTS,
         )
@@ -562,7 +563,8 @@ class TestNotificationPreferences:
         for pref in NotificationPreference.objects.filter(user=alice):
             # The in-app cell of an unmutable event stays on in every preset (ADR-1485 D8).
             expected = pref.channel == NotificationChannel.IN_APP and (
-                pref.event_type in SIGNAL_ONLY_EVENTS or pref.event_type in UNMUTABLE_IN_APP_EVENTS
+                pref.event_type
+                in SIGNAL_ONLY_EVENTS | UNMUTABLE_IN_APP_EVENTS | PROJECT_OPT_IN_EVENTS
             )
             assert pref.enabled is expected, (pref.event_type, pref.channel)
 
@@ -637,6 +639,7 @@ class TestNotificationPreferences:
 
         # Database must reflect the preset consistently (no half-written rows).
         from trueppm_api.apps.notifications.models import (
+            PROJECT_OPT_IN_EVENTS,
             SIGNAL_ONLY_EVENTS,
             UNMUTABLE_IN_APP_EVENTS,
         )
@@ -644,7 +647,8 @@ class TestNotificationPreferences:
         for pref in NotificationPreference.objects.filter(user=alice):
             # The in-app cell of an unmutable event stays on in every preset (ADR-1485 D8).
             expected = pref.channel == NotificationChannel.IN_APP and (
-                pref.event_type in SIGNAL_ONLY_EVENTS or pref.event_type in UNMUTABLE_IN_APP_EVENTS
+                pref.event_type
+                in SIGNAL_ONLY_EVENTS | UNMUTABLE_IN_APP_EVENTS | PROJECT_OPT_IN_EVENTS
             )
             assert pref.enabled is expected, (
                 f"Row {pref.event_type}/{pref.channel} has unexpected enabled={pref.enabled}"

@@ -35,3 +35,28 @@ import django.dispatch
 # receiver reads committed state and its exception cannot fail the delivery task.
 # Exactly one of project_id / program_id is non-null (the Webhook XOR constraint).
 webhook_auto_deactivated = django.dispatch.Signal()
+
+
+def on_capabilities_changed(sender: object, changes: list[dict[str, object]], **_: object) -> None:
+    """Write ``capabilities.changed`` delivery rows inside the switch's transaction.
+
+    The savepoint keeps a failed insert from aborting the settings write itself.
+    """
+    from django.db import transaction
+
+    from trueppm_api.apps.webhooks.dispatch import dispatch_workspace_webhooks
+
+    with transaction.atomic():
+        summary = ", ".join(f"{c['key']} {'on' if c['enabled'] else 'off'}" for c in changes)
+        dispatch_workspace_webhooks(
+            "capabilities.changed",
+            {"name": "Workspace areas", "summary": summary, "changes": changes},
+        )
+
+
+def connect_workspace_receivers() -> None:
+    from trueppm_api.apps.workspace.signals import capabilities_changed
+
+    capabilities_changed.connect(
+        on_capabilities_changed, dispatch_uid="webhooks.capabilities_changed"
+    )

@@ -8229,6 +8229,75 @@
                 }
             }
         },
+        "/api/v1/health/mcp/": {
+            "get": {
+                "operationId": "v1_health_mcp_retrieve",
+                "description": "Expose ``trueppm_mcp_refusals_recent{constraint}``, derived from committed rows.",
+                "summary": "Agent refusal gauges (Prometheus)",
+                "tags": [
+                    "meta"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "Refused agent-token requests in the last hour, by constraint."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/health/retention/": {
             "get": {
                 "operationId": "v1_health_retention_retrieve",
@@ -11648,7 +11717,7 @@
         "/api/v1/me/notification-preferences/apply-preset/": {
             "post": {
                 "operationId": "v1_me_notification_preferences_apply_preset_create",
-                "description": "Apply a wholesale preference preset (#855) and return the new matrix.\n\nBody: ``{\"preset\": \"signal_only\" | \"everything\"}``.\n\n- ``signal_only`` — the contributor profile: in-app ON for blocked tasks,\n  changed deadlines and @mentions (plus the in-app notices that cannot be\n  muted), every other (event, channel) row OFF. This is Priya's escape from a noisy\n  default without auditing the full grid cell-by-cell.\n- ``everything`` — restore the enabled state from DEFAULT_PREFERENCES.\n\nImplemented as a bulk write over the existing per-(event, channel) rows\nrather than a new \"profile\" model, so the matrix stays the single source\nof truth and the data-driven settings page (ADR-0085) needs no special\ncasing. Scoped to ``request.user`` by construction.",
+                "description": "Apply a wholesale preference preset (#855) and return the new matrix.\n\nBody: ``{\"preset\": \"signal_only\" | \"everything\"}``.\n\n- ``signal_only`` — the contributor profile: in-app ON for blocked tasks,\n  changed deadlines and @mentions (plus the in-app notices that cannot be\n  muted, and the risk and sprint notices that stay silent until a project row\n  asks for them), every other (event, channel) row OFF. This is Priya's escape from a noisy\n  default without auditing the full grid cell-by-cell.\n- ``everything`` — restore the enabled state from DEFAULT_PREFERENCES.\n\nImplemented as a bulk write over the existing per-(event, channel) rows\nrather than a new \"profile\" model, so the matrix stays the single source\nof truth and the data-driven settings page (ADR-0085) needs no special\ncasing. Scoped to ``request.user`` by construction.",
                 "summary": "Apply a notification preference preset",
                 "tags": [
                     "me"
@@ -78152,7 +78221,7 @@
             },
             "patch": {
                 "operationId": "v1_workspace_partial_update",
-                "description": "Update workspace settings (workspace Admin). The area switches (``agile_enabled``, ``resources_enabled``, ``time_cost_enabled``, ``mcp_enabled``) also need a signed-in session: an API token that sends one is refused with 403. Turning ``agile_enabled`` off while a sprint is active needs ``confirm_text`` set to the workspace's exact name, or the answer is 400 ``code: confirm_required`` with ``active_sprint_count`` (ADR-1460).",
+                "description": "Update workspace settings (workspace Admin). The area switches (``agile_enabled``, ``resources_enabled``, ``time_cost_enabled``, ``mcp_enabled``) also need a signed-in session: an API token that sends one is refused with 403. Turning ``agile_enabled`` off while a sprint is active needs ``confirm_text`` set to the workspace's exact name, or the answer is 400 ``code: confirm_required`` with ``active_sprint_count``. Turning off a hide-only area that has data needs ``counts_as_of`` echoed from that 400 (``code: counts_required``, with ``counts``), within 10 minutes. When Agile is turned off with an active sprint, the response's ``notified`` lists the Product Owners and Scrum Masters told (ADR-1460).",
                 "tags": [
                     "workspace"
                 ],
@@ -92527,10 +92596,11 @@
                     "resource.unassigned",
                     "decision.recorded",
                     "backlog_item.status_changed",
+                    "capabilities.changed",
                     "ping"
                 ],
                 "type": "string",
-                "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `task.restored` - Task Restored\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept\n* `time_entry.logged` - Time Entry Logged\n* `resource.assigned` - Resource Assigned\n* `resource.unassigned` - Resource Unassigned\n* `decision.recorded` - Decision Recorded\n* `backlog_item.status_changed` - Backlog Item Status Changed\n* `ping` - Test Ping",
+                "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `task.restored` - Task Restored\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept\n* `time_entry.logged` - Time Entry Logged\n* `resource.assigned` - Resource Assigned\n* `resource.unassigned` - Resource Unassigned\n* `decision.recorded` - Decision Recorded\n* `backlog_item.status_changed` - Backlog Item Status Changed\n* `capabilities.changed` - Workspace Areas Changed\n* `ping` - Test Ping",
                 "x-trueppm-enum": "open"
             },
             "EventsEnum": {
@@ -92567,10 +92637,11 @@
                     "resource.assigned",
                     "resource.unassigned",
                     "decision.recorded",
-                    "backlog_item.status_changed"
+                    "backlog_item.status_changed",
+                    "capabilities.changed"
                 ],
                 "type": "string",
-                "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `task.restored` - Task Restored\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept\n* `time_entry.logged` - Time Entry Logged\n* `resource.assigned` - Resource Assigned\n* `resource.unassigned` - Resource Unassigned\n* `decision.recorded` - Decision Recorded\n* `backlog_item.status_changed` - Backlog Item Status Changed",
+                "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `task.restored` - Task Restored\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept\n* `time_entry.logged` - Time Entry Logged\n* `resource.assigned` - Resource Assigned\n* `resource.unassigned` - Resource Unassigned\n* `decision.recorded` - Decision Recorded\n* `backlog_item.status_changed` - Backlog Item Status Changed\n* `capabilities.changed` - Workspace Areas Changed",
                 "x-trueppm-enum": "open"
             },
             "ExcludedPhase": {
@@ -98953,6 +99024,29 @@
                     "preset"
                 ]
             },
+            "NotifiedPerson": {
+                "type": "object",
+                "description": "A Product Owner or Scrum Master told that Agile was turned off (ADR-1460).",
+                "properties": {
+                    "user_id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "roles": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "name",
+                    "roles",
+                    "user_id"
+                ]
+            },
             "NulByteError": {
                 "type": "object",
                 "description": "A refusal of a NUL (0x00) byte, which the database cannot store or compare: in the query string (refused before the endpoint runs) or in a text value the request carried.",
@@ -103947,6 +104041,10 @@
                         "maxLength": 500
                     },
                     "confirm_text": {
+                        "type": "string",
+                        "writeOnly": true
+                    },
+                    "counts_as_of": {
                         "type": "string",
                         "writeOnly": true
                     },
@@ -138268,6 +138366,18 @@
                         },
                         "readOnly": true
                     },
+                    "agent_refusals_since_off": {
+                        "type": "integer",
+                        "nullable": true,
+                        "readOnly": true
+                    },
+                    "notified": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NotifiedPerson"
+                        },
+                        "readOnly": true
+                    },
                     "calendar": {
                         "type": "string",
                         "format": "uuid",
@@ -138309,9 +138419,11 @@
                     }
                 },
                 "required": [
+                    "agent_refusals_since_off",
                     "capabilities",
                     "fiscal_year_start_display",
                     "logo_url",
+                    "notified",
                     "subdomain"
                 ]
             }

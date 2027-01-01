@@ -194,6 +194,14 @@ class NotificationEventType(models.TextChoices):
         "project.config_changed",
         "The board or views I work on were reconfigured",
     )
+    # Project-wide events (#3016), named after the webhook events that fire
+    # on the same trigger. The recipients are the members who turned on the matching
+    # project-matrix row, which is off by default, so the account cell being on in-app
+    # means "do not hold this back", not "send it".
+    RISK_OPENED = "risk.opened", "A risk was logged on a project I follow for risks"
+    RISK_ESCALATED = "risk.escalated", "A risk's severity rose on a project I follow for risks"
+    SPRINT_ACTIVATED = "sprint.activated", "A sprint started on a project I follow for sprints"
+    SPRINT_CLOSED = "sprint.closed", "A sprint closed on a project I follow for sprints"
     # Scheduled digests (ADR-0663, #2407) — the first CLOCK-driven events in this
     # enum. Every other member fires from a domain event; these two fire from Beat
     # on the recipient's own weekly slot (UserNotificationSettings.digest_*), which
@@ -575,6 +583,17 @@ DEFAULT_PREFERENCES: list[tuple[str, str, bool]] = [
     # every contributor signal in this table keeps.
     (NotificationEventType.PROJECT_CONFIG_CHANGED, NotificationChannel.IN_APP, True),
     (NotificationEventType.PROJECT_CONFIG_CHANGED, NotificationChannel.EMAIL, False),
+    # #3016 — in-app ON here sends nothing by itself: these events also need the
+    # recipient's project-matrix row, which defaults OFF on every channel. Off in both
+    # places would make a member who turns the project row on wonder why it is silent.
+    (NotificationEventType.RISK_OPENED, NotificationChannel.IN_APP, True),
+    (NotificationEventType.RISK_OPENED, NotificationChannel.EMAIL, False),
+    (NotificationEventType.RISK_ESCALATED, NotificationChannel.IN_APP, True),
+    (NotificationEventType.RISK_ESCALATED, NotificationChannel.EMAIL, False),
+    (NotificationEventType.SPRINT_ACTIVATED, NotificationChannel.IN_APP, True),
+    (NotificationEventType.SPRINT_ACTIVATED, NotificationChannel.EMAIL, False),
+    (NotificationEventType.SPRINT_CLOSED, NotificationChannel.IN_APP, True),
+    (NotificationEventType.SPRINT_CLOSED, NotificationChannel.EMAIL, False),
     # ADR-0663 (#2407) — the scheduled digests are the ONLY rows in this table that
     # default OFF on both channels, and deliberately so. Every entry above fires
     # from something the user did or something that happened to their work, so an
@@ -615,7 +634,9 @@ DEFAULT_PREFERENCES: list[tuple[str, str, bool]] = [
 # Priya (Team Member) gave a hard-NO on noisy notifications. "Signal-only" is the
 # one-click profile that keeps ON only the in-app cells that mean "something needs
 # my attention" (a task of mine got blocked, a deadline moved, or someone
-# @mentioned me) and turns everything else OFF. It is applied by POST /me/notification-preferences/
+# @mentioned me) and turns everything else OFF, apart from the in-app cells of
+# PROJECT_OPT_IN_EVENTS, which send nothing until a project row asks. It is
+# applied by POST /me/notification-preferences/
 # apply-preset/ (a wholesale write of the per-(event,channel) rows), NOT a new
 # stored model: the matrix stays the single source of truth so the existing
 # data-driven settings page (ADR-0085) keeps rendering whatever rows the server
@@ -628,6 +649,20 @@ SIGNAL_ONLY_EVENTS: frozenset[str] = frozenset(
         # anyway (ADR-1768); the account cell has to say so.
         NotificationEventType.MENTION_INDIVIDUAL,
         NotificationEventType.MENTION_GROUP,
+    }
+)
+
+#: Events a member receives only after turning the matching project row on, which is
+#: off by default (#3016). That row is the opt-in, so the account cell reads on in-app
+#: under the quiet default too: an account "off" would silence a member who had just
+#: asked for the notice (ADR-1768 ``default_enabled``). ``task.assigned`` is not one:
+#: its project row defaults on.
+PROJECT_OPT_IN_EVENTS: frozenset[str] = frozenset(
+    {
+        NotificationEventType.RISK_OPENED,
+        NotificationEventType.RISK_ESCALATED,
+        NotificationEventType.SPRINT_ACTIVATED,
+        NotificationEventType.SPRINT_CLOSED,
     }
 )
 
@@ -705,15 +740,18 @@ class ProjectNotificationEventType(models.TextChoices):
 
 
 #: Project-scoped events that a delivery path actually consults (#2904, #3016).
-#: ``COMMENT_MENTION`` gates the mention fan-out; ``TASK_ASSIGNED`` gates the
-#: ``task.assigned`` event fan-out through
-#: ``notifications.services.PROJECT_MATRIX_ROW_FOR_EVENT`` (the project matrix is a
-#: suppress-only second gate on the account-wide preference — see that map).
+#: ``COMMENT_MENTION`` gates the mention fan-out. The others gate an account-wide
+#: event's fan-out through ``notifications.services.PROJECT_MATRIX_ROW_FOR_EVENT``
+#: (the project matrix is a suppress-only second gate on the account-wide
+#: preference — see that map).
 #: Everything else in the enum is declared below.
 PROJECT_NOTIFICATION_DISPATCHED_EVENTS: frozenset[str] = frozenset(
     {
         ProjectNotificationEventType.COMMENT_MENTION.value,
         ProjectNotificationEventType.TASK_ASSIGNED.value,
+        ProjectNotificationEventType.RISK_CREATED.value,
+        ProjectNotificationEventType.SPRINT_START.value,
+        ProjectNotificationEventType.SPRINT_END.value,
     }
 )
 
@@ -736,10 +774,7 @@ PROJECT_NOTIFICATION_UNDISPATCHED_EVENTS: frozenset[str] = frozenset(
         ProjectNotificationEventType.TASK_OVERDUE.value,
         ProjectNotificationEventType.STATUS_CHANGE.value,
         ProjectNotificationEventType.BUDGET_ALERT.value,
-        ProjectNotificationEventType.RISK_CREATED.value,
         ProjectNotificationEventType.MILESTONE_REACHED.value,
-        ProjectNotificationEventType.SPRINT_START.value,
-        ProjectNotificationEventType.SPRINT_END.value,
     }
 )
 
@@ -817,7 +852,7 @@ _C = ProjectNotificationChannel
 
 
 def _all_off() -> dict[str, bool]:
-    """Every channel off — the default for an event nothing dispatches (#2904)."""
+    """Every channel off: an event nothing dispatches (#2904), or an opt-in one (#3016)."""
     return {_C.IN_APP: False, _C.EMAIL: False, _C.SLACK: False, _C.MOBILE_PUSH: False}
 
 
@@ -852,6 +887,12 @@ PROJECT_NOTIFICATION_DEFAULT_MATRIX: dict[str, dict[str, bool]] = {
         _C.SLACK: False,
         _C.MOBILE_PUSH: False,
     },
+    # Dispatched, and OFF on purpose (#3016): these go to any member who
+    # turns the row on, so the default decides whether the whole membership is told.
+    # Turning them on for everyone is a volume decision, not a tidy-up.
+    _T.RISK_CREATED: _all_off(),
+    _T.SPRINT_START: _all_off(),
+    _T.SPRINT_END: _all_off(),
     # TODO(#3016): every row below is dispatched by nothing. They default OFF on
     # every channel so the settings matrix does not promise a delivery that never
     # comes; the API reports them in event_delivery as false so a client can label
@@ -859,10 +900,7 @@ PROJECT_NOTIFICATION_DEFAULT_MATRIX: dict[str, dict[str, bool]] = {
     _T.TASK_OVERDUE: _all_off(),
     _T.STATUS_CHANGE: _all_off(),
     _T.BUDGET_ALERT: _all_off(),
-    _T.RISK_CREATED: _all_off(),
     _T.MILESTONE_REACHED: _all_off(),
-    _T.SPRINT_START: _all_off(),
-    _T.SPRINT_END: _all_off(),
 }
 
 
@@ -982,7 +1020,8 @@ class ProjectNotificationPreference(models.Model):
     )
 
     # Per-user-per-project kill-switch. When True, the events the project matrix
-    # routes (comment mentions and task assignments) are suppressed for this user
+    # routes (comment mentions, task assignments, risk and sprint notices) are
+    # suppressed for this user
     # on this project regardless of the matrix cells — an opt-out path for members
     # who haven't dialed in their routing yet. Events the matrix does not route
     # never consult it, so pause does not silence them. The matrix remains

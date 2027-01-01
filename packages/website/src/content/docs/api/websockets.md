@@ -256,7 +256,8 @@ The set is open-ended and grows as features land; current event types include:
   value as "refetch the group list". There is no per-verb event family for groups,
   unlike `task_created` / `task_updated` / `task_deleted`.
 - **Membership / project**: `member_added`, `member_role_changed`,
-  `member_removed`, `project_updated`,
+  `member_removed`, `project_updated`, `capability_changed` (from 0.5: a workspace
+  area was switched; sent on every project channel with `{"changes": [{"key", "enabled"}]}`),
   `project_archived`, `project_unarchived`, `project_transferred`,
   `project_deleted`, `project_hard_deleted`. `project_restored` is emitted but
   **not deliverable**: the
@@ -518,6 +519,7 @@ adding it to that frozen set. Events with no webhook counterpart are marked
 | `task_comment_reaction_added` | **WS-only** |
 | `task_comment_reaction_removed` | **WS-only** |
 | `project_created` | `project.created` |
+| `capability_changed` | `capabilities.changed`. Ships in 0.5. |
 | `project_updated` | **WS-only** |
 | `project_archived` | **WS-only** |
 | `project_unarchived` | **WS-only** |
@@ -647,5 +649,6 @@ risk/baseline/comment domain events were added in ADR-0206, raising it from 14 t
 `baseline.kept`, raising it to 27.
 ADR-1687 will add `time_entry.logged`, `resource.assigned`, `resource.unassigned`,
 `decision.recorded` and `backlog_item.status_changed` in 0.5, raising it to 32.
-Adding a 33rd event requires its own ADR — the cap is the gate against per-customer
+ADR-1719 will add `task.restored` and ADR-1460 `capabilities.changed` in 0.5, raising
+it to 34. Adding a 35th event requires its own ADR — the cap is the gate against per-customer
 event proliferation.

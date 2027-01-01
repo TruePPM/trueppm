@@ -268,6 +268,7 @@ def close_sprint(self: object, request_id: str) -> None:
         SprintCloseRequestStatus,
         SprintState,
     )
+    from trueppm_api.apps.projects.project_event_notices import notify_sprint_closed
     from trueppm_api.apps.projects.services import (
         apply_carry_over,
         apply_pending_disposition,
@@ -451,6 +452,7 @@ def close_sprint(self: object, request_id: str) -> None:
             transaction.on_commit(
                 lambda: _dispatch_webhooks(project_id_str, "sprint.closed", closed_payload)
             )
+            notify_sprint_closed(sprint, actor=req.requested_by)
             # The carried-over tasks changed sprint (and possibly status). Without
             # a broadcast, connected clients keep rendering them under the closed
             # sprint until a manual refetch. Emit one bulk event for the batch.

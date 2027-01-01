@@ -50,6 +50,10 @@ export const WEBHOOK_EVENT_CATALOG: WebhookEventGroup[] = [
     ],
   },
   {
+    category: 'Workspace',
+    events: [{ id: 'capabilities.changed', label: 'Areas turned on or off' }],
+  },
+  {
     category: 'Dependency',
     events: [
       { id: 'dependency.created', label: 'Dependency added' },

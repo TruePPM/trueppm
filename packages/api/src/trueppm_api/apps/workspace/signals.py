@@ -41,3 +41,13 @@ import django.dispatch
 # raising enterprise receiver is swallowed-and-logged and can never break the OSS
 # write path. OSS connects no receiver.
 audit_event_created = django.dispatch.Signal()
+
+# Sent inside the settings write's transaction when one or more area switches
+# actually flip (ADR-1460, #4888). The webhooks app connects the OSS receiver that
+# writes ``capabilities.changed`` delivery rows, so they commit or roll back with
+# the switch.
+#
+# Keyword arguments:
+#   sender  — the Workspace class
+#   changes — list of ``{"key": str, "enabled": bool}``
+capabilities_changed = django.dispatch.Signal()

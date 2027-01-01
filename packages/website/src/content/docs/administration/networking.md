@@ -935,6 +935,7 @@ container starts, and Django's migration table makes concurrent runs safe.
 | `/api/v1/health/beat/` | **workspace operator only** (`IsWorkspaceOperator`) | Celery Beat heartbeat freshness. | `200` / `503` | Authenticated monitoring (Prometheus with a token). **Not usable as an LB probe** — it 403s without credentials. |
 | `/api/v1/health/system/` | **workspace operator only** (`IsWorkspaceOperator`) | Deep system status for the admin UI. | `200` | Admin diagnostics. **Not an LB probe.** |
 | `/api/v1/health/dead-letter/`, `/api/v1/health/email/` | **workspace operator only** (`IsWorkspaceOperator`) | Dead-letter and email gauges, Prometheus text exposition. | `200` | Scrape targets, with credentials. **Not LB probes.** |
+| `/api/v1/health/mcp/` (ships in 0.5) | **workspace operator only** (`IsWorkspaceOperator`) | Agent refusal gauge, Prometheus text exposition. | `200` | Scrape target, with credentials. **Not an LB probe.** |
 
 Only `/api/v1/health/` is anonymous under the `/api/v1/health/` prefix; a test pins
 that. Every other path beneath it (`beat`, `system`, `dead-letter`, `email`, and the
@@ -1029,7 +1030,7 @@ this deployment shape needs no other outbound access at all. See
 | kubelet (node) | API pods | 8000/tcp | Yes (Kubernetes) | Liveness and readiness probes. |
 | API, Celery worker, Celery beat, backup CronJob, demo-seed Job | PostgreSQL | 5432/tcp | **Yes** | Primary data store. Never expose to the internet. |
 | API, Celery worker, Celery beat, demo-seed Job | Valkey | 6379/tcp | **Yes** | Broker, channel layer, WebSocket tickets, scheduling locks. Never expose to the internet. |
-| Prometheus / your monitoring | API | 8000/tcp | Optional | Scrapes `/api/v1/health/beat/`, `/health/dead-letter/`, `/health/email/` — all staff-authenticated, so the scraper needs a token. |
+| Prometheus / your monitoring | API | 8000/tcp | Optional | Scrapes `/api/v1/health/beat/`, `/health/dead-letter/`, `/health/email/`, and from 0.5 `/health/mcp/` — all staff-authenticated, so the scraper needs a token. |
 | Operators | API pod, via `kubectl port-forward` | 8000/tcp (local) | Optional | The supported route to Django admin; no firewall rule needed. |
 
 ### Outbound

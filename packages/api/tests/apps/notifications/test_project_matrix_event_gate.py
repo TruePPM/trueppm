@@ -27,6 +27,7 @@ from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.notifications.models import (
+    PROJECT_NOTIFICATION_DISPATCHED_EVENTS,
     Notification,
     NotificationChannel,
     NotificationEventType,
@@ -36,6 +37,7 @@ from trueppm_api.apps.notifications.models import (
 )
 from trueppm_api.apps.notifications.schema_migrations import (
     _project_notification_matrix_v1_to_v2,
+    _project_notification_matrix_v2_to_v3,
 )
 from trueppm_api.apps.notifications.services import (
     PROJECT_MATRIX_ROW_FOR_EVENT,
@@ -104,9 +106,23 @@ def _opt_into_email(user: Any) -> None:
     )
 
 
-def test_only_task_assigned_is_mapped() -> None:
-    """The map is the whole wiring; widening it is the next #3016 step, not a side effect."""
-    assert PROJECT_MATRIX_ROW_FOR_EVENT == {ASSIGNED: "task_assigned"}
+def test_the_map_is_exactly_the_wired_events() -> None:
+    """The map is the whole wiring; widening it is a decision, not a side effect."""
+    assert PROJECT_MATRIX_ROW_FOR_EVENT == {
+        ASSIGNED: "task_assigned",
+        "risk.opened": "risk_created",
+        "risk.escalated": "risk_created",
+        "sprint.activated": "sprint_start",
+        "sprint.closed": "sprint_end",
+    }
+
+
+def test_every_mapped_row_is_declared_dispatched_and_the_reverse() -> None:
+    """Mentions are the one dispatched row with their own path outside the map."""
+    assert (
+        set(PROJECT_MATRIX_ROW_FOR_EVENT.values()) | {"comment_mention"}
+        == PROJECT_NOTIFICATION_DISPATCHED_EVENTS
+    )
 
 
 def test_no_project_row_delivers_in_app_by_default(project: Project, dev: Any) -> None:
@@ -302,6 +318,31 @@ def test_v1_to_v2_resets_only_the_all_off_seed() -> None:
     assert upgraded["sprint_start"] == _ALL_OFF
 
 
+_FULL_SEED = {"in_app": True, "email": True, "slack": True, "mobile_push": True}
+_SPRINT_SEED = {**_FULL_SEED, "mobile_push": False}
+
+
+def test_v2_to_v3_reads_the_untouched_pre_2904_opt_in_seeds_as_off() -> None:
+    matrix = _default_matrix() | {
+        "risk_created": _FULL_SEED,
+        "sprint_start": _SPRINT_SEED,
+        "sprint_end": _SPRINT_SEED,
+        "budget_alert": _FULL_SEED,
+    }
+    upgraded = _project_notification_matrix_v2_to_v3(matrix)
+    assert upgraded["risk_created"] == _ALL_OFF
+    assert upgraded["sprint_start"] == _ALL_OFF
+    assert upgraded["sprint_end"] == _ALL_OFF
+    # Still undispatched, so its stored cells send nothing and are left alone.
+    assert upgraded["budget_alert"] == _FULL_SEED
+
+
+def test_v2_to_v3_keeps_an_edited_row() -> None:
+    edited = {**_FULL_SEED, "slack": False}
+    upgraded = _project_notification_matrix_v2_to_v3(_default_matrix() | {"risk_created": edited})
+    assert upgraded["risk_created"] == edited
+
+
 def _url(project: Project) -> str:
     return reverse("project-notification-preferences", kwargs={"pk": project.pk})
 
@@ -331,7 +372,7 @@ def test_a_deliberate_opt_out_after_3016_is_stamped_and_honored(project: Project
 
     assert response.status_code == 200
     pref = ProjectNotificationPreference.objects.get(project=project, user=dev)
-    assert pref.schema_version == 2
+    assert pref.schema_version == 3
     # Untouched cells were upgraded before the merge, so email is the v2 default.
     assert pref.matrix["task_assigned"]["email"] is True
     assert pref.matrix["task_assigned"]["in_app"] is False

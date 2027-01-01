@@ -113,7 +113,7 @@ Point a `slack`-format webhook at a Slack/Discord/Mattermost incoming-webhook UR
 
 ## Event types
 
-OSS fires **19 event types** (a deliberate hard cap), and 0.5 will add fourteen more: `task.restored`, `schedule.finish_changed`, `schedule.change_undone`, `sprint.scope_change_requested`, `sprint.commitment_at_risk`, `changeset.opened`, `changeset.entry_added`, `changeset.entry_reasoned`, `baseline.kept`, `time_entry.logged`, `resource.assigned`, `resource.unassigned`, `decision.recorded` and `backlog_item.status_changed`, for 33:
+OSS fires **19 event types** (a deliberate hard cap), and 0.5 will add fifteen more: `task.restored`, `schedule.finish_changed`, `schedule.change_undone`, `sprint.scope_change_requested`, `sprint.commitment_at_risk`, `changeset.opened`, `changeset.entry_added`, `changeset.entry_reasoned`, `baseline.kept`, `time_entry.logged`, `resource.assigned`, `resource.unassigned`, `decision.recorded`, `backlog_item.status_changed` and `capabilities.changed`, for 34:
 
 | Event | When fired |
 |-------|-----------|
@@ -150,6 +150,7 @@ OSS fires **19 event types** (a deliberate hard cap), and 0.5 will add fourteen 
 | `resource.unassigned` | A resource is removed from a task (ships in 0.5) |
 | `decision.recorded` | A task note enters the Decisions log (ships in 0.5) |
 | `backlog_item.status_changed` | A program backlog item changes status. **Program webhooks only** (ships in 0.5) |
+| `capabilities.changed` | A workspace admin turns a [workspace area](/administration/workspace-areas/) on or off. Every subscribed project and program webhook receives it, except on a trashed project or program (ships in 0.5, see note) |
 
 `schedule.recalculated` carries `project`, `project_finish` (an ISO date, `null` for a project with no schedulable work), `critical_path` (the ids of every critical task in the project, in schedule order) and `status_date` (the data date the run was computed against, an ISO date; `null` for a project with no schedulable work). The full `critical_path` list is delivered here and not on the WebSocket channel, which carries only a count. In 0.4, a project whose program held an accepted cross-project link received only `project` and `project_finish`; from 0.5 every project will receive the same four fields, and in a program with such a link `critical_path` is the project's own part of the program-wide critical path.
 
@@ -181,6 +182,10 @@ These payloads carry ids, plus the status values for the backlog event. Read the
 - `resource.assigned` and `resource.unassigned` carry `id` (the assignment), `project`, `task` and `resource`. Moving an assignment to a different resource sends both; changing only the allocation sends nothing. Assignments removed because their task, resource or project was deleted, and assignments created by an MS Project or sample-data import of a whole project, send nothing.
 - `decision.recorded` carries `id` (the note), `project` and `task`, never the note text. It fires when a note is flagged as a decision, or when a scope decision with a reason creates one. Unflagging sends nothing. The program decision log is not covered.
 - `backlog_item.status_changed` carries `id`, `program`, `status` and `previous_status` (`proposed`, `pulled` or `archived`). A backlog item belongs to a program and not to a project, so only a program webhook receives it, and the API refuses the event on a project webhook. Creating or deleting an item sends nothing.
+::::
+
+::::note[Ships in 0.5: `capabilities.changed`]
+The payload is `name` (always `"Workspace areas"`), `summary` (each changed area and its new state, comma-separated, for example `agile off`) and `changes`, a list of `{"key": "agile", "enabled": false}`. It names no person and no project.
 ::::
 
 All of them are selectable from the **Integrations** settings page as well as the API. A single PATCH that both reassigns a task and moves its date fires `task.updated` **plus** the specific events — subscribe to whichever you want.

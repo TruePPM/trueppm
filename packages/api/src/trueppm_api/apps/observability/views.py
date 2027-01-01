@@ -70,6 +70,10 @@ _EMAIL_QUEUED_AGING_METRIC = "trueppm_email_queue_aging"
 _EMAIL_TRANSPORT_UNAVAILABLE_METRIC = "trueppm_email_transport_unavailable"
 
 
+# ADR-1460 (#4888): agent-token refusals by the constraint that fired.
+_MCP_REFUSALS_METRIC = "trueppm_mcp_refusals_recent"
+
+
 def _escape_label_value(value: str) -> str:
     """Escape a Prometheus label value (backslash, double-quote, newline)."""
     return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
@@ -698,3 +702,29 @@ def diagnostics_bundle(_request: Request) -> Response:
             status=status.HTTP_403_FORBIDDEN,
         )
     return Response(build_bundle(), headers={"Cache-Control": "no-store"})
+
+
+@extend_schema(
+    summary="Agent refusal gauges (Prometheus)",
+    responses={
+        200: OpenApiResponse(
+            response=OpenApiTypes.STR,
+            description="Refused agent-token requests in the last hour, by constraint.",
+        ),
+    },
+    tags=["meta"],
+)
+@api_view(["GET"])
+@permission_classes([IsWorkspaceOperator])
+def mcp_metrics(_request: Request) -> HttpResponse:
+    """Expose ``trueppm_mcp_refusals_recent{constraint}``, derived from committed rows."""
+    from trueppm_api.apps.agents.services import recent_refusals_by_constraint
+
+    lines = [
+        f"# HELP {_MCP_REFUSALS_METRIC} Agent token requests refused in the last hour.",
+        f"# TYPE {_MCP_REFUSALS_METRIC} gauge",
+    ]
+    for constraint, total in sorted(recent_refusals_by_constraint(timedelta(hours=1)).items()):
+        label = _escape_label_value(constraint)
+        lines.append(f'{_MCP_REFUSALS_METRIC}{{constraint="{label}"}} {total}')
+    return HttpResponse("\n".join(lines) + "\n", content_type=_PROMETHEUS_CONTENT_TYPE)

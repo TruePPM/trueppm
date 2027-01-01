@@ -67,7 +67,7 @@ export type ProjectNotificationMatrix = Record<
 export interface ProjectNotificationPreferences {
   matrix: ProjectNotificationMatrix;
   /**
-   * Per event: is a dispatcher actually wired server-side (#2904). Seven of the
+   * Per event: is a dispatcher actually wired server-side (#2904). Four of the
    * nine rows are not, and toggling one of those has no effect in either
    * direction. Read this rather than hard-coding the list here: the server owns
    * the classification, and a client-side copy would drift each time #3016 wires

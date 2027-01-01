@@ -257,6 +257,19 @@ describe('NotificationRow', () => {
     expect(navigateMock).toHaveBeenCalledWith('/projects/p1/board');
   });
 
+  it.each([
+    ['risk.opened', '/projects/p1/risk'],
+    ['risk.escalated', '/projects/p1/risk'],
+    ['sprint.activated', '/projects/p1/sprints'],
+    ['sprint.closed', '/projects/p1/sprints'],
+  ])('opens the page a %s notice is about', (event_type, path) => {
+    renderWithRouter(
+      <NotificationRow notification={row({ event_type, subject: 'About it', task_id: null })} />,
+    );
+    fireEvent.click(screen.getByText('About it'));
+    expect(navigateMock).toHaveBeenCalledWith(path);
+  });
+
   it('does not call PATCH on click when already read', () => {
     renderWithRouter(<NotificationRow notification={row({ is_read: true })} />);
     fireEvent.click(screen.getByText('Bob mentioned you'));

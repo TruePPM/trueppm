@@ -854,6 +854,8 @@ export interface WorkspaceSettings {
   attachmentsEnabled: boolean;
   /** Workspace area switches (ADR-1460); empty when the server sends none. */
   capabilities: WorkspaceCapability[];
+  /** Token requests refused since Agents was turned off; null when not applicable. */
+  agentRefusalsSinceOff?: number | null;
   /**
    * In-product feedback / report-a-bug control (#2392). `feedbackEnabled` false
    * hides it entirely for locked-down installs; `feedbackUrl` repoints it at the
