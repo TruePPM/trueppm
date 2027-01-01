@@ -268,6 +268,18 @@ class ResourceTaskKindSerializer(serializers.ModelSerializer[ResourceTaskKind]):
         model = ResourceTaskKind
         fields = ["name", "throughput", "review_minutes_per_unit", "review"]
 
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Require the name on a PATCH as well.
+
+        DRF skips every missing field below a partial serializer, but a row is never
+        patched: the list replaces the stored one, so each row has to be whole.
+        """
+        if "name" not in attrs:
+            raise serializers.ValidationError(
+                {"name": self.fields["name"].error_messages["required"]}
+            )
+        return attrs
+
     @extend_schema_field(ReviewLimitSerializer(allow_null=True))
     def get_review(self, obj: ResourceTaskKind) -> dict[str, Any] | None:
         return review_limit(obj.resource, obj)

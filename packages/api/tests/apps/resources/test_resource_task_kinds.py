@@ -184,6 +184,15 @@ def test_a_bad_row_is_refused_on_that_row(
     assert not Resource.objects.exists()
 
 
+@pytest.mark.parametrize("rows", [[{"throughput": "1"}], [DRAFT, None], ["x"], None, {"a": 1}])
+def test_a_malformed_list_is_refused_on_a_patch_too(admin: APIClient, rows: Any) -> None:
+    url = f"{URL}{_create(admin, task_kinds=[DRAFT])['id']}/"
+    response = admin.patch(url, {"task_kinds": rows}, format="json")
+    assert response.status_code == 400, response.data
+    assert "task_kinds" in response.data
+    assert ResourceTaskKind.objects.count() == 1
+
+
 def test_the_number_of_kinds_is_capped(admin: APIClient) -> None:
     rows = [{"name": f"Kind {i}", "throughput": "1"} for i in range(MAX_TASK_KINDS + 1)]
     response = admin.post(URL, {**BOT, "task_kinds": rows}, format="json")
