@@ -15,8 +15,8 @@ generator fails without it.
 
 - `make sync-roadmap` rewrites the page.
 - `python3 scripts/sync-roadmap-issues.py --check` reports drift.
-- `make roadmap-sync-check` runs the offline self-test (also `docs:roadmap-sync` in the
-  `docs:static` CI job).
+- `make roadmap-sync-check` runs the offline self-tests of the generator and of
+  `scripts/ci/roadmap-sync-mr.sh` (also `docs:roadmap-sync` in the `docs:static` CI job).
 
 Merge request and main pipelines never read the tracker for this page, so a stale list
 cannot fail them (`docs/harness/tracker-gates.md`).
@@ -27,5 +27,11 @@ cannot fail them (`docs/harness/tracker-gates.md`).
 lists have drifted it pushes `docs/roadmap-issue-lists` and opens a merge request.
 
 It does nothing until a maintainer creates the CI/CD variable `ROADMAP_SYNC_TOKEN`: a
-project access token with the Developer role and the `write_repository` scope, masked
-and protected. Until then it logs that it was skipped and passes.
+project access token with the Developer role and the `write_repository` scope, masked,
+protected and **scoped to the `roadmap-sync` environment**. Without that scope every job
+on a protected ref receives the token. Until the variable exists the job logs that it was
+skipped and passes.
+
+The job also skips, and says so, when the tip of `docs/roadmap-issue-lists` was authored
+or committed by anyone else, so hand edits on that branch are not overwritten. Merge or
+delete the branch to let it run again.

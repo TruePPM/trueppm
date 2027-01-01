@@ -715,6 +715,7 @@ sync-roadmap: ## Regenerate the roadmap's collapsed issue lists from the public 
 
 roadmap-sync-check: ## Run the docs:roadmap-sync self-test (in the docs:static CI job) locally
 	@python3 scripts/sync-roadmap-issues.py --self-test
+	@bash scripts/ci/roadmap-sync-mr.sh --self-test
 
 zap-suppressions-check: ## Run the lint:zap-suppressions check (in the lint:repo-static CI job) locally (#4241)
 	@bash scripts/check-zap-suppressions.sh --self-test

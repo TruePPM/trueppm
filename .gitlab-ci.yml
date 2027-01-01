@@ -1589,6 +1589,7 @@ docs:static:
     - git fetch --quiet --depth=1 origin '+refs/tags/*:refs/tags/*'
   script:
     - bash scripts/ci/step.sh docs:roadmap-sync python3 scripts/sync-roadmap-issues.py --self-test
+    - bash scripts/ci/step.sh docs:roadmap-sync bash scripts/ci/roadmap-sync-mr.sh --self-test
     - bash scripts/ci/step.sh docs:internal-links python3 scripts/check-docs-internal-links.py --self-test
     - bash scripts/ci/step.sh docs:internal-links python3 scripts/check-docs-internal-links.py
     # docs:frozen-versions: every frozen docs version equals its tag. Reads the
@@ -1769,6 +1770,9 @@ docs:roadmap-sync:
   image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $SONAR_SCHEDULED == "true"'
+  # ROADMAP_SYNC_TOKEN is scoped to this environment, so no other job on a
+  # protected ref receives it. `prepare` records no deployment.
+  environment: {name: roadmap-sync, action: prepare}
   timeout: 30m
   before_script:
     - apk add --no-cache bash curl jq git python3 coreutils
@@ -1817,6 +1821,7 @@ api:zap:
     paths:
       - zap-report.json
       - zap-coverage.json
+      - zap-migrate.log
       - uvicorn-zap.log
 
 ci:build-api-image:

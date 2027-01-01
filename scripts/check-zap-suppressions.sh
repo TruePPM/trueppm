@@ -6,6 +6,9 @@
 # preceded, in the comment block directly above it, by "# Reason: <text>" with at
 # least 30 characters of text. Same discipline as check-sonar-exclusions.sh.
 #
+# It also checks that every log the scan script writes is a CI artifact: a scan
+# that dies early is only diagnosable from the log it left behind.
+#
 # Usage:
 #   scripts/check-zap-suppressions.sh              # check .zap/api-scan.conf
 #   scripts/check-zap-suppressions.sh <file>       # check <file>
@@ -29,6 +32,18 @@ check() {
     }
     END { exit bad }
   ' "$1"
+}
+
+logs_uploaded() { # <scan script> <ci file>
+  local log job rc=0
+  job="$(awk '/^api:zap:/{on=1; next} /^[^ #]/{on=0} on' "$2")"
+  for log in $(grep -oE '\$out/[A-Za-z0-9_.-]+\.log' "$1" | sed 's|.*/||' | sort -u); do
+    if ! grep -qE -- "^ +- ${log//./\\.}\$" <<<"$job"; then
+      echo "$2: api:zap does not upload $log"
+      rc=1
+    fi
+  done
+  return "$rc"
 }
 
 if [ "${1:-}" = "--self-test" ]; then
@@ -57,6 +72,11 @@ if [ "${1:-}" = "--self-test" ]; then
   probe "a blank line detaches the reason" 1 "# Reason: ${long}\n\n10015\tIGNORE\t(x)\n"
   probe "raising a rule needs no reason" 0 "10015\tFAIL\t(x)\n"
   probe "spaces instead of tabs" 1 "10015 IGNORE (x)\n"
+  printf 'x >"$out/a.log"\n' >"$tmp/scan.sh"
+  printf 'api:zap:\n    paths:\n      - a.log\n' >"$tmp/ci.yml"
+  logs_uploaded "$tmp/scan.sh" "$tmp/ci.yml" >/dev/null || { echo "SELF-TEST FAILED: uploaded log" >&2; rc=1; }
+  printf 'api:zap:\n    paths:\n      - b.log\nother:\n      - a.log\n' >"$tmp/ci.yml"
+  ! logs_uploaded "$tmp/scan.sh" "$tmp/ci.yml" >/dev/null || { echo "SELF-TEST FAILED: missing log" >&2; rc=1; }
   [ "$rc" = 0 ] && echo "zap-suppressions self-test: OK"
   exit "$rc"
 fi
@@ -67,4 +87,8 @@ if [ ! -f "$conf" ]; then
   exit 2
 fi
 check "$conf"
+if [ -z "${1:-}" ]; then
+  root="$(dirname "$0")/.."
+  logs_uploaded "$root/scripts/ci/zap-api-scan.sh" "$root/.gitlab-ci.yml"
+fi
 echo "zap-suppressions: OK"

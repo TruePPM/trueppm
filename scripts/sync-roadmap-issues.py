@@ -26,6 +26,7 @@ import json
 import re
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 from urllib.parse import quote
 
@@ -62,9 +63,11 @@ def escape(text: str) -> str:
     Every ASCII punctuation character becomes a numeric entity, so none of them can
     open a tag, an expression, a directive, a table cell or a code span. GFM also
     autolinks bare addresses after entities are decoded, so a word joiner breaks
-    those.
+    those. Invisible control and format characters (bidi overrides and the like) are
+    dropped first, so a title cannot reorder or hide the text around it.
     """
     text = " ".join(text.split())
+    text = "".join(c for c in text if unicodedata.category(c) not in ("Cc", "Cf"))
     text = re.sub(r"(?i)\b(www)\.", "\\1\u2060.", text)
     text = text.replace("://", ":\u2060//").replace("@", "\u2060@\u2060")
     return "".join(
@@ -207,7 +210,7 @@ def self_test() -> int:
         "milestone": ms,
         "labels": ["api"],
     }
-    hostile = "a <script> {x} | `y` :z [l](u) www.e.com \\ # *b*"
+    hostile = "a <script> {x} | `y` :z [l](u) www.e.com \\ # *b* \u202eflip\x07"
     rows = [
         {**base, "iid": 1, "title": "older"},
         {**base, "iid": 2, "title": hostile},
@@ -260,6 +263,9 @@ def self_test() -> int:
         "no live punctuation in a title", not set(title) & set("<>{}|`:[]()\\#*."[:-1])
     )
     expect("bare address is broken", "www\u2060" in out)
+    expect(
+        "invisible characters are dropped", "\u202e" not in out and "\x07" not in out
+    )
     many = [{**base, "iid": n, "title": "t"} for n in range(1, PER_GROUP + 4)]
     capped = render("0.4", many, True)
     expect(
