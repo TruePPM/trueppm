@@ -46,6 +46,7 @@ ALLOWLIST: dict[tuple[str, str], str] = {
         "(ResourceViewSet.perform_destroy); restore revives the row; re-add path not traced"
     ),
     ("resources.ResourceSkill", "constraint:uniq_resource_skill_resource_skill"): _HARD_DELETED,
+    ("resources.ResourceTaskKind", "constraint:uniq_resource_task_kind_name"): _HARD_DELETED,
     ("resources.TaskSkillRequirement", "constraint:uniq_task_skill_req_task_skill"): _HARD_DELETED,
     ("projects.Task", "constraint:unique_task_short_id_per_project"): _COUNTER,
     ("projects.Risk", "constraint:unique_risk_short_id_per_project"): _COUNTER,

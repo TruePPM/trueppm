@@ -15,7 +15,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from trueppm_api.apps.projects.models import FULL_SCOPE_ALIASES, SCOPE_MCP_READ, ApiToken
-from trueppm_api.apps.resources.models import Resource
+from trueppm_api.apps.resources.models import Resource, ResourceTaskKind
 from trueppm_api.apps.resources.profile_rules import NON_HUMAN_KINDS
 from trueppm_api.core.schema_fields import DecimalStringField
 
@@ -91,8 +91,15 @@ def _text(value: Decimal | None) -> str | None:
     return None if value is None else str(Decimal(value).quantize(_CENT, ROUND_HALF_UP))
 
 
-def review_limit(resource: Resource) -> dict[str, Any] | None:
+def review_limit(
+    resource: Resource, task_kind: ResourceTaskKind | None = None
+) -> dict[str, Any] | None:
     """The review verdict for one resource; ``None`` for a person.
+
+    With ``task_kind``, the verdict for a day spent only on that kind of task: its own
+    throughput and review minutes where it has them, the resource's where it does not. The
+    review hours are always the resource's whole day, so the verdicts of two kinds are
+    alternatives and do not add up.
 
     A missing input makes the verdict not computable rather than assumed: only the team
     knows how long one unit takes to review. An explicit 0 minutes means "needs no review",
@@ -107,6 +114,11 @@ def review_limit(resource: Resource) -> dict[str, Any] | None:
     throughput = resource.throughput
     hours = resource.review_hours_per_day
     minutes = resource.review_minutes_per_unit
+    if task_kind is not None:
+        if task_kind.throughput is not None:
+            throughput = task_kind.throughput
+        if task_kind.review_minutes_per_unit is not None:
+            minutes = task_kind.review_minutes_per_unit
     review_rate: Decimal | None = None
     effective: Decimal | None = None
     reason: ReviewLimitReason | None = None

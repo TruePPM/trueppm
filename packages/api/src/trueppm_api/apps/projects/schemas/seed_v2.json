@@ -532,6 +532,22 @@
         "review_hours_per_day": { "type": "number", "minimum": 0, "maximum": 24, "description": "v2.3. Human hours a day available to review the output." },
         "review_minutes_per_unit": { "type": "number", "minimum": 0, "maximum": 999999.99, "description": "v2.3. Review time one unit needs; 0 means none." },
         "usage_ceiling": { "type": "integer", "minimum": 1, "maximum": 1000000000000000, "description": "v2.3. ai_agent and machine only; needs usage_ceiling_unit." },
+        "task_kinds": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "v2.3. Kinds of task a non-person does at its own pace. Names are unique, ignoring case; throughput covers any kind not listed.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "anyOf": [{ "required": ["throughput"] }, { "required": ["review_minutes_per_unit"] }],
+            "properties": {
+              "name": { "type": "string", "maxLength": 80, "pattern": "\\S" },
+              "throughput": { "type": "number", "minimum": 0.01, "maximum": 99999999.99, "description": "Omit to use the resource's." },
+              "review_minutes_per_unit": { "type": "number", "minimum": 0, "maximum": 999999.99, "description": "Omit to use the resource's." }
+            }
+          }
+        },
         "usage_ceiling_unit": { "enum": ["tokens", "iterations", "calls"], "description": "v2.3. Neutral units only, never a currency." },
         "calendar": { "$ref": "#/$defs/slug" },
         "account": {

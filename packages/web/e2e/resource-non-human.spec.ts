@@ -38,8 +38,23 @@ const BOT = {
     review_rate: '8.00',
     effective_rate: '8.00',
   },
+  task_kinds: [] as object[],
   skills: [],
   is_deleted: false,
+};
+
+/** What the server works out for a kind that finishes 5 a day and takes 30 minutes each. */
+const REVIEWING = {
+  name: 'Review pull requests',
+  throughput: '5.00',
+  review_minutes_per_unit: '30.00',
+  review: {
+    ...BOT.review,
+    throughput: '5.00',
+    review_minutes_per_unit: '30.00',
+    review_rate: '4.00',
+    effective_rate: '4.00',
+  },
 };
 
 async function setup(page: Page) {
@@ -100,10 +115,14 @@ async function setup(page: Page) {
           review_rate: null,
           effective_rate: null,
         };
-        await route.fulfill({ json: { resource_kind: 'ai_agent', review } });
+        await route.fulfill({ json: { resource_kind: 'ai_agent', review, task_kinds: [] } });
         return;
       }
-      await route.fulfill({ json: { resource_kind: 'ai_agent', review: BOT.review } });
+      const { name, review } = REVIEWING;
+      const task_kinds = body.task_kinds ? [{ name, review }] : [];
+      await route.fulfill({
+        json: { resource_kind: 'ai_agent', review: BOT.review, task_kinds },
+      });
       return;
     }
     if (request.method() === 'POST') {
@@ -186,6 +205,68 @@ for (const viewport of [
       expect(posted[1]).toMatchObject({ calendar_preset: 'always_on' });
       expect(posted[1]).not.toHaveProperty('calendar');
     });
+  });
+}
+
+for (const width of [1280, 390]) {
+  test(`gives one kind of task its own throughput at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await setup(page);
+    const saves: { task_kinds?: unknown }[] = [];
+    await page.route('**/api/v1/resources/', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      saves.push(route.request().postDataJSON() as { task_kinds?: unknown });
+      if (saves.length === 1) {
+        return route.fulfill({
+          status: 400,
+          json: {
+            task_kinds: { '1': { name: ['This kind of task is listed twice.'] } },
+            code: 'task_kind_duplicate',
+          },
+        });
+      }
+      return route.fulfill({ status: 201, json: { ...BOT, task_kinds: [REVIEWING] } });
+    });
+    await page.goto('/resources');
+    await page.getByRole('button', { name: '+ Add resource', exact: true }).click();
+    await page.getByRole('radio', { name: 'AI agent' }).check();
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Planner bot');
+    await page.getByRole('spinbutton', { name: /Throughput/ }).fill('12');
+
+    const add = page.getByRole('button', { name: '+ Add a kind of task' });
+    expect((await add.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await add.click();
+    const first = page.getByRole('group', { name: 'Kind of task 1' });
+    await expect(first.getByRole('textbox')).toBeFocused();
+    await first.getByRole('textbox').fill(REVIEWING.name);
+    await first.getByRole('spinbutton', { name: 'Units per working day' }).fill('5');
+    await first.getByRole('spinbutton', { name: 'Minutes of review a unit' }).fill('30');
+    // The rate is the server's answer, and the single figure's own rate stays beside it.
+    await expect(page.getByText(/limits the effective rate to 4.00 units a day/)).toBeVisible();
+    await expect(page.getByText(/limits the effective rate to 8.00 units a day/)).toBeVisible();
+
+    await add.click();
+    const second = page.getByRole('group', { name: 'Kind of task 2' });
+    await second.getByRole('textbox').fill('review pull REQUESTS');
+    await second.getByRole('spinbutton', { name: 'Units per working day' }).fill('3');
+    await page.getByRole('button', { name: 'Create resource' }).click();
+    await expect(second.getByRole('textbox')).toHaveAccessibleDescription(/listed twice/);
+    const scan = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(scan.violations).toEqual([]);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+
+    await second.getByRole('button', { name: 'Remove review pull REQUESTS' }).click();
+    await expect(add).toBeFocused();
+    await page.getByRole('button', { name: 'Create resource' }).click();
+    const verdict = page.getByRole('listitem').filter({ hasText: REVIEWING.name });
+    await expect(verdict).toContainText('limits the effective rate to 4.00 units a day');
+    expect(saves[1].task_kinds).toEqual([
+      { name: REVIEWING.name, throughput: '5', review_minutes_per_unit: '30' },
+    ]);
   });
 }
 

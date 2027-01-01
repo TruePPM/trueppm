@@ -51,6 +51,8 @@ def admin() -> APIClient:
         {"review_hours_per_day": None},
         {"resource_kind": "machine"},
         {"resource_kind": "crew", "throughput": "8.005"},
+        {"task_kinds": [{"name": "Review", "throughput": "5"}]},
+        {"throughput": None, "task_kinds": [{"name": "b", "throughput": "5"}, {"name": "B"}]},
     ],
 )
 def test_the_preview_is_what_the_create_then_returns(
@@ -67,6 +69,9 @@ def test_the_preview_is_what_the_create_then_returns(
     assert preview.data == {
         "resource_kind": created.data["resource_kind"],
         "review": created.data["review"],
+        "task_kinds": [
+            {"name": row["name"], "review": row["review"]} for row in created.data["task_kinds"]
+        ],
     }
 
 
@@ -82,7 +87,7 @@ def test_the_name_may_still_be_missing(admin: APIClient, name: dict[str, str]) -
 
 def test_a_person_has_no_verdict(admin: APIClient) -> None:
     resp = admin.post(PREVIEW, {"name": "Sam"}, format="json")
-    assert resp.data == {"resource_kind": "person", "review": None}
+    assert resp.data == {"resource_kind": "person", "review": None, "task_kinds": []}
 
 
 @pytest.mark.parametrize(

@@ -1,12 +1,20 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { ResourceKind, UsageCeilingUnit } from '@/api/types';
 import { isAlwaysOnCalendar, useCalendars } from '@/hooks/useCalendars';
 import { ALWAYS_ON, useAllPeople } from '@/hooks/useResources';
 import { useAgents } from '@/features/agents/useAgents';
 import { FOCUS_RING } from '@/components/page2/classes';
-import { FIELDS_BY_KIND, type ProfileValues } from './resourceKind';
+import {
+  FIELDS_BY_KIND,
+  MAX_TASK_KINDS,
+  isBlankRow,
+  type ProfileValues,
+  type TaskKindRow,
+} from './resourceKind';
 
 const INPUT = `min-h-[44px] w-full rounded-md border border-p1-hairline bg-p1-surface-1 px-3 text-sm text-p1-text-1 ${FOCUS_RING}`;
+
+const BUTTON = `min-h-[44px] rounded-md border border-p1-hairline bg-p1-surface-1 px-3 text-sm text-p1-text-1 ${FOCUS_RING}`;
 
 interface Props {
   kind: Exclude<ResourceKind, 'person'>;
@@ -148,6 +156,12 @@ export function ProfileFields({
           </p>
         )}
       </Row>
+      <TaskKindFields
+        rows={values.task_kinds}
+        onChange={(task_kinds) => onChange({ task_kinds })}
+        errors={errors}
+        readOnly={disabled}
+      />
       <Row label="Calendar" id="profile-calendar" error={errors.calendar ?? errors.calendar_preset}>
         <select
           id="profile-calendar"
@@ -208,6 +222,144 @@ export function ProfileFields({
         </div>
       )}
     </fieldset>
+  );
+}
+
+let addedRows = 0;
+
+/**
+ * The kinds of task with a pace of their own. Blank rows are left out of the request, so a
+ * server message on row N belongs to the Nth row that is filled in.
+ */
+function TaskKindFields({
+  rows,
+  onChange,
+  errors,
+  readOnly,
+}: {
+  rows: readonly TaskKindRow[];
+  onChange: (rows: TaskKindRow[]) => void;
+  errors: Record<string, string>;
+  /** Draws no add or remove control; the fieldset around this already disables the inputs. */
+  readOnly?: boolean;
+}) {
+  const addRef = useRef<HTMLButtonElement>(null);
+  const groupRef = useRef<HTMLDivElement>(null);
+  const focusNext = useRef<'added' | 'add-button' | null>(null);
+  useEffect(() => {
+    if (focusNext.current === 'add-button') addRef.current?.focus();
+    if (focusNext.current === 'added') {
+      groupRef.current?.querySelector<HTMLInputElement>('[data-row]:last-of-type input')?.focus();
+    }
+    focusNext.current = null;
+  }, [rows]);
+
+  const isFull = rows.length >= MAX_TASK_KINDS;
+  let sent = -1;
+  return (
+    <div
+      ref={groupRef}
+      role="group"
+      aria-labelledby="profile-task-kinds"
+      aria-describedby="profile-task-kinds-hint"
+      className="flex flex-col gap-2"
+    >
+      <p id="profile-task-kinds" className="m-0 text-xs text-p1-text-2">
+        Kinds of task
+      </p>
+      <p id="profile-task-kinds-hint" className="m-0 text-xs text-p1-text-2">
+        For work with a pace of its own. The figures above cover every other kind, and any figure
+        left blank here.
+      </p>
+      {rows.map((row, i) => {
+        const at = isBlankRow(row) ? null : `task_kinds.${(sent += 1)}`;
+        const patch = (change: Partial<TaskKindRow>) =>
+          onChange(rows.map((r) => (r.key === row.key ? { ...r, ...change } : r)));
+        const field = (name: 'name' | 'throughput' | 'review_minutes_per_unit') => {
+          const id = `profile-task-kind-${i}-${name}`;
+          const error = at ? errors[`${at}.${name}`] : undefined;
+          return {
+            row: { id, error },
+            input: {
+              id,
+              value: row[name],
+              onChange: (e: { target: { value: string } }) => patch({ [name]: e.target.value }),
+              'aria-invalid': error ? true : undefined,
+              'aria-describedby': error ? `${id}-error` : undefined,
+              className: INPUT,
+            },
+          };
+        };
+        const name = field('name');
+        const throughput = field('throughput');
+        const minutes = field('review_minutes_per_unit');
+        return (
+          <div
+            key={row.key}
+            data-row
+            role="group"
+            aria-label={`Kind of task ${i + 1}`}
+            className="flex flex-col gap-2 rounded-lg border border-p1-hairline p-3"
+          >
+            <Row label="Name of this kind of task" {...name.row}>
+              <input type="text" maxLength={80} {...name.input} />
+            </Row>
+            <div className="grid grid-cols-2 items-end gap-2">
+              <Row label="Units per working day" {...throughput.row}>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="0.01"
+                  step="any"
+                  {...throughput.input}
+                />
+              </Row>
+              <Row label="Minutes of review a unit" {...minutes.row}>
+                <input type="number" inputMode="decimal" min="0" step="any" {...minutes.input} />
+              </Row>
+            </div>
+            {!readOnly && (
+              <button
+                type="button"
+                aria-label={`Remove ${row.name.trim() || `kind of task ${i + 1}`}`}
+                onClick={() => {
+                  focusNext.current = 'add-button';
+                  onChange(rows.filter((r) => r.key !== row.key));
+                }}
+                className={`${BUTTON} self-start`}
+              >
+                Remove
+              </button>
+            )}
+          </div>
+        );
+      })}
+      {errors.task_kinds && (
+        <p role="alert" className="m-0 text-xs text-p1-critical">
+          {errors.task_kinds}
+        </p>
+      )}
+      {isFull && <p className="m-0 text-xs text-p1-text-2">{MAX_TASK_KINDS} kinds is the most.</p>}
+      {!readOnly && (
+        <button
+          ref={addRef}
+          type="button"
+          // not a placeholder (rule 122 scope): disabled only at the limit, which the line above states
+          disabled={isFull}
+          onClick={() => {
+            focusNext.current = 'added';
+            addedRows += 1;
+            onChange([
+              ...rows,
+              { key: `new:${addedRows}`, name: '', throughput: '', review_minutes_per_unit: '' },
+            ]);
+          }}
+          className={`${BUTTON} self-start disabled:cursor-not-allowed`}
+        >
+          + Add a kind of task
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -274,7 +426,7 @@ function Row({
       </label>
       {children}
       {error && (
-        <p role="alert" className="m-0 text-xs text-p1-critical">
+        <p id={`${id}-error`} role="alert" className="m-0 text-xs text-p1-critical">
           {error}
         </p>
       )}

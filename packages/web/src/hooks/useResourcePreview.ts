@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import type { ResourcePreviewResult, ReviewLimit } from '@/api/types';
+import type { ResourcePreviewResult, ReviewLimit, TaskKindReview } from '@/api/types';
 import { createBody, type CreateResourcePayload } from './useResources';
 import { useOnlineStatus } from './useOnlineStatus';
 
@@ -11,6 +11,8 @@ const PREVIEW_DELAY_MS = 350;
 export interface ResourcePreviewState {
   /** The server's last verdict for this kind; undefined while there is none to show. */
   review: ReviewLimit | null | undefined;
+  /** One verdict for each kind of task sent; empty whenever `review` is undefined. */
+  taskKinds: TaskKindReview[];
   /** `review` answers an earlier version of the form, and a newer answer is on its way. */
   isStale: boolean;
   error: Error | null;
@@ -55,9 +57,11 @@ export function useResourcePreview(payload: CreateResourcePayload): ResourcePrev
       previousQuery?.queryKey[1] === kind ? previous : undefined,
   });
 
+  const answer = isOffline || query.isError ? undefined : query.data;
   const failed = query.isError && !query.isFetching && isSettled;
   return {
-    review: isOffline || query.isError ? undefined : query.data?.review,
+    review: answer?.review,
+    taskKinds: answer?.task_kinds ?? [],
     isStale: query.isPlaceholderData || !isSettled,
     error: failed && !isOffline ? query.error : null,
     isOffline,

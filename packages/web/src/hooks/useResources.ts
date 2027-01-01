@@ -7,7 +7,7 @@
 import { useMutation, useQuery, useQueryClient, queryOptions } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import type { ResourceSkill } from '@/types';
-import type { ResourceKind, ReviewLimit, UsageCeilingUnit } from '@/api/types';
+import type { ResourceKind, ResourceTaskKind, ReviewLimit, UsageCeilingUnit } from '@/api/types';
 import type { ProfileBody } from '@/features/resources/resourceKind';
 
 // ---------------------------------------------------------------------------
@@ -61,6 +61,7 @@ interface ApiResource {
   usage_ceiling?: number | null;
   usage_ceiling_unit?: UsageCeilingUnit | null;
   review?: ReviewLimit | null;
+  task_kinds?: ResourceTaskKind[];
   skills: ApiResourceSkill[];
 }
 
@@ -105,6 +106,7 @@ export interface OrgResource {
   usageCeiling?: number | null;
   usageCeilingUnit?: UsageCeilingUnit | null;
   review?: ReviewLimit | null;
+  taskKinds?: ResourceTaskKind[];
   skills: ResourceSkill[];
 }
 
@@ -141,6 +143,7 @@ function mapResource(r: ApiResource): OrgResource {
     usageCeiling: r.usage_ceiling,
     usageCeilingUnit: r.usage_ceiling_unit,
     review: r.review,
+    taskKinds: r.task_kinds,
     skills: r.skills.map(mapSkill),
   };
 }

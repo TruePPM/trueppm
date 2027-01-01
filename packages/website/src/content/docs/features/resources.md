@@ -102,9 +102,16 @@ are described by what they can finish, not by hours:
   note for planning. TruePPM will not count usage against it, and it is never an amount of
   money.
 
+- **Kinds of task**: a throughput, a review time, or both, for one kind of work, such as 20
+  documents drafted a day but 5 pull requests reviewed. Whatever is not listed, or left blank,
+  will use the figures above.
+
 Finished work waits when review runs out. An agent that finishes 12 units a day, with 2 hours
 of review at 15 minutes each, really delivers 8. TruePPM will work that out and mark the
 resource **review-bound**. If a number is missing it will say which one instead of guessing.
+Each kind of task will get its own verdict, for a day spent only on that kind. The verdicts do
+not add up, because each one counts the whole day of review. You will not be able to mark a
+task with its kind, and these figures will not change any task's dates.
 
 The hours are the ones your team enters; nobody's review work is measured. Only workspace
 Admins and the reviewer will see who the reviewer is.

@@ -97,6 +97,7 @@ from trueppm_api.apps.resources.models import (
     Resource,
     ResourceKind,
     ResourceSkill,
+    ResourceTaskKind,
     Skill,
     TaskResource,
     TaskSkillRequirement,
@@ -1256,7 +1257,7 @@ class _SeedImporter:
                 lookup = {"email": res["email"]} if res.get("email") else {"name": res["name"]}
                 obj = Resource.objects.filter(
                     is_deleted=False, **lookup
-                ).first() or Resource.objects.create(**defaults)
+                ).first() or self._create_resource(defaults, res)
             else:
                 # Generic import (#1004): never match a live global resource by
                 # email. Doing so would bind a pre-existing resource — and the
@@ -1267,7 +1268,7 @@ class _SeedImporter:
                     self.refused_resource_slugs.add(res["slug"])
                     self.report["resources_refused_names"].append(res["name"])
                     continue
-                obj = Resource.objects.create(**defaults)
+                obj = self._create_resource(defaults, res)
                 self.report["resources_created"] += 1
                 self.report["resources_created_names"].append(res["name"])
                 self.report["warnings"].append(
@@ -1288,6 +1289,14 @@ class _SeedImporter:
                 f"(IMPORT_MAX_RESOURCES_CREATED={cap}) was reached ({shown}{more}); "
                 "their assignments were skipped"
             )
+
+    @staticmethod
+    def _create_resource(defaults: dict[str, Any], res: dict[str, Any]) -> Resource:
+        """Create the row with its kinds of task, which a reused sample row keeps as they are."""
+        obj = Resource.objects.create(**defaults)
+        for row in res.get("task_kinds", []):
+            ResourceTaskKind.objects.create(resource=obj, **row)
+        return obj
 
     def _get_or_create_skill(self, name: str, category: str = "") -> Skill | None:
         """Return the catalog ``Skill`` for ``name``, creating it within the per-import cap.

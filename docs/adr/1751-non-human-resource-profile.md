@@ -102,7 +102,7 @@ several resources, because that total would be a load figure about a person.
 | Assume a review time per unit | An invented constant behind a figure people plan with |
 | Compute the limit in the web client | An API or MCP client could not see it |
 | Put the profile on `ProjectResource` | The New resource form creates a workspace row, and a machine does not change per project |
-| Throughput per kind of task | Not built. Tasks have no field that says which kind of output they produce, and #4808 uses one number. A later table can add it with this number as the default (#5622) |
+| Throughput per kind of task | Not built at first, because tasks have no field that says which kind of output they produce. Added on 2027-01-01 with this number as the default: see the amendment for #5622 |
 
 ## Consequences
 
@@ -153,3 +153,45 @@ working days, 8 hours and no exceptions, created under an advisory lock on first
 ordinary calendar, not a flag on the resource, so every load read that already lets a
 resource's own calendar win needs no new rule. The sprint capacity read did not do that and
 now does.
+
+## Amendment (2027-01-01, #5622): throughput per kind of task
+
+An agent that drafts 20 documents a day but reviews 5 pull requests a day cannot be described
+by one number. A non-human resource may now list **kinds of task** (`task_kinds`, table
+`ResourceTaskKind`, 20 at most): a name and a `throughput`, a `review_minutes_per_unit`, or both.
+
+1. **Which figure applies.** A row's own figure, else the resource's. `throughput` also covers
+   every kind that is not listed. A row with neither figure is refused, as it would only copy
+   the fallback. The fallback is read, never copied into the row.
+2. **The limit is the same function.** Each row carries `review`, from `review_limit` with the
+   figures that applied, and repeats them. The review hours are the resource's whole day, so a
+   row answers "a day of only this" and rows do not add up. The resource's own `review`, and
+   the **review-bound** mark on the Team tab, still read the single figures alone.
+3. **Concurrency still multiplies nothing** (Decision 3). #1835 was corrected to match on
+   2027-01-01.
+4. **Written with the resource**, as one list that replaces the stored one. There is no
+   endpoint of its own, so the role, the row lock, the preview and the idempotency key of a
+   resource write all cover it. Same readers and writers as `throughput`. Names are unique per
+   resource, ignoring case.
+5. **A person has none.** A change to a person is refused until the list is sent as `[]`. A
+   change between non-human kinds keeps it. No constraint can compare the two tables, so the
+   row lock holds this rule, and the seed import applies the same plain rules.
+6. Seed schema 2.3, not yet released, carries the rows. So does the workspace archive.
+
+**Not wired: nothing says which kind a task is.** `Task.type` names how work is tracked
+(story, bug, spike), labels are free and many to a task, and custom fields differ by project, so
+none of them can choose one row. A new Task field would be a second classification to keep up,
+with no reader until #1835 turns effort into duration in 0.6. So no task is matched to a row, no
+date moves, and #1835 decides how a task names its kind.
+
+| Option | Why not |
+|---|---|
+| A JSON column on `Resource` | No unique name and no check on a figure in the database |
+| `/resource-task-kinds/`, like `/resource-skills/` | A form save becomes several requests that can half fail, and a kind change could race them |
+| Share the review hours out between the kinds | It needs the mix of work, which nobody has stated |
+
+- **enterprise-check: OSS.** One team describing its own workers, like the rest of this ADR.
+- **ai-review:** each verdict is a server fact with its inputs and a reason, and the limits hold
+  for an API client as for the form. An agent token without full scope cannot write it.
+- **threat-model: n/a.** No new endpoint, reader or credential.
+- **Migration** `resources.0023` creates one empty table. An older pod ignores it.

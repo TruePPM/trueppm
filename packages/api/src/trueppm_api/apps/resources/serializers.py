@@ -29,6 +29,7 @@ from trueppm_api.apps.resources.models import (
     Resource,
     ResourceKind,
     ResourceSkill,
+    ResourceTaskKind,
     Skill,
     TaskResource,
     TaskSkillRequirement,
@@ -39,10 +40,13 @@ from trueppm_api.apps.resources.profile import (
     review_limit,
 )
 from trueppm_api.apps.resources.profile_rules import (
+    MAX_TASK_KINDS,
     NON_HUMAN_KINDS,
     PROFILE_FIELD_KINDS,
     override_error,
     profile_errors,
+    task_kind_errors,
+    task_kind_key,
 )
 from trueppm_api.apps.resources.services import (
     MAX_ASSIGNMENT_UNITS,
@@ -244,6 +248,31 @@ class _AgentField(serializers.PrimaryKeyRelatedField[ApiToken]):
         return linkable_agents(getattr(getattr(self.parent, "instance", None), "agent_id", None))
 
 
+class ResourceTaskKindSerializer(serializers.ModelSerializer[ResourceTaskKind]):
+    """One kind of task a non-human resource does, with its own throughput.
+
+    A null `throughput` or `review_minutes_per_unit` means the resource's own figure
+    applies. `review` is the verdict for a day spent only on this kind of task, and its
+    inputs are the figures that applied.
+    """
+
+    review = serializers.SerializerMethodField(
+        help_text=(
+            "The review verdict for this kind of task, from its own figures where it has "
+            "them and the resource's where it does not. The review hours are the "
+            "resource's whole day, so two kinds' rates do not add up."
+        )
+    )
+
+    class Meta:
+        model = ResourceTaskKind
+        fields = ["name", "throughput", "review_minutes_per_unit", "review"]
+
+    @extend_schema_field(ReviewLimitSerializer(allow_null=True))
+    def get_review(self, obj: ResourceTaskKind) -> dict[str, Any] | None:
+        return review_limit(obj.resource, obj)
+
+
 class ResourceSerializer(serializers.ModelSerializer[Resource]):
     """Read/write serializer for named resources (people, AI agents, machines, crews).
 
@@ -386,6 +415,17 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
     review = serializers.SerializerMethodField(
         help_text="The review verdict and effective rate. Null for a person."
     )
+    # mypy checks a ``many=True`` call against ``Serializer``, which has no ``max_length``.
+    task_kinds = ResourceTaskKindSerializer(  # type: ignore[call-arg]
+        many=True,
+        required=False,
+        max_length=MAX_TASK_KINDS,
+        help_text=(
+            f"Kinds of task this resource does at its own pace, {MAX_TASK_KINDS} at most. "
+            "`throughput` covers any kind not listed. Sending the list replaces it; leaving "
+            "it out changes nothing. Names are unique, ignoring case. Empty for a person."
+        ),
+    )
 
     class Meta:
         model = Resource
@@ -411,6 +451,7 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
             "usage_ceiling",
             "usage_ceiling_unit",
             "review",
+            "task_kinds",
             "cost_rate",
             "user",
             "skills",
@@ -539,6 +580,19 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
                 return True
         return self._caller_is_workspace_admin()
 
+    def validate_task_kinds(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Judge the rows against each other, answering on the row that is wrong."""
+        problems = task_kind_errors(rows)
+        if problems:
+            # Keyed by position, as DRF answers for a row that fails on its own.
+            raise serializers.ValidationError(
+                {
+                    str(i): {name: [ErrorDetail(error.message, error.code)]}
+                    for i, (name, error) in problems.items()
+                }
+            )
+        return rows
+
     def _validate_profile(self, attrs: dict[str, Any]) -> None:
         """Hold the kind and its profile consistent, on the values the row would end with.
 
@@ -578,6 +632,9 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
                 name: attrs.get(name, getattr(stored, name) if stored else None)
                 for name in PROFILE_FIELD_KINDS
             }
+            merged["task_kinds"] = attrs.get(
+                "task_kinds", stored.task_kinds.all() if stored else None
+            )
             units = attrs.get("max_units", stored.max_units if stored else default_units)
             for name, error in profile_errors(kind, merged, Decimal(units)).items():
                 errors.setdefault(name, ErrorDetail(error.message, error.code))
@@ -724,12 +781,18 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
 
     def create(self, validated_data: dict[str, Any]) -> Resource:
         self._resolve_calendar_preset(validated_data)
-        return super().create(validated_data)
+        task_kinds = validated_data.pop("task_kinds", [])
+        created = super().create(validated_data)
+        self._replace_task_kinds(created, task_kinds)
+        return created
 
     def update(self, instance: Resource, validated_data: dict[str, Any]) -> Resource:
         self._resolve_calendar_preset(validated_data)
         was_non_human = instance.resource_kind in NON_HUMAN_KINDS
+        task_kinds = validated_data.pop("task_kinds", None)
         updated = super().update(instance, validated_data)
+        if task_kinds is not None:
+            self._replace_task_kinds(updated, task_kinds)
         if was_non_human != (updated.resource_kind in NON_HUMAN_KINDS):
             # A removed roster row cannot be edited, so it must not block the change. A
             # later booking revives it, so its old override may not survive either.
@@ -737,6 +800,25 @@ class ResourceSerializer(serializers.ModelSerializer[Resource]):
                 row.units_override = None
                 row.save(update_fields=["units_override", "server_version"])
         return updated
+
+    @staticmethod
+    def _replace_task_kinds(resource: Resource, rows: list[dict[str, Any]]) -> None:
+        """Make the stored kinds of task exactly ``rows``.
+
+        Matched by name, so a kind that stays keeps its row and its version. The view
+        holds the resource's row lock on an update, so two lists cannot interleave.
+        """
+        stored = {row.normalized_name: row for row in resource.task_kinds.all()}
+        for row in rows:
+            kind = stored.pop(task_kind_key(row["name"]), None) or ResourceTaskKind(
+                resource=resource
+            )
+            kind.name = row["name"]
+            kind.throughput = row.get("throughput")
+            kind.review_minutes_per_unit = row.get("review_minutes_per_unit")
+            kind.save()
+        for left_out in stored.values():
+            left_out.delete()
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         """Reject writing ``email`` below workspace ADMIN (#3625).
@@ -809,6 +891,13 @@ class ResourcePreviewSerializer(ResourceSerializer):
     name = serializers.CharField(required=False, allow_blank=True, max_length=255)
 
 
+class TaskKindReviewSerializer(serializers.Serializer[dict[str, Any]]):
+    """One kind of task in a preview: its name as sent, and its verdict."""
+
+    name = serializers.CharField()
+    review = ReviewLimitSerializer(allow_null=True)
+
+
 class ResourcePreviewResultSerializer(serializers.Serializer[dict[str, Any]]):
     """What the server would say about a resource that is not saved."""
 
@@ -816,6 +905,9 @@ class ResourcePreviewResultSerializer(serializers.Serializer[dict[str, Any]]):
     review = ReviewLimitSerializer(
         allow_null=True,
         help_text="As `review` would read after the save. Null for a person.",
+    )
+    task_kinds = TaskKindReviewSerializer(
+        many=True, help_text="One verdict for each kind of task sent, in the order sent."
     )
 
 

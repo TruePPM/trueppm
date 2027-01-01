@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import uuid
 from decimal import Decimal
-from typing import TYPE_CHECKING, ClassVar, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from trueppm_api.apps.projects.models import ApiToken, Calendar, Project, Task, VersionedModel
+from trueppm_api.apps.resources.profile_rules import task_kind_key
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
@@ -244,6 +245,58 @@ class Resource(VersionedModel):
         if self.resource_kind == ResourceKind.PERSON:
             return None
         return int(self.max_units)
+
+
+class ResourceTaskKind(VersionedModel):
+    """A kind of task a non-human resource does at its own pace (ADR-1751).
+
+    Either figure may be null, which means the resource's own figure applies. Written only
+    with its resource, whose row lock and version cover it, and hard-deleted when the list
+    it is sent in leaves it out.
+    """
+
+    resource = models.ForeignKey(Resource, on_delete=models.CASCADE, related_name="task_kinds")
+    name = models.CharField(max_length=80)
+    # The de-dup key, as on Skill. Folding can lengthen a name (one letter to three), so
+    # the column is wider than the name.
+    normalized_name = models.CharField(max_length=240, editable=False)
+    throughput = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    review_minutes_per_unit = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0"))],
+    )
+
+    class Meta:
+        db_table = "resources_resource_task_kind"
+        ordering = ["normalized_name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["resource", "normalized_name"], name="uniq_resource_task_kind_name"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(throughput__isnull=False)
+                | models.Q(review_minutes_per_unit__isnull=False),
+                name="resource_task_kind_has_a_figure",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.resource} — {self.name}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Derive the de-dup key here, so that an import cannot store a row without it."""
+        self.name = " ".join(self.name.split())
+        self.normalized_name = task_kind_key(self.name)
+        super().save(*args, **kwargs)
 
 
 class Skill(VersionedModel):

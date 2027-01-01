@@ -67,6 +67,7 @@ carry a profile:
     "review_rate": "8.00",
     "effective_rate": "8.00"
   },
+  "task_kinds": [],
   "skills": [],
   "is_me": false,
   "is_deleted": false
@@ -83,8 +84,9 @@ carry a profile:
 | `usage_ceiling`, `usage_ceiling_unit` | `ai_agent`, `machine` | A stated limit in `tokens`, `iterations` or `calls`, never a currency. TruePPM does not count usage against it |
 | `agent`, `agent_name` | `ai_agent` | The agent on the Agents page this resource stands for. Only `agent` is writable. It grants nothing |
 | `review` | all but person | Read-only. Whether review limits the resource, and its effective rate |
+| `task_kinds` | all but person | Kinds of task with a pace of their own. See [Kinds of task](#kinds-of-task) |
 
-On a person every one of these is `null`.
+On a person every one of these is `null`, and `task_kinds` is `[]`.
 
 `review.status` is `review_bound` when `review_rate` (`review_hours_per_day` x 60 /
 `review_minutes_per_unit`) is below `throughput`, otherwise `not_review_bound`.
@@ -104,6 +106,52 @@ and `reason` names it: `no_throughput`, `no_review_minutes` or `no_review_hours`
   or more.
 - `GET /api/v1/resources/?resource_kind=person` returns one kind.
 
+#### Kinds of task
+
+`throughput` is one figure for the whole resource. Where a kind of task has a pace of its own,
+list it in `task_kinds`, up to 20. This agent drafts 20 documents a day, and its reviews of
+pull requests are slower to make and to check:
+
+```json
+{
+  "throughput": "20.00",
+  "review_hours_per_day": "2.00",
+  "review_minutes_per_unit": "5.00",
+  "task_kinds": [
+    {
+      "name": "Review pull requests",
+      "throughput": "5.00",
+      "review_minutes_per_unit": "30.00",
+      "review": {
+        "status": "review_bound",
+        "reason": null,
+        "throughput": "5.00",
+        "review_hours_per_day": "2.00",
+        "review_minutes_per_unit": "30.00",
+        "review_rate": "4.00",
+        "effective_rate": "4.00"
+      }
+    }
+  ]
+}
+```
+
+- **What applies.** A row's own `throughput` and `review_minutes_per_unit`. Where one is `null`,
+  the resource's own figure applies, and it covers every kind you do not list. A row needs at
+  least one of the two.
+- **`review` on a row** is read-only and is worked out as the resource's is. Its inputs are the
+  figures that applied. It is the rate for a day spent only on that kind: the review hours are
+  the resource's whole day, so do not add the rows together. The resource's own `review` does
+  not read the rows.
+- **Writing.** Send the whole list: it replaces the stored one. `[]` clears it, and leaving the
+  key out changes nothing. Names are at most 80 characters and unique, ignoring case and
+  repeated spaces. Rows come back in name order.
+- **A refused row** is keyed by its place in the list you sent, counted from 0:
+  `{"task_kinds": {"1": {"name": ["..."]}}, "code": "task_kind_duplicate"}`.
+
+A task has no field for its kind, so TruePPM does not choose a row for a task, and no row
+moves a date.
+
 #### Preview before saving
 
 `POST /api/v1/resources/preview/` takes the body of a create, with `name` optional, and
@@ -122,10 +170,12 @@ apart from the Directory's.
     "review_minutes_per_unit": "15.00",
     "review_rate": "8.00",
     "effective_rate": "8.00"
-  }
+  },
+  "task_kinds": []
 }
 ```
 
+`task_kinds` has the `name` and `review` of each kind of task sent, in the order sent.
 `review` is `null` for a person. An API token with full scope may call it; a read-only MCP
 token may not, as it may not create the resource.
 
@@ -135,7 +185,8 @@ token may not, as it may not create the resource.
 offers it. The change returns `400`, with the reason on the field and a code from
 [Errors](/api/errors/), in these cases:
 
-- It would leave a field on a kind it does not apply to. Send `null` for each field to give up.
+- It would leave a field on a kind it does not apply to. Send `null` for each field to give up,
+  and `[]` for `task_kinds`.
 - A person has a user account or a rate, or reviews another resource.
 
 Between a person and any other kind, capacity numbers change meaning: 60% of a person's week

@@ -732,6 +732,133 @@ describe('ResourceDetailPanel — create mode', () => {
     });
   });
 
+  describe('throughput per kind of task (#5622)', () => {
+    const verdict = (rate: string): ReviewLimit => ({
+      ...UNKNOWN_REVIEW,
+      status: 'not_review_bound',
+      reason: null,
+      effective_rate: rate,
+    });
+    const BOT: OrgResource = {
+      ...RESOURCE,
+      kind: 'ai_agent',
+      review: verdict('20.00'),
+      taskKinds: [
+        {
+          name: 'Review',
+          throughput: '5.00',
+          review_minutes_per_unit: null,
+          review: verdict('5.00'),
+        },
+      ],
+    };
+    const row = (n: number) => within(screen.getByRole('group', { name: `Kind of task ${n}` }));
+    const body = () => (patchMock.mock.calls as [string, Record<string, unknown>][]).at(-1)![1];
+
+    it('shows each kind with the rate the server gave it', () => {
+      renderPanel(BOT);
+      expect(screen.getByText(/effective rate 20.00 units a day/)).toBeVisible();
+      const item = screen.getByRole('listitem');
+      expect(item).toHaveTextContent('Review');
+      expect(item).toHaveTextContent('effective rate 5.00 units a day');
+    });
+
+    it('adds and removes rows, moving focus with them, and sends the whole list', async () => {
+      const user = userEvent.setup();
+      renderPanel(BOT);
+      const add = screen.getByRole('button', { name: '+ Add a kind of task' });
+      await user.click(add);
+      expect(row(2).getByRole('textbox')).toHaveFocus();
+      await user.keyboard('Draft');
+      await user.type(row(2).getByRole('spinbutton', { name: 'Units per working day' }), '20');
+      await user.click(screen.getByRole('button', { name: /^Save/ }));
+      await waitFor(() => expect(patchMock).toHaveBeenCalledTimes(1));
+      expect(body().task_kinds).toEqual([
+        { name: 'Review', throughput: '5.00', review_minutes_per_unit: null },
+        { name: 'Draft', throughput: '20', review_minutes_per_unit: null },
+      ]);
+
+      await user.click(screen.getByRole('button', { name: 'Remove Draft' }));
+      expect(screen.queryByRole('group', { name: 'Kind of task 2' })).not.toBeInTheDocument();
+      expect(add).toHaveFocus();
+    });
+
+    it('puts the server’s refusal on the filled row it is about, until the list changes', async () => {
+      const user = userEvent.setup();
+      patchMock.mockRejectedValue(
+        new AxiosError('bad', '400', undefined, undefined, {
+          status: 400,
+          data: { task_kinds: { '1': { name: ['Listed twice.'] } }, code: 'task_kind_duplicate' },
+        } as never),
+      );
+      renderPanel(BOT);
+      const add = screen.getByRole('button', { name: '+ Add a kind of task' });
+      await user.click(add);
+      await user.click(add);
+      // Row 2 stays blank and is not sent, so the server's second row is the third here.
+      await user.type(row(3).getByRole('textbox'), 'review');
+      await user.click(screen.getByRole('button', { name: /^Save/ }));
+      const name = row(3).getByRole('textbox');
+      await waitFor(() => expect(name).toHaveAccessibleDescription('Listed twice.'));
+      expect(name).toBeInvalid();
+      expect(row(2).getByRole('textbox')).toBeValid();
+      await user.type(name, ' 2');
+      expect(name).toBeValid();
+    });
+
+    it('stops at the server’s limit and says so', () => {
+      renderPanel({
+        ...BOT,
+        taskKinds: Array.from({ length: 20 }, (_, i) => ({
+          ...BOT.taskKinds![0],
+          name: `Kind ${i}`,
+        })),
+      });
+      expect(screen.getByRole('button', { name: '+ Add a kind of task' })).toBeDisabled();
+      expect(screen.getByText('20 kinds is the most.')).toBeVisible();
+    });
+
+    it('shows the rows with nothing to add or remove when the caller cannot edit', () => {
+      userRef.role = 100;
+      renderPanel(BOT);
+      expect(row(1).getByRole('textbox')).toBeDisabled();
+      expect(row(1).getByRole('textbox')).toHaveValue('Review');
+      expect(screen.queryByRole('button', { name: /Remove Review|kind of task/ })).toBeNull();
+    });
+
+    it('is not offered for a person', () => {
+      renderPanel();
+      expect(
+        screen.queryByRole('button', { name: '+ Add a kind of task' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('shows the preview’s rate for each kind before the create', async () => {
+      const user = userEvent.setup();
+      postMock.mockResolvedValue({
+        data: {
+          resource_kind: 'ai_agent',
+          review: verdict('20.00'),
+          task_kinds: [{ name: 'Review', review: verdict('5.00') }],
+        },
+      });
+      renderCreate();
+      await user.click(screen.getByRole('radio', { name: 'AI agent' }));
+      await user.click(screen.getByRole('button', { name: '+ Add a kind of task' }));
+      await user.keyboard('Review');
+      expect(await screen.findByText(/effective rate 5.00 units a day/)).toBeVisible();
+      await waitFor(() =>
+        expect(postMock).toHaveBeenLastCalledWith(
+          '/resources/preview/',
+          expect.objectContaining({
+            task_kinds: [{ name: 'Review', throughput: null, review_minutes_per_unit: null }],
+          }),
+          expect.anything(),
+        ),
+      );
+    });
+  });
+
   it('says a reviewer the caller was not sent is not shown, rather than none', () => {
     renderPanel({ ...RESOURCE, kind: 'crew', reviewerId: undefined });
     expect(screen.getByText('Not shown to you')).toBeInTheDocument();

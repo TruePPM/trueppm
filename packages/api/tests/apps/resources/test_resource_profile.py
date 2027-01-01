@@ -201,6 +201,7 @@ def test_admin_creates_an_agent_and_reads_every_field(admin: Any, reviewer: Reso
             "review_rate": "8.00",
             "effective_rate": "8.00",
         },
+        "task_kinds": [],
         "cost_rate": None,
         "user": None,
         "skills": [],

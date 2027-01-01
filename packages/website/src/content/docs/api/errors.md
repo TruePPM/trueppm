@@ -463,6 +463,8 @@ When one request trips several of these, `code` names the first.
 | `concurrency_not_whole` | `400` | Ships in 0.5. `max_units` on a non-human resource is not a whole number of 1 or more, or a roster `units_override` for one is not a whole number |
 | `capacity_not_restated` | `400` | Ships in 0.5. A kind change would give the stored `max_units` a new meaning (send `concurrency` or `max_units` with it), or would do so to a roster `units_override` (change that override first) |
 | `usage_ceiling_incomplete` | `400` | Ships in 0.5. `usage_ceiling` and `usage_ceiling_unit` go together |
+| `task_kind_duplicate` | `400` | Ships in 0.5. Two rows of a resource's `task_kinds` have the same name, ignoring case ([Kinds of task](/api/reference/resources/#kinds-of-task)) |
+| `task_kind_empty` | `400` | Ships in 0.5. A row of `task_kinds` has neither a `throughput` nor a `review_minutes_per_unit` |
 | `reviewer_not_a_person` | `400` | Ships in 0.5. The named `reviewer` is not a person, or is the resource itself |
 | `resource_is_reviewer` | `400` | Ships in 0.5. A person who reviews another resource cannot change kind |
 | `resource_has_current_work` | `400` | Ships in 0.5. The resource has a booking that has not ended or an assignment on an unfinished task, which a change between a person and another kind would reinterpret; remove them first ([Changing the kind](/api/reference/resources/#changing-the-kind)) |

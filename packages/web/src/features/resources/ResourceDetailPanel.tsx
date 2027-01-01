@@ -32,7 +32,7 @@ import { ReasonRadioGroup } from '@/components/page2/ReasonRadioGroup';
 import { NonHumanTile } from '@/components/page2/NonHumanTile';
 import type { ResourceKind } from '@/api/types';
 import { ProfileFields } from './ProfileFields';
-import { ReviewVerdict } from './ReviewVerdict';
+import { ReviewVerdict, TaskKindVerdicts } from './ReviewVerdict';
 import { NotCosted } from './NotCosted';
 import {
   EMPTY_PROFILE,
@@ -40,7 +40,9 @@ import {
   fieldErrors,
   kindLabel,
   profileBody,
+  storedTaskKinds,
   tileKind,
+  withoutTaskKindErrors,
   type ProfileValues,
 } from './resourceKind';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -300,10 +302,14 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
               <p className="m-0 text-sm text-p1-text-1">{kindLabel(kind)}</p>
             </div>
             {resource.review && <ReviewVerdict review={resource.review} />}
+            <TaskKindVerdicts kinds={resource.taskKinds ?? []} />
             <ProfileFields
               kind={kind}
               values={profile}
-              onChange={(patch) => setProfile((v) => ({ ...v, ...patch }))}
+              onChange={(patch) => {
+                setProfile((v) => ({ ...v, ...patch }));
+                if (patch.task_kinds) setErrors(withoutTaskKindErrors);
+              }}
               calendarId={calendarId}
               onCalendarChange={setCalendarId}
               errors={errors}
@@ -717,7 +723,10 @@ function CreatePanel({ onCreated, onCancel }: Omit<CreateProps, 'mode'>) {
             <ProfileFields
               kind={kind}
               values={profile}
-              onChange={(patch) => setProfile((v) => ({ ...v, ...patch }))}
+              onChange={(patch) => {
+                setProfile((v) => ({ ...v, ...patch }));
+                if (patch.task_kinds) setErrors(withoutTaskKindErrors);
+              }}
               calendarId={calendarId}
               onCalendarChange={setCalendarId}
               errors={errors}
@@ -793,7 +802,7 @@ function Preview({
 }
 
 function PreviewVerdict({ payload }: { payload: CreateResourcePayload }) {
-  const { review, isStale, error, isOffline, retry } = useResourcePreview(payload);
+  const { review, taskKinds, isStale, error, isOffline, retry } = useResourcePreview(payload);
   if (error) {
     const refused = isClientRejection(error);
     return (
@@ -824,8 +833,12 @@ function PreviewVerdict({ payload }: { payload: CreateResourcePayload }) {
       ) : (
         <>
           {review && (
-            <div data-stale={isStale || undefined} className={isStale ? 'italic' : undefined}>
+            <div
+              data-stale={isStale || undefined}
+              className={`flex flex-col gap-2 ${isStale ? 'italic' : ''}`}
+            >
               <ReviewVerdict review={review} />
+              <TaskKindVerdicts kinds={taskKinds} />
             </div>
           )}
           {(isStale || review === undefined) && (
@@ -853,6 +866,7 @@ function storedProfile(r: OrgResource): ProfileValues {
     usage_ceiling: r.usageCeiling == null ? '' : String(r.usageCeiling),
     usage_ceiling_unit: r.usageCeilingUnit ?? '',
     agent: r.agentId ?? '',
+    task_kinds: storedTaskKinds(r.taskKinds),
   };
 }
 

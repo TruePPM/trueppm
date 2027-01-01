@@ -5,7 +5,7 @@
  * server refuses for a kind (`field_not_for_kind`).
  */
 import type { NonHumanKind } from '@/components/page2/NonHumanTile';
-import type { ResourceKind, UsageCeilingUnit } from '@/api/types';
+import type { ResourceKind, ResourceTaskKind, UsageCeilingUnit } from '@/api/types';
 
 export const RESOURCE_KINDS: ReadonlyArray<{ value: ResourceKind; label: string }> = [
   { value: 'person', label: 'Person' },
@@ -67,6 +67,7 @@ export type ProfileField =
   | 'review_hours_per_day'
   | 'review_minutes_per_unit'
   | 'reviewer'
+  | 'task_kinds'
   | 'usage_ceiling'
   | 'agent';
 
@@ -76,6 +77,7 @@ const SHARED: ProfileField[] = [
   'review_hours_per_day',
   'review_minutes_per_unit',
   'reviewer',
+  'task_kinds',
 ];
 
 export const FIELDS_BY_KIND: Record<ResourceKind, ReadonlyArray<ProfileField>> = {
@@ -84,6 +86,43 @@ export const FIELDS_BY_KIND: Record<ResourceKind, ReadonlyArray<ProfileField>> =
   machine: [...SHARED, 'usage_ceiling'],
   crew: SHARED,
 };
+
+/** The most kinds of task the server takes for one resource. */
+export const MAX_TASK_KINDS = 20;
+
+/** One kind of task as typed. `key` identifies the row on screen and is never sent. */
+export interface TaskKindRow {
+  key: string;
+  name: string;
+  throughput: string;
+  review_minutes_per_unit: string;
+}
+
+/** A row nobody has filled in yet. It is not sent, so it is not refused while untouched. */
+export function isBlankRow(row: TaskKindRow): boolean {
+  return !`${row.name}${row.throughput}${row.review_minutes_per_unit}`.trim();
+}
+
+export function storedTaskKinds(kinds: readonly ResourceTaskKind[] | undefined): TaskKindRow[] {
+  return (kinds ?? []).map((kind) => ({
+    key: `stored:${kind.name}`,
+    name: kind.name,
+    throughput: kind.throughput ?? '',
+    review_minutes_per_unit: kind.review_minutes_per_unit ?? '',
+  }));
+}
+
+type TaskKindBody = Omit<ResourceTaskKind, 'review'>;
+
+function taskKindsBody(rows: readonly TaskKindRow[]): TaskKindBody[] {
+  return rows
+    .filter((row) => !isBlankRow(row))
+    .map((row) => ({
+      name: row.name.trim(),
+      throughput: row.throughput.trim() || null,
+      review_minutes_per_unit: row.review_minutes_per_unit.trim() || null,
+    }));
+}
 
 /** Form state: every input as typed. Empty string means "not set". */
 export interface ProfileValues {
@@ -95,6 +134,7 @@ export interface ProfileValues {
   usage_ceiling: string;
   usage_ceiling_unit: UsageCeilingUnit | '';
   agent: string;
+  task_kinds: readonly TaskKindRow[];
 }
 
 export const EMPTY_PROFILE: ProfileValues = {
@@ -106,9 +146,10 @@ export const EMPTY_PROFILE: ProfileValues = {
   usage_ceiling: '',
   usage_ceiling_unit: '',
   agent: '',
+  task_kinds: [],
 };
 
-export type ProfileBody = Record<string, string | number | null>;
+export type ProfileBody = Record<string, string | number | null | TaskKindBody[]>;
 
 /**
  * The profile keys for a write. `baseline` is what the form was loaded with: on an
@@ -123,7 +164,10 @@ export function profileBody(
 ): ProfileBody {
   const body: ProfileBody = {};
   const fields = FIELDS_BY_KIND[kind];
-  const put = (key: keyof ProfileValues, toWire: (v: string) => string | number) => {
+  const put = (
+    key: Exclude<keyof ProfileValues, 'task_kinds'>,
+    toWire: (v: string) => string | number,
+  ) => {
     const value = values[key].trim();
     if (baseline ? value === baseline[key].trim() : value === '') return;
     body[key] = value === '' ? null : toWire(value);
@@ -135,6 +179,12 @@ export function profileBody(
   if (fields.includes('review_minutes_per_unit')) put('review_minutes_per_unit', asIs);
   if (fields.includes('reviewer')) put('reviewer', asIs);
   if (fields.includes('agent')) put('agent', asIs);
+  if (fields.includes('task_kinds')) {
+    // The server replaces the whole list, so it is sent whole or not at all.
+    const rows = taskKindsBody(values.task_kinds);
+    const before = taskKindsBody(baseline?.task_kinds ?? []);
+    if (JSON.stringify(rows) !== JSON.stringify(before)) body.task_kinds = rows;
+  }
   if (fields.includes('usage_ceiling')) {
     put('usage_ceiling', Number);
     put('usage_ceiling_unit', asIs);
@@ -147,14 +197,33 @@ export function profileBody(
   return body;
 }
 
-/** Field-keyed messages from a 400; `code` sits beside them and is not a field. */
+function collectErrors(key: string, value: unknown, out: Record<string, string>): void {
+  const first: unknown = Array.isArray(value) ? value[0] : value;
+  if (typeof first === 'string') {
+    out[key] = first;
+  } else if (value && typeof value === 'object') {
+    // Rows arrive keyed by position; an array of rows enumerates the same way.
+    for (const [inner, message] of Object.entries(value)) {
+      collectErrors(inner === 'non_field_errors' ? key : `${key}.${inner}`, message, out);
+    }
+  }
+}
+
+/**
+ * Field-keyed messages from a 400; `code` sits beside them and is not a field. A message
+ * on a row is keyed by its place in the list that was sent: `task_kinds.1.name`.
+ */
 export function fieldErrors(data: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   if (!data || typeof data !== 'object') return out;
   for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
     if (key === 'code') continue;
-    const message: unknown = Array.isArray(value) ? value[0] : value;
-    if (typeof message === 'string') out[key] = message;
+    collectErrors(key, value, out);
   }
   return out;
+}
+
+/** Row messages name a place in the list that was sent, so editing the list retires them. */
+export function withoutTaskKindErrors(errors: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(errors).filter(([key]) => !/^task_kinds\b/.test(key)));
 }
