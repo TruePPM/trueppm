@@ -11,7 +11,8 @@
  *   cache (already domain-shaped `Task[]`), rolling back on error and
  *   reconciling with the server (and the WS `task_updated` refetch) on settle.
  */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { beginOptimisticWrite, type OptimisticWrite } from '@/lib/optimisticWrites';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { fetchAllPages } from '@/api/pagination';
 import type { Task, TaskLabel } from '@/types';
@@ -140,8 +141,8 @@ export function useCopyLabels(projectId: string | undefined) {
   });
 }
 
-interface AttachContext {
-  previous?: Task[];
+interface LabelContext {
+  write: OptimisticWrite;
 }
 
 /**
@@ -153,12 +154,14 @@ function addLabelToTasks(
   tasks: Task[] | undefined,
   taskId: string,
   label: TaskLabel,
+  at: number,
 ): Task[] | undefined {
-  return tasks?.map((t) =>
-    t.id === taskId
-      ? { ...t, labels: [...(t.labels ?? []).filter((l) => l.id !== label.id), label] }
-      : t,
-  );
+  return tasks?.map((t) => {
+    if (t.id !== taskId) return t;
+    const labels = (t.labels ?? []).filter((l) => l.id !== label.id);
+    labels.splice(at, 0, label);
+    return { ...t, labels };
+  });
 }
 
 /**
@@ -175,10 +178,52 @@ function removeLabelFromTasks(
   );
 }
 
+/**
+ * Attach (`label`) or detach (`null`) one pill. Tracked per label, not as the whole
+ * `labels` array, so a refused attach leaves another label's newer change alone.
+ */
+function beginLabelWrite(
+  qc: QueryClient,
+  projectId: string | undefined,
+  taskId: string,
+  labelId: string,
+  label: TaskLabel | null,
+): OptimisticWrite {
+  const key = tasksKey(projectId);
+  const field = `label:${labelId}`;
+  // A detached pill and its place, so a refused detach can put it back.
+  let known = label;
+  let at = Number.MAX_SAFE_INTEGER;
+  return beginOptimisticWrite<Record<string, unknown>>(
+    qc,
+    {
+      queryKey: key,
+      rowId: taskId,
+      read: () => {
+        const task = qc.getQueryData<Task[]>(key)?.find((t) => t.id === taskId);
+        if (!task) return undefined;
+        const index = (task.labels ?? []).findIndex((l) => l.id === labelId);
+        if (index >= 0 && !label) {
+          known = task.labels?.[index] ?? null;
+          at = index;
+        }
+        return { [field]: index >= 0 };
+      },
+      write: (patch) =>
+        qc.setQueryData<Task[]>(key, (old) =>
+          patch[field] && known
+            ? addLabelToTasks(old, taskId, known, at)
+            : removeLabelFromTasks(old, taskId, labelId),
+        ),
+    },
+    { [field]: label !== null },
+  );
+}
+
 /** Optimistically add `label` to `taskId`'s pills, then attach server-side. */
 export function useAttachLabel(projectId: string | undefined) {
   const qc = useQueryClient();
-  return useMutation<void, Error, { taskId: string; label: TaskLabel }, AttachContext>({
+  return useMutation<void, Error, { taskId: string; label: TaskLabel }, LabelContext>({
     mutationFn: async ({ taskId, label }) => {
       await apiClient.post(`/projects/${projectId}/tasks/${taskId}/labels/`, {
         label_id: label.id,
@@ -186,13 +231,10 @@ export function useAttachLabel(projectId: string | undefined) {
     },
     onMutate: async ({ taskId, label }) => {
       await qc.cancelQueries({ queryKey: tasksKey(projectId) });
-      const previous = qc.getQueryData<Task[]>(tasksKey(projectId));
-      qc.setQueryData<Task[]>(tasksKey(projectId), (old) => addLabelToTasks(old, taskId, label));
-      return { previous };
+      return { write: beginLabelWrite(qc, projectId, taskId, label.id, label) };
     },
-    onError: (_err, _vars, ctx) => {
-      if (ctx?.previous) qc.setQueryData(tasksKey(projectId), ctx.previous);
-    },
+    onSuccess: (_data, _vars, ctx) => ctx?.write.commit(),
+    onError: (_err, _vars, ctx) => ctx?.write.rollback(),
     onSettled: () => qc.invalidateQueries({ queryKey: tasksKey(projectId) }),
   });
 }
@@ -200,21 +242,16 @@ export function useAttachLabel(projectId: string | undefined) {
 /** Optimistically remove `labelId` from `taskId`'s pills, then detach server-side. */
 export function useDetachLabel(projectId: string | undefined) {
   const qc = useQueryClient();
-  return useMutation<void, Error, { taskId: string; labelId: string }, AttachContext>({
+  return useMutation<void, Error, { taskId: string; labelId: string }, LabelContext>({
     mutationFn: async ({ taskId, labelId }) => {
       await apiClient.delete(`/projects/${projectId}/tasks/${taskId}/labels/${labelId}/`);
     },
     onMutate: async ({ taskId, labelId }) => {
       await qc.cancelQueries({ queryKey: tasksKey(projectId) });
-      const previous = qc.getQueryData<Task[]>(tasksKey(projectId));
-      qc.setQueryData<Task[]>(tasksKey(projectId), (old) =>
-        removeLabelFromTasks(old, taskId, labelId),
-      );
-      return { previous };
+      return { write: beginLabelWrite(qc, projectId, taskId, labelId, null) };
     },
-    onError: (_err, _vars, ctx) => {
-      if (ctx?.previous) qc.setQueryData(tasksKey(projectId), ctx.previous);
-    },
+    onSuccess: (_data, _vars, ctx) => ctx?.write.commit(),
+    onError: (_err, _vars, ctx) => ctx?.write.rollback(),
     onSettled: () => qc.invalidateQueries({ queryKey: tasksKey(projectId) }),
   });
 }

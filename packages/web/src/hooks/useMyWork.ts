@@ -9,6 +9,7 @@
  * ``X-Source: my_work`` (see ``useMyWorkStatusUpdate`` below). Updates
  * are optimistic; rollback on failure with a toast.
  */
+import { beginOptimisticWrite } from '@/lib/optimisticWrites';
 import {
   useMutation,
   useQueryClient,
@@ -407,18 +408,28 @@ export function useMyWorkStatusUpdate() {
     },
     onMutate: async ({ taskId, next }) => {
       await queryClient.cancelQueries({ queryKey: ['me', 'work'] });
-      const snapshot = queryClient.getQueryData<InfiniteData<MyWorkPage>>(['me', 'work']);
-      queryClient.setQueryData<InfiniteData<MyWorkPage>>(['me', 'work'], (old) =>
-        applyStatusToPages(old, taskId, next),
+      const write = beginOptimisticWrite<{ status: TaskStatus }>(
+        queryClient,
+        {
+          queryKey: ['me', 'work'],
+          rowId: taskId,
+          read: () =>
+            queryClient
+              .getQueryData<InfiniteData<MyWorkPage>>(['me', 'work'])
+              ?.pages.flatMap((page) => page.results)
+              .find((t) => t.id === taskId),
+          write: ({ status }) =>
+            queryClient.setQueryData<InfiniteData<MyWorkPage>>(['me', 'work'], (old) =>
+              status === undefined ? old : applyStatusToPages(old, taskId, status),
+            ),
+        },
+        { status: next },
       );
-      return { snapshot };
+      return { write };
     },
-    onError: (_err, _vars, ctx) => {
-      // Restore the prior cache; a toast layer surfaces the failure to the user.
-      if (ctx?.snapshot) {
-        queryClient.setQueryData(['me', 'work'], ctx.snapshot);
-      }
-    },
+    onSuccess: (_data, _vars, ctx) => ctx?.write.commit(),
+    // A toast layer surfaces the failure to the user.
+    onError: (_err, _vars, ctx) => ctx?.write.rollback(),
     onSettled: () => {
       // Refresh once the server confirms — keeps due_today_count and
       // active_sprints in sync (the patch may have closed a sprint task etc.).

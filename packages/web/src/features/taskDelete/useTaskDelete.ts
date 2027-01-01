@@ -1,3 +1,4 @@
+import { reinsertRows } from '@/lib/optimisticWrites';
 import { refusedOffline, whenOnline } from '@/lib/offlineUndo';
 import { useCallback, useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -126,8 +127,9 @@ export function useTaskDelete(projectId: string | null) {
     onMutate: async ({ project, targets }) => {
       await queryClient.cancelQueries({ queryKey: ['tasks', project] });
       const before = queryClient.getQueryData<Task[]>(['tasks', project]);
+      let gone = new Set<string>();
       if (Array.isArray(before)) {
-        const gone = withDescendants(
+        gone = withDescendants(
           before,
           targets.map((t) => t.id),
         );
@@ -136,10 +138,14 @@ export function useTaskDelete(projectId: string | null) {
           before.filter((t) => !gone.has(t.id)),
         );
       }
-      return { before };
+      return { before, gone };
     },
     onError: (_error, { project }, context) => {
-      if (context?.before) queryClient.setQueryData(['tasks', project], context.before);
+      const before = context?.before;
+      if (!Array.isArray(before)) return;
+      queryClient.setQueryData<Task[]>(['tasks', project], (current) =>
+        current ? reinsertRows(before, context?.gone ?? new Set<string>(), current) : before,
+      );
     },
     onSettled: (_data, _error, { project, targets }) =>
       refresh(

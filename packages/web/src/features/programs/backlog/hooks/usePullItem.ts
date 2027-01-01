@@ -11,6 +11,7 @@
  * without a server.
  */
 
+import { beginOptimisticWrite, type OptimisticWrite } from '@/lib/optimisticWrites';
 import { useCallback } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
@@ -44,7 +45,7 @@ const defaultPullFn = async (
 };
 
 interface PullContext {
-  snapshot: BacklogItem[] | undefined;
+  write: OptimisticWrite;
 }
 
 export interface UsePullItemResult {
@@ -66,33 +67,29 @@ export function usePullItem(
     mutationFn: (args) => pullFn(args, programId),
     onMutate: async ({ item, project }) => {
       await queryClient.cancelQueries({ queryKey: backlogKeys.items(programId) });
-      const snapshot = readBacklogCache(queryClient, programId);
       const at = new Date().toISOString();
-      patchBacklogCache(queryClient, programId, (items) =>
-        items.map((i) =>
-          i.id === item.id
-            ? {
-                ...i,
-                status: 'PULLED',
-                updatedAt: at,
-                pulledTo: {
-                  taskId: 'pending',
-                  at,
-                  projectId: project.id,
-                  projectName: project.name,
-                },
-              }
-            : i,
-        ),
+      const write = beginOptimisticWrite<BacklogItem>(
+        queryClient,
+        {
+          queryKey: backlogKeys.items(programId),
+          rowId: item.id,
+          read: () => readBacklogCache(queryClient, programId)?.find((i) => i.id === item.id),
+          write: (patch) =>
+            patchBacklogCache(queryClient, programId, (items) =>
+              items.map((i) => (i.id === item.id ? { ...i, ...patch } : i)),
+            ),
+        },
+        {
+          status: 'PULLED',
+          updatedAt: at,
+          pulledTo: { taskId: 'pending', at, projectId: project.id, projectName: project.name },
+        },
       );
-      return { snapshot };
+      return { write };
     },
-    onError: (_error, _vars, context) => {
-      if (context?.snapshot) {
-        queryClient.setQueryData(backlogKeys.items(programId), context.snapshot);
-      }
-    },
-    onSuccess: (result, { item }) => {
+    onError: (_error, _vars, context) => context?.write.rollback(),
+    onSuccess: (result, { item }, context) => {
+      context?.write.commit();
       // A pull creates a task in the target project.
       invalidateGettingStarted(queryClient);
       patchBacklogCache(queryClient, programId, (items) =>

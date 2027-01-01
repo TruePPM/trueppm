@@ -7,6 +7,7 @@
  * re-deriving them client-side and risking drift with the auto-rank result).
  */
 
+import { beginValueWrite } from '@/lib/optimisticWrites';
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
 import { useCallback, useRef } from 'react';
@@ -197,13 +198,10 @@ export function useReorderBacklog(projectId: string | undefined) {
       postReorderBacklog(projectId as string, stories),
     onMutate: async ({ optimistic }) => {
       await qc.cancelQueries({ queryKey: key });
-      const previous = qc.getQueryData<ProductBacklog>(key);
-      qc.setQueryData<ProductBacklog>(key, optimistic);
-      return { previous };
+      return { write: beginValueWrite<ProductBacklog>(qc, key, optimistic) };
     },
-    onError: (_err, _vars, ctx) => {
-      if (ctx?.previous) qc.setQueryData(key, ctx.previous);
-    },
+    onSuccess: (_data, _vars, ctx) => ctx?.write.commit(),
+    onError: (_err, _vars, ctx) => ctx?.write.rollback(),
     // Always reconcile with the server (source of truth for the derived rank).
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: key });
@@ -235,13 +233,10 @@ export function useReparentStory(projectId: string | undefined) {
     }) => reparentStory(taskId, parentEpicId),
     onMutate: async ({ optimistic }) => {
       await qc.cancelQueries({ queryKey: key });
-      const previous = qc.getQueryData<ProductBacklog>(key);
-      qc.setQueryData<ProductBacklog>(key, optimistic);
-      return { previous };
+      return { write: beginValueWrite<ProductBacklog>(qc, key, optimistic) };
     },
-    onError: (_err, _vars, ctx) => {
-      if (ctx?.previous) qc.setQueryData(key, ctx.previous);
-    },
+    onSuccess: (_data, _vars, ctx) => ctx?.write.commit(),
+    onError: (_err, _vars, ctx) => ctx?.write.rollback(),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: key });
     },
@@ -271,4 +266,3 @@ export function useCreateEpic(projectId: string | undefined) {
     onSuccess: invalidate,
   });
 }
-
