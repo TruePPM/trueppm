@@ -1241,6 +1241,10 @@ function registerSprintHandlers(on: OnFn, deps: WsHandlerDeps): void {
       void queryClient.invalidateQueries({
         queryKey: ['project', projectIdRef.current, 'forecast'],
       });
+      // The velocity Monte Carlo behind the header's "Team forecast" date.
+      void queryClient.invalidateQueries({
+        queryKey: ['project', projectIdRef.current, 'sprint-forecast'],
+      });
     },
   );
 

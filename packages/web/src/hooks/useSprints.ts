@@ -363,9 +363,10 @@ export function useSprintMutations(projectId: string | null | undefined) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['sprints', projectId] });
       // exclude_from_velocity (ADR-0113) changes the velocity average/band and
-      // the milestone forecast, so refresh both cards — not just the sprint list.
+      // both forecasts, so refresh those cards — not just the sprint list.
       void queryClient.invalidateQueries({ queryKey: ['project', projectId, 'velocity'] });
       void queryClient.invalidateQueries({ queryKey: ['project', projectId, 'forecast'] });
+      void queryClient.invalidateQueries({ queryKey: ['project', projectId, 'sprint-forecast'] });
     },
   });
 
@@ -623,9 +624,10 @@ export function useGenerateSprints(projectId: string | null | undefined) {
       if (data.dry_run) return;
       void queryClient.invalidateQueries({ queryKey: ['sprints', projectId] });
       // A new cadence changes the forecast horizon and the sprint-count basis
-      // both cards read from, so neither may be left showing the old series.
+      // these cards read from, so none may be left showing the old series.
       void queryClient.invalidateQueries({ queryKey: ['project', projectId, 'velocity'] });
       void queryClient.invalidateQueries({ queryKey: ['project', projectId, 'forecast'] });
+      void queryClient.invalidateQueries({ queryKey: ['project', projectId, 'sprint-forecast'] });
     },
   });
 }
@@ -1027,10 +1029,12 @@ export interface ProjectForecast {
 /**
  * GET /api/v1/projects/{id}/forecast/ — the bridge delivery forecast read.
  *
- * Gate the call on velocity NOT being suppressed (pass `enabled: false` when the
- * caller's velocity payload carries `velocity_suppressed`) so an out-of-audience
- * reader never pulls the sprints-to-complete range (which indirectly reveals the
- * team-private velocity band).
+ * Safe to call for any project member. For a reader below the velocity audience
+ * (ADR-0104) the server withholds the velocity figures, sends `null` for
+ * `remaining_committed_points` and `sprints_to_complete_*`, and names the schedule in
+ * `headline_forecast_kind`; the milestone rows still arrive. A caller that renders only
+ * the velocity half can pass `enabled: false` to save the request, and one that renders
+ * any of those fields must handle the nulls.
  */
 export function useProjectForecast(
   projectId: string | null | undefined,

@@ -90,6 +90,7 @@ describe('useGenerateSprints', () => {
     expect(keys).toContainEqual(['sprints', 'p1']);
     expect(keys).toContainEqual(['project', 'p1', 'velocity']);
     expect(keys).toContainEqual(['project', 'p1', 'forecast']);
+    expect(keys).toContainEqual(['project', 'p1', 'sprint-forecast']);
   });
 
   it('invalidates nothing on a dry run — a preview writes nothing to invalidate', async () => {
@@ -114,9 +115,7 @@ describe('useGenerateSprints', () => {
       wrapper: makeWrapper(newQc()),
     });
 
-    const rows = [
-      { name: 'Hardening', start_date: '2026-04-06', finish_date: '2026-04-10' },
-    ];
+    const rows = [{ name: 'Hardening', start_date: '2026-04-06', finish_date: '2026-04-10' }];
     act(() => {
       result.current.mutate({ sprints: rows });
     });

@@ -649,6 +649,23 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
     });
   });
 
+  it.each([
+    'sprint_created',
+    'sprint_updated',
+    'sprint_deleted',
+    'sprint_activated',
+    'sprint_cancelled',
+    'sprint_closed',
+  ])('re-reads the team forecast the header leads with on %s (#5134)', (eventType) => {
+    const key = ['project', 'proj-1', 'sprint-forecast'];
+    qc.setQueryData(key, {});
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+    dispatchEvent(eventType);
+
+    expect(qc.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
   it('invalidates tasks and sprints on milestone_rollup_updated', () => {
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
     renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
