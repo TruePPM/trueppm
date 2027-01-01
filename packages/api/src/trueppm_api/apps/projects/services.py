@@ -9131,6 +9131,8 @@ SETTINGS_TEMPLATE_FIELDS: tuple[str, ...] = (
     "show_time_tracking",
     "show_baselines",
     "show_monte_carlo",
+    # The project default for Customize views (ADR-1801); ``None`` = no default.
+    "default_hidden_views",
 )
 
 
