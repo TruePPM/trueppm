@@ -1558,8 +1558,8 @@ def test_task_assign_clearing_the_assignee_does_not_notify() -> None:
 
 def test_only_live_dispatcher_event_types_are_emitted(program: Any) -> None:
     """#3489's scope boundary: emit only event types `NotificationEventType`
-    already has a live dispatcher for — never fake the #3016 project-matrix
-    rows the issue explicitly carves out.
+    already has a live dispatcher for. The project-matrix event rows were carved
+    out of that issue.
     """
     live_dispatchers = {
         NotificationEventType.MENTION_INDIVIDUAL.value,

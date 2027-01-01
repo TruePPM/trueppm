@@ -59,9 +59,10 @@ until you turn them on, and you will not be told about something you did yoursel
   not Complete, and its scheduled finish or its deadline is before today. The notice names
   the deadline when that is what passed.
   - It will not repeat while the task stays late, however often the schedule is
-    recalculated. You can get another one only after the task was completed and reopened, or
-    after someone changed its planned start, deadline or duration so that it was no longer
-    late. A new finish caused only by a change to another task does not count.
+    recalculated. You can get another one only after the task was completed and reopened,
+    moved to the backlog and back, or deleted and restored, or after someone changed its
+    planned start, deadline or duration so that it was no longer late. A new finish caused
+    only by a change to another task does not count.
   - **Set a deadline on work that must not slip unnoticed.** Recalculating moves the
     unfinished part of a task to today or later, so in a project that is recalculated every
     day a task with several days of work left never has a finish in the past. Only its
@@ -72,10 +73,11 @@ until you turn them on, and you will not be told about something you did yoursel
     archived projects send none.
 - **Task moves to another column.** At most one notice per project per hour. Later moves in
   the same hour update that notice and mark it unread again, and no second email is sent.
+  If you had archived it, it returns to the inbox. A snoozed notice stays snoozed.
   Changes made by background jobs, such as closing a sprint or importing tasks, send none.
   The row also sends nothing while the workspace's Agile area is off.
 - **Milestone reached.** At most one notice per project per hour, listing the milestones
-  completed in that hour.
+  completed in that hour. A later one updates the notice in the same way as for card moves.
 - **Budget threshold crossed.** Sent once when actual cost (labor and expenses) goes above the
   budget, and again only after it has dropped back and passed it again. The threshold is the
   budget itself. Nothing is sent while the Time & cost area is off. The notice carries no

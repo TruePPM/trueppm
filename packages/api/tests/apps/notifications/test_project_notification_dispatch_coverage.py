@@ -10,8 +10,8 @@ Because eight rows defaulted ON, the settings page actively told an admin that
 eight kinds of notification were being delivered. Turning one *off* was the only
 action that appeared to mean anything, and it had no effect either.
 
-These tests pin the classification, not the delivery. Wiring the dispatchers is
-#3016. What is enforced here is that nobody can add a member to the matrix without
+These tests pin the classification, not the delivery. #3016 wired the
+dispatchers. What is enforced here is that nobody can add a member to the matrix without
 deciding which side of the line it is on, and that a row cannot default ON until
 something actually dispatches it — so the surface can never silently start lying
 again.
@@ -60,7 +60,7 @@ def test_the_default_matrix_covers_the_enum_exactly() -> None:
 def test_an_undispatched_event_defaults_off_on_every_channel(event: str) -> None:
     """The load-bearing assertion. A default of ``True`` is a claim that something
     will be delivered; for these rows nothing is. Flip a row back to ON in the same
-    change that wires its dispatcher (#3016)."""
+    change that wires its dispatcher."""
     row = PROJECT_NOTIFICATION_DEFAULT_MATRIX[event]
 
     assert row, f"{event} has no default row at all"

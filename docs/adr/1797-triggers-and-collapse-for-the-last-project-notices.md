@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2027-01-01
-- **Issues:** #3016
+- **Issues:** #3016, #5679 (the open question below)
 - **Relates to:** ADR-1696 (the project matrix suppresses, it never enables), ADR-0075
   (email outbox), ADR-1324 (project cost), ADR-1485 (grouped notices)
 
@@ -29,6 +29,8 @@ only live members are addressed, and the person who acted is left out.
   `bulk_create`, which sends no signal.
 - **Collapse.** The first move of an hour writes the notice and queues any email. Later moves
   rewrite that notice through `upsert_grouped_event_notification` and queue no more email.
+  A rewrite also unarchives the notice, which the inbox would otherwise hide, and leaves a
+  snooze in place.
   So a member receives at most one notice and one email per project per hour per event. A
   clock hour, not a rolling window, keeps the key a string with no stored state. Two
   concurrent first moves can write two rows.
@@ -63,7 +65,7 @@ only live members are addressed, and the person who acted is left out.
 
 ## Open: late work that no stable date shows
 
-**Not decided.** With no deadline, a task with several days of work left in a project that is
+**Not decided.** Tracked in #5679. With no deadline, a task with several days of work left in a project that is
 recalculated daily sends no overdue notice, and no page counts it as late. The first option is
 built because it never says something false and never repeats.
 

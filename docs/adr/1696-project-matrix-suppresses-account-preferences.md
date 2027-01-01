@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-25
-- **Issues:** #3016 (`task_assigned`; §4 adds the risk and sprint rows, 2026-12-31), #2904, #3378
+- **Issues:** #3016 (`task_assigned`; §4 adds the risk and sprint rows, 2026-12-31), #2904, #3378, #5678 (the open questions in §3 and §4)
 - **Relates to:** ADR-0075 (per-user preferences and the email outbox), ADR-0085 (per-user
   email for task events), ADR-0086 and ADR-0204 (forward chain for stored payloads),
   ADR-0212 (mention groups), ADR-0292 (Do Not Disturb), ADR-1463 (web push)
@@ -86,7 +86,7 @@ opposite error is invisible, so the reset stands and the docs disclose it.
 
 ### 3. Open: quiet hours and assignment email
 
-**Not decided.** The first option is built because it is the only one that changes nothing for
+**Not decided.** Tracked in #5678. The first option is built because it is the only one that changes nothing for
 people who already receive this email.
 
 | Option | Effect | Cost |
@@ -101,7 +101,7 @@ hours to apply to web push, so it depends on this answer.
 
 ### 4. Risk and sprint rows are opt-in, open to every member
 
-Added 2026-12-31. **The recipient choice is proposed, pending maintainer confirmation.**
+Added 2026-12-31. **The recipient choice is proposed, pending maintainer confirmation** (#5678).
 
 | Account event | Project row | Trigger |
 |---|---|---|
@@ -125,7 +125,7 @@ Added 2026-12-31. **The recipient choice is proposed, pending maintainer confirm
 - **Written in the caller's transaction**, under a savepoint, not in an `on_commit` callback.
   The notification row is the outbox, so it commits with the event, a retried close leaves no
   duplicate, and only the email-drain nudge is deferred.
-- **No quiet hours**, for as long as §3 is open.
+- **No quiet hours**, for as long as §3 is open (#5678).
 
 Still not delivered when this section was written, and why (all four are decided in ADR-1797):
 
