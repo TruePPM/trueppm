@@ -170,9 +170,11 @@ services:
       # Same Host-rewrite as above, hitting the #3556 cross-site refresh/logout
       # check instead of the OIDC redirect_uri: the SPA's post-login refresh POST
       # carries Origin: http://localhost:5173, but Django's request.get_host()
-      # reads "api:8000" (the changeOrigin-rewritten Host), so without this the
-      # check reads a same-browser-origin request as cross-site and 403s every
-      # token refresh. Mirrors the CSRF_TRUSTED_ORIGINS pin used in .gitlab-ci.yml.
+      # reads "api:8000" (the changeOrigin-rewritten Host). A current browser's
+      # Sec-Fetch-Site: same-origin is accepted first, so this pin matters only
+      # for a browser that sends no such header: without it the check reads that
+      # browser's same-origin request as cross-site and answers 403. Mirrors
+      # the CSRF_TRUSTED_ORIGINS pin used in .gitlab-ci.yml.
       CSRF_TRUSTED_ORIGINS: http://localhost:5173
       # Zero proxies write X-Forwarded-For in this stack (#4020): :8000 is the API
       # itself, and the Vite dev proxy on :5173 forwards without `xfwd`, so it

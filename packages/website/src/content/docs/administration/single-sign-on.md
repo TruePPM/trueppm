@@ -232,11 +232,7 @@ cannot reach.
   handshake has already succeeded. From 0.5, password sign-in will apply the
   same check, so
   [plain HTTP, at an address other than `localhost`, on a port other than 80](/administration/configuration/#plain-http-on-a-port-other-than-80-needs-csrf_trusted_origins)
-  needs the setting too. The chart does not yet expose this as a
-  named `values.yaml` key —
-  [#3945](https://gitlab.com/trueppm/trueppm/-/issues/3945) tracks adding it
-  alongside `TRUEPPM_PUBLIC_API_BASE_URL`. Until that lands, set it yourself
-  through the chart's generic `env:` map, which accepts any key the API reads:
+  needs the setting too. Set `env.CSRF_TRUSTED_ORIGINS` in your values file:
   ```yaml
   env:
     CSRF_TRUSTED_ORIGINS: "https://app.example.com"
