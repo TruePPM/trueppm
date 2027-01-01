@@ -176,7 +176,7 @@ class ConfigDocumentError(Exception):
 
 
 class _RollBack(Exception):
-    """Ends a dry run: undoes the savepoint the changes were applied in."""
+    """Undoes the savepoint: ends a dry run, or an apply that changed no setting."""
 
 
 @dataclass
@@ -406,12 +406,7 @@ def _apply_workspace(
         return []
     if not is_workspace_admin(actor):
         raise ConfigDocumentError("--actor must be a workspace Admin to change workspace settings.")
-    for name, value in data.items():
-        reason = _withhold_reason(name, value)
-        if reason is not None:
-            raise ConfigDocumentError(
-                f"settings.workspace.{name}: {reason}. Set it in the app instead."
-            )
+    _refuse_credentials(data)
     extra = {"confirm_text": confirm, "capability_reason": "Loaded from a configuration file"}
     if confirm == workspace.name:
         # The command's form of sending the counts back. They are printed either way: in the
@@ -419,6 +414,9 @@ def _apply_workspace(
         extra["counts_as_of"] = sign_counts_as_of(list(CAPABILITY_FIELDS))
     serializer = WorkspaceSettingsSerializer(workspace, data={**data, **extra}, partial=True)
     _validate(serializer, "settings.workspace")
+    # Again, on what will be saved: the serializer trims characters such as a no-break
+    # space that hide a URL's user info from the check on the raw text.
+    _refuse_credentials({k: v for k, v in serializer.validated_data.items() if k in data})
     try:
         switches = plan_switch_changes(workspace, serializer.validated_data)
     except SwitchOffUnconfirmed as exc:
@@ -435,6 +433,16 @@ def _apply_workspace(
     )
     hidden = _hidden(switches.active_sprints, switches.counts)
     return [f"Turning areas off hides {hidden}."] if hidden else []
+
+
+def _refuse_credentials(values: dict[str, Any]) -> None:
+    """Refuse a value that can carry a credential, naming the setting and not the value."""
+    for name, value in values.items():
+        reason = _withhold_reason(name, value)
+        if reason is not None:
+            raise ConfigDocumentError(
+                f"settings.workspace.{name}: {reason}. Set it in the app instead."
+            )
 
 
 def _hidden(active_sprints: int, counts: dict[str, dict[str, int]]) -> str:

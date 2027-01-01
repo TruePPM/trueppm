@@ -254,6 +254,16 @@ def test_loading_a_link_that_can_carry_a_credential_is_refused_unechoed(
     assert "hunter2" not in str(exc.value)
 
 
+def test_a_credential_link_behind_a_trimmed_character_is_refused_unechoed(
+    operator: Any, load: Any
+) -> None:
+    with pytest.raises(CommandError) as exc:
+        load(_document(feedback_url="\u00a0https://u:hunter2@help.test/"), "--apply")
+    assert "feedback_url" in str(exc.value)
+    assert "hunter2" not in str(exc.value)
+    assert not Workspace.objects.filter(feedback_url__contains="hunter2").exists()
+
+
 # ---------------------------------------------------------------------------
 # Dump
 # ---------------------------------------------------------------------------

@@ -67,7 +67,8 @@ through `apply_retention_update`, and the load adds an audit row, which the endp
   `capabilities_changed` receivers do run, inside the transaction that is rolled back; their
   contract is already that they commit or roll back with the switch.
 - **Only differences are sent.** Loading a file twice writes nothing the second time. It also keeps
-  a re-sent, unchanged methodology from being recorded as a choice (ADR-1721).
+  a re-sent, unchanged methodology from being recorded as a choice (ADR-1721). An apply that
+  leaves every setting as it was is rolled back like a dry run.
 - **Nothing is removed.** A retention override that the file does not list stays. When the file
   has a `retention.policies` section, a note names each one.
 - **Turning off an area that holds data** needs `--confirm-workspace NAME`, for any area and not
