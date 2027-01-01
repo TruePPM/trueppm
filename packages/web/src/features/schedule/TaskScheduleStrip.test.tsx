@@ -113,6 +113,13 @@ describe('TaskScheduleStrip', () => {
   describe('soft deadline row (#690)', () => {
     beforeEach(() => {
       mutate.mockReset();
+      // Dates print without a year only in the current one: pin the fixtures' year.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-01-15T12:00:00Z'));
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
     });
 
     it('hides the row for a read-only viewer when no deadline is set', () => {

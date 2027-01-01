@@ -141,6 +141,9 @@ async function setup(
     projectId: PROJECT_ID,
   });
   await setupTaskStore(page, { tasks: TASKS });
+  // Dates print without a year only when they fall in the current one, so pin
+  // "today" to the fixture's year.
+  await page.clock.setFixedTime(new Date('2026-04-02T15:00:00Z'));
   let calls = 0;
   await page.route(/\/api\/v1\/projects\/[^/]+\/schedule\/driving-chain\//, async (route) => {
     calls += 1;
