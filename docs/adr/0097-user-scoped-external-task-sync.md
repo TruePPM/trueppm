@@ -203,3 +203,22 @@ The following are now **hard requirements on the implementation**, not open ques
 6. **Audit scope.** Connection-lifecycle events only (created / re-authed / auth_failed / deleted) with actor+timestamp. **No** per-item or per-sync-run logging (volume + confidentiality). (CC7.2)
 
 **Verdict:** safe to build **provided requirement #1 (Cloud-only allow-list) ships in v1**, alongside #2–#6. SSRF is the one finding that, unaddressed, makes this a critical vulnerability rather than an adoption win.
+
+## Amendment 2027-01-01 (#5673, ADR-1813): a second read of the same connection
+
+A person may turn on reading the time they log in Jira. It stays inside this ADR: their own
+account, one way, nothing written back, off until they turn it on. ADR-1813 holds the design
+and its threat model. Three statements above change with it:
+
+- **What is read.** Besides `/myself` and the issue search, the worker reads the worklogs of
+  issues the person logged time on. Jira has no author filter on that endpoint, so rows by
+  other people arrive and are dropped in memory, before anything is stored or logged.
+- **What is kept.** The rows go to `timetracking.ExternalTimeEntry`, not to
+  `ExternalWorkItem`, under the same rules: never in a broadcast, the sync delta, a project
+  export or a cost figure, and deleted with the connection. The hours of a week the person
+  submitted are the one copy their reviewer sees, and that copy outlives the connection.
+- **The Cloud search endpoint.** `JiraSource` calls `/rest/api/3/search`, which Atlassian
+  documents as being removed (CHANGE-2046). Both reads move to `/rest/api/3/search/jql`,
+  which pages by token.
+
+Planned for 0.5. Not built yet.
