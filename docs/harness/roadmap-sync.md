@@ -30,7 +30,7 @@ It does nothing until a maintainer creates the CI/CD variable `ROADMAP_SYNC_TOKE
 project access token with the Developer role and the `write_repository` scope, masked,
 protected and **scoped to the `roadmap-sync` environment**. Without that scope every job
 on a protected ref receives the token. Until the variable exists the job logs that it was
-skipped and passes.
+skipped and passes. Creating the token is tracked on #5691.
 
 The job also skips, and says so, when the tip of `docs/roadmap-issue-lists` was authored
 or committed by anyone else, so hand edits on that branch are not overwritten. Merge or

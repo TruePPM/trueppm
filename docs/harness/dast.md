@@ -25,6 +25,7 @@ test suite.
 
 The job starts with `allow_failure: true`. Remove it after the remaining warnings are
 each fixed or suppressed with a reason and three consecutive nightly runs are green.
+First-run triage and promotion are tracked on #4241.
 
 ## Active scan
 

@@ -27,7 +27,8 @@ It does NOT apply to: docs-only, test-only, CI config, or dependency-bump branch
 
 ## When the full read runs
 
-This section is the one statement of the rule. The full read had a 5% yield on single-MR
+This section is the one statement of the rule, and it supersedes any wording elsewhere that
+says this check "always" runs. The full read had a 5% yield on single-MR
 branches (2 of 37), and most of its scope is already enforced by the test suites, so it is
 scoped to where a second read pays.
 

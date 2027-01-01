@@ -266,6 +266,14 @@ def self_test() -> int:
     expect(
         "invisible characters are dropped", "\u202e" not in out and "\x07" not in out
     )
+    promoted = generate(
+        out.replace("## Underway\n", ""), lambda v, shipped: data[v] if shipped else []
+    )
+    expect(
+        "a section moved under Shipped lists closed issues",
+        "Closed issues in the 0.5 milestone" in promoted
+        and "Committed for 0.5" not in promoted,
+    )
     many = [{**base, "iid": n, "title": "t"} for n in range(1, PER_GROUP + 4)]
     capped = render("0.4", many, True)
     expect(
