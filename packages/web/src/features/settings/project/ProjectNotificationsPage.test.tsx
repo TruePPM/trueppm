@@ -51,7 +51,8 @@ function renderPage() {
 }
 
 const SEED: ProjectNotificationPreferences = {
-  // Mirrors the server's classification: four rows are still dispatched by nothing (#3016).
+  // Not the server's current answer, which is true for every row. Four rows are false here
+  // so the "not dispatched yet" label stays tested for a row added before its dispatcher.
   eventDelivery: {
     task_assigned: true,
     task_overdue: false,
@@ -270,14 +271,14 @@ describe('ProjectNotificationsPage', () => {
     expect(pause).toHaveAttribute('aria-checked', 'true');
   });
 
-  // #2904 — eight of the nine rows were dispatched by nothing (seven since #3016). They render, and
-  // toggling one has no effect in either direction. The page must say so rather
-  // than presenting them identically to the one that works.
+  // #2904 — a row with no dispatcher still renders, and toggling it has no effect in
+  // either direction. The page must say so rather than presenting it identically to one
+  // that works. SEED reports four such rows.
   it('labels the rows the server reports as not dispatched', () => {
     renderPage();
 
     // By title, not text: the explanatory banner repeats the badge wording, so a
-    // text query would count 8 (7 badges + the banner's inline reference).
+    // text query would count 5 (4 badges + the banner's inline reference).
     expect(screen.getAllByTitle(/not dispatched yet/i)).toHaveLength(4);
     // The banner names both axes now (#3378), so it is matched on its own opening
     // rather than on the row-only wording it used to carry.

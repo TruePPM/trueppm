@@ -234,8 +234,9 @@ test.describe('Project Settings → Notifications (#522)', () => {
       section.getByRole('heading', { name: 'Notifications', exact: true }),
     ).toBeVisible();
 
-    // Four of the nine rows are dispatched by nothing. Located by title rather
-    // than text because the explanatory banner repeats the badge wording.
+    // The mock reports four rows as not dispatched (the server reports none today).
+    // Located by title rather than text because the explanatory banner repeats the
+    // badge wording.
     await expect(section.getByTitle(/not dispatched yet/i)).toHaveCount(4);
 
     // The wired rows carry no label; the mention row stands for them here.
