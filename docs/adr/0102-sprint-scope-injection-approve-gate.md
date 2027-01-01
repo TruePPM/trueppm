@@ -501,19 +501,18 @@ This narrows "Admin keeps the ability to decide" in the #3461 amendment.
    resource leveling are stricter: there the requester can never accept, whatever facet they
    hold.
 
+3. **A different Admin may still accept** while the team has a Scrum Master or Product Owner,
+   recorded as `admin_override`, as today. Otherwise a sprint is stuck while the Scrum Master
+   is away. Decided later the same day, on #2562.
+
 **Derived from the existing rules, not decided separately:**
 
-3. **The facet still wins** (#3461). An Admin who is also the Scrum Master or Product Owner
+4. **The facet still wins** (#3461). An Admin who is also the Scrum Master or Product Owner
    decides as the team, including on their own request. Leveling is the exception above.
-4. **Rejecting your own request stays allowed.** It withdraws the request and adds nothing to
+5. **Rejecting your own request stays allowed.** It withdraws the request and adds nothing to
    the sprint.
-5. **A token's request counts as its owner's.** Otherwise an Admin could ask through a token
+6. **A token's request counts as its owner's.** Otherwise an Admin could ask through a token
    and accept in the browser.
-
-**Open:** whether a *different* Admin may still accept while the team has a Scrum Master or
-Product Owner. Today they can, recorded as `admin_override`. The decision on #2562 says the
-request "waits for one of them", which can be read as ruling that out. Settle it before
-building either half.
 
 **Known limit.** A project Admin can give themselves the Scrum Master or Product Owner facet
 (`IsTeamFacetEditor`) and then decide as the team, or clear those facets and decide
