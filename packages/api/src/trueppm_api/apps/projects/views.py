@@ -9018,7 +9018,7 @@ class TaskViewSet(
             record_amend_reason(existing, amend_reason)
 
         # ``_emit_due_date_change_events`` below tells the assignee about a moved start.
-        serializer.context[RESCHEDULE_NOTICE_FOLLOWS] = True
+        cast("dict[str, Any]", serializer.context)[RESCHEDULE_NOTICE_FOLLOWS] = True
         instance, changed_fields, noop = save_task_unless_noop(serializer)
         project_id = str(instance.project_id)
         task_id = str(instance.pk)
