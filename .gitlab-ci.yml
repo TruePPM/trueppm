@@ -3951,9 +3951,9 @@ scheduler:mutation:shard:
 
 scheduler:mutation:
   # The verdict of the shards above (#5447). Exit 2 (not measured) on a missing,
-  # duplicate or inconsistent shard or any in-scope mutant without a verdict; exit
+  # duplicate or inconsistent shard or any gated mutant without a verdict; exit
   # 1 below a floor or over a timeout cap. `when: always` on the schedule so a
-  # failed or timed-out shard still reds this job with the reason. On an MR it is
+  # failed or timed-out gated shard still reds this job with the reason. On an MR it is
   # manual like the shards, so it neither blocks nor waits on them.
   #
   # scripts/ci/fetch-conformance-inputs.py reads this job's

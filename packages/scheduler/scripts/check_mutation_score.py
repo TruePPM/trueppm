@@ -180,8 +180,8 @@ def split_results(text: str) -> tuple[dict[str, int], dict[str, int]]:
     """Split ``mutmut results --all true`` output into (beachhead, engine) counts.
 
     Why a second input at all: ``export-cicd-stats`` writes one aggregate, so a floor
-    on it cannot tell the engine core's score from the beachhead's. The two scopes
-    carry separate floors (#4687): the beachhead's ``MUTATION_MIN`` was calibrated
+    on it cannot tell the engine core's score from the beachhead's. The two gated
+    scopes carry separate floors (#4687): the beachhead's ``MUTATION_MIN`` was calibrated
     on a beachhead-only record (#3721) and must not silently change meaning when the
     engine's mutants join the pool, and a few dozen new engine survivors would vanish
     inside the ~3,300 beachhead mutants of one blended number.

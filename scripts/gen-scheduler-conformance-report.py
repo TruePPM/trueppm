@@ -243,7 +243,7 @@ def mutation_floor_line(ci: str | None = None) -> str:
     return (
         f"Score floors: `MUTATION_MIN` {f['MUTATION_MIN']} over the non-engine modules, "
         "enforced by `scheduler:mutation`; `MUTATION_ENGINE_MIN` "
-        f"{f['MUTATION_ENGINE_MIN']} over the mutated `engine/` modules, {source}."
+        f"{f['MUTATION_ENGINE_MIN']} over the gated `engine/` modules, {source}."
     )
 
 

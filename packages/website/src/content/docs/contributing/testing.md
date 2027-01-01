@@ -154,8 +154,9 @@ for the report-only forward and backward passes, dealt round-robin), and
 scored into `mutmut-passes-stats.json` and never changes the job's result.
 `scripts/mutation_shards.py` owns the shard count. A score below a floor goes red and
 stays red until the survivor is killed. `scheduler:mutation` also exits `2`, not
-measured, on a missing, duplicate or inconsistent shard, or on any in-scope mutant with
-no verdict, so a partial run cannot pass on the mutants it did reach.
+measured, on a missing, duplicate or inconsistent shard, or on any gated mutant with
+no verdict, so a partial run cannot pass on the mutants it did reach. None of this applies to
+the report-only set.
 
 **On a merge request nothing runs by itself.** An MR that changes the measuring
 instrument (`packages/scheduler/pyproject.toml`, `scripts/check_mutation_score.py`,
@@ -172,18 +173,18 @@ multi-run record as the score improves; never lower it to quiet a red.
 
 A mutant that does not terminate is stopped at (its covering tests' time + 3 s) x 5
 (`timeout_multiplier` and `timeout_constant` in `[tool.mutmut]`). A timeout counts as a
-kill, so each scope also caps how many there may be (`MUTATION_MAX_TIMEOUTS` 3,
+kill, so each gated scope also caps how many there may be (`MUTATION_MAX_TIMEOUTS` 3,
 `MUTATION_ENGINE_MAX_TIMEOUTS` 28; over the cap fails). Each shard job has a 2 h timeout
 and stops `mutmut run` itself at `MUTMUT_RUN_BUDGET` (100 min), so it can still report;
-whatever it did not reach then fails the merge job. The arithmetic is in the job comment.
+whatever a gated shard did not reach then fails the merge job. The arithmetic is in the job comment.
 
 Each shard caps mutmut's worker count at the runner's cgroup CPU quota
 (`scripts/mutmut_workers.py`). mutmut defaults to `os.cpu_count()`, which reports the
 host's cores, so a runner limited to 6 of 16 cores ran 16 workers, slowed every test,
 and turned ordinary mutants into timeouts.
 
-The two scopes carry separate floors. `MUTATION_MIN` gates the beachhead
-(`models.py`, `derive.py`, `cli.py`) and `MUTATION_ENGINE_MIN` is the floor for the mutated
+The two gated scopes carry separate floors. `MUTATION_MIN` gates the beachhead
+(`models.py`, `derive.py`, `cli.py`) and `MUTATION_ENGINE_MIN` is the floor for the gated
 `engine/` modules (0.90, measured 2026-12-19); the job scores each from `mutmut results --all true`
 (`check_mutation_score.py --results`). A blended number would let a few dozen new
 engine survivors hide among the beachhead's ~3,400 mutants, and would silently

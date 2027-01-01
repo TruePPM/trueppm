@@ -17,7 +17,7 @@ of the shard counts (``--self-test`` checks it).
 ``report``
     Merges every shard file and applies the floors and timeout caps through
     ``check_mutation_score.py``. Exit 2 (not measured) on a missing, duplicate
-    or inconsistent shard, or on any in-scope mutant with no verdict. A partial
+    or inconsistent shard, or on any gated mutant with no verdict. A partial
     run can therefore never pass the floor on the mutants it did reach.
 
     A scope with ``gated=False`` has no measured floor yet. It is reported in its
@@ -53,7 +53,7 @@ from types import ModuleType
 
 @dataclass(frozen=True)
 class Scope:
-    """One gated set of mutants and the number of CI jobs it is split across."""
+    """One set of mutants and the number of CI jobs it is split across."""
 
     name: str
     patterns: tuple[str, ...]  # fnmatch globs over mutant names
@@ -244,8 +244,8 @@ def merge_shards(
 
     Returns:
         The merged verdicts and a list of problems. A non-empty list means "not
-        measured": a missing, duplicate or inconsistent shard, or an in-scope
-        mutant with no verdict.
+        measured": a missing, duplicate or inconsistent shard, or a mutant with no
+        verdict, in a gated scope.
     """
     problems: list[str] = []
     notes = [] if notes is None else notes
