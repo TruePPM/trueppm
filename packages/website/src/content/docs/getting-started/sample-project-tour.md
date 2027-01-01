@@ -41,6 +41,11 @@ behind" moment is visible in the trend, not just today's number. Migration
 Tooling and GTM Readiness each carry their own 60-day trend with a different
 shape.
 
+In 0.5 the history will still be authored, but its last point will not: loading the
+sample will also simulate the plan, and the trend will end on that result. The P80 can
+therefore step to the **left** at the end of the line. That is the change from an
+authored figure to a computed one, not work finishing early.
+
 ![The Forecast page for Migration Tooling after a Monte Carlo run: the P50, P80 and P95 finish dates and the chance of finishing by each date](../../../assets/screenshots/monte-carlo.webp)
 
 ### Sprint velocity with a shape

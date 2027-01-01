@@ -113,4 +113,4 @@ The backfilled runs carry percentiles and no distribution, which suits a trend l
 newest of them was also served as the project's current forecast, so the S-curve chart drew
 axes with no curve, over an authored P80 that no simulation had produced. Once a loaded sample
 is scheduled, `scheduling/owed_forecast.py` now queues a real run for each of its projects
-whose latest run has no distribution. The authored history stays behind it as the trend.
+that has runs but none with a distribution. The authored history stays behind it as the trend.

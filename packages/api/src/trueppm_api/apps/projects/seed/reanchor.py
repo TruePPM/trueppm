@@ -41,6 +41,7 @@ from typing import Any
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import F, QuerySet
+from django.db.models.functions import Least
 from django.utils import timezone
 
 from trueppm_api.apps.projects.models import Program, Project
@@ -76,11 +77,28 @@ class DateShift:
     ``scope`` narrows the model to rows belonging to one sample program. It is a
     callable rather than a dict of filter kwargs because several of these reach
     the program through a subquery rather than a join path.
+
+    ``not_after_now`` names the members of ``fields`` that stop at the present. The
+    whole-week rounding can carry a recent timestamp up to three days past today
+    (``whole_week_delta``), and a table read newest-first by that column would keep
+    answering with the shifted row, hiding every row written after the shift until the
+    clock caught up. Non-null columns only: ``LEAST`` ignores NULL, so an unset value
+    would come back as now.
     """
 
     label: str
     fields: tuple[str, ...]
     scope: Callable[[Program], QuerySet[Any]]
+    not_after_now: tuple[str, ...] = ()
+
+    def assignments(self, offset: dt.timedelta, now: dt.datetime) -> dict[str, Any]:
+        """The ``update()`` values that move every field by ``offset``."""
+        return {
+            field: Least(F(field) + offset, now)
+            if field in self.not_after_now
+            else F(field) + offset
+            for field in self.fields
+        }
 
 
 def _tasks(program: Program) -> QuerySet[Any]:
@@ -299,11 +317,13 @@ def _shift_specs() -> tuple[DateShift, ...]:
             "scheduling.MonteCarloRun",
             ("taken_at", "status_date", "cpm_finish", "p50", "p80", "p95"),
             lambda p: MonteCarloRun.objects.filter(project__program=p),
+            not_after_now=("taken_at",),
         ),
         DateShift(
             "scheduling.ProjectForecastSnapshot",
             ("captured_at", "cpm_finish", "mc_p50_finish", "mc_p80_finish", "mc_p95_finish"),
             lambda p: ProjectForecastSnapshot.objects.filter(project__program=p),
+            not_after_now=("captured_at",),
         ),
         DateShift(
             "projects.Program",
@@ -636,6 +656,7 @@ def shift_sample_dates(program: Program, *, actor: Any = None) -> ShiftReport:
             )
 
         offset = dt.timedelta(days=days)
+        now = timezone.now()
         # Read before the entries move: only a digest that is still true may be redone.
         submissions = _restampable_submissions(locked)
         for spec in (*_shift_specs(), *_history_specs()):
@@ -648,7 +669,7 @@ def shift_sample_dates(program: Program, *, actor: Any = None) -> ShiftReport:
             # A NULL column stays NULL (NULL + interval is NULL), so unset dates
             # need no filtering — which is also why the report counts ROWS rather
             # than columns.
-            rows += spec.scope(locked).update(**{field: F(field) + offset for field in spec.fields})
+            rows += spec.scope(locked).update(**spec.assignments(offset, now))
         _drop_stored_distributions(project_ids)
 
         for submission in submissions:

@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.db.models import F
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -27,9 +28,11 @@ from trueppm_api.apps.projects.seed.reanchor import shift_sample_dates
 from trueppm_api.apps.projects.seed.samples import load_sample
 from trueppm_api.apps.projects.template_tasks import apply_template
 from trueppm_api.apps.scheduling import views as scheduling_views
-from trueppm_api.apps.scheduling.models import MonteCarloRun
+from trueppm_api.apps.scheduling.models import MonteCarloRun, ProjectForecastSnapshot
 from trueppm_api.apps.scheduling.owed_forecast import (
     FIRST_FORECAST_WINDOW,
+    RETRY_AFTER_TRANSIENT_FAILURE,
+    TRANSIENT_FAILURES,
     queue_owed_forecasts,
 )
 from trueppm_api.apps.scheduling.tasks import (
@@ -227,18 +230,88 @@ def test_the_program_recalculation_queues_what_its_samples_are_owed(owner: Any) 
         assert MonteCarloRun.objects.filter(project=project).count() == history[project.pk] + 1
 
 
-def test_a_re_anchored_sample_is_simulated_again(owner: Any) -> None:
+# 28 days is a whole number of weeks. 4 to 6 round up to one, so the run taken on the day
+# the sample was loaded would land up to three days from now.
+@pytest.mark.parametrize("age", [4, 5, 6, 28])
+def test_a_re_anchored_sample_is_simulated_again_and_only_once(owner: Any, age: int) -> None:
     program = load_sample("atlas-platform-launch", owner=owner, create_users=True)
     projects = _forecastable(program)
     _run_program_schedule(str(program.pk))
     queue_owed_forecasts([p.pk for p in projects])
+    # Age the sample: the anchor, and the runs and snapshots the load left behind.
+    aged = timedelta(days=age)
     program.refresh_from_db()
-    program.sample_anchor_date -= timedelta(days=28)
+    program.sample_anchor_date -= aged
     program.save(update_fields=["sample_anchor_date"])
+    runs = MonteCarloRun.objects.filter(project__in=projects)
+    snapshots = ProjectForecastSnapshot.objects.filter(project__in=projects)
+    runs.update(taken_at=F("taken_at") - aged)
+    snapshots.update(captured_at=F("captured_at") - aged)
 
     shift_sample_dates(program, actor=owner)
 
+    # Nothing may sort ahead of what is written from here on.
+    assert not runs.filter(taken_at__gt=timezone.now()).exists()
+    assert not snapshots.filter(captured_at__gt=timezone.now()).exists()
     # A kept curve would still hold the dates from before the shift.
-    runs = MonteCarloRun.objects.filter(project__in=projects)
     assert not runs.filter(distribution__isnull=False).exists()
-    assert queue_owed_forecasts([p.pk for p in projects]) == 3
+    before = runs.count()
+    recalculate_program_schedule.apply(args=[str(program.pk)])
+    assert runs.count() == before + len(projects)
+
+    assert queue_owed_forecasts([p.pk for p in projects]) == 0
+    client = APIClient()
+    client.force_authenticate(owner)
+    for project in projects:
+        cache.delete(scheduling_views.mc_latest_cache_key(str(project.pk)))
+        latest = client.get(f"/api/v1/projects/{project.pk}/monte-carlo/latest/").data
+        assert latest["from_history"] is True
+        assert latest["confidence_curve"], project.name
+
+
+def test_a_synthesized_run_dated_ahead_of_now_does_not_queue_without_end(owner: Any) -> None:
+    """A sample shifted before the cap existed can already hold such a row."""
+    program = load_sample("atlas-platform-launch", owner=owner, create_users=True)
+    project = _forecastable(program)[0]
+    _run_program_schedule(str(program.pk))
+    newest = MonteCarloRun.objects.filter(project=project).order_by("-taken_at").first()
+    assert newest is not None
+    MonteCarloRun.objects.filter(pk=newest.pk).update(taken_at=timezone.now() + timedelta(days=2))
+
+    assert queue_owed_forecasts([project.pk]) == 1
+    assert queue_owed_forecasts([project.pk]) == 0
+
+
+def _failed_run(project: Project, error: str, *, ago: timedelta) -> None:
+    run = TaskRun.objects.create(
+        task_name=scheduling_views.MC_TASK_NAME,
+        project=project,
+        status=TaskRunStatus.FAILED,
+        completed_at=timezone.now() - ago,
+        result_summary={"error": error, "status_code": 503},
+    )
+    # An abandoned run is found out some minutes after it began.
+    TaskRun.objects.filter(pk=run.pk).update(
+        created_at=timezone.now() - ago - timedelta(minutes=10)
+    )
+
+
+@pytest.mark.parametrize("error", sorted(TRANSIENT_FAILURES))
+def test_a_busy_or_broken_server_does_not_cost_the_first_forecast(owner: Any, error: str) -> None:
+    project = _apply(owner).project
+    _failed_run(project, error, ago=timedelta(minutes=1))
+    assert queue_owed_forecasts([project.pk]) == 0
+
+    TaskRun.objects.filter(project=project, task_name=scheduling_views.MC_TASK_NAME).update(
+        completed_at=timezone.now() - RETRY_AFTER_TRANSIENT_FAILURE - timedelta(seconds=1)
+    )
+    assert FIRST_FORECAST_WINDOW > RETRY_AFTER_TRANSIENT_FAILURE
+    assert queue_owed_forecasts([project.pk]) == 1
+
+
+def test_a_refused_project_is_not_tried_again_the_same_day(owner: Any) -> None:
+    project = _apply(owner).project
+    _failed_run(project, "simulation_cell_cap_exceeded", ago=timedelta(minutes=30))
+    # A transient failure beside it does not reopen the way.
+    _failed_run(project, "simulation_busy", ago=timedelta(minutes=20))
+    assert queue_owed_forecasts([project.pk]) == 0

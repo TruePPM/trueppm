@@ -6,14 +6,21 @@ Two kinds of project promise a forecast they do not have yet:
   has to show one too (#5650). ``templates.apply`` decides this and records it as
   ``result_summary.first_forecast``, which is also what the client reads to say that a
   forecast is on its way.
-* A sample whose newest run is a synthesized history row. Those carry percentiles but
+* A sample whose runs are all synthesized history rows. Those carry percentiles but
   no distribution, so the chart over them has no curve to draw (#5651).
 
 Called at the end of a schedule recalculation, because a run is measured against the
 CPM dates: one taken earlier has no finish to compare with and reads as stale as soon
-as the recalculation lands. That also makes it recoverable without an outbox of its own
-(ADR-1430 gives the simulation none): the recalculation is durable, and the debt is
-derived from stored state, so a lost dispatch is settled by the next recalculation.
+as the recalculation lands. The simulation has no outbox of its own (ADR-1430), and
+nothing here retries on a timer. The debt is derived from stored state, so a later
+recalculation queues the run again, within these limits:
+
+* After a run the server could not queue, admit or finish (``TRANSIENT_FAILURES``), once
+  ``RETRY_AFTER_TRANSIENT_FAILURE`` has passed.
+* After any other failure, once ``RETRY_AFTER_FAILURE`` has passed.
+* For a template, only inside ``FIRST_FORECAST_WINDOW``. So one that failed for a reason
+  of its own gets no second attempt, and neither does one whose project is not
+  recalculated again in time. The person can still press Run.
 """
 
 from __future__ import annotations
@@ -37,6 +44,16 @@ FIRST_FORECAST_WINDOW = timedelta(hours=1)
 #: engine refuses does not queue one more failure on every recalculation.
 RETRY_AFTER_FAILURE = timedelta(days=1)
 
+#: ``result_summary.error`` of a run the server, not the project, kept from finishing: the
+#: broker refused it, every simulation slot was taken, or its worker died.
+TRANSIENT_FAILURES = frozenset(
+    {"simulation_queue_unavailable", "simulation_busy", "simulation_abandoned"}
+)
+
+#: The wait after one of those. Well inside ``FIRST_FORECAST_WINDOW``, or the failure would
+#: outlast the debt.
+RETRY_AFTER_TRANSIENT_FAILURE = timedelta(minutes=5)
+
 
 def may_record_forecast(project_id: Any, user_id: Any) -> bool:
     """Whether ``user_id`` may own a stored run on the project (Scheduler+, #1502)."""
@@ -57,24 +74,13 @@ def may_record_forecast(project_id: Any, user_id: Any) -> bool:
 
 def _owed_to(project: Any) -> Any:
     """The user the owed run is attributed to, or ``None`` when nothing is owed."""
-    from django.db.models import BooleanField, ExpressionWrapper, Q
-
     from trueppm_api.apps.access.models import ProjectMembership, Role
     from trueppm_api.apps.projects.models import TemplateApplication, TemplateApplicationStatus
     from trueppm_api.apps.scheduling.models import MonteCarloRun
 
-    latest = (
-        MonteCarloRun.objects.filter(project_id=project.pk)
-        .order_by("-taken_at")
-        # Whether there is a curve, not the curve: this runs on every recalculation.
-        .values(
-            "triggered_by_id",
-            has_distribution=ExpressionWrapper(
-                Q(distribution__isnull=False), output_field=BooleanField()
-            ),
-        )
-        .first()
-    )
+    runs = MonteCarloRun.objects.filter(project_id=project.pk)
+    # Only the author: this runs on every recalculation, and the curve is a large column.
+    latest = runs.order_by("-taken_at").values("triggered_by_id").first()
     if latest is None:
         applied_by: Any = (
             TemplateApplication.objects.filter(
@@ -87,7 +93,10 @@ def _owed_to(project: Any) -> Any:
             .first()
         )
         return applied_by if may_record_forecast(project.pk, applied_by) else None
-    if not project.is_sample or latest["has_distribution"]:
+    # Any run with a curve settles it, not only the newest. A date shift made before
+    # `reanchor` capped `taken_at` could leave a synthesized row dated ahead of now, and
+    # asking the newest would then queue a run on every recalculation until it passed.
+    if not project.is_sample or runs.filter(distribution__isnull=False).exists():
         return None
     # The author the seed gave the history, so the newest run reads like the others.
     if may_record_forecast(project.pk, latest["triggered_by_id"]):
@@ -123,9 +132,27 @@ def queue_owed_forecasts(project_ids: Iterable[Any]) -> int:
     return queued
 
 
-def _queue_if_owed(project_id: Any) -> bool:
-    from django.db.models import Q
+def _run_blocks_another(project_id: Any) -> bool:
+    """Whether a simulation is under way, or one failed too recently to try again."""
+    from trueppm_api.apps.scheduling.views import MC_TASK_NAME
+    from trueppm_api.apps.taskruns.models import TaskRun, TaskRunStatus
 
+    runs = TaskRun.objects.filter(project_id=project_id, task_name=MC_TASK_NAME)
+    if runs.filter(status__in=(TaskRunStatus.PENDING, TaskRunStatus.RUNNING)).exists():
+        return True
+    now = timezone.now()
+    failures = runs.filter(
+        status=TaskRunStatus.FAILED, created_at__gte=now - RETRY_AFTER_FAILURE
+    ).values_list("result_summary__error", "created_at", "completed_at")
+    return any(
+        error not in TRANSIENT_FAILURES
+        # From when it failed: an abandoned run is only found out minutes after it began.
+        or (completed_at or created_at) >= now - RETRY_AFTER_TRANSIENT_FAILURE
+        for error, created_at, completed_at in failures
+    )
+
+
+def _queue_if_owed(project_id: Any) -> bool:
     from trueppm_api.apps.projects.models import Project
     from trueppm_api.apps.scheduling.views import MC_TASK_NAME, _enqueue_monte_carlo_on_commit
     from trueppm_api.apps.taskruns.models import TaskRun, TaskRunStatus
@@ -138,17 +165,7 @@ def _queue_if_owed(project_id: Any) -> bool:
     if project is None:
         return False
     user_id = _owed_to(project)
-    if user_id is None:
-        return False
-    if TaskRun.objects.filter(
-        Q(status__in=(TaskRunStatus.PENDING, TaskRunStatus.RUNNING))
-        | Q(
-            status=TaskRunStatus.FAILED,
-            created_at__gte=timezone.now() - RETRY_AFTER_FAILURE,
-        ),
-        project_id=project.pk,
-        task_name=MC_TASK_NAME,
-    ).exists():
+    if user_id is None or _run_blocks_another(project.pk):
         return False
     task_run = TaskRun.objects.create(
         task_name=MC_TASK_NAME,

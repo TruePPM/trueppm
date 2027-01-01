@@ -124,7 +124,7 @@ first thing an evaluator ever sees:
 | Fixture | On a read-only demo |
 |---|---|
 | Health overridden to `AT_RISK` | Override cleared, so the chip reads **On track** |
-| P80 past the commitment date | A final forecast lands P80 a few days ahead of it |
+| P80 past the commitment date | The plan is simulated, and the **commitment date is changed** to 4 days after the P80 it gives |
 | "Edited since this run" | Monte Carlo runs **last**, so the run outlives every edit |
 | "Migration complete" unconfirmed | Confirmed |
 | Dry-run migration slipping | 100% and complete |
