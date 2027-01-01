@@ -45043,9 +45043,18 @@
         "/api/v1/projects/{project_pk}/export/msproject.xml": {
             "get": {
                 "operationId": "v1_projects_export_msproject.xml_retrieve",
-                "description": "Export project schedule as MS Project XML.\n\nRequires project Member role (viewer or above).",
+                "description": "Export project schedule as MS Project XML.\n\nHolds the committed schedule: the tasks the Schedule, the PDF and the Monte Carlo use.\nBacklog cards and epics are left out unless ``include_backlog=true``.\n\nRequires project Member role (viewer or above).",
                 "summary": "Export the project schedule as MS Project XML",
                 "parameters": [
+                    {
+                        "in": "query",
+                        "name": "include_backlog",
+                        "schema": {
+                            "type": "boolean",
+                            "default": false
+                        },
+                        "description": "`true` also writes backlog cards and epics, which are not on the schedule and carry no dates. Any value other than `true` or `false` is refused with a 400."
+                    },
                     {
                         "in": "path",
                         "name": "project_pk",

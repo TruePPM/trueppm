@@ -36,6 +36,7 @@ from trueppm_api.apps.access.permissions import (
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.msproject.serializers import ImportProvenancePageSerializer
 from trueppm_api.apps.projects.api_read import ApiReadTokenMixin
+from trueppm_api.core.query_params import require_known_value
 
 logger = logging.getLogger(__name__)
 
@@ -503,6 +504,9 @@ class ImportRequestProvenanceListView(APIView):
 class MsProjectExportView(ApiReadTokenMixin, APIView):
     """Export project schedule as MS Project XML.
 
+    Holds the committed schedule: the tasks the Schedule, the PDF and the Monte Carlo use.
+    Backlog cards and epics are left out unless ``include_backlog=true``.
+
     Requires project Member role (viewer or above).
     """
 
@@ -514,6 +518,19 @@ class MsProjectExportView(ApiReadTokenMixin, APIView):
 
     @extend_schema(
         summary="Export the project schedule as MS Project XML",
+        parameters=[
+            OpenApiParameter(
+                "include_backlog",
+                OpenApiTypes.BOOL,
+                OpenApiParameter.QUERY,
+                default=False,
+                description=(
+                    "`true` also writes backlog cards and epics, which are not on the "
+                    "schedule and carry no dates. Any value other than `true` or `false` "
+                    "is refused with a 400."
+                ),
+            )
+        ],
         # The response is an XML file attachment, not JSON. drf-spectacular emits
         # an empty `content` for the 200 unless the media type is declared via a
         # (status, media_type) response key, leaving codegen/MCP with no media
@@ -527,6 +544,8 @@ class MsProjectExportView(ApiReadTokenMixin, APIView):
     )
     def get(self, request: Request, project_pk: str) -> Response:
         _check_project_member(request.user, project_pk)
+        include_backlog = request.query_params.get("include_backlog", "false")
+        require_known_value("include_backlog", include_backlog, ("true", "false"))
 
         from trueppm_api.apps.projects.models import Project
 
@@ -538,7 +557,7 @@ class MsProjectExportView(ApiReadTokenMixin, APIView):
 
         from trueppm_api.apps.msproject.exporter import export_project_xml
 
-        xml_bytes = export_project_xml(project_pk)
+        xml_bytes = export_project_xml(project_pk, include_backlog=include_backlog == "true")
 
         return Response(
             xml_bytes,

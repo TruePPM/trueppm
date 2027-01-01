@@ -51,14 +51,68 @@ _DAY_TYPES_AND_BITS = (
 )
 
 
-def export_project_xml(project_id: str) -> bytes:
-    """Export a TruePPM project to MS Project XML format.
+def _exported_tasks(project_id: str, *, include_backlog: bool) -> list[Any]:
+    """The rows the file carries, in outline order.
+
+    ``Task.committed`` is what the Schedule, the PDF and the Monte Carlo run on. A backlog
+    card or an epic has no dates, so in an MS Project plan it would read as scheduled work
+    starting on the project's first day. ``include_backlog`` adds both, because an epic is
+    the parent its stories hang from. Recurring tasks stay out either way: they repeat on
+    the calendar and have no place in the network.
+    """
+    from trueppm_api.apps.projects.models import Task
+    from trueppm_api.apps.projects.wbs_paths import wbs_order
+
+    rows = (
+        Task.objects.filter(is_deleted=False, is_recurring=False)
+        if include_backlog
+        else Task.committed.all()
+    )
+    return list(rows.filter(project_id=project_id).order_by(wbs_order(), "name"))
+
+
+def _outline_numbers(tasks: list[Any]) -> dict[str, str]:
+    """``task pk -> OutlineNumber`` for the exported rows that have a place in the WBS.
+
+    Normally that is the stored ``wbs_path``, gaps included. When a row's parent is not in
+    the file (stories under an epic), its path names a parent the reader cannot find, and MS
+    Project, which builds the tree from ``OutlineLevel`` and row order, would hang it under
+    whichever row comes before it. The whole outline is then numbered again, with each row
+    under its nearest exported ancestor.
+
+    Expects outline order, where an ancestor always precedes its descendants.
+    """
+    paths = {str(t.pk): str(t.wbs_path) for t in tasks if t.wbs_path}
+    present = set(paths.values())
+    if all("." not in path or path.rpartition(".")[0] in present for path in paths.values()):
+        return paths
+    renumbered: dict[str, str] = {}
+    children: dict[str, int] = {}
+    out: dict[str, str] = {}
+    for pk, path in paths.items():
+        ancestor = path.rpartition(".")[0]
+        while ancestor and ancestor not in renumbered:
+            ancestor = ancestor.rpartition(".")[0]
+        parent = renumbered.get(ancestor, "")
+        children[parent] = children.get(parent, 0) + 1
+        renumbered[path] = out[pk] = f"{parent}.{children[parent]}".lstrip(".")
+    return out
+
+
+def export_project_xml(project_id: str, *, include_backlog: bool = False) -> bytes:
+    """Export a TruePPM project's schedule to MS Project XML format.
+
+    Args:
+        project_id: The project to export.
+        include_backlog: Also write backlog cards and epics, which are not scheduled.
+
+    A link is written only when both its ends are, as the CPM pass itself treats a link to
+    a row outside the schedule. Resources are the ones assigned to a written task.
 
     Returns:
         UTF-8 encoded XML bytes.
     """
-    from trueppm_api.apps.projects.models import Dependency, Project, Task
-    from trueppm_api.apps.projects.wbs_paths import wbs_order
+    from trueppm_api.apps.projects.models import Dependency, Project
     from trueppm_api.apps.resources.models import Resource, TaskResource
     from trueppm_api.apps.scheduling.calendars import resolve_applied_calendars
 
@@ -68,9 +122,8 @@ def export_project_xml(project_id: str) -> bytes:
         "calendar__exceptions", "calendar_layers__calendar__exceptions"
     ).get(pk=project_id)
     applied_calendars = resolve_applied_calendars(project)
-    tasks = list(
-        Task.objects.filter(project_id=project_id, is_deleted=False).order_by(wbs_order(), "name")
-    )
+    tasks = _exported_tasks(project_id, include_backlog=include_backlog)
+    outline = _outline_numbers(tasks)
     dependencies = list(
         Dependency.objects.filter(
             predecessor__project_id=project_id, is_deleted=False
@@ -137,6 +190,7 @@ def export_project_xml(project_id: str) -> bytes:
             preds=dep_by_successor.get(str(task.pk), []),
             task_pk_to_uid=task_pk_to_uid,
             day_end_time=day_end_time,
+            outline_number=outline.get(str(task.pk)),
         )
 
     _add_resources_block(root, resources, resource_pk_to_uid)
@@ -244,6 +298,7 @@ def _add_task_element(
     is_pert: bool,
     preds: list[tuple[str, str, int]],
     task_pk_to_uid: dict[str, int],
+    outline_number: str | None,
     day_end_time: str = "00:00:00",
 ) -> None:
     """Emit one ``<Task>`` element, including PERT values and predecessor links."""
@@ -252,9 +307,9 @@ def _add_task_element(
     _sub_text(task_el, "Name", task.name)
     _sub_text(task_el, "Duration", _days_to_duration(task.duration))
     _sub_text(task_el, "DurationFormat", "7")
-    if task.wbs_path:
-        _sub_text(task_el, "OutlineNumber", task.wbs_path)
-        _sub_text(task_el, "OutlineLevel", str(task.wbs_path.count(".") + 1))
+    if outline_number:
+        _sub_text(task_el, "OutlineNumber", outline_number)
+        _sub_text(task_el, "OutlineLevel", str(outline_number.count(".") + 1))
     else:
         _sub_text(task_el, "OutlineLevel", "1")
     _sub_text(task_el, "Milestone", "1" if task.is_milestone else "0")

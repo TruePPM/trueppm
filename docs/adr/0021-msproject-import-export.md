@@ -53,6 +53,8 @@ Create a new Django app `trueppm_api.apps.msproject` containing:
 
 3. **Exporter** — `export_project_xml(project_id) -> bytes`:
    - Queries all tasks, dependencies, resources, and assignments for the project
+     (amended 2027-01-01, #1781: `Task.committed` only, the set the Schedule, PDF and
+     Monte Carlo use; `?include_backlog=true` adds backlog cards and epics)
    - Builds MS Project XML document with correct schema namespace
    - Returns XML bytes (synchronous — no Celery needed for export)
 

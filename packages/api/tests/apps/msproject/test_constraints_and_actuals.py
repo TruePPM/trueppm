@@ -226,7 +226,15 @@ class TestRoundTrip:
             pessimistic_duration = None
 
         root = ET.Element("Tasks")
-        _add_task_element(root, _Task(), 1, is_pert=False, preds=[], task_pk_to_uid={})
+        _add_task_element(
+            root,
+            _Task(),
+            1,
+            is_pert=False,
+            preds=[],
+            task_pk_to_uid={},
+            outline_number=None,
+        )
         emitted = {child.tag.split("}")[-1]: child.text for child in root[0]}
         assert emitted["ConstraintType"] == str(MSPDI_CONSTRAINT_START_NO_EARLIER_THAN)
         assert emitted["ConstraintDate"] == "2026-03-09T00:00:00"
@@ -261,7 +269,15 @@ class TestRoundTrip:
             pessimistic_duration = None
 
         root = ET.Element("Tasks")
-        _add_task_element(root, _Task(), 1, is_pert=False, preds=[], task_pk_to_uid={})
+        _add_task_element(
+            root,
+            _Task(),
+            1,
+            is_pert=False,
+            preds=[],
+            task_pk_to_uid={},
+            outline_number=None,
+        )
         emitted = {child.tag.split("}")[-1]: child.text for child in root[0]}
         assert emitted["ConstraintType"] == str(MSPDI_CONSTRAINT_AS_SOON_AS_POSSIBLE)
         assert "ConstraintDate" not in emitted
