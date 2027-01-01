@@ -66,6 +66,24 @@ describe('BoardActivityPanel', () => {
     expect(screen.getByText('No board activity yet.')).toBeInTheDocument();
   });
 
+  it('keeps reading past an empty page that still has a cursor (#1779)', () => {
+    const fetchNextPage = vi.fn();
+    useBoardActivityMock.mockReturnValue(
+      ret({
+        data: {
+          pages: [{ results: [], next_until: '2026-06-22T00:00:00Z' }],
+          pageParams: [undefined],
+        },
+        hasNextPage: true,
+        fetchNextPage,
+      }),
+    );
+    renderPanel();
+    expect(fetchNextPage).toHaveBeenCalled();
+    expect(screen.getByText('Loading older…')).toBeInTheDocument();
+    expect(screen.queryByText('No board activity yet.')).not.toBeInTheDocument();
+  });
+
   it('shows an error state with a retry control', () => {
     useBoardActivityMock.mockReturnValue(ret({ isError: true }));
     renderPanel();

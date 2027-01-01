@@ -93,12 +93,15 @@ export function BoardActivityPanel({
   const virtualItems = virtualizer.getVirtualItems();
 
   // Infinite scroll: when the last virtual row is reached, pull the next keyset page.
+  // A page can be empty and still have a cursor (the server bounds how far one request
+  // reads), and an empty list has no row to reach, so keep pulling until one arrives.
   useEffect(() => {
     const last = virtualItems[virtualItems.length - 1];
-    if (last && last.index >= events.length - 1 && hasNextPage && !isFetchingNextPage) {
+    const atEnd = events.length === 0 || (!!last && last.index >= events.length - 1);
+    if (atEnd && hasNextPage && !isFetchingNextPage && !isError) {
       void fetchNextPage();
     }
-  }, [virtualItems, events.length, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [virtualItems, events.length, hasNextPage, isFetchingNextPage, isError, fetchNextPage]);
 
   return (
     <aside
@@ -160,7 +163,7 @@ export function BoardActivityPanel({
           </div>
         )}
 
-        {!isLoading && !isError && events.length === 0 && (
+        {!isLoading && !isError && events.length === 0 && !hasNextPage && (
           <p className="p-4 text-xs text-neutral-text-secondary">
             {/* A type/actor/time filter narrowing to empty must not be masked by the
                 sprint-scope message, or the user reads an active filter as "empty sprint"
@@ -198,7 +201,7 @@ export function BoardActivityPanel({
           </div>
         )}
 
-        {isFetchingNextPage && (
+        {(isFetchingNextPage || (hasNextPage && events.length === 0 && !isError)) && (
           <p className="px-3 py-2 text-xs text-neutral-text-secondary">Loading older…</p>
         )}
       </div>

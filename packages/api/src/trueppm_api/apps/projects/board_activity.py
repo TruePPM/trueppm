@@ -13,22 +13,25 @@ every event already has a durable home:
 
 The feed is built in Python (the ``TaskHistoryView`` precedent paginates a Python
 list) but **bounded**: each source is queried for events older than the ``until``
-cursor, capped at ``OVERFETCH * limit`` rows, and the three lists are merge-sorted
-by timestamp DESC. Pagination is keyset-on-timestamp via ``until`` (the client passes
+cursor and the lists are merge-sorted by timestamp DESC. Comments are capped at
+``OVERFETCH * limit`` rows. Many history rows yield no event (a restore or undo writes
+one per task), so history is read in batches until the page is full, the history ends,
+or ``_MAX_BATCHES`` is reached. Pagination is keyset-on-timestamp via ``until`` (the client passes
 the returned ``next_until`` back) — no offset rebuild, no cursor-on-non-unique-leading
-trap. ``HistoricalTask`` diffs are computed within the fetched batch (no per-row
-``prev_record`` query → no N+1); the documented edge is that a change whose prior row
-fell outside the batch surfaces with an empty ``changes`` list.
+trap. A page that stops early still returns ``next_until``, even when it holds fewer
+than ``limit`` events or none. ``HistoricalTask`` diffs pair rows within the fetched
+batch and load the remaining prior rows in bulk (no per-row ``prev_record`` query).
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from django.contrib.auth import get_user_model
-from django.db.models import OuterRef, Subquery
+from django.db.models import OuterRef, Q, Subquery
 from django.utils import timezone
 
 from trueppm_api.apps.access.models import Role
@@ -64,7 +67,9 @@ _SPRINT_EVENT_TYPES: frozenset[str] = frozenset({"entered_sprint", "exited_sprin
 _COMMENT_EVENT_TYPES: frozenset[str] = frozenset({"comment_added"})
 EVENT_TYPES: frozenset[str] = _TASK_EVENT_TYPES | _SPRINT_EVENT_TYPES | _COMMENT_EVENT_TYPES
 
-_OVERFETCH = 4  # rows fetched per source = OVERFETCH * limit (bounded scan)
+_OVERFETCH = 4  # first batch per source = OVERFETCH * limit
+_DEEP_BATCH = 400  # later history batches, once the first one did not fill the page
+_MAX_BATCHES = 5  # history batches per request; the cursor carries on from there
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 100
 
@@ -111,9 +116,9 @@ def build_board_activity(
         is ``{id, event_type, actor, actor_id, timestamp, task_id, task_name,
         changes: [{field, old, new}], sprint_id, scope_change_status}``
         (``scope_change_status`` is the SprintScopeChange accept-gate status on
-        ``entered_sprint`` events, else null). ``next_until`` is the oldest
-        returned timestamp (pass it back as ``until`` for the next page), or ``None``
-        when the window is exhausted.
+        ``entered_sprint`` events, else null). ``next_until`` is the cursor to pass
+        back as ``until`` for the next page, or ``None`` when there is nothing older.
+        A page may be short or empty and still carry a cursor.
     """
     limit = max(1, min(int(limit), MAX_LIMIT))
     if until is None:
@@ -121,47 +126,57 @@ def build_board_activity(
     wanted = event_types if event_types else EVENT_TYPES
     cap = _OVERFETCH * limit
 
+    def narrow(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        # Sprint and actor are applied AFTER the fetch, not in the HistoricalTask
+        # query: filtering the source rows would drop the immediately-prior row a diff
+        # needs (a change by A diffs against B's save), and could not express the
+        # "event references the sprint it *left*" case that keeps a removal visible
+        # in the sprint it was pulled from (ADR-0412, #1946).
+        if sprint_id is not None:
+            found = _filter_by_sprint(found, str(sprint_id))
+        if actor_id is not None:
+            found = [e for e in found if e["actor_id"] == str(actor_id)]
+        return found
+
     events: list[dict[str, Any]] = []
+    # Where a source stopped reading with older rows left. Anything older than this
+    # waits for the next page, or it would overtake the unread rows of that source.
+    floors: list[datetime] = []
     if to_status is not None:
         if "task_updated" in wanted:
             events = _status_move_events(
                 project, until, since, to_status, actor_id, sprint_id, limit, role
             )
-    elif wanted & (_TASK_EVENT_TYPES | _SPRINT_EVENT_TYPES):
-        events.extend(_history_events(project, until, since, wanted, cap, role))
-    if to_status is None and wanted & _COMMENT_EVENT_TYPES:
-        events.extend(_comment_events(project, until, since, cap))
+    else:
+        if wanted & (_TASK_EVENT_TYPES | _SPRINT_EVENT_TYPES):
+            events, floor = _history_events(
+                project, until, since, wanted, cap, role, narrow, limit + 1
+            )
+            if floor is not None:
+                floors.append(floor)
+        if wanted & _COMMENT_EVENT_TYPES:
+            comments = _comment_events(project, until, since, cap)
+            if len(comments) == cap:
+                floors.append(comments[-1]["timestamp"])
+            events.extend(narrow(comments))
 
-    # Sprint scope (ADR-0412, #1946) is applied AFTER the per-source fetch for the
-    # same reason as the actor post-filter below: pushing ``task__sprint_id`` into
-    # the HistoricalTask query would drop the immediately-prior row a diff needs, and
-    # it could not express the "event references the sprint it *left*" case that keeps
-    # a removal visible in the sprint it was pulled from.
-    if sprint_id is not None and to_status is None:
-        events = _filter_by_sprint(events, str(sprint_id))
-
-    # Actor filtering is applied AFTER the per-source fetch, not pushed into the
-    # HistoricalTask query: filtering the source rows by actor would drop the
-    # immediately-prior row a diff needs (a status change by A diffs against B's
-    # prior save), leaving the actor's change with no computable delta.
-    if actor_id is not None and to_status is None:
-        wanted_actor = str(actor_id)
-        events = [e for e in events if e["actor_id"] == wanted_actor]
+    resume = max(floors, default=None)
+    if resume is not None:
+        events = [e for e in events if e["timestamp"] >= resume]
 
     # Merge-sort DESC by timestamp; the stable id breaks exact-timestamp ties so the
     # ordering is deterministic across requests.
     events.sort(key=lambda e: (e["timestamp"], e["id"]), reverse=True)
 
     page = events[:limit]
-    next_until: str | None = None
-    if len(events) > limit and page:
+    if len(events) > limit:
         # More rows beyond this page existed in the fetched window — hand the client
         # the oldest returned timestamp to resume from (keyset).
-        next_until = page[-1]["timestamp"].isoformat()
+        resume = page[-1]["timestamp"]
 
     return {
         "results": [_serialize_event(e) for e in page],
-        "next_until": next_until,
+        "next_until": resume.isoformat() if resume is not None else None,
     }
 
 
@@ -206,8 +221,14 @@ def _history_events(
     wanted: set[str] | frozenset[str],
     cap: int,
     role: int | None,
-) -> list[dict[str, Any]]:
-    """Field-change + sprint-transition events from HistoricalTask (bounded batch)."""
+    narrow: Callable[[list[dict[str, Any]]], list[dict[str, Any]]],
+    need: int,
+) -> tuple[list[dict[str, Any]], datetime | None]:
+    """Field-change + sprint-transition events from HistoricalTask (bounded batches).
+
+    Returns the events that pass ``narrow`` and, when older rows were left unread,
+    the timestamp reading stopped at (else ``None``).
+    """
     from trueppm_api.apps.projects.models import Task
 
     HistoricalTask = Task.history.model
@@ -215,21 +236,73 @@ def _history_events(
     qs = HistoricalTask.objects.filter(project_id=project.pk, history_date__lt=until)
     if since is not None:
         qs = qs.filter(history_date__gte=since)
-    rows = list(qs.order_by("-history_date")[:cap])
+    qs = qs.order_by("-history_date", "-history_id")
 
-    # Group newest-first per task so each row can diff against the next-older row in
-    # the batch without a per-row prev_record query (no N+1).
+    events: list[dict[str, Any]] = []
+    stopped_at: datetime | None = None
+    batch = cap
+    page_qs = qs
+    for _ in range(_MAX_BATCHES):
+        rows = list(page_qs[:batch])
+        events.extend(narrow(_events_from_pairs(_pair_with_prior(project, rows), wanted, role)))
+        if len(rows) < batch:
+            stopped_at = None
+            break
+        last = rows[-1]
+        stopped_at = last.history_date
+        if len(events) >= need:
+            break
+        page_qs = qs.filter(
+            Q(history_date__lt=last.history_date)
+            | Q(history_date=last.history_date, history_id__lt=last.history_id)
+        )
+        batch = max(cap, _DEEP_BATCH)
+    _attach_scope_change_status(events)
+    return events, stopped_at
+
+
+def _prior_history_id(project: Project) -> Subquery:
+    """The ``history_id`` of the row before the outer one, for the same task and project."""
+    from trueppm_api.apps.projects.models import Task
+
+    prior = Task.history.model.objects.filter(
+        project_id=project.pk, id=OuterRef("id"), history_date__lt=OuterRef("history_date")
+    ).order_by("-history_date", "-history_id")
+    return Subquery(prior.values("history_id")[:1])
+
+
+def _pair_with_prior(project: Project, rows: list[Any]) -> list[tuple[Any, Any]]:
+    """Pair each row of a newest-first batch with its task's next-older row.
+
+    Most priors are in the batch. Each task's oldest changed row in it needs one from
+    further back, loaded for all tasks together so a batch boundary loses no delta.
+    """
+    from trueppm_api.apps.projects.models import Task
+
+    HistoricalTask = Task.history.model
+
     by_task: dict[Any, list[Any]] = defaultdict(list)
     for row in rows:
         by_task[row.id].append(row)
-    pairs = [
-        (rec, group[i + 1] if i + 1 < len(group) else None)
+
+    tails = [g[-1].history_id for g in by_task.values() if g[-1].history_type == "~"]
+    prior_ids = dict(
+        HistoricalTask.objects.filter(history_id__in=tails)
+        .annotate(prior_history_id=_prior_history_id(project))
+        .values_list("history_id", "prior_history_id")
+    )
+    older = {
+        row.history_id: row
+        for row in HistoricalTask.objects.filter(history_id__in=list(prior_ids.values()))
+    }
+    return [
+        (
+            rec,
+            group[i + 1] if i + 1 < len(group) else older.get(prior_ids.get(rec.history_id)),
+        )
         for group in by_task.values()
         for i, rec in enumerate(group)
     ]
-    events = _events_from_pairs(pairs, wanted, role)
-    _attach_scope_change_status(events)
-    return events
 
 
 def _status_move_events(
@@ -254,9 +327,8 @@ def _status_move_events(
 
     HistoricalTask = Task.history.model
 
-    prior = HistoricalTask.objects.filter(
-        project_id=project.pk, id=OuterRef("id"), history_date__lt=OuterRef("history_date")
-    ).order_by("-history_date", "-history_id")
+    prior = _prior_history_id(project)
+    prior_status = HistoricalTask.objects.filter(history_id=OuterRef("prior_history_id"))
     qs = (
         HistoricalTask.objects.filter(
             project_id=project.pk,
@@ -265,8 +337,8 @@ def _status_move_events(
             history_date__lt=until,
         )
         .annotate(
-            prior_history_id=Subquery(prior.values("history_id")[:1]),
-            prior_status=Subquery(prior.values("status")[:1]),
+            prior_history_id=prior,
+            prior_status=Subquery(prior_status.values("status")[:1]),
         )
         .filter(prior_status__isnull=False)
         .exclude(prior_status=to_status)
@@ -414,8 +486,7 @@ def _events_from_record(
             )
         return out
 
-    # A "~" (changed) row. With no prior-in-batch we cannot diff, so it is dropped
-    # (the documented deep-page edge — a board reader sees no change without a delta).
+    # A "~" (changed) row. With no prior row at all there is nothing to diff.
     if older is None:
         return out
 
