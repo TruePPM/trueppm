@@ -248,7 +248,7 @@ def tree_text(ws):
     return "\n".join(parts)
 
 
-def restating(scored, ws, prompt_body, threshold):
+def restating(scored, ws, prompt_body):
     """(score a restating reply gets, why each grader passes it) for the scored graders.
 
     A run's score is the weight-sum of the scored graders that passed over the weight-sum
@@ -354,7 +354,7 @@ def run_scaffold(
                     % pattern
                 )
         if scored:
-            score, why = restating(scored, ws, prompt_body, threshold)
+            score, why = restating(scored, ws, prompt_body)
             if score >= threshold:
                 errs.append(
                     "a restating reply scores %.2f, at or above the %.2f threshold (%s): add "
