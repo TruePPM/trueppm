@@ -76,7 +76,7 @@
  *   guardrail_policy_updated → invalidate guardrail-policy (#3773 — a second Owner/Admin
  *                  with Project Settings → Guardrails open concurrently sees the change
  *                  live; payload is signal-only, so this always refetches)
- *   project_created / project_updated / project_deleted → invalidate project + projects
+ *   project_created / project_updated / project_deleted → invalidate project + projects + project-views
  *   phases_reordered / queue_reordered → invalidate tasks
  *   board activity feed → the card-sync events above (task_created / task_updated /
  *     task_deleted, sprint_scope_changed, task_comment_created) also invalidate
@@ -943,8 +943,8 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
     // (ADR-0120 D4), or the program CPM pass detected/auto-resolved conflicts
     // (`slip_conflicts_updated`, issue 1359). Either way the conflict set on the
     // `/slip-conflicts/` endpoint changed — refetch so a mounted badge/view
-    // reflects it live instead of waiting on the next poll. A no-op until that
-    // surface mounts, then live from day one.
+    // (`SlipConflictBadge` on the Board, Sprints and program Schedule) reflects it
+    // live instead of waiting on the next poll.
     void queryClient.invalidateQueries({ queryKey: ['slip-conflicts'] });
   });
   on('sprint_retro_updated', (payload) => {
@@ -1604,6 +1604,9 @@ function registerMembershipAndBoardHandlers(on: OnFn, deps: WsHandlerDeps): void
       // Budget is the main input to cost variance, so a peer's budget edit
       // (a `project_updated`) must refetch the Overview cost rollup (#5103).
       invalidateCost(queryClient, projectIdRef.current);
+      // An Admin setting or clearing the project's default view set arrives as
+      // `project_updated` and changes what other members resolve (#1593).
+      void queryClient.invalidateQueries({ queryKey: ['project-views', projectIdRef.current] });
     },
   );
 }
