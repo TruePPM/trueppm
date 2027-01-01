@@ -165,6 +165,10 @@ file. Anything outside the resolved allow-list or over the cap gets a friendly i
 error before the upload runs, so you don't burn a multipart round-trip on a rejected
 file.
 
+From 0.5, JPEG, PNG, WebP and GIF files will be stored
+[without location or camera metadata](/administration/attachment-policy/#image-metadata).
+An image that is incomplete or damaged will be refused with a message.
+
 External-URL attachments require `http(s)` schemes only. Pinning a Figma,
 Confluence, or Notion link is a one-shot — title is optional and defaults
 to the URL host.
