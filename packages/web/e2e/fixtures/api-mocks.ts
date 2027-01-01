@@ -364,6 +364,11 @@ export async function setupCatchAll(page: Page): Promise<void> {
   // a project, which is both noise and a false failure signal. Specs that need
   // seeded pins call `setupPinned` AFTER this so their route wins.
   await page.route('**/api/v1/me/pinned/', (route) => route.fulfill(jsonResponse([], 200)));
+  // The cross-project slip badge reads this on the sprint header, board and program
+  // schedule (#1118). Default to no conflicts, or the catch-all 404 draws its error state.
+  await page.route('**/api/v1/slip-conflicts/**', (route) =>
+    route.fulfill(jsonResponse({ count: 0, next: null, previous: null, results: [] }, 200)),
+  );
   // The methodology provenance line under each settings control (#3297), and the drafts
   // read behind the split-program review (#1276). Both are objects, so the list-shaped
   // catch-all would render them as failed or malformed reads.

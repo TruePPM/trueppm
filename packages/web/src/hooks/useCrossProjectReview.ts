@@ -1,5 +1,5 @@
 import type { ExternalTaskCard } from '@/api/types';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { fetchAllPages } from '@/api/pagination';
 import { invalidateGettingStarted } from '@/lib/gettingStartedCache';
@@ -48,6 +48,47 @@ export interface PendingIncomingDepsResult {
   refetch: () => void;
 }
 
+function pendingIncomingQuery(projectId: string | null) {
+  return {
+    queryKey: ['pending-incoming-deps', projectId ?? undefined],
+    queryFn: () =>
+      fetchAllPages<ApiPendingDependency>('/dependencies/', { pending_for_project: projectId }),
+  };
+}
+
+/** A proposed edge's two task ids, for drawing it on a multi-project chart. */
+export interface PendingEdge {
+  id: string;
+  predecessor: string;
+  successor: string;
+  depType: LinkType;
+  lag: number;
+}
+
+/**
+ * The pending incoming edges of several projects at once, sharing each project's
+ * cache entry with {@link usePendingIncomingDeps} (which reports the failures).
+ */
+export function usePendingEdges(projectIds: string[]): PendingEdge[] {
+  return useQueries({
+    queries: projectIds.map((id) => pendingIncomingQuery(id)),
+    combine: combinePendingEdges,
+  });
+}
+
+// Module scope so `useQueries` can memoize the combined array between renders.
+function combinePendingEdges(results: { data?: ApiPendingDependency[] }[]): PendingEdge[] {
+  return results.flatMap((result) =>
+    (result.data ?? []).map((d) => ({
+      id: d.id,
+      predecessor: d.predecessor,
+      successor: d.successor,
+      depType: d.dep_type,
+      lag: d.lag,
+    })),
+  );
+}
+
 /**
  * GET /api/v1/dependencies/?pending_for_project=<projectId> — the *incoming*
  * pending cross-project edges a downstream (successor) team must review
@@ -56,15 +97,7 @@ export interface PendingIncomingDepsResult {
  * the caller may already see. Backs the schedule review banner.
  */
 export function usePendingIncomingDeps(projectId: string | null): PendingIncomingDepsResult {
-  const query = useQuery({
-    queryKey: ['pending-incoming-deps', projectId ?? undefined],
-    queryFn: async () => {
-      return fetchAllPages<ApiPendingDependency>('/dependencies/', {
-        pending_for_project: projectId,
-      });
-    },
-    enabled: !!projectId,
-  });
+  const query = useQuery({ ...pendingIncomingQuery(projectId), enabled: !!projectId });
 
   const items: PendingIncomingDep[] = (query.data ?? []).map((d) => ({
     id: d.id,
@@ -116,6 +149,10 @@ export function useResolvePendingDependency(projectId: string | null) {
       });
       void queryClient.invalidateQueries({
         queryKey: ['tasks', projectId ?? undefined],
+      });
+      // The program schedule view hosts this review too (issue 1118).
+      void queryClient.invalidateQueries({
+        predicate: (q) => q.queryKey[0] === 'programs' && q.queryKey[2] === 'schedule',
       });
     },
   });

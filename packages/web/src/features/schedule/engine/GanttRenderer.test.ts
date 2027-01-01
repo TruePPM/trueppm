@@ -594,7 +594,15 @@ describe('drawTaskBar — critical path as a red border frame (#1699)', () => {
     // Walk the call stream and record the dash pattern live at each stroke().
     const strokeDash = (selected: boolean, isCritical: boolean) => {
       const { ctx, calls } = makeCtxSpy();
-      drawTaskBar(ctx, makeBarTask({ isCritical, progress: 40 }), 0, scales, 0, selected, VIEWPORT_W);
+      drawTaskBar(
+        ctx,
+        makeBarTask({ isCritical, progress: 40 }),
+        0,
+        scales,
+        0,
+        selected,
+        VIEWPORT_W,
+      );
       let dash: unknown = [];
       let color: unknown;
       const out: Record<string, unknown> = {};
@@ -631,7 +639,11 @@ describe('drawTaskBar — critical path as a red border frame (#1699)', () => {
       }
       return out;
     };
-    const base = { taskNamePlacement: 'next' as const, showProgressPills: true, showSprintBands: true };
+    const base = {
+      taskNamePlacement: 'next' as const,
+      showProgressPills: true,
+      showSprintBands: true,
+    };
     try {
       setRendererChartOptions({ ...base, criticalAtRest: { nearCriticalDays: 5 } });
       const critical = strokeDash({ isCritical: true, totalFloat: 0 });
@@ -643,17 +655,29 @@ describe('drawTaskBar — critical path as a red border frame (#1699)', () => {
       expect(slack[COLOR.barNearCritical]).toBeUndefined();
       // Float 0 on a non-critical row is the server's "critical" band, never
       // near-critical: the drawer's predicate, shared (#4796 G4).
-      expect(strokeDash({ isCritical: false, totalFloat: 0 })[COLOR.barNearCritical]).toBeUndefined();
+      expect(
+        strokeDash({ isCritical: false, totalFloat: 0 })[COLOR.barNearCritical],
+      ).toBeUndefined();
       // Threshold not loaded yet: no frame from a guessed default.
       setRendererChartOptions({ ...base, criticalAtRest: { nearCriticalDays: null } });
-      expect(strokeDash({ isCritical: false, totalFloat: 2 })[COLOR.barNearCritical]).toBeUndefined();
+      expect(
+        strokeDash({ isCritical: false, totalFloat: 2 })[COLOR.barNearCritical],
+      ).toBeUndefined();
       expect(strokeDash({ isCritical: true, totalFloat: 0 })[COLOR.barCritical]).toEqual([]);
       setRendererChartOptions({ ...base, criticalAtRest: { nearCriticalDays: 5 } });
       // v1 (option absent) keeps #4397's dashed critical frame and no amber frame.
       // The solid critical frame no longer differs from the ring by pattern, so the
       // ring goes dotted: selected-vs-critical still differs by a non-hue property.
       const { ctx, calls } = makeCtxSpy();
-      drawTaskBar(ctx, makeBarTask({ isCritical: false, progress: 40 }), 0, scales, 0, true, VIEWPORT_W);
+      drawTaskBar(
+        ctx,
+        makeBarTask({ isCritical: false, progress: 40 }),
+        0,
+        scales,
+        0,
+        true,
+        VIEWPORT_W,
+      );
       let dash: unknown = [];
       let ringDash: unknown;
       let color: unknown;
@@ -665,7 +689,9 @@ describe('drawTaskBar — critical path as a red border frame (#1699)', () => {
       expect(ringDash).toEqual([2, 2]);
       setRendererChartOptions(base);
       expect(strokeDash({ isCritical: true, totalFloat: 0 })[COLOR.barCritical]).toEqual([6, 3]);
-      expect(strokeDash({ isCritical: false, totalFloat: 2 })[COLOR.barNearCritical]).toBeUndefined();
+      expect(
+        strokeDash({ isCritical: false, totalFloat: 2 })[COLOR.barNearCritical],
+      ).toBeUndefined();
     } finally {
       setRendererChartOptions(base);
     }
@@ -677,7 +703,11 @@ describe('drawTaskBar — critical path as a red border frame (#1699)', () => {
       drawTaskBar(ctx, makeBarTask({ progress: 40, ...over }), 0, scales, 0, false, VIEWPORT_W);
       return calls.some((c) => c.name === 'fillText' && c.args[0] === '\u25C6');
     };
-    const base = { taskNamePlacement: 'next' as const, showProgressPills: true, showSprintBands: true };
+    const base = {
+      taskNamePlacement: 'next' as const,
+      showProgressPills: true,
+      showSprintBands: true,
+    };
     try {
       setRendererChartOptions({ ...base, criticalAtRest: { nearCriticalDays: 5 } });
       expect(glyphDrawn({ isCritical: false, totalFloat: 2 })).toBe(true);
@@ -773,7 +803,11 @@ describe('drawTaskBar — delivery-mode encoding (#2727 pt.7, WCAG 1.4.1)', () =
 
   it('prefixes the % chip with the mode letter for scrum/kanban', () => {
     const { ctx, calls } = makeCtxSpy();
-    const t = makeBarTask({ deliveryMode: 'scrum', progress: 40, status: 'IN_PROGRESS' as Task['status'] });
+    const t = makeBarTask({
+      deliveryMode: 'scrum',
+      progress: 40,
+      status: 'IN_PROGRESS' as Task['status'],
+    });
     drawTaskBar(ctx, t, 0, scales, 0, false, VIEWPORT_W);
     const textCalls = calls.filter((c) => c.name === 'fillText').map((c) => c.args[0]);
     expect(textCalls).toContain('S 40%');
@@ -809,7 +843,11 @@ describe('drawTaskBar — delivery-mode encoding (#2727 pt.7, WCAG 1.4.1)', () =
 
   it('draws no chip letter for a task with no delivery mode', () => {
     const { ctx, calls } = makeCtxSpy();
-    const t = makeBarTask({ deliveryMode: undefined, progress: 40, status: 'IN_PROGRESS' as Task['status'] });
+    const t = makeBarTask({
+      deliveryMode: undefined,
+      progress: 40,
+      status: 'IN_PROGRESS' as Task['status'],
+    });
     drawTaskBar(ctx, t, 0, scales, 0, false, VIEWPORT_W);
     const textCalls = calls.filter((c) => c.name === 'fillText').map((c) => c.args[0]);
     expect(textCalls).toContain('40%');
@@ -1082,7 +1120,11 @@ describe('drawDependencyArrows — summary tasks are anchorable without plannedS
     const links = [
       { id: 'l1', sourceId: 'a', targetId: 'b', type: 'FS' as const, lag: 0, isCritical: true },
     ];
-    const base = { taskNamePlacement: 'next' as const, showProgressPills: true, showSprintBands: true };
+    const base = {
+      taskNamePlacement: 'next' as const,
+      showProgressPills: true,
+      showSprintBands: true,
+    };
     const strokes = () => {
       const { ctx, calls } = makeArrowCtxSpy();
       drawDependencyArrows(ctx, tasks, links, scales, 0, 0);
@@ -2027,7 +2069,6 @@ describe('drawTaskBarLabel — paper halo + placement gate (#2096/#2097)', () =>
     drawLabel2096(ctx, makeBarTask({ name: 'Freeze window prep' }), 0, scales, 0, VIEWPORT_W);
     expect(calls.filter((c) => c.name === 'fillText')).toHaveLength(0);
   });
-
 });
 
 describe('drawHoverRowBand (#2096)', () => {
@@ -3149,6 +3190,13 @@ describe('dependency layer — paint-time culling and pens (#2459)', () => {
     expect(argsOf(solid, 'setLineDash').map((x) => x[0])).not.toContainEqual([6, 4]);
   });
 
+  it('dots a proposed edge, over the cross-project dash (ADR-0120 D2)', () => {
+    const calls = paint([a, b], [depLink('a', 'b', { crossProject: true, pending: true })]);
+    const patterns = argsOf(calls, 'setLineDash').map((x) => x[0]);
+    expect(patterns).toContainEqual([2, 3]);
+    expect(patterns).not.toContainEqual([6, 4]);
+  });
+
   it('recolors the hovered task’s incoming and outgoing chains and dims the rest', () => {
     const d = depTask('d', '2026-04-06', '2026-04-10');
     const e = depTask('e', '2026-04-20', '2026-04-24');
@@ -3528,7 +3576,9 @@ describe('dependency layer — merge junction trunk/junction visibility culling 
     // either predecessor's row to the target's row overlaps [0, 16], so
     // `groupSpanOverlapsRange` keeps the group alive — the feeder/trunk
     // crossing the viewport must not disappear.
-    const before = Array.from({ length: 9 }, (_, i) => depTask(`f${i}`, '2026-04-06', '2026-04-07'));
+    const before = Array.from({ length: 9 }, (_, i) =>
+      depTask(`f${i}`, '2026-04-06', '2026-04-07'),
+    );
     const after = Array.from({ length: 9 }, (_, i) => depTask(`g${i}`, '2026-04-06', '2026-04-07'));
     const p1 = depTask('p1', '2026-04-06', '2026-04-10');
     const p2 = depTask('p2', '2026-04-08', '2026-04-13');
@@ -3546,7 +3596,9 @@ describe('dependency layer — merge junction trunk/junction visibility culling 
   });
 
   it('culls a merge group entirely when neither the target nor any predecessor is near the visible row range', () => {
-    const filler = Array.from({ length: 50 }, (_, i) => depTask(`f${i}`, '2026-04-06', '2026-04-07'));
+    const filler = Array.from({ length: 50 }, (_, i) =>
+      depTask(`f${i}`, '2026-04-06', '2026-04-07'),
+    );
     const p1 = depTask('p1', '2026-04-06', '2026-04-10');
     const p2 = depTask('p2', '2026-04-08', '2026-04-13');
     const target = depTask('t', '2026-05-04', '2026-05-08');
@@ -3678,7 +3730,9 @@ describe('dependency layer — row-span pre-filter on non-FS (SS/FF/SF) links (#
     const tgt = depTask('u', '2026-05-04', '2026-05-08');
     // Both endpoints sit at rows 10/20 — nowhere near [500, 530] and on the
     // SAME side of it, so the row span itself never overlaps the band.
-    const filler = Array.from({ length: 30 }, (_, i) => depTask(`f${i}`, '2026-04-06', '2026-04-07'));
+    const filler = Array.from({ length: 30 }, (_, i) =>
+      depTask(`f${i}`, '2026-04-06', '2026-04-07'),
+    );
     const tasks = [...filler.slice(0, 10), src, ...filler.slice(10, 19), tgt, ...filler.slice(19)];
     const links = [depLink('s', 'u', { type: 'SS' })];
     const layout = prepareDependencyLayout(tasks, links, scales);
@@ -3697,7 +3751,10 @@ describe('dependency layer — per-frame screen-node cache (#4087)', () => {
   // prepareDependencyLayout short-circuits to an empty layout (no `nodes`)
   // when `links` is empty, so these need at least one real FS link to get
   // a populated `nodes` map — 'a' is the link's source, never its target.
-  const tasks = [depTask('a', '2026-04-06', '2026-04-10'), depTask('b', '2026-04-13', '2026-04-17')];
+  const tasks = [
+    depTask('a', '2026-04-06', '2026-04-10'),
+    depTask('b', '2026-04-13', '2026-04-17'),
+  ];
   const links = [depLink('a', 'b')];
 
   it('memoizes the projected screen node per id within one frame', () => {
@@ -3980,7 +4037,15 @@ describe('drawSprintBands — the window on the shared timeline (#2738)', () => 
   it('clamps the top to below the header so it cannot bleed over the date axis', () => {
     const { ctx, calls } = makeCtxSpy();
     // Scroll the band's first row above the fold.
-    drawSprintBands(ctx, [band({ firstRow: 0, lastRow: 20 })], scales, 0, 3 * ROW_HEIGHT, VIEW_W, VIEW_H);
+    drawSprintBands(
+      ctx,
+      [band({ firstRow: 0, lastRow: 20 })],
+      scales,
+      0,
+      3 * ROW_HEIGHT,
+      VIEW_W,
+      VIEW_H,
+    );
     const wash = calls.find((c) => c.name === 'fillRect');
     expect(wash).toBeDefined();
     expect(wash!.args[1]).toBe(HEADER_HEIGHT);
@@ -4150,7 +4215,7 @@ describe('delivery-mode mark reads the outline rollup (#3040)', () => {
     calls.filter((c) => c.name === 'fillRect' && c.args[2] === 3);
   /** The summary bar's top edge, from the roundRect it fills itself with. */
   const barTopOf = (calls: Array<{ name: string; args: unknown[] }>) =>
-    (calls.find((c) => c.name === 'roundRect')!.args[1] as number);
+    calls.find((c) => c.name === 'roundRect')!.args[1] as number;
 
   afterEach(() => setRendererRowModes(new Map()));
 
@@ -4159,7 +4224,9 @@ describe('delivery-mode mark reads the outline rollup (#3040)', () => {
     // waterfall override, so `computeRowModes` reads the phase MIXED while its own
     // `delivery_mode` still says scrum.
     const phase = { ...SUMMARY_TASK, id: 'p1', deliveryMode: 'scrum' } as Task;
-    setRendererRowModes(new Map([['p1', { kind: 'mixed', parts: ['waterfall', 'scrum'] } as const]]));
+    setRendererRowModes(
+      new Map([['p1', { kind: 'mixed', parts: ['waterfall', 'scrum'] } as const]]),
+    );
     const { ctx, calls } = makeCtxSpy();
     drawSummaryBar(ctx, phase, 0, scales, 0, false);
     const bands = gutterBands(calls);
@@ -4200,7 +4267,9 @@ describe('delivery-mode mark reads the outline rollup (#3040)', () => {
     // canvas, which IS a phase bar's fill. A waterfall band would be the bar painted
     // onto itself: invisible, and indistinguishable from a single-mode row.
     const phase = { ...SUMMARY_TASK, id: 'p1' } as Task;
-    setRendererRowModes(new Map([['p1', { kind: 'mixed', parts: ['waterfall', 'kanban'] } as const]]));
+    setRendererRowModes(
+      new Map([['p1', { kind: 'mixed', parts: ['waterfall', 'kanban'] } as const]]),
+    );
     const { ctx, calls } = makeCtxSpy();
     drawSummaryBar(ctx, phase, 0, scales, 0, false);
     expect(gutterBands(calls)).toHaveLength(1);
@@ -4223,7 +4292,9 @@ describe('delivery-mode mark reads the outline rollup (#3040)', () => {
 
   it('draws NO body texture for mixed — two overlaid textures would name a mode neither half has', () => {
     const leaf = makeBarTask({ deliveryMode: 'scrum' });
-    setRendererRowModes(new Map([[leaf.id, { kind: 'mixed', parts: ['waterfall', 'scrum'] } as const]]));
+    setRendererRowModes(
+      new Map([[leaf.id, { kind: 'mixed', parts: ['waterfall', 'scrum'] } as const]]),
+    );
     const { ctx, calls } = makeCtxSpy();
     drawTaskBar(ctx, leaf, 0, scales, 0, false, VIEWPORT_W);
     expect(styles(calls, 'strokeStyle')).not.toContain(COLOR.deliveryTexture);
@@ -4249,7 +4320,10 @@ describe('delivery-mode mark reads the outline rollup (#3040)', () => {
 
 describe('working-time shading (#1498)', () => {
   /** ISO dates of the day columns drawGridLines shades, recovered from fillRect x. */
-  function shadedDays(workingTime?: { mask: number; exceptions: { start: string; end: string }[] }) {
+  function shadedDays(workingTime?: {
+    mask: number;
+    exceptions: { start: string; end: string }[];
+  }) {
     const { ctx, calls } = makeCtxSpy();
     (ctx as unknown as { canvas: { width: number; height: number } }).canvas = {
       width: 100_000,
@@ -4530,14 +4604,22 @@ describe('draw sites use the capped fonts at scale 2 (#2288)', () => {
   const realGetComputedStyle = globalThis.getComputedStyle;
   const scales = buildScaleData('week', '2026-04-01', '2026-05-01');
   const VIEWPORT_W = 800;
-  const base = { taskNamePlacement: 'next' as const, showProgressPills: true, showSprintBands: true };
+  const base = {
+    taskNamePlacement: 'next' as const,
+    showProgressPills: true,
+    showSprintBands: true,
+  };
 
   beforeEach(() => {
-    globalThis.getComputedStyle = vi.fn(() => ({ fontSize: '32px' }) as unknown as CSSStyleDeclaration);
+    globalThis.getComputedStyle = vi.fn(
+      () => ({ fontSize: '32px' }) as unknown as CSSStyleDeclaration,
+    );
     refreshFontScale();
   });
   afterEach(() => {
-    globalThis.getComputedStyle = vi.fn(() => ({ fontSize: '16px' }) as unknown as CSSStyleDeclaration);
+    globalThis.getComputedStyle = vi.fn(
+      () => ({ fontSize: '16px' }) as unknown as CSSStyleDeclaration,
+    );
     refreshFontScale();
     globalThis.getComputedStyle = realGetComputedStyle;
     setRendererChartOptions(base);
@@ -4606,10 +4688,14 @@ describe('draw sites use the capped fonts at scale 2 (#2288)', () => {
   });
 
   it('header font is 11px at scale 1 (byte-identical to the pre-cap draw) and shrinks below it', () => {
-    globalThis.getComputedStyle = vi.fn(() => ({ fontSize: '16px' }) as unknown as CSSStyleDeclaration);
+    globalThis.getComputedStyle = vi.fn(
+      () => ({ fontSize: '16px' }) as unknown as CSSStyleDeclaration,
+    );
     refreshFontScale();
     expect(headerFont()).toBe('11px Inter, system-ui, sans-serif');
-    globalThis.getComputedStyle = vi.fn(() => ({ fontSize: '12px' }) as unknown as CSSStyleDeclaration);
+    globalThis.getComputedStyle = vi.fn(
+      () => ({ fontSize: '12px' }) as unknown as CSSStyleDeclaration,
+    );
     refreshFontScale();
     expect(headerFont()).toBe('8px Inter, system-ui, sans-serif');
   });

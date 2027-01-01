@@ -438,3 +438,37 @@ describe('ProgramScheduleLiveSync — stale effect run is inert (#4422)', () => 
     expect(socketsFor('proj-a')).toHaveLength(after);
   });
 });
+
+describe('ProgramScheduleLiveSync — slip and pending-link lists (ADR-0120 D2/D4)', () => {
+  const originalWebSocket = globalThis.WebSocket;
+
+  beforeEach(() => {
+    MockWebSocket.instances = [];
+    // @ts-expect-error -- test double
+    globalThis.WebSocket = MockWebSocket;
+    act(() => {
+      useAuthStore.setState({ accessToken: 'tok', isAuthenticated: true, sessionExpired: false });
+    });
+  });
+
+  afterEach(() => {
+    globalThis.WebSocket = originalWebSocket;
+  });
+
+  it.each([
+    ['slip_conflict_acknowledged', 'slip-conflicts'],
+    ['slip_conflicts_updated', 'slip-conflicts'],
+    ['dependency_updated', 'pending-incoming-deps'],
+  ])('refreshes on %s', (eventType, key) => {
+    const qc = new QueryClient();
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    render(
+      <QueryClientProvider client={qc}>
+        <ProgramScheduleLiveSync programId="prog" projectIds={['p1']} />
+      </QueryClientProvider>,
+    );
+    socketsFor('p1')[0].dispatch('message', { data: JSON.stringify({ event_type: eventType }) });
+
+    expect(spy).toHaveBeenCalledWith({ queryKey: [key] });
+  });
+});

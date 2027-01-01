@@ -149,6 +149,9 @@ async function setup(page: Page) {
     r.fulfill(ok(FIXTURE_SCHEDULE)),
   );
   await page.route(`**/api/v1/programs/${PROGRAM_ID}/rollup/`, (r) => r.fulfill(ok(ROLLUP)));
+  await page.route('**/api/v1/dependencies/?*', (r) =>
+    r.fulfill(ok({ count: 0, next: null, previous: null, results: [] })),
+  );
   await page.route('**/api/v1/ws/ticket/', (r) => r.fulfill(ok({ ticket: 't', expires_in: 30 })));
 }
 

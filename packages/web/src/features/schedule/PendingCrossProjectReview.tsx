@@ -44,6 +44,8 @@ interface Props {
   projectId: string;
   /** The caller's role on this (successor) project; `null` while loading. */
   currentRole: number | null;
+  /** Names the project where the surface spans several (program schedule view). */
+  projectName?: string;
 }
 
 const DEP_TYPE_LABEL: Record<LinkType, string> = {
@@ -53,7 +55,7 @@ const DEP_TYPE_LABEL: Record<LinkType, string> = {
   SF: 'Start → Finish',
 };
 
-export function PendingCrossProjectReview({ projectId, currentRole }: Props) {
+export function PendingCrossProjectReview({ projectId, currentRole, projectName }: Props) {
   const { items, isLoading, error, refetch } = usePendingIncomingDeps(projectId);
   const [open, setOpen] = useState(false);
 
@@ -68,7 +70,8 @@ export function PendingCrossProjectReview({ projectId, currentRole }: Props) {
           role="status"
         >
           <p className="text-xs text-semantic-critical">
-            Couldn&rsquo;t check for cross-project links awaiting your review.
+            Couldn&rsquo;t check for cross-project links awaiting your review
+            {projectName ? ` in ${projectName}` : ''}.
           </p>
           <Button variant="secondary" size="sm" className="ml-auto shrink-0" onClick={refetch}>
             Retry
@@ -88,7 +91,8 @@ export function PendingCrossProjectReview({ projectId, currentRole }: Props) {
         <p className="text-xs text-neutral-text-secondary">
           <span className="tppm-mono font-medium text-neutral-text-primary">{items.length}</span>{' '}
           cross-project {items.length === 1 ? 'link' : 'links'} from another team{' '}
-          {items.length === 1 ? 'is' : 'are'} awaiting your review.
+          {items.length === 1 ? 'is' : 'are'} awaiting your review
+          {projectName ? ` in ${projectName}` : ''}.
         </p>
         <Button
           variant="secondary"

@@ -392,6 +392,14 @@ function resetMocks() {
 // Tests
 // ---------------------------------------------------------------------------
 
+const slipBadgeScopes: string[] = vi.hoisted(() => []);
+vi.mock('@/features/slipConflicts/SlipConflictBadge', () => ({
+  SlipConflictBadge: (p: { scope: { sprint: string } }) => {
+    slipBadgeScopes.push(p.scope.sprint);
+    return null;
+  },
+}));
+
 describe('BoardView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -2925,6 +2933,15 @@ describe('empty-state create affordance', () => {
   });
 
   describe('a board scoped to a sprint that holds no tasks (#1413)', () => {
+    it('shows the cross-project slip badge for the running sprint only (ADR-0120 D4)', () => {
+      mockSprints = SPRINTS;
+      renderBoardAt('/board?sprint=s1').unmount();
+      expect(slipBadgeScopes).toContain('s1');
+      slipBadgeScopes.length = 0;
+      renderBoardAt('/board?sprint=s2');
+      expect(slipBadgeScopes).toEqual([]);
+    });
+
     afterEach(() => {
       localStorage.removeItem('trueppm.board.toolbarPrefs.v1');
       mockSprints = [];

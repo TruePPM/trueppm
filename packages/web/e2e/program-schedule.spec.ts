@@ -153,6 +153,14 @@ async function setup(page: Page, scheduleResponse: { status: number; body: unkno
       body: pj(scheduleResponse.body),
     }),
   );
+  // Proposed cross-project links, read once per accessible lane; none by default.
+  await page.route('**/api/v1/dependencies/?*', (r) =>
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: pj({ count: 0, next: null, previous: null, results: [] }),
+    }),
+  );
   // Live-sync mints a ws ticket per member project; satisfy it so no 401 fires.
   await page.route('**/api/v1/ws/ticket/', (r) =>
     r.fulfill({
@@ -672,5 +680,79 @@ test.describe('Program schedule export (issue 1292)', () => {
     // The heading, not the text: the screen-reader announcer repeats it.
     await expect(page.getByRole('heading', { name: 'No program schedule yet' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Export / Print' })).toHaveCount(0);
+  });
+});
+
+const SLIP = {
+  id: 'slip-1',
+  sprint: 'sprint-1',
+  sprint_name: 'Sprint 4',
+  sprint_finish_date: '2026-03-13',
+  task: 't-b1',
+  task_name: 'Integrate API',
+  task_hex_id: 'B-1',
+  project_id: 'proj-b',
+  upstream_task: {
+    id: 't-a1',
+    title: 'Design API',
+    hex_id: 'A-1',
+    project_id: 'proj-a',
+    project_name: 'Helios Platform',
+    is_milestone: false,
+    early_start: '2026-03-02',
+    early_finish: '2026-03-13',
+    is_critical: true,
+  },
+  pushed_to: '2026-03-16',
+  re_slip_count: 0,
+};
+
+test.describe('Program schedule — cross-project slips', () => {
+  const list = (results: unknown[]) =>
+    JSON.stringify({ count: results.length, next: null, previous: null, results });
+
+  test('golden path: badge, acknowledge, gone', async ({ page }) => {
+    await setup(page, { status: 200, body: FIXTURE_SCHEDULE });
+    let acknowledged = false;
+    await page.route('**/api/v1/slip-conflicts/**', (r) => {
+      if (r.request().method() === 'POST') {
+        acknowledged = true;
+        return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+      }
+      return r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: list(acknowledged ? [] : [SLIP]),
+      });
+    });
+    // Admin on the threatened project, which is what may acknowledge.
+    await page.route('**/api/v1/projects/proj-b/members/?*', (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([{ id: 'm1', role: 300, role_label: 'Project Manager' }]),
+      }),
+    );
+    await page.goto(`/programs/${PROGRAM_ID}/schedule`);
+
+    await page.getByRole('button', { name: '1 cross-project slip' }).click();
+    const panel = page.getByRole('dialog', { name: 'Cross-project slips' });
+    await expect(panel).toContainText('Pushed by “Design API” in Helios Platform.');
+    await panel.getByRole('button', { name: 'Acknowledge slip of Integrate API' }).click();
+
+    await expect(panel).toBeHidden();
+    await expect(page.getByRole('button', { name: '1 cross-project slip' })).toBeHidden();
+  });
+
+  test('error state: a failed read offers Retry instead of an all-clear', async ({ page }) => {
+    await setup(page, { status: 200, body: FIXTURE_SCHEDULE });
+    await page.route('**/api/v1/slip-conflicts/**', (r) =>
+      r.fulfill({ status: 500, contentType: 'application/json', body: '{}' }),
+    );
+    await page.goto(`/programs/${PROGRAM_ID}/schedule`);
+
+    await expect(page.getByText('Couldn’t check for cross-project slips.')).toBeVisible({
+      timeout: 20_000,
+    });
   });
 });

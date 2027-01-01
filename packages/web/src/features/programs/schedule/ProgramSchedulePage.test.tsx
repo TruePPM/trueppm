@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ProgramSchedulePage } from './ProgramSchedulePage';
 import { takeProgramScheduleView } from './drillDownReturn';
 import { transformProgramSchedule } from './transformProgramSchedule';
+import type { PendingEdge } from '@/hooks/useCrossProjectReview';
 import { HEADER_HEIGHT, ROW_HEIGHT } from '@/features/schedule/scheduleConstants';
 import { GanttEngineStub } from '@/features/schedule/engine';
 import { stubCoarsePointer, restoreCoarsePointer } from '@/test/coarsePointer';
@@ -25,6 +26,26 @@ vi.mock('@/hooks/useProgram', () => ({ useProgram: () => useProgram() }));
 
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({ user: { display_name: 'Sarah PM' } }),
+}));
+
+// The review banner and slip badge own their queries (and their own tests); here
+// only what the page hands them matters.
+const usePendingEdges = vi.fn<(ids: string[]) => PendingEdge[]>();
+vi.mock('@/hooks/useCrossProjectReview', () => ({
+  usePendingEdges: (ids: string[]) => usePendingEdges(ids),
+}));
+vi.mock('@/hooks/useCurrentUserRole', () => ({
+  useCurrentUserRole: () => ({ role: 200, isLoading: false }),
+}));
+vi.mock('@/features/schedule/PendingCrossProjectReview', () => ({
+  PendingCrossProjectReview: (p: { projectId: string; projectName: string }) => (
+    <div data-testid="pending-review">{`${p.projectId}:${p.projectName}`}</div>
+  ),
+}));
+vi.mock('@/features/slipConflicts/SlipConflictBadge', () => ({
+  SlipConflictBadge: (p: { scope: { program: string } }) => (
+    <div data-testid="slip-badge">{p.scope.program}</div>
+  ),
 }));
 
 const useBreakpoint = vi.fn(() => 'lg');
@@ -248,8 +269,12 @@ function renderPage(initialPath = '/programs/prog-1/schedule') {
   );
 }
 
+// One array for every render, as the real hook's memoized result is.
+const NO_EDGES: PendingEdge[] = [];
+
 describe('ProgramSchedulePage', () => {
   beforeEach(() => {
+    usePendingEdges.mockReset().mockReturnValue(NO_EDGES);
     activeEngine = null;
     // Every MemoryRouter starts on the same history key.
     takeProgramScheduleView('default');
@@ -691,6 +716,32 @@ describe('ProgramSchedulePage', () => {
     useProgramSchedule.mockReturnValue(queryResult({ data: WITH_EXTERNAL }));
     renderPage();
     expect(screen.getByText('Limited-view task')).toBeInTheDocument();
+  });
+
+  it('shows the slip badge, a review per open project, and the proposed-link key', () => {
+    const edges: PendingEdge[] = [
+      { id: 'd1', predecessor: 't-a1', successor: 't-ext', depType: 'FS', lag: 0 },
+    ];
+    usePendingEdges.mockReturnValue(edges);
+    useProgramSchedule.mockReturnValue(
+      queryResult({
+        data: {
+          ...WITH_EXTERNAL,
+          projects: [
+            WITH_EXTERNAL.projects[0],
+            { ...WITH_EXTERNAL.projects[1], accessible: false },
+          ],
+        },
+      }),
+    );
+    renderPage();
+
+    expect(usePendingEdges).toHaveBeenLastCalledWith(['proj-a']);
+    expect(screen.getByTestId('slip-badge')).toHaveTextContent('prog-1');
+    expect(screen.getAllByTestId('pending-review').map((n) => n.textContent)).toEqual([
+      'proj-a:Helios Platform',
+    ]);
+    expect(screen.getByText('Awaiting acceptance')).toBeInTheDocument();
   });
 
   // ----- Live-sync wiring ----------------------------------------------------

@@ -97,6 +97,22 @@ Use the zoom stepper to move between day, week, month, and quarter scales, or **
 
 Because an accepted cross-project dependency now recomputes across the boundary on every member project — not just in this view — an upstream slip can push a downstream task in an **active sprint** past its sprint boundary, measured in working time: a milestone shown at the start of the Monday after a sprint that ends on Friday sits at the end of that Friday, so it has not crossed the boundary. When a task does cross it, the program records a **cross-project slip conflict** for the downstream team. The schedule stays honest: the firewall never moves the sprint, its membership, or its commitment math — it only surfaces the conflict so the team can decide how to handle it (move the task out, extend the sprint, or accept the risk) and acknowledge it. Only the threatened team's Scrum Master / Product Owner (or an Admin) can acknowledge. See the [API reference](/api/reference/tasks/#cross-project-slip-conflicts).
 
+:::note[Ships in 0.5]
+The slip badge and the acknowledge panel ship in 0.5. In the current release, conflicts are read and acknowledged through the API.
+:::
+
+While a conflict is open, a **cross-project slip** badge will show in three places: the header of the running sprint on the **Sprints** page, the same sprint on the **Board**, and the program schedule, which counts the conflicts in the projects you belong to. Select it to see each threatened task, the new finish date against the sprint's end, and the upstream task that pushed it.
+
+**Acknowledge** records that the team has seen the slip. It moves no task, date or sprint, and the entry leaves the list. If the task later slips further, the badge will return and say so. Members who cannot acknowledge will see the same list without the button.
+
+## Proposed links
+
+:::note[Ships in 0.5]
+Reviewing proposed links from the program schedule ships in 0.5. In the current release, accept or decline them on the affected project's schedule.
+:::
+
+A cross-project link that is [waiting for acceptance](/features/schedule/editing/#creating-a-dependency) does not move any date. The program schedule will draw it as a **dotted** line, and will show a review banner for each downstream project that has one waiting. **Review** opens the same accept and decline panel as that project's schedule, with the same permission: Resource Manager or higher on the downstream project.
+
 ## Export or print
 
 :::note[Ships in 0.5]
@@ -108,12 +124,3 @@ Choose **Export / Print** in the header, or press <kbd>⌘</kbd>/<kbd>Ctrl</kbd>
 Unlike a project export, the program export starts with **Non-critical tasks** on. The program schedule carries no data date, so the sheet will mark today and print when it was generated.
 
 The export is built from the schedule already on screen, so it shows you nothing the page does not. A [limited-view task](#limited-view-tasks) prints its title, dates and dependencies, and is marked critical when it is on the program critical path (the `CP` chip, the red frame and a row in the critical-path register). Its float, progress, status and owner are never printed. The program sheet will not print progress, owners, a forecast or overdue marks, because the program schedule does not carry them. It is not offered on a phone.
-
-## Not included yet
-
-A couple of related surfaces are planned for a later release and are not part of this view:
-
-- **Accepting a proposed cross-project dependency** from the program schedule. For now, accept pending links on the affected project.
-- **Surfacing slip conflicts inside this view** — slip conflicts are detected and acknowledgeable through the API today; drawing them on the program timeline (and a sprint-header badge) is planned for a later release.
-
-See [Creating a dependency](/features/schedule/editing/#creating-a-dependency) for how the underlying links are created, and "accept pending links on the affected project" above for how a downstream team accepts one.

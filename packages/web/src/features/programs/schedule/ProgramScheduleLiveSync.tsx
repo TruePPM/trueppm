@@ -141,6 +141,8 @@ interface MemberProjectScheduleChannelProps {
   onRefused: (projectId: string) => void;
   /** Report a schedule-affecting event; the parent's shared debounce coalesces them. */
   onScheduleAffecting: () => void;
+  /** Report an event that changes only the slip-conflict or pending-link lists. */
+  onSideListEvent: (eventType: string) => void;
 }
 
 /** One socket to a single member project's channel; invalidates the program schedule. */
@@ -149,6 +151,7 @@ function MemberProjectScheduleChannel({
   isRefused,
   onRefused,
   onScheduleAffecting,
+  onSideListEvent,
 }: MemberProjectScheduleChannelProps) {
   const accessToken = useAuthStore((s) => s.accessToken);
   const mountedRef = useRef(true);
@@ -174,6 +177,7 @@ function MemberProjectScheduleChannel({
         if (isScheduleAffectingFrame(envelope)) {
           onScheduleAffecting();
         }
+        if (envelope.event_type) onSideListEvent(envelope.event_type);
       } catch {
         // Ignore malformed frames.
       }
@@ -263,7 +267,7 @@ function MemberProjectScheduleChannel({
         ws.close();
       }
     };
-  }, [projectId, accessToken, isRefused, onRefused, onScheduleAffecting]);
+  }, [projectId, accessToken, isRefused, onRefused, onScheduleAffecting, onSideListEvent]);
 
   return null;
 }
@@ -313,6 +317,18 @@ export function ProgramScheduleLiveSync({ programId, projectIds }: ProgramSchedu
   // here, above the per-project channels, so it survives both a channel's effect
   // re-run and a channel remount when the lane list changes (#4375).
   const refusedRef = useRef<Set<string>>(new Set());
+  // The slip badge and the pending-link banners have their own queries (D2/D4).
+  const onSideListEvent = useCallback(
+    (eventType: string) => {
+      if (eventType.startsWith('slip_conflict')) {
+        void queryClient.invalidateQueries({ queryKey: ['slip-conflicts'] });
+      } else if (eventType.startsWith('dependenc')) {
+        void queryClient.invalidateQueries({ queryKey: ['pending-incoming-deps'] });
+      }
+    },
+    [queryClient],
+  );
+
   const isRefused = useCallback((projectId: string) => refusedRef.current.has(projectId), []);
   const onRefused = useCallback(
     (projectId: string) => {
@@ -332,6 +348,7 @@ export function ProgramScheduleLiveSync({ programId, projectIds }: ProgramSchedu
           isRefused={isRefused}
           onRefused={onRefused}
           onScheduleAffecting={onScheduleAffecting}
+          onSideListEvent={onSideListEvent}
         />
       ))}
     </>

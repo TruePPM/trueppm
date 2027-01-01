@@ -4869,8 +4869,12 @@ function arrowPen(
  */
 const CROSS_PROJECT_DASH = [6, 4];
 
+/** Dots, distinct from the cross-project dash: proposed, not yet binding (ADR-0120 D2). */
+const PENDING_LINK_DASH = [2, 3];
+
 /** Dash pattern for a link, or undefined for a solid within-project edge. */
 function linkDash(link: TaskLink): number[] | undefined {
+  if (link.pending) return PENDING_LINK_DASH;
   return link.crossProject ? CROSS_PROJECT_DASH : undefined;
 }
 

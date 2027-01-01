@@ -1,3 +1,4 @@
+import type { PendingEdge } from '@/hooks/useCrossProjectReview';
 import type { Task, TaskLink } from '@/types';
 import type {
   ProgramSchedule,
@@ -151,7 +152,10 @@ export interface ProgramScheduleEngineData {
  * Tasks are emitted lane-by-lane in payload order (lanes are pre-sorted by
  * `start_date`, `name` server-side); each lane summary precedes its own tasks.
  */
-export function transformProgramSchedule(schedule: ProgramSchedule): ProgramScheduleEngineData {
+export function transformProgramSchedule(
+  schedule: ProgramSchedule,
+  pendingEdges: PendingEdge[] = [],
+): ProgramScheduleEngineData {
   const tasksByProject = new Map<string, ProgramScheduleTask[]>();
   for (const task of schedule.tasks) {
     const bucket = tasksByProject.get(task.project_id);
@@ -185,6 +189,23 @@ export function transformProgramSchedule(schedule: ProgramSchedule): ProgramSche
     isCritical: criticalIds.has(link.predecessor_id) && criticalIds.has(link.successor_id),
     crossProject: link.is_cross_project,
   }));
+
+  // Proposed edges are inert, so the merged schedule omits them; draw those whose
+  // two ends are on the chart (ADR-0120 D2/D6).
+  const onChart = new Set(schedule.tasks.map((t) => t.id));
+  for (const edge of pendingEdges) {
+    if (!onChart.has(edge.predecessor) || !onChart.has(edge.successor)) continue;
+    links.push({
+      id: `pending-${edge.id}`,
+      sourceId: edge.predecessor,
+      targetId: edge.successor,
+      type: edge.depType,
+      lag: edge.lag,
+      isCritical: false,
+      crossProject: true,
+      pending: true,
+    });
+  }
 
   return { tasks, links };
 }

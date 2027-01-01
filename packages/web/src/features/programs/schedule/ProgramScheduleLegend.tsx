@@ -42,9 +42,14 @@ function LegendItem({ swatch, label }: LegendItemProps) {
 export interface ProgramScheduleLegendProps {
   /** Show the limited-view (external) item only when redacted tasks are present. */
   hasExternalTasks: boolean;
+  /** Show the dotted item only when a proposed link is on the chart. */
+  hasPendingLinks?: boolean;
 }
 
-export function ProgramScheduleLegend({ hasExternalTasks }: ProgramScheduleLegendProps) {
+export function ProgramScheduleLegend({
+  hasExternalTasks,
+  hasPendingLinks = false,
+}: ProgramScheduleLegendProps) {
   return (
     <div
       className="flex flex-wrap items-center gap-x-4 gap-y-1"
@@ -95,6 +100,31 @@ export function ProgramScheduleLegend({ hasExternalTasks }: ProgramScheduleLegen
           label="Within-project link"
         />
       </div>
+      {hasPendingLinks && (
+        <div role="listitem">
+          <LegendItem
+            swatch={
+              <svg
+                viewBox="0 0 24 8"
+                className="h-2 w-6 text-neutral-text-primary"
+                fill="none"
+                aria-hidden="true"
+              >
+                <line
+                  x1="0"
+                  y1="4"
+                  x2="24"
+                  y2="4"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeDasharray="2 3"
+                />
+              </svg>
+            }
+            label="Awaiting acceptance"
+          />
+        </div>
+      )}
       {hasExternalTasks && (
         <div role="listitem">
           <LegendItem

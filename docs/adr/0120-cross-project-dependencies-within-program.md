@@ -8,6 +8,19 @@ coalescing, per-project write-back + broadcast fan-out) and the D4 sprint-bounda
 firewall (`CrossProjectSlipConflict`, acknowledge endpoint, ADR-0106 integration)
 landed in the final slice. D6 (the program schedule web view) is #1118.
 
+> **Implementation status (2027-01-01, sunset-check #3373): the D4 surface is kept and mounted.**
+> The read and acknowledge API had no web reader while the program pass kept writing
+> conflicts. Removing only the read side would leave a writer with no reader, and removing
+> the feature would destroy operators' conflict rows and two frozen WebSocket events. From
+> 0.5 the sprint header (Sprints and Board) and the program schedule show open conflicts
+> with an acknowledge action. The acknowledge gate is the one the server enforces (Admin+
+> or the Scrum Master / Product Owner facet), which is narrower than D4's "SM/PO facet or
+> `SCHEDULER+`". No persona panel ran: this was a code-and-reversibility check only. Revisit if no downstream
+> team acknowledges a conflict during the beta.
+>
+> D6 pending edges: the program schedule draws them dotted and offers the accept/reject
+> review per downstream project, reading `?pending_for_project=` for each.
+
 **Tracking:** [#1150](https://gitlab.com/trueppm/trueppm/-/issues/1150) — cross-project dependencies within a program (program-scoped CPM pass). Demo on-ramp: [#1151](https://gitlab.com/trueppm/trueppm/-/issues/1151) (the "1.0 GA Launch" sample program, `docs/specs/ga-launch-sample-program.spec.md`).
 
 ## Context
