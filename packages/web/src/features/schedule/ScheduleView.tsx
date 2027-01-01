@@ -149,7 +149,7 @@ import {
 } from './buildMode/insertTarget';
 import { MilestonePulseOverlay } from './MilestonePulseOverlay';
 import { ScheduleLegend } from './ScheduleLegend';
-import { hasBaselineSlipMarks } from './engine/GanttRenderer';
+import { baselineMarkItems, useBaselineMarks } from './useBaselineMarks';
 import { useScheduleKeyboard } from './useScheduleKeyboard';
 import { claimActUndo, claimHelpShortcut, isUndoShortcutClaimed } from '@/hooks/useGlobalShortcut';
 import { inferNearestSummaryParent } from './inferMilestoneParent';
@@ -1544,6 +1544,8 @@ export function ScheduleView() {
     setSprintBandsVisible,
     setBaselineBarsVisible,
     setShowAllAtAnyDensity,
+    setBaselineMoveThreshold,
+    setAllBaselineBars,
   } = useScheduleChartPrefs();
 
   // Ghost bars need a baseline to draw (#3821, #5609). The menu item follows
@@ -1551,9 +1553,9 @@ export function ScheduleView() {
   const {
     hasBaseline,
     activeBaselineDates,
-    baselineDrawable,
+    drawnBaselineId,
     drawnBaselineName,
-    baselineLabel,
+    baselineLabel: baselineName,
     drawnBaselineChip,
   } = useDrawnBaselineOverlay(projectId, chartPrefs.baselineBarsVisible, setBaselineBarsVisible);
 
@@ -2050,12 +2052,31 @@ export function ScheduleView() {
   // Shell v2 Schedule (#4796): a different toolbar, a persistent legend and no
   // docked forecast strip. Off, v1's Schedule is untouched.
   const [legendV2Placement, setLegendV2Placement] = useState<'bar' | 'timeline-header'>('bar');
+  const [engine, setEngine] = useState<GanttEngine | null>(null);
+  // Reads `visibleTasks`, the rows the engine gets: a folded or filtered row draws nothing.
+  const {
+    drawable: baselineBarsDrawn,
+    label: baselineLabel,
+    note: baselineNote,
+    entry: baselineEntry,
+    slipShown: baselineSlipShown,
+  } = useBaselineMarks({
+    enabled: shellV2,
+    engine,
+    projectId: projectIdUndef,
+    baselineId: drawnBaselineId,
+    baselineLabel: baselineName,
+    dates: activeBaselineDates,
+    tasks: visibleTasks,
+    threshold: chartPrefs.baselineMoveThreshold,
+    showAll: chartPrefs.allBaselineBars,
+  });
   const chartOptions = useMemo(
     () => ({
       taskNamePlacement: activeNamePlacement,
       showProgressPills: chartPrefs.progressPillsVisible,
       showSprintBands: chartPrefs.sprintBandsVisible,
-      showBaselineBars: chartPrefs.baselineBarsVisible && baselineDrawable,
+      showBaselineBars: baselineBarsDrawn,
       criticalAtRest: shellV2
         ? { nearCriticalDays: projectDetail?.effective_near_critical_threshold_days ?? null }
         : null,
@@ -2068,19 +2089,8 @@ export function ScheduleView() {
       activeNamePlacement,
       chartPrefs.progressPillsVisible,
       chartPrefs.sprintBandsVisible,
-      chartPrefs.baselineBarsVisible,
-      baselineDrawable,
+      baselineBarsDrawn,
     ],
-  );
-
-  // A summary row or milestone is drawing a baseline slip mark (#5065): the
-  // legend names "Baseline slip" only while one is on screen (rule 460) — so it reads
-  // visibleTasks (filtered/collapsed rows draw nothing), the array the engine gets.
-  const baselineSlipShown = useMemo(
-    () =>
-      chartOptions.showBaselineBars === true &&
-      hasBaselineSlipMarks(visibleTasks, activeBaselineDates),
-    [chartOptions.showBaselineBars, visibleTasks, activeBaselineDates],
   );
 
   // Tracks tasks created but not yet scheduled (null dates filtered from Gantt).
@@ -2101,7 +2111,6 @@ export function ScheduleView() {
   }, [rawTasks, pendingTaskIds.size]);
 
   const taskListScrollRef = useRef<HTMLDivElement>(null);
-  const [engine, setEngine] = useState<GanttEngine | null>(null);
 
   // #2997: the pointer class changed the row pitch. React has already
   // re-rendered the outline, the overlay and the scroll spacer from the same
@@ -5438,6 +5447,14 @@ export function ScheduleView() {
               ? [{ label: 'Capture baseline', onSelect: () => setCaptureBaselineConfirmOpen(true) }]
               : []),
             { label: 'Baselines…', onSelect: () => setBaselineManagerOpen(true) },
+            ...baselineMarkItems({
+              shown: chartOptions.showBaselineBars,
+              phone: isMobile,
+              threshold: chartPrefs.baselineMoveThreshold,
+              showAll: chartPrefs.allBaselineBars,
+              onThreshold: setBaselineMoveThreshold,
+              onShowAll: setAllBaselineBars,
+            }),
           ]
         : [],
     },
@@ -5543,7 +5560,7 @@ export function ScheduleView() {
           createPending={createTaskMut.isPending}
           onToday={isMobile ? () => setMobileTodaySignal((n) => n + 1) : handleScrollToToday}
           baselineAvailable={hasBaseline}
-          baselineLabel={baselineLabel}
+          baselineLabel={baselineEntry}
           baselineShown={chartPrefs.baselineBarsVisible}
           baselineBarsDrawn={chartOptions.showBaselineBars === true}
           onToggleBaseline={() => setBaselineBarsVisible(!chartPrefs.baselineBarsVisible)}
@@ -5612,6 +5629,7 @@ export function ScheduleView() {
               placement={placement}
               baselineShown={chartOptions.showBaselineBars === true}
               baselineLabel={baselineLabel}
+              baselineNote={baselineNote}
               baselineSlipShown={baselineSlipShown}
               sprintWindowWord={sprintWindowsDrawn ? itl.singular : null}
               density={density}
@@ -5917,6 +5935,7 @@ export function ScheduleView() {
         sprintWindowWord={sprintWindowsDrawn ? itl.singular : null}
         baselineSlipShown={baselineSlipShown}
         baselineLabel={baselineLabel}
+        baselineNote={baselineNote}
         drawnBaselineChip={drawnBaselineChip}
         handleEngineReady={handleEngineReady}
         mcResult={mcResult}
@@ -8013,6 +8032,7 @@ interface ScheduleMainAreaProps {
   chartOptions: ComponentProps<typeof CanvasScheduleTimeline>['chartOptions'];
   baselineSlipShown: boolean;
   baselineLabel: string | undefined;
+  baselineNote?: string;
   /** Names a drawn non-active baseline; empty otherwise (ADR-1756 U2). */
   drawnBaselineChip: ReactNode;
   handleEngineReady: (eng: GanttEngine) => void;
@@ -8680,6 +8700,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
                 placement="timeline-header"
                 baselineShown={props.chartOptions?.showBaselineBars === true}
                 baselineLabel={props.baselineLabel}
+                baselineNote={props.baselineNote}
                 baselineSlipShown={props.baselineSlipShown}
                 sprintWindowWord={props.sprintWindowWord}
                 density={props.density}

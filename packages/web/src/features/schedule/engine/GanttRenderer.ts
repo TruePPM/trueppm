@@ -2444,6 +2444,8 @@ export function drawTaskBarLabel(
   scales: GanttScaleData,
   scrollLeft: number,
   viewportWidth: number,
+  /** Width already taken at the end of the bar by the slip label. */
+  lead = 0,
 ): void {
   if (!task.start || !task.finish) return;
   if (!task.plannedStart && !task.sprintId) return;
@@ -2463,7 +2465,7 @@ export function drawTaskBarLabel(
   const nameY = barTop + BAR_HEIGHT / 2;
   const nameWidth = measureTextWidth(ctx, task.name);
   // Shift the label right past the external-link dot when one is drawn (issue 767).
-  const rightOfBar = barRight + (hasLinkStatusDot(task, scales) ? LINK_DOT_LABEL_OFFSET : 4);
+  const rightOfBar = barRight + (hasLinkStatusDot(task, scales) ? LINK_DOT_LABEL_OFFSET : 4) + lead;
   const nameRight = rightOfBar + nameWidth;
 
   // Paint a measured run unless it would overdraw higher-priority geometry (#2434).
@@ -2614,9 +2616,8 @@ export function drawBaselineGhostBar(
 
 /**
  * Baseline marks for summary rows and milestones draw only where the row moved at
- * least this many calendar days (ADR-1485 "halo where changed", #5065). 1 matches
- * the variance read's default `min_days=1`; a 1/3/5 d user setting is not wired
- * yet, so every viewer sees the 1-day reading.
+ * least this many calendar days (ADR-1485 "halo where changed", #5065), on a host that
+ * supplies no {@link BaselineMoves}. 1 matches the variance read's default `min_days=1`.
  */
 export const BASELINE_MARK_MIN_DAYS = 1;
 
@@ -2659,6 +2660,37 @@ export function baselineMarkDrawable(
   return baselineSlipDays(task, baseline, minDays) !== null;
 }
 
+/**
+ * How far tasks moved from the drawn baseline, as the server measured it: signed working
+ * days, positive later, listing only the tasks that moved far enough to mark.
+ */
+export interface BaselineMoves {
+  byTask: ReadonlyMap<string, { start: number | null; finish: number | null }>;
+  /** Outline the tasks that did not move as well. */
+  all: boolean;
+}
+
+/**
+ * The days this row's slip mark prints, or null for no mark. `moves` decides where a host
+ * supplies it, for every kind of row; without it only summaries and milestones are marked,
+ * in calendar days read off the two dates. An uncommitted milestone draws no diamond, so
+ * it has nothing to mark.
+ */
+export function baselineMarkDays(
+  task: Pick<
+    Task,
+    'id' | 'start' | 'finish' | 'isSummary' | 'isMilestone' | 'plannedStart' | 'sprintId'
+  >,
+  baseline: BaselineDates | undefined,
+  moves: BaselineMoves | null,
+): number | null {
+  if (!moves) return baselineMarkDrawable(task, baseline) ? baselineSlipDays(task, baseline) : null;
+  if (!baseline || !task.start || !task.finish) return null;
+  if (task.isMilestone && !task.plannedStart && !task.sprintId) return null;
+  const days = moves.byTask.get(task.id)?.finish ?? 0;
+  return days === 0 ? null : days;
+}
+
 /** "+5d" / "−3d" (a true minus sign, so the sign survives a monospace face). */
 export function formatSlipLabel(days: number): string {
   return `${days > 0 ? '+' : '\u2212'}${Math.abs(days)}d`;
@@ -2681,9 +2713,8 @@ export function drawBaselineSummarySlip(
   rowIndex: number,
   scales: GanttScaleData,
   scrollLeft: number,
-  minDays: number = BASELINE_MARK_MIN_DAYS,
+  days: number | null = baselineSlipDays(task, baseline),
 ): void {
-  const days = baselineSlipDays(task, baseline, minDays);
   if (days === null || !task.finish) return;
   const baseX = dateToRight(baseline.finish, scales) - scrollLeft;
   const liveX = dateToRight(task.finish, scales) - scrollLeft;
@@ -2723,9 +2754,9 @@ export function drawBaselineMilestoneGhost(
   rowIndex: number,
   scales: GanttScaleData,
   scrollLeft: number,
-  minDays: number = BASELINE_MARK_MIN_DAYS,
+  days: number | null = baselineMarkDays(task, baseline, null),
 ): void {
-  if (!task.start || !baselineMarkDrawable(task, baseline, minDays)) return;
+  if (!task.start || days === null) return;
   // BaselineDates carries no baseline-side flag, so the baseline diamond reuses the
   // live milestone's milestoneAtDayEnd.
   const baseX = milestoneX(baseline.start, task.milestoneAtDayEnd, scales) - scrollLeft;
@@ -2747,9 +2778,91 @@ export function drawBaselineMilestoneGhost(
   ctx.restore();
 }
 
+/** Gap between a bar's end, its slip label and whatever follows. */
+const SLIP_LABEL_GAP = 4;
+
 /**
- * Whether any summary row or milestone has a baseline mark to draw. The legend's
- * "Baseline slip" row is gated on this (rule 460: name a mark only while drawn).
+ * Slip whisker of a task finishing later than its baseline: a line along the top edge of
+ * the baseline outline, from the baseline finish to the live finish, ticked at the
+ * baseline end. The top edge, because the actual-date bar owns the strip under the bar.
+ * An early finish gets no whisker; its label says it. Call AFTER the live bar.
+ * Callers must translate(0, -scrollTop) first.
+ */
+export function drawBaselineTaskWhisker(
+  ctx: CanvasRenderingContext2D,
+  task: Task,
+  baseline: BaselineDates,
+  rowIndex: number,
+  scales: GanttScaleData,
+  scrollLeft: number,
+  days: number,
+): void {
+  if (days <= 0 || !task.finish) return;
+  const baseX = dateToRight(baseline.finish, scales) - scrollLeft;
+  const liveX = dateToRight(task.finish, scales) - scrollLeft;
+  if (liveX <= baseX) return;
+  const y = baselineGhostRect(baseline, rowIndex, scales).top + 0.5;
+  ctx.save();
+  ctx.strokeStyle = _palette.ghostBorder;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(baseX, y);
+  ctx.lineTo(liveX, y);
+  ctx.moveTo(baseX, y - 2);
+  ctx.lineTo(baseX, y + 5);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * A task's signed slip label at the end of its bar: "+4d", or "−2d early". Plain ink both
+ * ways: the sign and the word carry the direction, never a color (WCAG 1.4.1), and an
+ * early finish is not a status.
+ *
+ * Returns the width the label took, so the task name can start after it; 0 when it was
+ * left out because an arrow or another label holds the spot (rule 459).
+ */
+export function drawBaselineTaskSlipLabel(
+  ctx: CanvasRenderingContext2D,
+  task: Task,
+  rowIndex: number,
+  scales: GanttScaleData,
+  scrollLeft: number,
+  days: number,
+): number {
+  if (!task.finish) return 0;
+  const x =
+    dateToRight(task.finish, scales) -
+    scrollLeft +
+    (hasLinkStatusDot(task, scales) ? LINK_DOT_LABEL_OFFSET : SLIP_LABEL_GAP);
+  const y = rowIndex * ROW_HEIGHT + CHART_HEADER_HEIGHT + BAR_TOP_OFFSET + BAR_HEIGHT / 2;
+  const label = days < 0 ? `${formatSlipLabel(days)} early` : formatSlipLabel(days);
+  ctx.save();
+  ctx.font = canvasFont();
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  const width = measureTextWidth(ctx, label);
+  const fits = labelFits(
+    {
+      left: x,
+      right: x + width,
+      top: y - LABEL_RUN_HALF_HEIGHT,
+      bottom: y + LABEL_RUN_HALF_HEIGHT,
+    },
+    rowIndex,
+  );
+  if (fits) {
+    strokeLabelHalo(ctx, label, x, y);
+    ctx.fillStyle = _palette.textSecondary;
+    ctx.fillText(label, x, y);
+  }
+  ctx.restore();
+  return fits ? width + SLIP_LABEL_GAP : 0;
+}
+
+/**
+ * Whether any listed row has a slip mark to draw. The legend's "Baseline slip" row is
+ * gated on this (rule 460: name a mark only while drawn).
  */
 export function hasBaselineSlipMarks(
   tasks: readonly Pick<
@@ -2757,10 +2870,10 @@ export function hasBaselineSlipMarks(
     'id' | 'start' | 'finish' | 'isSummary' | 'isMilestone' | 'plannedStart' | 'sprintId'
   >[],
   dates: ReadonlyMap<string, BaselineDates> | null,
-  minDays: number = BASELINE_MARK_MIN_DAYS,
+  moves: BaselineMoves | null = null,
 ): boolean {
   if (!dates) return false;
-  return tasks.some((t) => baselineMarkDrawable(t, dates.get(t.id), minDays));
+  return tasks.some((t) => baselineMarkDays(t, dates.get(t.id), moves) !== null);
 }
 
 /**

@@ -298,6 +298,7 @@ export interface ApiBaselineVarianceRow {
   task_name: string;
   baseline_finish: string | null;
   current_finish: string | null;
+  start_delta_working_days?: number | null;
   finish_delta_working_days: number | null;
   cause: string | null;
 }

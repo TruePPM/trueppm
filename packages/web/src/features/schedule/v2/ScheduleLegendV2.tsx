@@ -87,7 +87,9 @@ export interface ScheduleLegendV2Props {
   baselineShown: boolean;
   /** Names a drawn non-active baseline (ADR-1756 U2). */
   baselineLabel?: string;
-  /** A summary row or milestone is drawing a slip mark (#5065). */
+  /** Said in place of the Baseline entry while no listed task has an outline. */
+  baselineNote?: string;
+  /** A whisker, a signed label or a hollow diamond is on the chart. */
   baselineSlipShown?: boolean;
   /** The project's word for a sprint ("Sprint"), while its windows are painted behind the bars. */
   sprintWindowWord?: string | null;
@@ -154,6 +156,7 @@ export function ScheduleLegendV2({
   placement,
   baselineShown,
   baselineLabel,
+  baselineNote,
   baselineSlipShown = false,
   sprintWindowWord,
   density,
@@ -161,7 +164,7 @@ export function ScheduleLegendV2({
 }: ScheduleLegendV2Props) {
   const entries = LEGEND_ENTRIES.filter(
     (e) =>
-      (e.key !== 'baseline' || baselineShown) &&
+      (e.key !== 'baseline' || (baselineShown && !baselineNote)) &&
       (e.key !== 'baseline-slip' || (baselineShown && baselineSlipShown)),
   );
   return (
@@ -184,7 +187,7 @@ export function ScheduleLegendV2({
             style={swatchStyle(e)}
           />
           {e.key === 'baseline' && baselineLabel ? (
-            <span className="max-w-64 truncate" title={baselineLabel}>
+            <span className="max-w-80 truncate" title={baselineLabel}>
               {baselineLabel}
             </span>
           ) : (
@@ -192,6 +195,11 @@ export function ScheduleLegendV2({
           )}
         </li>
       ))}
+      {baselineShown && baselineNote && (
+        <li data-legend="baseline-none" className="shrink-0">
+          {baselineNote}
+        </li>
+      )}
       {sprintWindowWord && (
         <li data-legend="sprint-window" className="flex shrink-0 items-center gap-1.5">
           <span aria-hidden="true" data-swatch className="inline-block w-5">

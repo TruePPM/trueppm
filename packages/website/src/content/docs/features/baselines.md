@@ -332,18 +332,38 @@ spanning each task's baseline start and finish, sitting just behind the live bar
 task has slipped or been pulled in, the outline is left showing on the side where the bar
 moved away from the plan, so you can see which work moved across the whole schedule at once.
 
-- Turn it on or off from **Display → Chart → Baseline bars**. The row appears only when there
-  is a baseline to draw, and the choice is remembered in your browser.
-- The legend names it as **Baseline (planned)** while it is drawn.
+- Turn it on or off with **Baseline** in the toolbar (in **More** when the window is narrow), or
+  with **Display → Chart → Baseline bars** in the previous layout. The control appears only when
+  there is a baseline to draw, and the choice is remembered in your browser.
+- The legend names it while it is drawn.
 - One baseline is drawn at a time: the active one, unless you choose another (below).
-- Phases (summary rows) and milestones are marked only where they moved by a day or more (calendar days). A
+- Phases (summary rows) and milestones are marked only where they moved by a day or more. A
   phase gets a thin whisker from its baseline finish to its current finish and a signed label
   such as `+5d` (later than planned) or `−3d` (earlier). It is not outlined, so on-plan phases
   stay clean. A milestone gets a hollow diamond at its baseline date, joined by a whisker to
   the filled current diamond. The legend adds **Baseline slip** while at least one is drawn.
 - A task added after the baseline was captured has no outline.
-- The signed labels on phases and milestones count **calendar** days. The comparison page
-  counts **working** days, so the two can differ across a weekend or holiday.
+- The signed labels count **working** days, the same numbers as the comparison page. In the
+  previous layout they count **calendar** days, so the two can differ across a weekend or holiday.
+
+### Marking only what moved
+
+The redesigned Schedule outlines a task only where it moved from the baseline, so the outlines
+that remain are the changes. In the previous layout every task in the baseline is outlined.
+
+- A task whose start or finish moved by one working day or more gets the outline. To ignore
+  small moves, choose **More → Mark moves of 3+ working days** or **5+ working days**.
+- A task that finishes later also gets a whisker from its baseline finish to its current finish
+  and a label such as `+4d`. One that finishes earlier gets only the label, `−2d early`. The
+  label is left out where a dependency arrow or another label needs the space.
+- **More → All baseline bars** outlines every task in the baseline, for a full review. Both
+  settings are remembered in your browser.
+- The legend says which moves are marked, for example **Moved 3+ days from baseline**. When no
+  listed task moved that far it says so, so a chart without outlines is not mistaken for a
+  baseline that failed to load.
+- If TruePPM cannot work out what moved, every task is outlined and the legend reads
+  **Baseline: could not check what moved**. On a plan with more than about 1,000 moves, the chart
+  marks the largest ones and the legend gives the number.
 
 ### Drawing a baseline that is not active
 

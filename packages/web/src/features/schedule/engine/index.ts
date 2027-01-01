@@ -30,6 +30,6 @@ export {
   dragDropStartIso,
   leftToDate,
 } from './GanttScaleData';
-export type { ChartRenderOptions, TaskNamePlacement } from './GanttRenderer';
+export type { BaselineMoves, ChartRenderOptions, TaskNamePlacement } from './GanttRenderer';
 export { GanttEngineStub } from './GanttEngineStub';
 export { GanttEngineImpl } from './GanttEngineImpl';

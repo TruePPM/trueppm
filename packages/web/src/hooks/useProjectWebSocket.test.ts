@@ -5339,6 +5339,22 @@ describe('useProjectWebSocket — Overview rollup invalidation (#2912)', () => {
     expectOverviewInvalidated(invalidateSpy);
   });
 
+  it('re-reads the baseline moves the chart marks, and only those, after a CPM recompute (#5134)', () => {
+    const moves = ['baselines', 'proj-1', 'b1', 'variance', 'moves', 1];
+    const others = [
+      ['baselines', 'proj-1', 'b1', 'variance', 5],
+      ['baselines', 'proj-1'],
+      ['baselines', 'proj-2', 'b1', 'variance', 'moves', 1],
+    ];
+    for (const key of [moves, ...others]) qc.setQueryData(key, {});
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+    dispatch('task_dates_updated', { tasks: [], truncated: false });
+
+    expect(qc.getQueryState(moves)?.isInvalidated).toBe(true);
+    for (const key of others) expect(qc.getQueryState(key)?.isInvalidated).toBe(false);
+  });
+
   it('refreshes the Overview rollups on a collaborator task_updated', () => {
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
     renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });

@@ -58,6 +58,9 @@ export interface V2ActionItem {
   shortcut?: string;
 }
 
+/** A row of an action section: an action, or a setting that belongs beside it. */
+export type V2SectionItem = V2ActionItem | Extract<V2MenuItem, { checked: boolean }>;
+
 /**
  * A titled group of those actions. `start` sections sit above Structure (the
  * authoring acts: Add milestone, Add phase); `end` sections follow Export (the
@@ -66,7 +69,7 @@ export interface V2ActionItem {
 export interface V2ActionSection {
   heading: string;
   position: 'start' | 'end';
-  items: V2ActionItem[];
+  items: V2SectionItem[];
 }
 
 /**
@@ -589,7 +592,7 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
       .filter((sec) => sec.position === position && sec.items.length > 0)
       .flatMap<V2MenuItem>((sec) => [
         { kind: 'heading', label: sec.heading },
-        ...sec.items.map<V2MenuItem>((x) => ({ kind: 'item', ...x })),
+        ...sec.items.map<V2MenuItem>((x) => ('kind' in x ? x : { kind: 'item', ...x })),
       ]);
 
   const overflowItems: V2MenuItem[] = [

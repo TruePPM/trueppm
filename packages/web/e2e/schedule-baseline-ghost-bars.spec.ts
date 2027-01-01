@@ -98,6 +98,9 @@ async function setup(
   page: Page,
   baselines: Array<typeof BASELINE>,
   opts: {
+    /** No task has moved. */
+    onPlan?: boolean;
+    varianceFails?: boolean;
     extraTasks?: typeof SUMMARY_MILESTONE_TASKS;
     slipped?: boolean;
     query?: string;
@@ -175,6 +178,40 @@ async function setup(
       }),
     }),
   );
+  // What moved is the server's answer (ADR-1485), filtered by `min_days`.
+  await page.route('**/api/v1/projects/*/baselines/*/variance/**', (route) => {
+    const minDays = Number(new URL(route.request().url()).searchParams.get('min_days') ?? 1);
+    const moved = [
+      { task_id: 'bg1', task_name: 'Foundation', days: 2 },
+      ...(opts.extraTasks && opts.slipped !== false
+        ? [
+            { task_id: 'bg-sum', task_name: 'Phase One', days: 3 },
+            { task_id: 'bg-ms', task_name: 'Handover', days: 4 },
+          ]
+        : []),
+    ].filter((r) => r.days >= minDays && opts.onPlan !== true);
+    return opts.varianceFails
+      ? route.fulfill({
+          status: 429,
+          contentType: 'application/json',
+          body: JSON.stringify({ detail: 'Request was throttled.' }),
+        })
+      : route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            count: moved.length,
+            next: null,
+            previous: null,
+            min_days: minDays,
+            results: moved.map(({ days, ...r }) => ({
+              ...r,
+              start_delta_working_days: days,
+              finish_delta_working_days: days,
+            })),
+          }),
+        });
+  });
   await page.route('**/api/v1/projects/*/baselines/b0/', (route) =>
     route.fulfill({
       status: 200,
@@ -198,7 +235,7 @@ async function setup(
 }
 
 /** A shell v2 legend entry, by the mark it names. */
-const legendEntry = (page: Page, key: 'baseline' | 'baseline-slip') =>
+const legendEntry = (page: Page, key: 'baseline' | 'baseline-none' | 'baseline-slip') =>
   page.getByTestId('schedule-legend-v2').locator(`[data-legend="${key}"]`);
 
 /** The toolbar's Baseline toggle, which draws and hides the ghost bars. */
@@ -209,7 +246,7 @@ test.describe('Baseline ghost bars (#3821)', () => {
     page,
   }) => {
     await setup(page, [BASELINE]);
-    await expect(legendEntry(page, 'baseline')).toHaveText('Baseline');
+    await expect(legendEntry(page, 'baseline')).toHaveText('Moved from baseline');
 
     const toggle = baselineToggle(page);
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
@@ -265,12 +302,42 @@ test.describe('Baseline ghost bars (#3821)', () => {
     await expect(legendEntry(page, 'baseline-slip')).toHaveCount(0);
   });
 
-  test('on-plan summary and milestone draw no slip mark, so the legend omits it (#5065)', async ({
+  test('on plan: no mark is drawn and the legend says nothing moved (#5065, #5134)', async ({
     page,
   }) => {
-    await setup(page, [BASELINE], { extraTasks: SUMMARY_MILESTONE_TASKS, slipped: false });
-    await expect(legendEntry(page, 'baseline')).toBeVisible();
+    await setup(page, [BASELINE], { extraTasks: SUMMARY_MILESTONE_TASKS, onPlan: true });
+    await expect(legendEntry(page, 'baseline-none')).toHaveText(
+      'Nothing listed moved from baseline',
+    );
+    await expect(legendEntry(page, 'baseline')).toHaveCount(0);
     await expect(legendEntry(page, 'baseline-slip')).toHaveCount(0);
+  });
+
+  test('the threshold filters the marks, and All baseline bars outlines every task (#5134)', async ({
+    page,
+  }) => {
+    await setup(page, [BASELINE], { extraTasks: SUMMARY_MILESTONE_TASKS });
+    await expect(legendEntry(page, 'baseline')).toHaveText('Moved from baseline');
+
+    await openScheduleMore(page);
+    await page.getByRole('menuitemradio', { name: 'Mark moves of 5+ working days' }).click();
+    await page.keyboard.press('Escape');
+    await expect(legendEntry(page, 'baseline-none')).toHaveText(
+      'Nothing listed moved 5+ days from baseline',
+    );
+
+    await openScheduleMore(page);
+    await page.getByRole('menuitemcheckbox', { name: 'All baseline bars' }).click();
+    await page.keyboard.press('Escape');
+    await expect(legendEntry(page, 'baseline')).toHaveText('Baseline');
+
+    await page.reload();
+    await expect(legendEntry(page, 'baseline')).toHaveText('Baseline');
+  });
+
+  test('when the server cannot say what moved, the legend says so (#5134)', async ({ page }) => {
+    await setup(page, [BASELINE], { varianceFails: true });
+    await expect(legendEntry(page, 'baseline')).toHaveText('Baseline: could not check what moved');
   });
 
   for (const shell of ['v1', 'v2'] as const) {

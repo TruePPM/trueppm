@@ -69,9 +69,17 @@ import {
   drawBaselineGhostBar,
   drawBaselineMilestoneGhost,
   drawBaselineSummarySlip,
+  drawBaselineTaskSlipLabel,
+  drawBaselineTaskWhisker,
+  baselineMarkDays,
   drawScheduleVarianceBadge,
 } from './GanttRenderer';
-import type { BaselineDates, ChartRenderOptions, DependencyLayout } from './GanttRenderer';
+import type {
+  BaselineDates,
+  BaselineMoves,
+  ChartRenderOptions,
+  DependencyLayout,
+} from './GanttRenderer';
 import { resolveDensity, selectionChainLinkIds, type DensityRules } from './ganttLayers';
 import type { CadenceSegment, SprintBand } from '../sprintBands';
 import type { RowMode } from '../deliveryModePresentation';
@@ -318,6 +326,7 @@ export class GanttEngineImpl implements GanttEngine {
   private _sprintBands: SprintBand[] = [];
   /** Drawn baseline's dates by task id (#3821); null when none is drawn. */
   private _baselineDates: ReadonlyMap<string, BaselineDates> | null = null;
+  private _baselineMoves: BaselineMoves | null = null;
   /** Rolled-up delivery mode per task id (#3040) — pushed by the host, painted
    *  by `drawDeliveryModeMark`. Empty until a host with a rollup pushes one. */
   private _rowModes: ReadonlyMap<string, RowMode> = new Map();
@@ -919,6 +928,25 @@ export class GanttEngineImpl implements GanttEngine {
   // ---------------------------------------------------------------------------
   // GanttEngine — Chart presentation toggles (#2097)
   // ---------------------------------------------------------------------------
+
+  setBaselineMoves(moves: BaselineMoves | null): void {
+    if (this._baselineMoves === moves) return;
+    this._baselineMoves = moves;
+    this._fullRepaintPending = true;
+    this._requestRepaint();
+  }
+
+  /** The drawn baseline's dates for a row and the days its slip mark prints, if any. */
+  private _baselineMark(task: Task): { dates: BaselineDates; days: number | null } | null {
+    const dates = this._chartOptions.showBaselineBars && this._baselineDates?.get(task.id);
+    return dates ? { dates, days: baselineMarkDays(task, dates, this._baselineMoves) } : null;
+  }
+
+  /** A task is outlined where it moved, or everywhere when the host asks or cannot say. */
+  private _outlinesBaseline(task: Task): boolean {
+    const moves = this._baselineMoves;
+    return moves === null || moves.all || moves.byTask.has(task.id);
+  }
 
   setBaselineDates(dates: ReadonlyMap<string, BaselineDates> | null): void {
     // Reference comparison — the host memoizes the map on the baseline detail.
@@ -1593,7 +1621,11 @@ export class GanttEngineImpl implements GanttEngine {
       if (!task || task.isMilestone || task.isSummary) continue;
       ctx.save();
       ctx.translate(0, -this._scrollTop);
-      drawTaskBarLabel(ctx, task, i, this._scales, this._scrollLeft, this._viewportWidth);
+      const days = this._baselineMark(task)?.days;
+      const lead = days
+        ? drawBaselineTaskSlipLabel(ctx, task, i, this._scales, this._scrollLeft, days)
+        : 0;
+      drawTaskBarLabel(ctx, task, i, this._scales, this._scrollLeft, this._viewportWidth, lead);
       ctx.restore();
     }
 
@@ -1735,19 +1767,22 @@ export class GanttEngineImpl implements GanttEngine {
     if (!isInChain) ctx.globalAlpha = 0.25;
     if (filterDimmed) ctx.globalAlpha *= FILTER_DIM_ALPHA;
 
-    // Baseline marks: behind the live bar. A task gets the ghost outline (#3821);
-    // a summary row a slip whisker + signed label and a milestone a hollow
-    // baseline diamond (#5065, ADR-1485) — those two draw only where the row
-    // moved by at least BASELINE_MARK_MIN_DAYS.
-    if (this._chartOptions.showBaselineBars && this._baselineDates) {
-      const baseline = this._baselineDates.get(task.id);
-      if (baseline) {
-        if (task.isMilestone) {
-          drawBaselineMilestoneGhost(ctx, task, baseline, rowIndex, this._scales, this._scrollLeft);
-        } else if (!task.isSummary) {
-          drawBaselineGhostBar(ctx, baseline, rowIndex, this._scales, this._scrollLeft);
-        }
-      }
+    // Baseline marks: behind the live bar. A task gets the ghost outline (#3821); a
+    // summary row a slip whisker + signed label and a milestone a hollow baseline
+    // diamond (#5065, ADR-1485). Where each one is drawn is `_baselineMark`'s answer.
+    const mark = this._baselineMark(task);
+    if (mark && task.isMilestone) {
+      drawBaselineMilestoneGhost(
+        ctx,
+        task,
+        mark.dates,
+        rowIndex,
+        this._scales,
+        this._scrollLeft,
+        mark.days,
+      );
+    } else if (mark && !task.isSummary && this._outlinesBaseline(task)) {
+      drawBaselineGhostBar(ctx, mark.dates, rowIndex, this._scales, this._scrollLeft);
     }
 
     if (task.isMilestone) {
@@ -1755,9 +1790,16 @@ export class GanttEngineImpl implements GanttEngine {
     } else if (task.isSummary) {
       drawSummaryBar(ctx, task, rowIndex, this._scales, this._scrollLeft, isSelected);
       // After the bar: the fill would otherwise paint over the slip whisker (#5065).
-      const slipBaseline = this._chartOptions.showBaselineBars && this._baselineDates?.get(task.id);
-      if (slipBaseline) {
-        drawBaselineSummarySlip(ctx, task, slipBaseline, rowIndex, this._scales, this._scrollLeft);
+      if (mark) {
+        drawBaselineSummarySlip(
+          ctx,
+          task,
+          mark.dates,
+          rowIndex,
+          this._scales,
+          this._scrollLeft,
+          mark.days,
+        );
       }
     } else {
       drawTaskBar(
@@ -1770,20 +1812,34 @@ export class GanttEngineImpl implements GanttEngine {
         this._viewportWidth,
         skipLabel,
       );
+      if (mark?.days) {
+        drawBaselineTaskWhisker(
+          ctx,
+          task,
+          mark.dates,
+          rowIndex,
+          this._scales,
+          this._scrollLeft,
+          mark.days,
+        );
+      }
     }
 
     // Actual-date overlay: drawn after the planned bar so it renders on top.
     // Only shown for non-summary tasks that have actual execution data.
     if (!task.isSummary && !task.isMilestone && (task.actualStart || task.actualFinish)) {
       drawActualDateBar(ctx, task, rowIndex, this._scales, this._scrollLeft);
-      drawScheduleVarianceBadge(
-        ctx,
-        task,
-        rowIndex,
-        this._scales,
-        this._scrollLeft,
-        this._viewportWidth,
-      );
+      // The slip label says the same thing for the drawn baseline, in the same spot.
+      if (!mark?.days) {
+        drawScheduleVarianceBadge(
+          ctx,
+          task,
+          rowIndex,
+          this._scales,
+          this._scrollLeft,
+          this._viewportWidth,
+        );
+      }
     }
 
     if (filterDimmed) {

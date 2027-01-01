@@ -15,7 +15,7 @@ import type { Task, TaskLink } from '@/types';
 import type { CadenceSegment, SprintBand } from '../sprintBands';
 import type { RowMode } from '../deliveryModePresentation';
 import type { FiscalConfig, GanttScaleData, WorkingTimeConfig, ZoomLevel } from './GanttScaleData';
-import type { BaselineDates, ChartRenderOptions } from './GanttRenderer';
+import type { BaselineDates, BaselineMoves, ChartRenderOptions } from './GanttRenderer';
 
 /**
  * Hover chain payload pushed from React via `engine.setHoverChain` (#475).
@@ -336,6 +336,12 @@ export interface GanttEngine {
    * `ChartRenderOptions.showBaselineBars` is also on.
    */
   setBaselineDates(dates: ReadonlyMap<string, BaselineDates> | null): void;
+
+  /**
+   * Which tasks moved from the drawn baseline, and by how much. Null (the default)
+   * outlines every baselined task, and marks summaries and milestones by their dates.
+   */
+  setBaselineMoves(moves: BaselineMoves | null): void;
 
   // ── Sprint cadence rail (#3012) ───────────────────────────────────────────
 

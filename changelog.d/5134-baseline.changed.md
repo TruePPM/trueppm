@@ -1,0 +1,1 @@
+In the redesigned Schedule, the baseline outline is drawn only behind tasks that moved by at least 1, 3 or 5 working days, with a whisker and a signed label such as `+4d` or `−2d early`. Phase and milestone labels now count working days, as the comparison page does. **All baseline bars** in the **More** menu outlines every task (#5134)

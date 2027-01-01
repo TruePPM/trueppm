@@ -145,7 +145,7 @@ In 0.5 the redesigned Schedule page will put a smaller set of controls in its to
   - **Add**: **Add milestone** and **Add phase**.
   - **Structure**: **Ungroup**, **Undo last change** (the newest structural change you can still undo, the same one `⌘Z` / `Ctrl+Z` undoes) and **Edit selection…** for bulk edit, beside **Group**. Each is disabled, with its name still shown, when there is nothing for it to act on.
   - **Export**: **Share this schedule…** beside the exports.
-  - **Baselines**: **Capture baseline** and **Baselines…** (the baseline manager).
+  - **Baselines**: **Capture baseline** and **Baselines…** (the baseline manager). While a baseline is drawn, also how large a move is marked, and **All baseline bars**.
   - **Bring work in**: **Import from MS Project…** and **Import from spreadsheet (CSV/Excel)…**.
   - **View**: **Grid** or **Timeline** (the layout), **Comfortable rows**, **Enter creates a new row** and **How-to bar**, which the current toolbar keeps in its layout switch and in **Display → Outline**. **Sprint windows** is there too when the project has sprints, and is the same setting as **Display → Chart → Sprint windows**. The fiscal or calendar quarter button, shown at quarter and year zoom when the fiscal year does not start in January, will sit beside **Zoom**.
   - **Project**: **Recently deleted…** and **Switch to Read mode** / **Switch to Author mode** (**Switch to Amend mode** once the plan is committed, see [Plan state and Amend](/features/schedule-build-mode/#plan-state-and-amend)). The mode chip in the bar does the same; on a phone, where the chip is not shown, this row is how you change mode.
@@ -176,7 +176,7 @@ The legend will always be on screen on the desktop chart. It names only the mark
 |---|---|
 | Critical | A solid red outline around the bar. The bar's fill still shows its status. |
 | Near-critical | A dashed orange outline (amber in dark mode) around the bar: its total float is more than zero and at or under the project's near-critical threshold |
-| Baseline | The pale bar behind a task, shown only while baseline bars are on |
+| Moved from baseline | The outline behind a task that moved from the baseline, shown only while baseline bars are on. It reads **Baseline** when every task is outlined, and says so in words when nothing listed moved. See [Marking only what moved](/features/baselines/#marking-only-what-moved) |
 | Today | A vertical line |
 | Sprint window | A violet hatched band behind the bars, shown only while **Sprint windows** is on |
 

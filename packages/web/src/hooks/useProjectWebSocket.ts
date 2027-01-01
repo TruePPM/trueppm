@@ -641,6 +641,12 @@ function registerPresenceAndCpmHandlers(on: OnFn, deps: WsHandlerDeps): void {
     // the aggregates are server-computed and the delta splice only maintains the
     // client's own task rows, so neither branch refreshes them (#2912).
     scheduleInvalidate(...OVERVIEW_KEYS);
+    // The chart's baseline marks print the server's working-day moves, which this
+    // recalculation just changed. Only the marks: the rollup panels accept a minute's age.
+    void queryClient.invalidateQueries({
+      predicate: ({ queryKey: k }) =>
+        k[0] === 'baselines' && k[1] === projectIdRef.current && k[4] === 'moves',
+    });
     if (payload.truncated === true) {
       // Too many tasks moved to ship economically — fall back to a re-fetch.
       scheduleInvalidate('tasks');

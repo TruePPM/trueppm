@@ -37,6 +37,7 @@ import {
   drawCadenceRail,
   drawBaselineGhostBar,
   drawBaselineSummarySlip,
+  drawBaselineTaskWhisker,
   drawBaselineMilestoneGhost,
   prepareDependencyLayout,
   SPRINT_BAND_FADE_MS,
@@ -68,6 +69,7 @@ vi.mock('./GanttRenderer', async (importOriginal) => {
     drawSummaryBar: vi.fn(actual.drawSummaryBar),
     drawActualDateBar: vi.fn(actual.drawActualDateBar),
     drawBaselineSummarySlip: vi.fn(actual.drawBaselineSummarySlip),
+    drawBaselineTaskWhisker: vi.fn(actual.drawBaselineTaskWhisker),
     drawBaselineMilestoneGhost: vi.fn(actual.drawBaselineMilestoneGhost),
     // #2738 — the sprint-band seam: these specs assert WHICH bands the engine
     // hands the renderer and at what alpha, without needing pixels.
@@ -2916,6 +2918,39 @@ describe('GanttEngineImpl — baseline ghost bars (#3821)', () => {
 
   it('draws nothing when there is no date map (no baseline / still loading)', () => {
     expect(paint({ show: true, dates: null })).toEqual([]);
+  });
+
+  // Halo where changed (ADR-1485): the server's list decides, never the dates.
+  it('outlines only the tasks that moved, and every task in the "All baseline bars" mode', () => {
+    const rows = (moves: { ids: string[]; all: boolean }) => {
+      const { engine, flushFrame, barsCtx } = setup();
+      barsCtx.canvas.width = 1400;
+      const halo = vi.mocked(drawBaselineGhostBar);
+      const whisker = vi.mocked(drawBaselineTaskWhisker);
+      halo.mockClear();
+      whisker.mockClear();
+      engine.setChartOptions({ ...OPTS, showBaselineBars: true });
+      engine.setBaselineDates(
+        new Map(['a', 'b'].map((id) => [id, { start: '2026-04-01', finish: '2026-04-06' }])),
+      );
+      engine.setBaselineMoves({
+        byTask: new Map(moves.ids.map((id) => [id, { start: 0, finish: 4 }])),
+        all: moves.all,
+      });
+      engine.setTasks([
+        makeTask('a', '2026-04-01', '2026-04-10'),
+        makeTask('b', '2026-04-01', '2026-04-10'),
+      ]);
+      flushFrame();
+      engine.destroy();
+      return {
+        halos: [...new Set(halo.mock.calls.map((c) => c[2]))],
+        whiskers: [...new Set(whisker.mock.calls.map((c) => c[3]))],
+      };
+    };
+    expect(rows({ ids: ['b'], all: false })).toEqual({ halos: [1], whiskers: [1] });
+    expect(rows({ ids: ['b'], all: true })).toEqual({ halos: [0, 1], whiskers: [1] });
+    expect(rows({ ids: [], all: false })).toEqual({ halos: [], whiskers: [] });
   });
 
   // Draw order (#5065): the summary bar's fill covers the row centerline, so the
