@@ -340,6 +340,69 @@ test.describe('Baseline ghost bars (#3821)', () => {
     await expect(legendEntry(page, 'baseline')).toHaveText('Baseline: could not check what moved');
   });
 
+  test('the chart prints how far each task moved, in the server’s working days (#5134)', async ({
+    page,
+  }) => {
+    // The labels are canvas text, so record what the chart writes.
+    await page.addInitScript(() => {
+      const w = window as unknown as { canvasText: string[] };
+      w.canvasText = [];
+      type DrawText = (text: string, x: number, y: number, maxWidth?: number) => void;
+      const proto = CanvasRenderingContext2D.prototype as unknown as { fillText: DrawText };
+      proto.fillText = new Proxy(proto.fillText, {
+        apply(fill, ctx, args: Parameters<DrawText>) {
+          w.canvasText.push(args[0]);
+          return Reflect.apply(fill, ctx, args);
+        },
+      });
+    });
+    const slipLabels = () =>
+      page.evaluate(() =>
+        [...new Set((window as unknown as { canvasText: string[] }).canvasText)]
+          .filter((t) => /^[+−]\d+d/.test(t))
+          .sort(),
+      );
+    await setup(page, [BASELINE], { extraTasks: SUMMARY_MILESTONE_TASKS });
+    // The phase moved 5 calendar days. The milestone's mark is its two diamonds, no label.
+    await expect.poll(slipLabels).toEqual(['+2d', '+3d']);
+
+    await openScheduleMore(page);
+    await page.evaluate(() => {
+      (window as unknown as { canvasText: string[] }).canvasText = [];
+    });
+    await page.getByRole('menuitemradio', { name: 'Mark moves of 3+ working days' }).click();
+    await expect.poll(slipLabels).toEqual(['+3d']);
+  });
+
+  test('a refresh that fails keeps the marks and says they are out of date (#5134)', async ({
+    page,
+  }) => {
+    await setup(page, [BASELINE]);
+    await expect(legendEntry(page, 'baseline')).toHaveText('Moved from baseline');
+    await openScheduleMore(page);
+    await page.getByRole('menuitemradio', { name: 'Mark moves of 3+ working days' }).click();
+    await page.keyboard.press('Escape');
+    await expect(legendEntry(page, 'baseline-none')).toBeVisible();
+
+    let refused = 0;
+    await page.route('**/api/v1/projects/*/baselines/*/variance/**', (route) => {
+      refused += 1;
+      return route.fulfill({
+        status: 429,
+        contentType: 'application/json',
+        body: JSON.stringify({ detail: 'Request was throttled.' }),
+      });
+    });
+    // Past the minute the answer counts as fresh, choosing the first threshold re-reads it.
+    await page.clock.install();
+    await page.clock.fastForward(61_000);
+    await openScheduleMore(page);
+    await page.getByRole('menuitemradio', { name: 'Mark moves of 1+ working day' }).click();
+    await page.keyboard.press('Escape');
+    await expect(legendEntry(page, 'baseline')).toHaveText('Moved from baseline (out of date)');
+    expect(refused).toBe(1);
+  });
+
   for (const shell of ['v1', 'v2'] as const) {
     test(`a non-active baseline is named clear of the header, shell ${shell} (#5609)`, async ({
       page,

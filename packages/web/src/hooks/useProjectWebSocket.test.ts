@@ -5339,7 +5339,7 @@ describe('useProjectWebSocket — Overview rollup invalidation (#2912)', () => {
     expectOverviewInvalidated(invalidateSpy);
   });
 
-  it('re-reads the baseline moves the chart marks, and only those, after a CPM recompute (#5134)', () => {
+  it('marks the baseline moves stale, and only those, after a CPM recompute (#5134)', () => {
     const moves = ['baselines', 'proj-1', 'b1', 'variance', 'moves', 1];
     const others = [
       ['baselines', 'proj-1', 'b1', 'variance', 5],
@@ -5353,6 +5353,24 @@ describe('useProjectWebSocket — Overview rollup invalidation (#2912)', () => {
 
     expect(qc.getQueryState(moves)?.isInvalidated).toBe(true);
     for (const key of others) expect(qc.getQueryState(key)?.isInvalidated).toBe(false);
+  });
+
+  it('does not fetch the baseline moves on the event itself: the chart debounces (#5134)', () => {
+    const read = vi.fn(() => Promise.resolve({}));
+    const queryKey = ['baselines', 'proj-1', 'b1', 'variance', 'moves', 1];
+    qc.setQueryData(queryKey, {});
+    renderHook(
+      () => {
+        useQuery({ queryKey, queryFn: read, staleTime: 60_000 });
+        useProjectWebSocket('proj-1');
+      },
+      { wrapper: makeWrapper(qc) },
+    );
+
+    for (let i = 0; i < 3; i++) dispatch('task_dates_updated', { tasks: [], truncated: false });
+
+    expect(read).not.toHaveBeenCalled();
+    expect(qc.getQueryState(queryKey)?.isInvalidated).toBe(true);
   });
 
   it('refreshes the Overview rollups on a collaborator task_updated', () => {

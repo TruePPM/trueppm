@@ -642,10 +642,13 @@ function registerPresenceAndCpmHandlers(on: OnFn, deps: WsHandlerDeps): void {
     // client's own task rows, so neither branch refreshes them (#2912).
     scheduleInvalidate(...OVERVIEW_KEYS);
     // The chart's baseline marks print the server's working-day moves, which this
-    // recalculation just changed. Only the marks: the rollup panels accept a minute's age.
+    // recalculation just changed. Marked stale only: a chart showing them re-reads once per
+    // burst through `useAfterRecalculation`, since every open client gets this event.
+    // Only the marks: the rollup panels accept a minute's age.
     void queryClient.invalidateQueries({
       predicate: ({ queryKey: k }) =>
         k[0] === 'baselines' && k[1] === projectIdRef.current && k[4] === 'moves',
+      refetchType: 'none',
     });
     if (payload.truncated === true) {
       // Too many tasks moved to ship economically — fall back to a re-fetch.

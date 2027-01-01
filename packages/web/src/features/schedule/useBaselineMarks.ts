@@ -39,6 +39,8 @@ export interface BaselineMarks {
   slipShown: boolean;
 }
 
+const OUTDATED = ' (out of date)';
+
 /** What the legend calls the outline: "Moved 3+ days from baseline". */
 export function baselineMarksLabel(opts: {
   /** Undefined for the active baseline, which needs no name. */
@@ -46,10 +48,13 @@ export function baselineMarksLabel(opts: {
   threshold: number;
   showAll: boolean;
   failed: boolean;
+  /** Drawn from an earlier answer, because the latest read failed. */
+  outdated: boolean;
   drawnCount: number | null;
 }): string {
-  const { name, threshold, showAll, failed, drawnCount } = opts;
+  const { name, threshold, showAll, failed, outdated, drawnCount } = opts;
   if (failed) return `${name ?? 'Baseline'}: could not check what moved`;
+  if (outdated) return `${baselineMarksLabel({ ...opts, outdated: false })}${OUTDATED}`;
   if (showAll) return name ?? 'Baseline';
   const from = name ?? 'baseline';
   if (drawnCount !== null)
@@ -61,12 +66,18 @@ export function baselineMarksLabel(opts: {
  * Baseline marks on shell v2: outline a task only where it moved (ADR-1485).
  *
  * If the server cannot say what moved, every bar is outlined and the legend says why.
- * An empty chart would read as "everything is on plan".
+ * An empty chart would read as "everything is on plan". If it answered before and cannot
+ * now, the last answer stays and the legend calls it out of date.
  */
 export function useBaselineMarks(input: BaselineMarksInput): BaselineMarks {
   const { enabled, engine, projectId, baselineId, dates, tasks, threshold, showAll } = input;
   const active = enabled && baselineId !== null && dates !== null;
-  const { moves, truncated, isError } = useBaselineMoves(projectId, baselineId, threshold, active);
+  const { moves, truncated, isError, refreshFailed } = useBaselineMoves(
+    projectId,
+    baselineId,
+    threshold,
+    active,
+  );
   const marks = useMemo<BaselineMoves | null>(() => {
     if (!enabled) return null;
     if (isError) return { byTask: new Map(), all: true };
@@ -90,19 +101,21 @@ export function useBaselineMarks(input: BaselineMarksInput): BaselineMarks {
       threshold,
       showAll,
       failed: isError,
+      outdated: refreshFailed,
       drawnCount: truncated ? (moves?.size ?? 0) : null,
     });
-    const note = outlined
-      ? undefined
-      : threshold === 1
+    const nothing =
+      threshold === 1
         ? 'Nothing listed moved from baseline'
         : `Nothing listed moved ${threshold}+ days from baseline`;
+    const note = outlined ? undefined : `${nothing}${refreshFailed ? OUTDATED : ''}`;
     return { drawable, slipShown, label, note, entry: note ?? label };
   }, [
     enabled,
     active,
     moves,
     isError,
+    refreshFailed,
     truncated,
     baselineId,
     tasks,

@@ -362,8 +362,11 @@ that remain are the changes. In the previous layout every task in the baseline i
   listed task moved that far it says so, so a chart without outlines is not mistaken for a
   baseline that failed to load.
 - If TruePPM cannot work out what moved, every task is outlined and the legend reads
-  **Baseline: could not check what moved**. On a plan with more than about 1,000 moves, the chart
-  marks the largest ones and the legend gives the number.
+  **Baseline: could not check what moved**. If it worked that out earlier but the latest check
+  failed, the earlier marks stay and the legend adds **(out of date)** until a check succeeds.
+- The marks update a few seconds after a recalculation finishes.
+- On a plan with more than 5,000 moves, the chart marks the 5,000 largest, later or earlier, and
+  the legend gives the number.
 
 ### Drawing a baseline that is not active
 
