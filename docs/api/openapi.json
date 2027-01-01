@@ -13649,7 +13649,7 @@
         "/api/v1/me/time-entries/": {
             "get": {
                 "operationId": "v1_me_time_entries_retrieve",
-                "description": "``/api/v1/me/time-entries/?start=&end=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.",
+                "description": "``/api/v1/me/time-entries/?start=&end=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.\n\n**Agent tokens may read, not write (#5668).** ``McpReadableViewMixin`` admits the\nowner's own ``mcp:read`` token to GET; POST answers it 403. Logged time is governed\nby the Resources area. For such a token (:func:`is_agent_token`; a person's session\nand their own full-access token see everything) the read differs in four ways:\n\n* time on a project that opted out of agent reads is filtered **in the query**, so\n  it is missing from the rows and from every total alike;\n* the note on a PTO, admin or training entry is withheld by category (ADR-1495 §4);\n* the reviewer's ``return_reason`` is withheld (:func:`_agent_submission_payload`);\n* the rows and ``by_cell`` stop at :data:`AGENT_TIME_ENTRY_ROWS`, flagged by\n  ``truncated``; the other totals still cover the whole range.\n\nEntries with no project have no team to opt out, so they are returned; the\nworkspace switch, pausing the agent and the Resources area are what stop them.",
                 "parameters": [
                     {
                         "in": "query",
@@ -13694,6 +13694,9 @@
                     "me"
                 ],
                 "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
                     {
                         "personalApiTokenAuth": []
                     },
@@ -13740,13 +13743,23 @@
                                 }
                             }
                         }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
                     }
                 },
                 "summary": "List time entries"
             },
             "post": {
                 "operationId": "v1_me_time_entries_create",
-                "description": "``/api/v1/me/time-entries/?start=&end=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.",
+                "description": "``/api/v1/me/time-entries/?start=&end=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.\n\n**Agent tokens may read, not write (#5668).** ``McpReadableViewMixin`` admits the\nowner's own ``mcp:read`` token to GET; POST answers it 403. Logged time is governed\nby the Resources area. For such a token (:func:`is_agent_token`; a person's session\nand their own full-access token see everything) the read differs in four ways:\n\n* time on a project that opted out of agent reads is filtered **in the query**, so\n  it is missing from the rows and from every total alike;\n* the note on a PTO, admin or training entry is withheld by category (ADR-1495 §4);\n* the reviewer's ``return_reason`` is withheld (:func:`_agent_submission_payload`);\n* the rows and ``by_cell`` stop at :data:`AGENT_TIME_ENTRY_ROWS`, flagged by\n  ``truncated``; the other totals still cover the whole range.\n\nEntries with no project have no team to opt out, so they are returned; the\nworkspace switch, pausing the agent and the Resources area are what stop them.",
                 "tags": [
                     "me"
                 ],
@@ -95822,6 +95835,14 @@
                     },
                     "submission": {
                         "$ref": "#/components/schemas/MeTimeEntriesWeeklySubmission"
+                    },
+                    "truncated": {
+                        "type": "boolean",
+                        "description": "Agent tokens only: true when the range holds more entries than `results` and `totals.by_cell` carry. The other totals still cover the whole range."
+                    },
+                    "total_count": {
+                        "type": "integer",
+                        "description": "Agent tokens only: entries in the range, returned or not."
                     }
                 },
                 "required": [
@@ -95856,6 +95877,10 @@
                     },
                     "return_reason": {
                         "type": "string"
+                    },
+                    "return_reason_withheld": {
+                        "type": "boolean",
+                        "description": "Agent tokens only: true when the week has a return reason that was left out. Otherwise absent."
                     }
                 },
                 "required": [
@@ -135419,7 +135444,7 @@
             },
             "TimeEntryWeekly": {
                 "type": "object",
-                "description": "Enriched read serializer for the weekly cross-project grid (ADR-0185 §4).\n\nCarries the task and project labels the grid renders so the client needs no second\nround-trip. The viewset ``select_related(\"task\", \"task__project\")``, so these nested\nreads add no per-row query (N+1-safe — asserted by ``assertNumQueries``).",
+                "description": "Enriched read serializer for the weekly cross-project grid (ADR-0185 §4).\n\nCarries the task and project labels the grid renders so the client needs no second\nround-trip. The viewset ``select_related(\"task\", \"task__project\")``, so these nested\nreads add no per-row query (N+1-safe — asserted by ``assertNumQueries``).\n\nWith ``withhold_personal_notes`` in the context (an agent token's read), the note on\nany entry that is not project work is blanked and ``note_withheld`` is set.",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -135475,6 +135500,10 @@
                     "note": {
                         "type": "string",
                         "maxLength": 500
+                    },
+                    "note_withheld": {
+                        "type": "boolean",
+                        "description": "Agent tokens only: true when this PTO, admin or training entry has a note that was left out. Otherwise absent."
                     },
                     "source": {
                         "$ref": "#/components/schemas/TimeEntrySourceEnum"

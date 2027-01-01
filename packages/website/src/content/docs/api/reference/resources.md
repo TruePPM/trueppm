@@ -762,7 +762,7 @@ cross-contributor rollup in the community edition.
 | GET | `/api/v1/tasks/{task_pk}/time-entries/` | The caller's own entries on the task plus `total_logged_minutes`; Viewer+ (theirs may be empty) |
 | PATCH | `/api/v1/me/time-entries/{id}/` | Edit `minutes` / `entry_date` / `note` — author only (others get `404`) |
 | DELETE | `/api/v1/me/time-entries/{id}/` | Soft-delete an entry — author only |
-| GET | `/api/v1/me/time-entries/?start=&end=` | Weekly cross-project rollup (`results` + `totals.by_day` / `by_cell` / `today_minutes` / `week_minutes`); defaults to the current week. From 0.5 the range parameters are `start` and `end`; `from` and `to` will keep working with `Deprecation` and `Sunset` headers (no `Link`, there is no other route) until the sunset date |
+| GET | `/api/v1/me/time-entries/?start=&end=` | Weekly cross-project rollup (`results` + `totals.by_day` / `by_cell` / `today_minutes` / `week_minutes`); defaults to the current week. From 0.5 the range parameters are `start` and `end`; `from` and `to` will keep working with `Deprecation` and `Sunset` headers (no `Link`, there is no other route) until the sunset date. From 0.5 an `mcp:read` token will also be able to read it; see [Reading your time as an agent](#reading-your-time-as-an-agent) |
 | POST | `/api/v1/me/time-entries/` | From 0.5: record the caller's own non-project time with no task. `category` is required and must be `pto`, `admin` or `training` (otherwise `400` with a field error on `category`); `minutes`, optional `entry_date`, `note`. Any authenticated user. The entry has `task: null`, belongs to no project, and is in no project's cost, export or sync; on the weekly read its task and project labels are `null` and its `by_cell` key is `"|<date>"` |
 | GET | `/api/v1/me/timer/` | The caller's running timer with server-computed `elapsed_seconds` / `stale`, or `{active: false}` |
 | POST | `/api/v1/me/timer/start/` | Start a timer (`{task, note?}`); Member+ on the task's project, `403` if it's archived. A second start atomically stops and logs the running timer first, returning it as `finalized_entry` — unless *that* timer's own project is archived or your access there has lapsed, in which case it's discarded (`finalized_entry: null`) rather than logged |
@@ -772,6 +772,24 @@ A manual `entry_date` cannot be in the future, nor older than the backdate windo
 (`TRUEPPM_TIMETRACKING_BACKDATE_DAYS`, default 60 days). A timer left running past the stale
 ceiling (`TRUEPPM_TIMETRACKING_TIMER_MAX_MINUTES`, default 600) is flagged `stale: true`, and
 on stop its logged minutes are capped at the ceiling rather than the raw elapsed time. Both settings ship under the `TRUEPPM_` prefix in 0.5; 0.4 reads them without the prefix (`TIMETRACKING_BACKDATE_DAYS`, `TIMETRACKING_TIMER_MAX_MINUTES`).
+
+### Reading your time as an agent
+
+:::note[Ships in 0.5]
+In the current release `GET /api/v1/me/time-entries/` answers an `mcp:read` token with `401`.
+:::
+
+An `mcp:read` token will read its owner's entries on `GET /api/v1/me/time-entries/`, if the
+agent has **Read** on the Resources area. It will not be able to write: `POST` answers `403`,
+and the single-entry, timer, submit and review routes stay closed to it. A session and a
+full-access personal token get the same response as before. For an `mcp:read` token:
+
+| Field | What differs |
+|---|---|
+| `results`, `totals` | Time on a project closed to agent reads is left out of both. Time with no project is included. |
+| `results[].note` | Blank on a `pto`, `admin` or `training` entry, with or without a task. `note_withheld: true` is present when there was a note. |
+| `submission.return_reason` | Always blank. `return_reason_withheld: true` is present when there was a reason. |
+| `truncated`, `total_count` | At most 500 entries are returned, oldest first. `truncated` says whether the range holds more and `total_count` how many it holds. When cut, `by_cell` covers the returned entries only; `by_day`, `today_minutes` and `week_minutes` cover the whole range. |
 
 ### Timesheet review
 

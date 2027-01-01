@@ -64,6 +64,7 @@ FROZEN_MCP_TOOLS: dict[str, frozenset[str]] = {
     "list_my_assets": frozenset(
         {"cursor=", "kind=", "label=", "page_size=", "program_id=", "provider=", "q="}
     ),
+    "list_my_time_entries": frozenset({"end=", "start="}),
     "list_my_work": frozenset(),
     "list_phases": frozenset({"project_id"}),
     "list_program_backlog": frozenset({"program_id"}),

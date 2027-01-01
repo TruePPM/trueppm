@@ -9,7 +9,12 @@ from django.conf import settings
 from django.utils import timezone
 from rest_framework import serializers
 
-from trueppm_api.apps.timetracking.models import NON_PROJECT_CATEGORIES, ActiveTimer, TimeEntry
+from trueppm_api.apps.timetracking.models import (
+    NON_PROJECT_CATEGORIES,
+    ActiveTimer,
+    TimeEntry,
+    TimeEntryCategory,
+)
 
 
 def _backdate_window_days() -> int:
@@ -122,6 +127,9 @@ class TimeEntryWeeklySerializer(serializers.ModelSerializer[TimeEntry]):
     Carries the task and project labels the grid renders so the client needs no second
     round-trip. The viewset ``select_related("task", "task__project")``, so these nested
     reads add no per-row query (N+1-safe — asserted by ``assertNumQueries``).
+
+    With ``withhold_personal_notes`` in the context (an agent token's read), the note on
+    any entry that is not project work is blanked and ``note_withheld`` is set.
     """
 
     # Null on a non-project entry with no task (ADR-1495 §4 amendment).
@@ -135,6 +143,15 @@ class TimeEntryWeeklySerializer(serializers.ModelSerializer[TimeEntry]):
     )
     project_name = serializers.CharField(
         source="task.project.name", read_only=True, allow_null=True
+    )
+    # Not read-only, so the schema leaves it optional; no model attribute backs it, so
+    # DRF skips it and only ``to_representation`` ever sets it.
+    note_withheld = serializers.BooleanField(
+        required=False,
+        help_text=(
+            "Agent tokens only: true when this PTO, admin or training entry has a note "
+            "that was left out. Otherwise absent."
+        ),
     )
 
     class Meta:
@@ -151,11 +168,29 @@ class TimeEntryWeeklySerializer(serializers.ModelSerializer[TimeEntry]):
             "minutes",
             "entry_date",
             "note",
+            "note_withheld",
             "source",
             "category",
             "server_version",
             "created_at",
         ]
+
+    def to_representation(self, instance: TimeEntry) -> dict[str, Any]:
+        """Withhold a personal note by **category**, whether or not the entry has a task.
+
+        PTO notes carry health detail (ADR-1495 §4), and an agent may repeat what it
+        reads. Tested as "not project work" so a category added later is withheld until
+        someone decides otherwise.
+        """
+        data = super().to_representation(instance)
+        if (
+            self.context.get("withhold_personal_notes")
+            and instance.category != TimeEntryCategory.TASK
+            and data["note"]
+        ):
+            data["note"] = ""
+            data["note_withheld"] = True
+        return data
 
     def get_task_qualified_id(self, obj: TimeEntry) -> str | None:
         """The task's citable reference, or null on a non-project entry (#3888).

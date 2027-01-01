@@ -1379,6 +1379,57 @@ async def _list_my_assets(
     return result
 
 
+#: The server's name for each total, and the name the tool returns it under. The two
+#: maps lose their unit without it: ``by_day`` reads as hours as easily as minutes.
+_TIME_TOTALS = {
+    "by_day": "minutes_by_day",
+    "by_cell": "minutes_by_cell",
+    "today_minutes": "today_minutes",
+    "week_minutes": "week_minutes",
+}
+
+
+def _time_entry_result(row: Mapping[str, Any]) -> dict[str, Any]:
+    """Compact one time entry, keeping its note whole and marked as user text.
+
+    The API caps a note at 500 characters and the caller wrote it, so cutting it to the
+    generic limit would answer "what did I note down?" with half a sentence.
+    """
+    out = _compact_mapping({k: v for k, v in row.items() if k != "note"})
+    note = row.get("note")
+    if isinstance(note, str) and note:
+        out["note"] = f"{_UNTRUSTED_OPEN}{note}{_UNTRUSTED_CLOSE}"
+    return out
+
+
+async def _list_my_time_entries(
+    client: TruePPMClient, *, start: str | None = None, end: str | None = None
+) -> dict[str, Any]:
+    """The caller's own logged time in a date range, with the server's totals.
+
+    One request and no arithmetic: every total is the server's, renamed only to say it
+    is minutes. ``total_count`` and ``truncated`` are the server's too.
+    """
+    params = {} if start is None or end is None else {"start": start, "end": end}
+    payload = await client.get("me/time-entries/", params=params)
+    data = payload if isinstance(payload, Mapping) else {}
+    rows = [row for row in _items(data) if isinstance(row, Mapping)]
+    result: dict[str, Any] = {"items": [_time_entry_result(row) for row in rows]}
+    if "total_count" in data:
+        result["total_count"] = data["total_count"]
+    if data.get("truncated"):
+        result["truncated"] = True
+    totals = data.get("totals")
+    if isinstance(totals, Mapping):
+        result["totals"] = {
+            name: totals[key] for key, name in _TIME_TOTALS.items() if key in totals
+        }
+    submission = data.get("submission")
+    if isinstance(submission, Mapping):
+        result["submission"] = _compact_mapping(submission)
+    return result
+
+
 async def _list_programs(client: TruePPMClient) -> dict[str, Any]:
     """Every program the token owner can read, each with ``caller_role``."""
     rows, total, truncated = await client.get_paginated("programs/")
@@ -2633,6 +2684,52 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
             cursor=cursor,
             page_size=page_size,
         )
+
+    @tool()
+    async def list_my_time_entries(
+        start: str | None = None, end: str | None = None
+    ) -> dict[str, Any]:
+        """Your own logged time, and whether you have submitted the week.
+
+        Answers "what did I log this week, and have I submitted it?". Only your own
+        time: there is no way to ask about another person. All amounts are **minutes**.
+
+        ``totals`` are the server's; quote them rather than adding up ``items``.
+        ``week_minutes`` covers the whole range asked for, whatever its length.
+        ``minutes_by_day`` is keyed by date and ``minutes_by_cell`` by
+        ``<task id>|<date>``, with nothing before the ``|`` for time with no task.
+        ``submission.status`` is ``draft``, ``submitted``, ``approved`` or ``returned``,
+        and describes only the week starting ``submission.week_start`` (the one
+        containing ``start``). Ask one week at a time to check several.
+
+        Paid time off, admin and training have no project. Their hours are here but
+        their notes are not: ``note_withheld: true`` says one exists. A returned week's
+        reason is left out the same way (``return_reason_withheld``); the person can
+        read both on their timesheet. Time on a project closed to agents is missing from
+        the items and the totals, and the result does not say so.
+
+        ``truncated: true`` means the range holds more entries (``total_count``) than
+        were returned. ``minutes_by_cell`` is then partial too; the other totals are
+        complete. Ask for a shorter range to see the rest.
+
+        Cite an entry's task by ``task_qualified_id`` (``PLAT-T-10``). A server from
+        before this tool refuses it with HTTP 401 although the token is valid.
+
+        Args:
+            start: First day, ``YYYY-MM-DD``. Give both or neither; default: the
+                current week, Monday to Sunday.
+            end: Last day, inclusive.
+        """
+        if (start is None) != (end is None):
+            raise ToolError("Give both start and end, or neither for the current week.")
+        for name, value in (("start", start), ("end", end)):
+            if value is None:
+                continue
+            try:
+                date.fromisoformat(value)
+            except (TypeError, ValueError):
+                raise ToolError(f"{name} must be a date written YYYY-MM-DD.") from None
+        return await _list_my_time_entries(client, start=start, end=end)
 
     @tool()
     async def list_programs() -> dict[str, Any]:
