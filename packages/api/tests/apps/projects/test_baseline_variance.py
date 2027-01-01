@@ -643,3 +643,140 @@ def test_a_legacy_snapshot_reading_makes_the_baseline_day_unknown(
     finish = _client(project).get(_url(project, baseline)).data["summary"]["project_finish"]
 
     assert finish["delta_working_days"] == 0
+
+
+# -- causes=false and order=move_size: the Schedule chart's read (#5134) -------------
+
+
+def test_causes_false_runs_no_cpm_pass_and_leaves_causes_null(
+    project: Project,
+    baseline: Baseline,
+    chain: tuple[Task, Task],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[Any] = []
+
+    def spy(*args: Any, **kwargs: Any) -> None:
+        calls.append(args)
+
+    monkeypatch.setattr("trueppm_api.apps.projects.baseline_variance_views.finish_causes", spy)
+    client = _client(project)
+
+    response = client.get(_url(project, baseline, "?causes=false"))
+
+    assert response.status_code == 200, response.data
+    assert calls == []
+    row = _rows(response)["B"]
+    assert row["finish_delta_working_days"] == 2
+    assert (row["cause"], row["derivation_ref"]) == (None, None)
+    top = response.data["summary"]["top_slip"]
+    assert (top["task_name"], top["cause"]) == ("B", None)
+    # Not asked for is not the same as the server being too busy.
+    assert response.data["causes_unavailable"] is False
+
+    client.get(_url(project, baseline))
+    assert len(calls) == 1  # the spy does see the default read
+
+
+def test_causes_false_pages_are_large(project: Project, baseline: Baseline) -> None:
+    for i in range(52):
+        task = _task(project, f"T{i:02d}", _d(7), _d(7), duration=1)
+        _snap(baseline, task, _d(4), _d(4))
+
+    response = _client(project).get(_url(project, baseline, "?causes=false"))
+
+    assert len(response.data["results"]) == 52
+    assert response.data["next"] is None
+
+
+def test_causes_false_still_pages(
+    project: Project, baseline: Baseline, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("trueppm_api.apps.projects.baseline_variance_views.ROWS_ONLY_PAGE_SIZE", 2)
+    for i in range(3):
+        task = _task(project, f"T{i}", _d(7), _d(7), duration=1)
+        _snap(baseline, task, _d(4), _d(4))
+    client = _client(project)
+
+    first = client.get(_url(project, baseline, "?causes=false&order=move_size"))
+
+    assert [r["task_name"] for r in first.data["results"]] == ["T0", "T1"]
+    assert "causes=false" in first.data["next"] and "order=move_size" in first.data["next"]
+    assert list(_rows(client.get(first.data["next"]))) == ["T2"]
+
+
+def test_order_move_size_ranks_by_size_in_either_direction(
+    project: Project, baseline: Baseline
+) -> None:
+    def add(name: str, base: tuple[int, int], now: tuple[int, int]) -> None:
+        task = _task(project, name, _d(now[0]), _d(now[1]))
+        _snap(baseline, task, _d(base[0]), _d(base[1]))
+
+    add("late 1", (7, 7), (8, 8))
+    add("early 4", (7, 11), (7, 7))
+    add("late 2", (7, 7), (9, 9))
+    add("start only 3", (7, 11), (10, 11))
+    client = _client(project)
+
+    by_slip = client.get(_url(project, baseline))
+    by_size = client.get(_url(project, baseline, "?order=move_size"))
+
+    assert [r["task_name"] for r in by_slip.data["results"]] == [
+        "late 2",
+        "late 1",
+        "start only 3",
+        "early 4",
+    ]
+    assert [r["task_name"] for r in by_size.data["results"]] == [
+        "early 4",
+        "start only 3",
+        "late 2",
+        "late 1",
+    ]
+    # The rollup is about slips, whatever order the rows come in.
+    assert by_size.data["summary"] == by_slip.data["summary"]
+    assert by_size.data["summary"]["top_slip"]["task_name"] == "late 2"
+
+
+@pytest.mark.parametrize("query", ["causes=no", "order=name"])
+def test_bad_causes_or_order_is_400(project: Project, baseline: Baseline, query: str) -> None:
+    response = _client(project).get(_url(project, baseline, f"?{query}"))
+    assert response.status_code == 400
+    assert list(response.data) == [query.split("=")[0]]
+
+
+@pytest.mark.parametrize("role", [Role.VIEWER, Role.MEMBER, Role.OWNER])
+def test_causes_false_has_the_same_audience(
+    project: Project, baseline: Baseline, role: int
+) -> None:
+    url = _url(project, baseline, "?causes=false")
+    assert _client(project, role).get(url).status_code == 200
+    assert _client(project, None).get(url).status_code == 403
+    assert APIClient().get(url).status_code == 401
+
+
+def test_causes_false_has_its_own_throttle_bucket(
+    project: Project, baseline: Baseline, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from rest_framework.throttling import ScopedRateThrottle
+
+    monkeypatch.setitem(ScopedRateThrottle.THROTTLE_RATES, "cpm_on_read", "1/min")
+    monkeypatch.setitem(ScopedRateThrottle.THROTTLE_RATES, "baseline_variance_rows", "2/min")
+    client = _client(project)
+    light = _url(project, baseline, "?causes=false")
+
+    assert [client.get(light).status_code for _ in range(3)] == [200, 200, 429]
+    # The chart's reads took nothing from the CPM budget, and a bad value is billed to it.
+    assert client.get(_url(project, baseline, "?causes=nope")).status_code == 400
+    assert client.get(_url(project, baseline)).status_code == 429
+
+
+def test_an_mcp_read_token_stays_in_the_compute_bucket_without_causes(
+    project: Project, baseline: Baseline, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from rest_framework.throttling import ScopedRateThrottle
+
+    monkeypatch.setitem(ScopedRateThrottle.THROTTLE_RATES, "mcp_read_compute", "1/min")
+    agent = _agent(project)
+    url = _url(project, baseline, "?causes=false")
+    assert [agent.get(url).status_code for _ in range(2)] == [200, 429]

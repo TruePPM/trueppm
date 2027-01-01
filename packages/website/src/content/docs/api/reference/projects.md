@@ -348,6 +348,15 @@ governs uploads.
 
 `GET /api/v1/projects/{project_pk}/baselines/{baseline_pk}/variance/?min_days=1` will ship in 0.5, marked [experimental](/api/stability/#experimental-endpoints). Any project member will be able to read it: paginated working-day start and finish variance per task, with `added` and `removed` counts, each row's `cause` and `derivation_ref`, and a `summary` rollup over every row (tasks moved, total finish slip, the largest slip and the project-finish shift). See [Baselines](/features/baselines/#comparing-the-whole-project-against-a-baseline).
 
+| Parameter | Default | Effect |
+|---|---|---|
+| `min_days` | `1` | Lists a task when its start or finish moved by at least this many working days. `0` lists every task on both sides. |
+| `causes` | `true` | `false` leaves every `cause` and `derivation_ref` null. No critical-path pass runs, a page holds up to 1,000 rows instead of 50, and the request counts against the `baseline_variance_rows` rate limit instead of `cpm_on_read`. |
+| `order` | `finish_slip` | `finish_slip` lists the latest finish slip first, so the largest early finishes come last. `move_size` lists the largest start or finish move first, in either direction. |
+| `page` | `1` | |
+
+Any other value of `causes` or `order`, and a `min_days` that is not a whole number of 0 or more, answers `400`.
+
 ### Baseline changeset and decisions
 
 :::note[Ships in 0.5]
