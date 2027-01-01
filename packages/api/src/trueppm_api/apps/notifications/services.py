@@ -1675,7 +1675,8 @@ def upsert_grouped_event_notification(
     end without a request-end hook every write path would have to remember. Instead
     each row calls this with the same ``group_key`` and the recipient's existing
     notice is rewritten with the new subject and body, marked unread again so a
-    growing batch is not hidden by an earlier read.
+    growing batch is not hidden by an earlier read, and unarchived, because the
+    inbox lists leave archived rows out. A snooze is left alone: it ends by itself.
 
     Gating is :func:`create_event_notifications_multi_project`'s (preferences, DND
     for email, :data:`UNMUTABLE_IN_APP_EVENTS`); a recipient it would skip gets
@@ -1699,7 +1700,8 @@ def upsert_grouped_event_notification(
         note.task_id = task_id
         note.is_read = False
         note.read_at = None
-        note.save(update_fields=["subject", "body", "task", "is_read", "read_at"])
+        note.is_archived = False
+        note.save(update_fields=["subject", "body", "task", "is_read", "read_at", "is_archived"])
         touched += 1
     fresh = [rid for rid in pks if rid not in existing]
     if fresh:

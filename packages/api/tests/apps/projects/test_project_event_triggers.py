@@ -13,6 +13,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, connection, transaction
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
@@ -292,6 +293,29 @@ def test_reopen_and_batch_completion_stay_one_notice_in_the_hour(project: Projec
     assert note.email_pending is False
     assert note.subject == "2 milestones reached in Apollo"
     assert "Roof" in note.body and "Permit" in note.body
+
+
+@pytest.mark.parametrize(
+    ("event", "milestone", "status"),
+    [(MOVED, False, TaskStatus.IN_PROGRESS), (MILESTONE, True, TaskStatus.COMPLETE)],
+)
+def test_a_later_event_brings_an_archived_notice_back_but_keeps_its_snooze(
+    project: Project, event: str, milestone: bool, status: str
+) -> None:
+    dana = _member(project, "dana", Role.ADMIN)
+    sam = _member(project, "sam")
+    client = _client(dana)
+    _patch(client, _task(project, "Pour", is_milestone=milestone), status)
+    [note] = _notes(event, sam)
+    snooze = timezone.now() + timedelta(days=1)
+    Notification.objects.filter(pk=note.pk).update(is_archived=True, snoozed_until=snooze)
+
+    _patch(client, _task(project, "Cure", is_milestone=milestone), status)
+
+    [note] = _notes(event, sam)
+    assert "Cure" in note.body
+    assert note.is_archived is False
+    assert note.snoozed_until == snooze
 
 
 # ---------------------------------------------------------------------------
