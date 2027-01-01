@@ -130,6 +130,7 @@ from trueppm_api.apps.projects.agent_scope import (
 )
 from trueppm_api.apps.projects.api_read import ApiReadTokenMixin
 from trueppm_api.apps.projects.baseline_variance_views import EXPERIMENTAL_EXTENSIONS
+from trueppm_api.apps.projects.commitment_risk import SLIP_LEADS_NOTIFIED_ATTR
 from trueppm_api.apps.projects.commitment_status_serializers import (
     SprintCommitmentStatusSerializer,
 )
@@ -7803,6 +7804,9 @@ def _emit_due_date_change_events(
     if sprint is None or sprint.state != SprintState.ACTIVE:
         return
     already_notified = {x for x in (new_assignee_id, actor_id) if x}
+    # A commitment slip this write applied has already told the sprint leads, with the
+    # actor and the reason, under this same event type (ADR-1485 D8).
+    already_notified |= {str(uid) for uid in getattr(instance, SLIP_LEADS_NOTIFIED_ATTR, ())}
     team_ids = _sprint_team_recipients(instance, sprint.pk, already_notified)
     if not team_ids:
         return

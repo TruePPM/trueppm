@@ -12,6 +12,8 @@ sprint's finish date.
   recovered.
 * :func:`notify_scope_change_requested` is the batched notice for a change awaiting
   a decision, and :func:`notify_scope_change_decided` tells the requester the answer.
+* :func:`notify_commitment_slip_applied` tells the other sprint leads who moved
+  committed work past the sprint's end, and why, when nobody had to decide it.
 
 Nothing here computes a schedule date. At-risk is a comparison of the task's stored
 CPM ``early_finish`` with the sprint's ``finish_date``; the slip in working days is
@@ -35,6 +37,11 @@ logger = logging.getLogger(__name__)
 
 #: Task names listed in a notice body before it says "and N more".
 _NOTICE_NAME_LIMIT = 5
+
+#: Set on the task instance by :func:`notify_commitment_slip_applied`: the leads it
+#: told. The task write's own reschedule fan-out leaves them out, so a lead who also
+#: has work in the sprint is not told about one move twice.
+SLIP_LEADS_NOTIFIED_ATTR = "_commitment_slip_leads_notified"
 
 _suppressed: ContextVar[bool] = ContextVar("commitment_detection_suppressed", default=False)
 
@@ -435,6 +442,185 @@ def notify_scope_change_requested(row: Any) -> None:
     except Exception:
         logger.warning(
             "scope-change notice failed for row %s", getattr(row, "pk", None), exc_info=True
+        )
+
+
+def _slip_why(rows: Any, shown: list[Any], *, may_read: bool) -> str:
+    """The closing sentence of a slip notice: the reason, or that it is withheld.
+
+    The reason is free text that lives in the Decisions log, whose readers the team
+    chooses (ADR-0167), so a recipient that log would refuse is told that a reason
+    exists and not what it says.
+    """
+    if not may_read:
+        return " A reason was recorded in the Decisions log, which your role cannot open."
+    if len(rows.order_by().values_list("reason", flat=True).distinct()[:2]) < 2:
+        return f" Reason: {shown[0].reason.strip()}"
+    each = "; ".join(f'"{r.item_name}": {r.reason.strip()}' for r in shown)
+    return f" Reasons: {each}"
+
+
+def _notify_slip_leads(row: Any, rows: Any, leads: list[Any], readers: set[Any]) -> None:
+    from trueppm_api.apps.notifications.models import NotificationEventType
+    from trueppm_api.apps.notifications.services import upsert_grouped_event_notification
+
+    count = rows.count()
+    shown = list(rows[:_NOTICE_NAME_LIMIT])
+    who = _requester_name(row.decided_by) or "Someone"
+    if count == 1:
+        subject = f'{who} moved "{row.item_name}" past the end of {row.sprint.name}'
+        what = (
+            f'{who} moved "{row.item_name}". It is now expected to finish on '
+            f"{row.proposed_finish.isoformat()}, after {row.sprint.name} ends on "
+            f"{row.sprint.finish_date.isoformat()}."
+        )
+    else:
+        subject = f"{who} moved {count} committed tasks past the end of their sprint"
+        listed = ", ".join(f'"{r.item_name}" ({r.proposed_finish.isoformat()})' for r in shown)
+        extra = f" and {count - len(shown)} more" if count > len(shown) else ""
+        what = f"{who} moved {listed}{extra}. Each is now expected to finish after its sprint ends."
+    for may_read in (True, False):
+        recipients = [uid for uid in leads if (uid in readers) is may_read]
+        if recipients:
+            upsert_grouped_event_notification(
+                event_type=NotificationEventType.SPRINT_TASK_RESCHEDULED,
+                recipient_ids=recipients,
+                project_id=row.task.project_id,
+                group_key=_slip_group_key(row),
+                subject=_notice_subject(subject),
+                body=what + _slip_why(rows, shown, may_read=may_read),
+                task_id=row.task_id if count == 1 else None,
+            )
+
+
+def _notify_slip_assignee(row: Any, rows: Any, readers: set[Any]) -> None:
+    """Tell the assignee about a slip that changed only the duration.
+
+    A moved start already reaches them as a reschedule notice from the task write; a
+    longer duration moves their finish just as far and would otherwise say nothing.
+    """
+    from django.db.models import F, Q
+
+    from trueppm_api.apps.notifications.models import NotificationEventType
+    from trueppm_api.apps.notifications.services import upsert_grouped_event_notification
+
+    assignee_id = row.task.assignee_id
+    mine = rows.filter(
+        Q(proposed_start=F("base_start")) | Q(proposed_start__isnull=True, base_start__isnull=True),
+        task__assignee_id=assignee_id,
+    )
+    count = mine.count()
+    shown = list(mine[:_NOTICE_NAME_LIMIT])
+    who = _requester_name(row.decided_by) or "Someone"
+    if count == 1:
+        subject = f'Your task "{row.item_name}" now runs past the end of {row.sprint.name}'
+        what = (
+            f"{who} changed its duration from {row.base_duration} to {row.proposed_duration} "
+            f"working days. It is now expected to finish on {row.proposed_finish.isoformat()}, "
+            f"after {row.sprint.name} ends on {row.sprint.finish_date.isoformat()}."
+        )
+    else:
+        subject = f"{count} of your tasks now run past the end of their sprint"
+        listed = ", ".join(f'"{r.item_name}" ({r.proposed_finish.isoformat()})' for r in shown)
+        extra = f" and {count - len(shown)} more" if count > len(shown) else ""
+        what = (
+            f"{who} changed the duration of {listed}{extra}. Each is now expected to finish "
+            "after its sprint ends."
+        )
+    upsert_grouped_event_notification(
+        event_type=NotificationEventType.TASK_DUE_DATE_CHANGED,
+        recipient_ids=[assignee_id],
+        project_id=row.task.project_id,
+        group_key=_slip_group_key(row),
+        subject=_notice_subject(subject),
+        body=what + _slip_why(mine, shown, may_read=assignee_id in readers),
+        task_id=row.task_id if count == 1 else None,
+    )
+
+
+def _slip_group_key(row: Any) -> str:
+    # The project is in the key because one sync push can span several, each with its
+    # own leads and its own notice.
+    return f"slip:{row.batch_id or row.pk}:{row.task.project_id}"
+
+
+def notify_commitment_slip_applied(row: Any) -> None:
+    """Tell the sprint's other leads that someone moved committed work past its end.
+
+    ``row`` is a slip an accept-authority holder has just applied directly, so no
+    request ever reached anyone else. Each other holder of that authority gets one
+    notice naming the actor, the task, its new finish and the reason; the rest of the
+    same request's slips rewrite that notice (the :func:`notify_scope_change_requested`
+    pattern). A slip that changed only the duration also reaches the task's assignee,
+    unless the assignee is the actor, has left the project, or was told as a lead.
+
+    Uses the two existing reschedule events, so each person's current preference for
+    those applies and the notice can be muted: unlike a pending request it asks for
+    nothing.
+
+    The rows are written in the slip's own transaction, so they commit with it or not
+    at all, and email goes out through the notification-email drain. Best-effort: a
+    failure is logged and never refuses the write.
+    """
+    from trueppm_api.apps.access.models import ProjectMembership
+    from trueppm_api.apps.notifications.models import Notification, NotificationEventType
+    from trueppm_api.apps.projects.decisions_services import decision_reader_ids
+    from trueppm_api.apps.projects.models import (
+        ScopeChangeKind,
+        ScopeChangeStatus,
+        SprintScopeChange,
+    )
+    from trueppm_api.apps.projects.services import _sprint_lead_recipient_ids
+
+    try:
+        with transaction.atomic():
+            project_id = row.task.project_id
+            actor_id = row.decided_by_id
+            rows = (
+                SprintScopeChange.objects.filter(
+                    kind=ScopeChangeKind.SLIP,
+                    status=ScopeChangeStatus.ACCEPTED,
+                    decided_by_id=actor_id,
+                    task__project_id=project_id,
+                    **({"batch_id": row.batch_id} if row.batch_id else {"pk": row.pk}),
+                )
+                .select_related("sprint")
+                .order_by("added_at", "pk")
+            )
+            leads = _sprint_lead_recipient_ids(project_id, actor_id)
+            assignee_id = row.task.assignee_id
+            duration_only = row.proposed_start == row.base_start
+            tell_assignee = (
+                duration_only
+                and assignee_id is not None
+                and assignee_id != actor_id
+                and ProjectMembership.objects.filter(
+                    project_id=project_id,
+                    user_id=assignee_id,
+                    is_deleted=False,
+                    project__is_deleted=False,
+                ).exists()
+            )
+            readers = decision_reader_ids(
+                project_id, {*leads, assignee_id} if tell_assignee else leads
+            )
+            if leads:
+                _notify_slip_leads(row, rows, leads, readers)
+            # Read back rather than inferred from ``leads``: a lead who muted the sprint
+            # event was not told, and is still owed the notice about their own task.
+            if (
+                tell_assignee
+                and not Notification.objects.filter(
+                    recipient_id=assignee_id,
+                    event_type=NotificationEventType.SPRINT_TASK_RESCHEDULED,
+                    group_key=_slip_group_key(row),
+                ).exists()
+            ):
+                _notify_slip_assignee(row, rows, readers)
+        setattr(row.task, SLIP_LEADS_NOTIFIED_ATTR, leads)
+    except Exception:
+        logger.warning(
+            "applied-slip notice failed for row %s", getattr(row, "pk", None), exc_info=True
         )
 
 

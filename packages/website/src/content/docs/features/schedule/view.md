@@ -429,7 +429,7 @@ Holiday-aware resizing lands in 0.5 ([#4170](https://gitlab.com/trueppm/trueppm/
 
 When a teammate edits a dependency or reschedules a task, the recalculation propagates to everyone over WebSocket — the Gantt bars slide into their new positions in real time as CPM finishes, with no manual refresh. See [Real-time collaboration](/features/real-time/) for the underlying broadcast model.
 
-When a confirmed reschedule moves a task's planned start, the people it affects also get a targeted inbox notification — not just a silent bar shift. The task's **assignee** is told their committed date moved (with the old and new dates, deep-linked to the task), and if the task is in an **active sprint**, the rest of the sprint team is notified that a sprint task was rescheduled. You are never notified about your own edit.
+When a confirmed reschedule moves a task's planned start, the people it affects also get a targeted inbox notification — not just a silent bar shift. The task's **assignee** is told their committed date moved (with the old and new dates, deep-linked to the task), and if the task is in an **active sprint**, the rest of the sprint team is notified that a sprint task was rescheduled. From 0.5, when the move takes committed work past the sprint's end, the people who can accept scope changes will get [a notice with your name and reason](/features/notifications/#commitment-notices) instead of that one. You are never notified about your own edit.
 
 ## Forecast
 

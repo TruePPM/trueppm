@@ -320,7 +320,7 @@ picker, evaluated in your own timezone, that governs both digests together
 ## Commitment notices
 
 :::note[Ships in 0.5]
-The two notices below ship with 0.5. The current release sends neither.
+The notices below ship with 0.5. The current release sends none of them.
 :::
 
 Two events tell the people who can accept a change to a sprint's commitment that
@@ -353,6 +353,20 @@ reason. A bulk decision sends you one notice for all your tasks. You get none fo
 own decision, after you leave the project, or for a removal or a date change. This is an
 ordinary row in your preferences: you can mute it, and email is off unless you turn it
 on. It ships in 0.5.
+
+Someone who can accept a change can also move committed work past the sprint's end
+without asking. Nothing awaits a decision then, so the notice will say what was done:
+
+- **The other people who can accept a change** get one notice naming who moved which
+  task, the new expected finish, and the reason. A bulk edit makes one notice for the
+  whole batch. It follows *When a task in your sprint is rescheduled*
+  (`sprint.task_rescheduled`) in your preferences, so you can mute it.
+- **The task's assignee** gets a notice when only the duration changed. It follows
+  *When the planned date or deadline of your task changes* (`task.due_date_changed`). A
+  moved start already sends its own notice.
+
+The reason goes only to people who can open the [Decisions log](/features/decisions/#who-can-see-decisions).
+Anyone else is told that a reason was recorded.
 
 ## Schedule notices
 

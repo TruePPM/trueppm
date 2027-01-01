@@ -4783,7 +4783,9 @@ def record_commitment_slip(
     _on_commit_scope_webhook(
         row, "sprint.scope_changed" if accepted else "sprint.scope_change_requested"
     )
-    if not accepted:
+    if accepted:
+        _notify_commitment_slip_applied(row)
+    else:
         _notify_scope_change_requested(row)
     if request is not None and not accepted:
         setattr(_host(request), SLIP_PENDING_ATTR, True)
@@ -4951,6 +4953,13 @@ def _notify_scope_change_requested(row: Any) -> None:
     from trueppm_api.apps.projects.commitment_risk import notify_scope_change_requested
 
     notify_scope_change_requested(row)
+
+
+def _notify_commitment_slip_applied(row: Any) -> None:
+    """Trampoline to the who-and-why notice for a slip applied directly (ADR-1485 D8)."""
+    from trueppm_api.apps.projects.commitment_risk import notify_commitment_slip_applied
+
+    notify_commitment_slip_applied(row)
 
 
 def _notify_scope_change_decided(rows: list[Any], **outcome: Any) -> None:

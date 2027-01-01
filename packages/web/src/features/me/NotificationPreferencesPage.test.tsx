@@ -206,6 +206,24 @@ describe('NotificationPreferencesPage', () => {
     expect(screen.queryByText('task.became_critical')).toBeNull();
   });
 
+  it('names the rescheduled-task row instead of showing its event key', () => {
+    useNotificationPreferences.mockReturnValue({
+      preferences: [...PREFERENCES, pref(31, 'sprint.task_rescheduled', 'in_app', true)],
+      isLoading: false,
+      error: null,
+    });
+    render(
+      <MemoryRouter>
+        <NotificationPreferencesPage />
+      </MemoryRouter>,
+    );
+    const cells = screen.getAllByRole('switch', {
+      name: 'In-app notifications for When a task in your sprint is rescheduled',
+    });
+    expect(cells[0]).toBeEnabled();
+    expect(screen.queryByText('sprint.task_rescheduled')).not.toBeInTheDocument();
+  });
+
   it('labels the accepted-or-rejected notice and leaves it as an ordinary switch', () => {
     useNotificationPreferences.mockReturnValue({
       preferences: [...PREFERENCES, pref(30, 'sprint.scope_change_decided', 'in_app', true)],

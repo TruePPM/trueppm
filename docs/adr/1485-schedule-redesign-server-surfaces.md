@@ -135,6 +135,14 @@ New events on the existing webhook model and delivery path: `schedule.finish_cha
 - Everyone else, including the requester when the decision lands, follows their preferences, with in-app as the default.
 - One batch produces one notice.
 
+> **Amendment (2027-01-01, #5672): a slip applied directly is announced too.** D8 covered only changes that await a decision. An accept-authority holder who applies a slip with a reason (D1) decides it alone, and the actor and reason reached no inbox.
+>
+> - **The other accept-authority holders get one notice per batch and project**, naming the actor, the task or tasks, the expected finish and the reason. The rows are written in the slip's own transaction and rewritten as the batch grows, like the pending notice.
+> - **It is mutable.** It reuses `sprint.task_rescheduled` instead of adding an event type. The unmutable flag exists because someone must act on a pending change. Here nothing is waiting, and the slip stays in the scope-change audit and the Decisions log. A lead told this way is left out of that event's plain fan-out to the sprint team, so one move is one notice.
+> - **The reason goes only to people the Decisions log admits** (`decisions_services.decision_reader_ids`, the same rule as `can_read_decisions`). A Product Owner seated as a Viewer holds the authority but not the log, so their notice says that a reason exists and not what it is.
+> - **A duration-only slip tells the assignee**, as `task.due_date_changed`. It moves their finish as far as a start move does, and only the start move told them. An assignee who was told as a lead is not told again.
+> - **Not covered:** a PENDING slip that someone later accepts. Accepting one sends no inbox notice to the requester or the assignee.
+
 ### D9. Amends ADR-0067 (pull-to-commit)
 
 ADR-0067 made Confirm the only commit path for a canvas reschedule or resize. This ADR amends it to a **hybrid** model, because the drag verdict (D2) can now say when a drop is consequence-free:
