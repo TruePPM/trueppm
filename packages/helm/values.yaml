@@ -529,6 +529,10 @@ valkey:
   enabled: true
   auth:
     enabled: true
+    # Changing this restarts the single-node pod with the app tiers. It does NOT
+    # restart the replicated set below, which must be stopped and started as a
+    # whole (a rolling restart breaks Sentinel): see /administration/secrets/
+    # #rotation-and-rollouts.
     password: ""
 
   # In-cluster replicated Valkey with Sentinel (#3404, ADR-1532). OFF by default,

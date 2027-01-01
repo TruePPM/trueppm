@@ -282,6 +282,8 @@ valkey:
   second primary.
 - **Credentials.** The data nodes, the Sentinels and the clients all use the
   bundled Valkey password (`valkey.auth.password`, or the chart-generated one).
+  Changing it needs the whole set stopped and started again, never a rolling
+  restart: see [Rotation and rollouts](/administration/secrets/#rotation-and-rollouts).
 - **Disruption.** The PodDisruptionBudget is `maxUnavailable: 1`, so a node drain
   takes one pod at a time and the other two Sentinels keep a quorum.
 - **What it does not protect.** Replication is asynchronous. A write the old

@@ -145,13 +145,51 @@ ConfigMap checksums. When you set `valkey.auth.password` explicitly, the bundled
 single-node Valkey pod carries `checksum/password` and restarts with the app
 tiers.
 
-**Changing the password of the replicated Valkey topology is untested.** Its
-StatefulSet does not restart on a password change, so after the upgrade the app
-tiers use the new password while the Valkey nodes still require the old one.
-TruePPM has not tested any way of moving the nodes across, including
-`kubectl rollout restart`: a restarted node cannot ask Sentinels that still hold
-the old password which node is the primary, and falls back to the first pod. Do
-not treat it as a routine operation on a production install.
+**The replicated Valkey topology needs a full stop to change its password.** Its
+StatefulSet deliberately does not restart on a password change. Do not restart it
+one pod at a time, whether with `kubectl rollout restart` or by draining nodes
+while the Secret holds a new password. A restarted pod cannot ask the other pods,
+which still require the old password, where the primary is. It takes the refusal
+as the primary's host name and its Sentinel exits repeatedly. Stop the whole set
+and start it again instead. This is an outage: plan a maintenance window.
+
+The commands below use a release and namespace both called `trueppm`.
+
+1. Check that the first pod holds the current data, because it starts as the
+   primary. The output must show `role:master`, or `master_link_status:up`.
+
+   ```bash
+   kubectl exec -n trueppm trueppm-valkey-0 -c valkey -- sh -c \
+     'valkey-cli --no-auth-warning -a "$VALKEY_PASSWORD" info replication'
+   ```
+
+2. Stop every Valkey pod, and wait until all of them are gone. The volumes, and
+   the queued tasks on them, are kept.
+
+   ```bash
+   kubectl scale -n trueppm statefulset/trueppm-valkey --replicas=0
+   kubectl wait -n trueppm --for=delete pod --timeout=180s \
+     -l app.kubernetes.io/name=valkey,app.kubernetes.io/instance=trueppm
+   ```
+
+3. Change the password, then start the set again with your
+   `valkey.replication.replicas` count (3 by default):
+
+   ```bash
+   helm upgrade trueppm oci://ghcr.io/trueppm/charts/trueppm \
+     --version <version> --namespace trueppm -f my-values.yaml \
+     --set valkey.auth.password="<new password>"
+   kubectl scale -n trueppm statefulset/trueppm-valkey --replicas=3
+   kubectl rollout status -n trueppm statefulset/trueppm-valkey
+   ```
+
+   If you own the connection Secret yourself, change `valkey-password` there
+   instead of running `helm upgrade`, wait for the Secret to update, scale up,
+   and then restart the API, worker and beat Deployments.
+
+We ran the chart's startup scripts in local containers to check both the failure
+and the full restart. We have not rehearsed these steps on a Kubernetes cluster,
+so try them in staging first.
 
 The bundled PostgreSQL reads `POSTGRES_PASSWORD` only when it initializes an
 empty volume, so neither a `helm upgrade` nor a restart changes the database's
