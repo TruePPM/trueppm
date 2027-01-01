@@ -37,6 +37,8 @@ export interface BaselineMarks {
   entry: string | undefined;
   /** A whisker, a signed label or a hollow diamond is drawn. */
   slipShown: boolean;
+  /** What the chart was told moved, for the layers that draw beside the marks. */
+  moves: BaselineMoves | null;
 }
 
 const OUTDATED = ' (out of date)';
@@ -92,7 +94,14 @@ export function useBaselineMarks(input: BaselineMarksInput): BaselineMarks {
     const drawable = enabled ? active && (moves !== null || isError) : baselineId !== null;
     const slipShown = drawable && hasBaselineSlipMarks(tasks, dates, marks);
     if (!enabled || !drawable) {
-      return { drawable, label: baselineLabel, note: undefined, entry: baselineLabel, slipShown };
+      return {
+        drawable,
+        label: baselineLabel,
+        note: undefined,
+        entry: baselineLabel,
+        slipShown,
+        moves: marks,
+      };
     }
     const outlined =
       marks?.all === true || tasks.some((t) => dates?.has(t.id) && marks?.byTask.has(t.id));
@@ -109,7 +118,7 @@ export function useBaselineMarks(input: BaselineMarksInput): BaselineMarks {
         ? 'Nothing listed moved from baseline'
         : `Nothing listed moved ${threshold}+ days from baseline`;
     const note = outlined ? undefined : `${nothing}${refreshFailed ? OUTDATED : ''}`;
-    return { drawable, slipShown, label, note, entry: note ?? label };
+    return { drawable, slipShown, label, note, entry: note ?? label, moves: marks };
   }, [
     enabled,
     active,

@@ -2065,6 +2065,7 @@ export function ScheduleView() {
     note: baselineNote,
     entry: baselineEntry,
     slipShown: baselineSlipShown,
+    moves: baselineMoves,
   } = useBaselineMarks({
     enabled: shellV2,
     engine,
@@ -3032,6 +3033,7 @@ export function ScheduleView() {
     onGoTo: goToLinkedTask,
     drawnBaselineId,
     baselineDates: activeBaselineDates,
+    baselineMoves,
   });
   const revealRow = useRevealRow({
     active: shellV2,

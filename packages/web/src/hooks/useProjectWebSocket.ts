@@ -596,6 +596,9 @@ function registerPresenceAndCpmHandlers(on: OnFn, deps: WsHandlerDeps): void {
       );
     }
     refreshScheduleFailedMarker('succeeded');
+    // A run that moves no dates sends no task_dates_updated, but can still change the
+    // forecasts the header names.
+    scheduleInvalidate('project-forecasts');
     // The tasks cache is maintained by task_dates_updated (ADR-0091); the
     // coarse compat event no longer invalidates it. Pill + stats only.
     void queryClient.invalidateQueries({ queryKey: ['shellStats', projectIdRef.current] });
@@ -823,7 +826,8 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
     // on their own edit exactly as a collaborator's does. A true duplicate/replay is
     // still skipped: the aggregate cannot have moved twice for one version.
     if (!isDuplicate) {
-      scheduleInvalidate(...OVERVIEW_KEYS);
+      // Story points and completion feed the team forecast without moving a date.
+      scheduleInvalidate(...OVERVIEW_KEYS, 'project-forecasts');
       // The sprint list payload carries live task aggregates (wip_count,
       // completed_points, completed_task_count) and is cached for 5 minutes, so
       // a status/sprint move must refresh it. Coalesced: a burst is one refetch.
@@ -863,6 +867,7 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
       'standup',
       'sprints',
       'project-phases',
+      'project-forecasts',
       ...OVERVIEW_KEYS,
     );
     // A task just created has no round to hide.
@@ -877,7 +882,7 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
   on(['dependency_created', 'dependency_updated', 'dependency_deleted'], (payload, eventType) => {
     // #4950: a single edge moves only its successor's row, so splice that row
     // rather than re-downloading the task list. The edge list itself is refetched.
-    scheduleInvalidate('dependencies', ...OVERVIEW_KEYS);
+    scheduleInvalidate('dependencies', 'project-forecasts', ...OVERVIEW_KEYS);
     if (typeof payload.id === 'string') {
       taskRowSplicer.requestDependency(payload.id, eventType === 'dependency_deleted');
     } else {
@@ -895,7 +900,7 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
     // computed dates; the edge itself becomes visible on the next coalesced flush.
     // The critical path is defined by these edges, so the Overview's critical-path
     // panel and finish-date KPI move with them (#2912).
-    scheduleInvalidate('dependencies', 'tasks', ...OVERVIEW_KEYS);
+    scheduleInvalidate('dependencies', 'tasks', 'project-forecasts', ...OVERVIEW_KEYS);
   });
   on(
     [
@@ -911,7 +916,7 @@ function registerTaskMutationHandlers(on: OnFn, deps: WsHandlerDeps): void {
       'dependencies_bulk_created',
     ],
     (payload) => {
-      scheduleInvalidate('dependencies', ...OVERVIEW_KEYS);
+      scheduleInvalidate('dependencies', 'project-forecasts', ...OVERVIEW_KEYS);
       const ids = Array.isArray(payload.dependency_ids) ? payload.dependency_ids : [];
       if (
         ids.length > 0 &&

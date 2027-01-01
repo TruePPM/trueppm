@@ -1,0 +1,1 @@
+In the redesigned Schedule, the header forecasts now refresh after a recalculation or edit that moves no dates, and dependency link buttons leave room only for a milestone baseline diamond that is drawn, including near the left end of the chart (#5134)

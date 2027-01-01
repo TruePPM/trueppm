@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import type { Task, TaskLink } from '@/types';
-import type { BaselineDates } from './engine/GanttRenderer';
+import type { BaselineDates, BaselineMoves } from './engine/GanttRenderer';
 import type { GanttEngine, GanttScaleData } from './engine';
 import { planLinkStubs, STUB_COARSE_PX, STUB_PX, type LinkStub, type StubGroup } from './linkStubs';
 import { useIsCoarsePointer } from '@/hooks/useIsCoarsePointer';
@@ -16,6 +16,8 @@ export interface LinkStubHost {
   showAll: boolean;
   /** The drawn baseline's dates while its marks are on, so stubs stay off them. */
   baselineDates?: ReadonlyMap<string, BaselineDates> | null;
+  /** Which of those dates the chart marks; see `baselineMarkDays`. */
+  baselineMoves?: BaselineMoves | null;
   /** Scrolls to the task, at `date` if given, and moves focus to its row. */
   onGoTo: (task: Task, date?: string) => void;
 }
@@ -28,11 +30,14 @@ export function useLinkStubHost(
     drawnBaselineId: string | null;
   },
 ): LinkStubHost | null {
-  const { shellV2, engine, outline, showAll, onGoTo, linksVisible } = host;
+  const { shellV2, engine, outline, showAll, onGoTo, linksVisible, baselineMoves } = host;
   const baselineDates = host.drawnBaselineId !== null ? host.baselineDates : null;
   return useMemo(
-    () => (shellV2 ? { engine, outline, showAll, onGoTo, linksVisible, baselineDates } : null),
-    [shellV2, engine, outline, showAll, onGoTo, linksVisible, baselineDates],
+    () =>
+      shellV2
+        ? { engine, outline, showAll, onGoTo, linksVisible, baselineDates, baselineMoves }
+        : null,
+    [shellV2, engine, outline, showAll, onGoTo, linksVisible, baselineDates, baselineMoves],
   );
 }
 
@@ -71,6 +76,7 @@ export function LinkStubLayer({
   showAll,
   onGoTo,
   baselineDates,
+  baselineMoves,
   tasks,
   links,
   scales,
@@ -92,8 +98,20 @@ export function LinkStubLayer({
         stubPx,
         open,
         baselineDates,
+        baselineMoves,
       }),
-    [tasks, links, scales, viewport.width, selected, showAll, stubPx, open, baselineDates],
+    [
+      tasks,
+      links,
+      scales,
+      viewport.width,
+      selected,
+      showAll,
+      stubPx,
+      open,
+      baselineDates,
+      baselineMoves,
+    ],
   );
   useEffect(() => {
     engine?.setLinkStubs(plan);

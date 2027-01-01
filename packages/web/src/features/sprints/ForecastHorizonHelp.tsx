@@ -21,10 +21,10 @@ export type ForecastHorizonBasis = 'velocity' | 'throughput';
  * This is the sibling of `schedule/ForecastBasisHelp` (#2439), which answers "what
  * *is* this date" for the CPM/PERT path. This one answers "how far can you trust
  * it" for the agile path. Kept as its own component for the same reason #2439 was:
- * three surfaces render this number (the project-overview widget, the sprint-panel
- * chips, the board's flow card), so the second and third mount points are an import
- * rather than a paste and the three can never drift into three different stories
- * about the same figure.
+ * four surfaces render this number (the project-overview widget, the sprint-panel
+ * chips, the board's flow card, the project header's team forecast), so each mount
+ * point is an import rather than a paste and they cannot drift into different
+ * stories about the same figure.
  *
  * `FieldHelp` rather than `Tooltip` is forced by rule 287(b) — the content carries
  * a docs link, and an `aria-describedby` tooltip's link is unreachable (rule 121).

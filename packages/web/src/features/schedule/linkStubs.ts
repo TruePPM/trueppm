@@ -1,6 +1,11 @@
 import type { Task, TaskLink } from '@/types';
 import { dateToLeft, dateToRight, milestoneX, type GanttScaleData } from './engine';
-import { canAnchorLink, type BaselineDates } from './engine/GanttRenderer';
+import {
+  baselineMarkDays,
+  canAnchorLink,
+  type BaselineDates,
+  type BaselineMoves,
+} from './engine/GanttRenderer';
 import { isStubSpan, MILESTONE_ANCHOR_PX, STUB_BUNDLE_MAX } from './engine/ganttLayers';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 
@@ -92,6 +97,7 @@ export function planLinkStubs({
   stubPx = STUB_PX,
   open = NONE_OPEN,
   baselineDates = null,
+  baselineMoves = null,
 }: {
   tasks: readonly Task[];
   links: readonly TaskLink[];
@@ -104,6 +110,8 @@ export function planLinkStubs({
   open?: ReadonlySet<string>;
   /** The drawn baseline's dates, or null with no baseline on the chart. */
   baselineDates?: ReadonlyMap<string, BaselineDates> | null;
+  /** The moves that decide which of those are marked, as the chart was given them. */
+  baselineMoves?: BaselineMoves | null;
 }): StubPlan {
   const linkIds = new Set<string>();
   const leadByTask = new Map<string, number>();
@@ -178,22 +186,27 @@ export function planLinkStubs({
     const { edge, near } = row[0];
     const roomOf = () => row.reduce((sum, g) => sum + g.width + STUB_GAP_PX, 0);
     const x = xAt(anchors(near, scales), edge);
-    // Near the chart's left end a labeled stub gives up its label rather than lie on the bar.
+    // A marked milestone has a hollow baseline diamond beside it: go past it, not over it.
+    let ghost: { from: number; to: number } | null = null;
+    const baseline = near.isMilestone ? baselineDates?.get(near.id) : undefined;
+    if (baseline && baselineMarkDays(near, baseline, baselineMoves) !== null) {
+      const at = milestoneX(baseline.start, near.milestoneAtDayEnd, scales);
+      ghost = { from: at - MILESTONE_ANCHOR_PX, to: at + MILESTONE_ANCHOR_PX };
+    }
+    const overlaps = (left: number) =>
+      ghost !== null && left < ghost.to && left + roomOf() - STUB_GAP_PX > ghost.from;
+    // Near the chart's left end a labeled stub gives up its label rather than lie on the
+    // bar, or on a diamond the group has to stay left of.
     for (const g of row) {
-      const short = edge === 'start' ? roomOf() - x : 0;
-      if (short > 0 && g.stubs.length === 1) g.width = Math.max(stubPx, g.width - short);
+      if (edge !== 'start' || g.stubs.length !== 1) continue;
+      const limit = ghost && overlaps(x - roomOf()) ? Math.min(x, ghost.from) : x;
+      const short = roomOf() - limit;
+      if (short > 0) g.width = Math.max(stubPx, g.width - short);
     }
     const room = roomOf();
     let left = edge === 'start' ? Math.max(0, x - room) : x + STUB_GAP_PX;
-    // A moved milestone's hollow baseline diamond sits beside it: go past it, not over it.
-    const baseline = near.isMilestone ? baselineDates?.get(near.id) : undefined;
-    if (baseline) {
-      const ghost = milestoneX(baseline.start, near.milestoneAtDayEnd, scales);
-      const from = ghost - MILESTONE_ANCHOR_PX;
-      const to = ghost + MILESTONE_ANCHOR_PX;
-      if (left < to && left + room - STUB_GAP_PX > from) {
-        left = edge === 'start' ? Math.max(0, from - room) : to + STUB_GAP_PX;
-      }
+    if (ghost && overlaps(left)) {
+      left = edge === 'start' ? Math.max(0, ghost.from - room) : ghost.to + STUB_GAP_PX;
     }
     for (const g of row) {
       g.left = left;

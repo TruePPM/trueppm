@@ -651,6 +651,27 @@ describe('useProjectWebSocket — dependency event handlers (#314)', () => {
   });
 
   it.each([
+    'cpm_complete',
+    'task_created',
+    'task_updated',
+    'task_deleted',
+    'dependency_created',
+    'dependency_updated',
+    'dependency_deleted',
+    'dependency_accepted',
+    'dependency_bulk_created',
+  ])('re-reads the header forecasts on %s, which may move no date', (eventType) => {
+    const keys = ['forecast', 'sprint-forecast'].map((read) => ['project', 'proj-1', read]);
+    for (const key of keys) qc.setQueryData(key, {});
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+
+    dispatchEvent(eventType);
+    flushDebounce();
+
+    for (const key of keys) expect(qc.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
+  it.each([
     'sprint_created',
     'sprint_updated',
     'sprint_deleted',
