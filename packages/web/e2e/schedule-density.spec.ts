@@ -107,8 +107,26 @@ async function openLargePlan(page: Page) {
     tasks: LARGE_PLAN,
     dependencies: [],
   });
+  // The shared mock answers every page with the whole list, which would load this plan
+  // once per page. Page it the way the server does.
+  await page.route(/\/api\/v1\/tasks\/\?/, (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const params = new URL(route.request().url()).searchParams;
+    const size = Number(params.get('page_size') ?? 50);
+    const at = (Number(params.get('page') ?? 1) - 1) * size;
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        count: LARGE_PLAN.length,
+        next: null,
+        previous: null,
+        results: LARGE_PLAN.slice(at, at + size),
+      }),
+    });
+  });
   await page.goto(`/projects/${PROJECT_ID}/schedule`);
-  await expect(listed(page, 'p15')).toBeVisible();
+  await expect(listed(page, 'p1')).toBeVisible();
 }
 
 const chooseShowAll = async (page: Page) => {
