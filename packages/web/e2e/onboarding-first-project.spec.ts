@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures/coverage';
 import type { Page } from './fixtures/coverage';
+import { setupCatchAll } from './fixtures';
 import { PID, setupFirstRun } from './fixtures/onboarding';
 
 /**
@@ -114,6 +115,8 @@ test.describe('first-run: first project from a template', () => {
   test('the agile starter opens on a board with its rows and its first forecast', async ({
     page,
   }) => {
+    // First, so every route registered after it wins.
+    await setupCatchAll(page);
     await setupFirstRun(page, { agile: true, ranged: true });
     let asked = 0;
     await page.route(`**/api/v1/projects/${PID}/monte-carlo/latest/`, (route) => {
