@@ -63,7 +63,14 @@ import { ancestorIdsOf } from './unscheduledSelection';
 import type { GanttEngine, GanttScaleData } from './engine';
 import { dateToLeft, leftToDate, milestoneX, ZOOM_CONFIGS, ZOOM_STEP_FACTOR } from './engine';
 import { computeInitialFraming, type RowBar } from './scheduleUtils';
-import { resolveOutlineLeftReserve, CHART_HEADER_HEIGHT, ROW_HEIGHT } from './scheduleConstants';
+import { densityAnnouncement, densityPhrase, useScheduleDensity } from './useScheduleDensity';
+import {
+  resolveOutlineInsertReserve,
+  resolveOutlineLeftReserve,
+  shownWbsWidth,
+  CHART_HEADER_HEIGHT,
+  ROW_HEIGHT,
+} from './scheduleConstants';
 import { useCadenceRail, useChartHeaderHeight, useMarkerLane } from '@/hooks/useChartHeaderHeight';
 import { useRowHeight, useRowMetrics, useComfortableRows } from '@/hooks/useRowHeight';
 import { useIsCoarsePointer } from '@/hooks/useIsCoarsePointer';
@@ -93,7 +100,12 @@ import { useWbsStore } from '@/stores/wbsStore';
 import { useDragCpm } from '@/hooks/useDragCpm';
 import { useKeyboardReschedule } from '@/hooks/useKeyboardReschedule';
 import { useDragStore } from '@/stores/dragStore';
-import { DEFAULT_TASK_WIDTH, useColumnWidths, type ColumnKey } from '@/hooks/useColumnWidths';
+import {
+  DEFAULT_COL_WIDTHS,
+  DEFAULT_TASK_WIDTH,
+  useColumnWidths,
+  type ColumnKey,
+} from '@/hooks/useColumnWidths';
 import { useScheduleChartPrefs, hiddenChartCountForView } from '@/hooks/useScheduleChartPrefs';
 import {
   buildWbsTree,
@@ -137,7 +149,10 @@ import {
 } from './buildMode/insertTarget';
 import { MilestonePulseOverlay } from './MilestonePulseOverlay';
 import { ScheduleLegend } from './ScheduleLegend';
-import { hasBaselineSlipMarks } from './engine/GanttRenderer';
+import { AncestorBreadcrumb } from './AncestorBreadcrumb';
+import { RowMinimap } from './RowMinimap';
+import { LinkStubLayer, useLinkStubHost, type LinkStubHost } from './LinkStubLayer';
+import { baselineMarkItems, useBaselineMarks } from './useBaselineMarks';
 import { useScheduleKeyboard } from './useScheduleKeyboard';
 import { claimActUndo, claimHelpShortcut, isUndoShortcutClaimed } from '@/hooks/useGlobalShortcut';
 import { inferNearestSummaryParent } from './inferMilestoneParent';
@@ -1531,6 +1546,9 @@ export function ScheduleView() {
     setProgressPillsVisible,
     setSprintBandsVisible,
     setBaselineBarsVisible,
+    setShowAllAtAnyDensity,
+    setBaselineMoveThreshold,
+    setAllBaselineBars,
   } = useScheduleChartPrefs();
 
   // Ghost bars need a baseline to draw (#3821, #5609). The menu item follows
@@ -1538,9 +1556,9 @@ export function ScheduleView() {
   const {
     hasBaseline,
     activeBaselineDates,
-    baselineDrawable,
+    drawnBaselineId,
     drawnBaselineName,
-    baselineLabel,
+    baselineLabel: baselineName,
     drawnBaselineChip,
   } = useDrawnBaselineOverlay(projectId, chartPrefs.baselineBarsVisible, setBaselineBarsVisible);
 
@@ -2037,35 +2055,45 @@ export function ScheduleView() {
   // Shell v2 Schedule (#4796): a different toolbar, a persistent legend and no
   // docked forecast strip. Off, v1's Schedule is untouched.
   const [legendV2Placement, setLegendV2Placement] = useState<'bar' | 'timeline-header'>('bar');
+  const [engine, setEngine] = useState<GanttEngine | null>(null);
+  // Reads `visibleTasks`, the rows the engine gets: a folded or filtered row draws nothing.
+  const {
+    drawable: baselineBarsDrawn,
+    label: baselineLabel,
+    note: baselineNote,
+    entry: baselineEntry,
+    slipShown: baselineSlipShown,
+  } = useBaselineMarks({
+    enabled: shellV2,
+    engine,
+    projectId: projectIdUndef,
+    baselineId: drawnBaselineId,
+    baselineLabel: baselineName,
+    dates: activeBaselineDates,
+    tasks: visibleTasks,
+    threshold: chartPrefs.baselineMoveThreshold,
+    showAll: chartPrefs.allBaselineBars,
+  });
   const chartOptions = useMemo(
     () => ({
       taskNamePlacement: activeNamePlacement,
       showProgressPills: chartPrefs.progressPillsVisible,
       showSprintBands: chartPrefs.sprintBandsVisible,
-      showBaselineBars: chartPrefs.baselineBarsVisible && baselineDrawable,
+      showBaselineBars: baselineBarsDrawn,
       criticalAtRest: shellV2
         ? { nearCriticalDays: projectDetail?.effective_near_critical_threshold_days ?? null }
         : null,
+      density: shellV2 ? { showAll: chartPrefs.showAllAtAnyDensity } : null,
     }),
     [
       shellV2,
+      chartPrefs.showAllAtAnyDensity,
       projectDetail?.effective_near_critical_threshold_days,
       activeNamePlacement,
       chartPrefs.progressPillsVisible,
       chartPrefs.sprintBandsVisible,
-      chartPrefs.baselineBarsVisible,
-      baselineDrawable,
+      baselineBarsDrawn,
     ],
-  );
-
-  // A summary row or milestone is drawing a baseline slip mark (#5065): the
-  // legend names "Baseline slip" only while one is on screen (rule 460) — so it reads
-  // visibleTasks (filtered/collapsed rows draw nothing), the array the engine gets.
-  const baselineSlipShown = useMemo(
-    () =>
-      chartOptions.showBaselineBars === true &&
-      hasBaselineSlipMarks(visibleTasks, activeBaselineDates),
-    [chartOptions.showBaselineBars, visibleTasks, activeBaselineDates],
   );
 
   // Tracks tasks created but not yet scheduled (null dates filtered from Gantt).
@@ -2086,7 +2114,6 @@ export function ScheduleView() {
   }, [rawTasks, pendingTaskIds.size]);
 
   const taskListScrollRef = useRef<HTMLDivElement>(null);
-  const [engine, setEngine] = useState<GanttEngine | null>(null);
 
   // #2997: the pointer class changed the row pitch. React has already
   // re-rendered the outline, the overlay and the scroll spacer from the same
@@ -2242,9 +2269,11 @@ export function ScheduleView() {
   // columns when that cannot hold a readable name (#5368). All derived: nothing
   // is stored, so a window resize refits and only the reader's own acts persist.
   const splitPaneWidth = useElementWidth(timelineEl);
+  const planAuthorable = canAuthorPlan(projectDetail?.can_author);
   const gridReserve = resolveOutlineLeftReserve(
     coarsePointer,
-    canAuthorPlan(projectDetail?.can_author),
+    planAuthorable,
+    DEFAULT_COL_WIDTHS.wbs,
   );
   const autoHiddenColumns = useMemo(
     () => v2HiddenColumns(splitPaneWidth, gridReserve, effectiveViewMode),
@@ -2284,13 +2313,25 @@ export function ScheduleView() {
     },
     [setProjectTaskWidth, setSharedWidth],
   );
+  // The row's lane for its insert `+` when the WBS column is hidden (#5660).
+  const gridInsertReserve = resolveOutlineInsertReserve(
+    coarsePointer,
+    planAuthorable,
+    shownWbsWidth(visible, storedWidths),
+  );
   // The Task column takes what the 40% leaves. A divider dragged on this project
   // wins, as does a shared Task width from before the divider was per project.
   const widths = useMemo(() => {
     const own = projectTaskWidth === null ? {} : { task: projectTaskWidth };
     const sharedTask = hasCustomWidths && storedWidths.task !== DEFAULT_TASK_WIDTH;
     if (!shellV2 || sharedTask) return { ...storedWidths, ...own };
-    const taskWidth = v2TaskWidth(splitPaneWidth, gridReserve, explicitVisible, effectiveViewMode);
+    const taskWidth = v2TaskWidth(
+      splitPaneWidth,
+      gridReserve,
+      explicitVisible,
+      effectiveViewMode,
+      gridInsertReserve,
+    );
     return { ...storedWidths, task: taskWidth, ...own };
   }, [
     shellV2,
@@ -2299,6 +2340,7 @@ export function ScheduleView() {
     projectTaskWidth,
     splitPaneWidth,
     gridReserve,
+    gridInsertReserve,
     explicitVisible,
     effectiveViewMode,
   ]);
@@ -2921,7 +2963,9 @@ export function ScheduleView() {
    * (line ~3375) — one function returns both lanes, so a reader cannot learn
    * about one and miss the other.
    */
-  const outlineWidth = surfaceWidth + resolveOutlineLeftReserve(coarsePointer, !readOnly);
+  const outlineWidth =
+    surfaceWidth +
+    resolveOutlineLeftReserve(coarsePointer, !readOnly, shownWbsWidth(surfaceVisible, widths));
 
   /** Is the outline on screen at all? One predicate — see the function. */
   const outlineRendered = scheduleOutlineRendered(
@@ -2958,6 +3002,35 @@ export function ScheduleView() {
   // and the section stays reachable by direct URL.
   const surfaces = useSurfaceVisibility(projectIdUndef);
   const focus = useScheduleFocus();
+  const density = useScheduleDensity({
+    enabled: shellV2,
+    engine,
+    tasks: visibleTasks,
+    links,
+    scales: scheduleScales,
+    showAll: chartPrefs.showAllAtAnyDensity,
+    chart: chartOptions,
+    outline: focus.state,
+  });
+  const goToLinkedTask = useCallback(
+    (task: Task, date = task.start) => {
+      focus.focusRow(task.id);
+      useScheduleStore.getState().scrollToTask(task.id);
+      engine?.scrollToDate(date);
+      focusRowByIdSoon(task.id);
+    },
+    [focus, engine],
+  );
+  const linkStubs = useLinkStubHost({
+    shellV2,
+    linksVisible: chartPrefs.dependencyLinesVisible,
+    engine,
+    outline: focus.state,
+    showAll: chartPrefs.showAllAtAnyDensity,
+    onGoTo: goToLinkedTask,
+    drawnBaselineId,
+    baselineDates: activeBaselineDates,
+  });
   const revealRow = useRevealRow({
     active: shellV2,
     rowId: focus.state.rowId,
@@ -5396,6 +5469,14 @@ export function ScheduleView() {
               ? [{ label: 'Capture baseline', onSelect: () => setCaptureBaselineConfirmOpen(true) }]
               : []),
             { label: 'Baselines…', onSelect: () => setBaselineManagerOpen(true) },
+            ...baselineMarkItems({
+              shown: chartOptions.showBaselineBars,
+              phone: isMobile,
+              threshold: chartPrefs.baselineMoveThreshold,
+              showAll: chartPrefs.allBaselineBars,
+              onThreshold: setBaselineMoveThreshold,
+              onShowAll: setAllBaselineBars,
+            }),
           ]
         : [],
     },
@@ -5492,7 +5573,7 @@ export function ScheduleView() {
                   )
               : undefined
           }
-          readoutsKey={`${hasEditRights}|${authorMode.mode}|${modeWord}|${activeBaselineName}|${dependenciesReadOnly}|${trailEntries.length}`}
+          readoutsKey={`${hasEditRights}|${authorMode.mode}|${modeWord}|${activeBaselineName}|${dependenciesReadOnly}|${trailEntries.length}|${densityPhrase(density)}`}
           insertTarget={isMobile ? undefined : insertTarget}
           moreButtonRef={displayTriggerRef}
           onFit={() => engine?.fitToProject()}
@@ -5501,7 +5582,7 @@ export function ScheduleView() {
           createPending={createTaskMut.isPending}
           onToday={isMobile ? () => setMobileTodaySignal((n) => n + 1) : handleScrollToToday}
           baselineAvailable={hasBaseline}
-          baselineLabel={baselineLabel}
+          baselineLabel={baselineEntry}
           baselineShown={chartPrefs.baselineBarsVisible}
           baselineBarsDrawn={chartOptions.showBaselineBars === true}
           onToggleBaseline={() => setBaselineBarsVisible(!chartPrefs.baselineBarsVisible)}
@@ -5542,6 +5623,8 @@ export function ScheduleView() {
           onToggleDependencyLines={() =>
             setDependencyLinesVisible(!chartPrefs.dependencyLinesVisible)
           }
+          showAllAtAnyDensity={chartPrefs.showAllAtAnyDensity}
+          onToggleShowAll={() => setShowAllAtAnyDensity(!chartPrefs.showAllAtAnyDensity)}
           exportItems={[
             {
               label: exportBlocked ? `Export PDF… (${exportBlocked.short})` : 'Export PDF…',
@@ -5568,8 +5651,10 @@ export function ScheduleView() {
               placement={placement}
               baselineShown={chartOptions.showBaselineBars === true}
               baselineLabel={baselineLabel}
+              baselineNote={baselineNote}
               baselineSlipShown={baselineSlipShown}
               sprintWindowWord={sprintWindowsDrawn ? itl.singular : null}
+              density={density}
               modes={columnLegendModes}
             />
           )}
@@ -5792,6 +5877,8 @@ export function ScheduleView() {
           ) : null
         }
         shellV2LegendPlacement={shellV2 ? legendV2Placement : null}
+        density={density}
+        linkStubs={linkStubs}
         mobileV2={
           shellV2 && isMobile
             ? {
@@ -5871,6 +5958,7 @@ export function ScheduleView() {
         sprintWindowWord={sprintWindowsDrawn ? itl.singular : null}
         baselineSlipShown={baselineSlipShown}
         baselineLabel={baselineLabel}
+        baselineNote={baselineNote}
         drawnBaselineChip={drawnBaselineChip}
         handleEngineReady={handleEngineReady}
         mcResult={mcResult}
@@ -7851,6 +7939,8 @@ function ScheduleToolbar(props: ScheduleToolbarProps) {
 // ---------------------------------------------------------------------------
 
 interface ScheduleMainAreaProps {
+  /** Shell v2's link stubs, row minimap and breadcrumb; null on shell v1. */
+  linkStubs: LinkStubHost | null;
   foldAll?: FoldAllControl;
   /** Shell v2 (#5106): the grid footer summary, or null on v1. */
   gridFooter: ReactNode;
@@ -7967,6 +8057,7 @@ interface ScheduleMainAreaProps {
   chartOptions: ComponentProps<typeof CanvasScheduleTimeline>['chartOptions'];
   baselineSlipShown: boolean;
   baselineLabel: string | undefined;
+  baselineNote?: string;
   /** Names a drawn non-active baseline; empty otherwise (ADR-1756 U2). */
   drawnBaselineChip: ReactNode;
   handleEngineReady: (eng: GanttEngine) => void;
@@ -7979,6 +8070,7 @@ interface ScheduleMainAreaProps {
   rowModes: Map<string, RowMode>;
   defaultMode: DeliveryMode | undefined;
   legendModes: ScheduleLegendV2Props['modes'];
+  density: ScheduleLegendV2Props['density'];
   sprintWindowWord: ScheduleLegendV2Props['sprintWindowWord'];
   /** Opens the classification popover on a row (#2736); omitted when read-only. */
   onClassifyRequest?: (taskId: string) => void;
@@ -8301,7 +8393,11 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
   // (#3279). Only the Timeline surface passes this — the Grid has no bar track, so
   // there is nothing there for the outline to crowd out.
   const outlineCoarsePointer = useIsCoarsePointer();
-  const outlineLeftReserve = resolveOutlineLeftReserve(outlineCoarsePointer, !readOnly);
+  const outlineLeftReserve = resolveOutlineLeftReserve(
+    outlineCoarsePointer,
+    !readOnly,
+    shownWbsWidth(visible, widths),
+  );
   const outlinePaneWidth = outlinePaneWidthFor(
     paneWidth,
     totalWidth,
@@ -8371,6 +8467,14 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
 
   return (
     <>
+      {props.linkStubs && (
+        <AncestorBreadcrumb
+          tasks={visibleTasks}
+          engine={props.linkStubs.engine}
+          canvasScrollRef={canvasScrollRef}
+          onGoTo={props.linkStubs.onGoTo}
+        />
+      )}
       {/* A methodology flip to AGILE hides Schedule from the nav
           (methodologyTabs.ts) but never touches the dates it holds (#2619) —
           without this, a project with a real CPM schedule renders the ordinary
@@ -8574,12 +8678,33 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
                   scaleData={scheduleScales}
                   canvasScrollRef={canvasScrollRef}
                 />
+                {props.linkStubs && (
+                  <RowMinimap
+                    tasks={visibleTasks}
+                    engine={props.linkStubs.engine}
+                    outline={props.linkStubs.outline}
+                    canvasScrollRef={canvasScrollRef}
+                  />
+                )}
               </div>
+              {props.linkStubs?.linksVisible && (
+                <LinkStubLayer
+                  {...props.linkStubs}
+                  tasks={visibleTasks}
+                  links={links ?? []}
+                  scales={scheduleScales}
+                  canvasScrollRef={canvasScrollRef}
+                />
+              )}
             </div>
           </div>
         )}
 
         <SprintBlastChip count={hoverSprintDownstream} />
+        {/* Always mounted, so the region exists before it speaks. */}
+        <div role="status" className="sr-only" data-testid="schedule-density-status">
+          {densityAnnouncement(props.density ?? null)}
+        </div>
 
         {/* Timeline row menu (#2978) — the same portal the Grid opens, reached by
             hit-testing the pointer's row rather than by a DOM row that does not
@@ -8625,8 +8750,10 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
                 placement="timeline-header"
                 baselineShown={props.chartOptions?.showBaselineBars === true}
                 baselineLabel={props.baselineLabel}
+                baselineNote={props.baselineNote}
                 baselineSlipShown={props.baselineSlipShown}
                 sprintWindowWord={props.sprintWindowWord}
+                density={props.density}
                 modes={props.legendModes}
               />
             </div>

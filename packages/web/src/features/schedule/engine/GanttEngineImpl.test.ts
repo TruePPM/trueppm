@@ -37,9 +37,12 @@ import {
   drawCadenceRail,
   drawBaselineGhostBar,
   drawBaselineSummarySlip,
+  drawBaselineTaskWhisker,
   drawBaselineMilestoneGhost,
   prepareDependencyLayout,
   SPRINT_BAND_FADE_MS,
+  getLastPendingPathCount,
+  getRendererChartOptions,
 } from './GanttRenderer';
 import type { CadenceSegment, SprintBand } from '../sprintBands';
 
@@ -66,6 +69,7 @@ vi.mock('./GanttRenderer', async (importOriginal) => {
     drawSummaryBar: vi.fn(actual.drawSummaryBar),
     drawActualDateBar: vi.fn(actual.drawActualDateBar),
     drawBaselineSummarySlip: vi.fn(actual.drawBaselineSummarySlip),
+    drawBaselineTaskWhisker: vi.fn(actual.drawBaselineTaskWhisker),
     drawBaselineMilestoneGhost: vi.fn(actual.drawBaselineMilestoneGhost),
     // #2738 — the sprint-band seam: these specs assert WHICH bands the engine
     // hands the renderer and at what alpha, without needing pixels.
@@ -2916,6 +2920,39 @@ describe('GanttEngineImpl — baseline ghost bars (#3821)', () => {
     expect(paint({ show: true, dates: null })).toEqual([]);
   });
 
+  // Halo where changed (ADR-1485): the server's list decides, never the dates.
+  it('outlines only the tasks that moved, and every task in the "All baseline bars" mode', () => {
+    const rows = (moves: { ids: string[]; all: boolean }) => {
+      const { engine, flushFrame, barsCtx } = setup();
+      barsCtx.canvas.width = 1400;
+      const halo = vi.mocked(drawBaselineGhostBar);
+      const whisker = vi.mocked(drawBaselineTaskWhisker);
+      halo.mockClear();
+      whisker.mockClear();
+      engine.setChartOptions({ ...OPTS, showBaselineBars: true });
+      engine.setBaselineDates(
+        new Map(['a', 'b'].map((id) => [id, { start: '2026-04-01', finish: '2026-04-06' }])),
+      );
+      engine.setBaselineMoves({
+        byTask: new Map(moves.ids.map((id) => [id, { start: 0, finish: 4 }])),
+        all: moves.all,
+      });
+      engine.setTasks([
+        makeTask('a', '2026-04-01', '2026-04-10'),
+        makeTask('b', '2026-04-01', '2026-04-10'),
+      ]);
+      flushFrame();
+      engine.destroy();
+      return {
+        halos: [...new Set(halo.mock.calls.map((c) => c[2]))],
+        whiskers: [...new Set(whisker.mock.calls.map((c) => c[3]))],
+      };
+    };
+    expect(rows({ ids: ['b'], all: false })).toEqual({ halos: [1], whiskers: [1] });
+    expect(rows({ ids: ['b'], all: true })).toEqual({ halos: [0, 1], whiskers: [1] });
+    expect(rows({ ids: [], all: false })).toEqual({ halos: [], whiskers: [] });
+  });
+
   // Draw order (#5065): the summary bar's fill covers the row centerline, so the
   // slip whisker must come AFTER it or only the ticks and label survive; the
   // hollow baseline diamond must come BEFORE the filled live diamond.
@@ -2942,6 +2979,25 @@ describe('GanttEngineImpl — baseline ghost bars (#3821)', () => {
     expect(ghost).toHaveBeenCalledTimes(1);
     expect(slip.mock.invocationCallOrder[0]).toBeGreaterThan(bar.mock.invocationCallOrder[0]);
     expect(ghost.mock.invocationCallOrder[0]).toBeLessThan(diamond.mock.invocationCallOrder[0]);
+  });
+});
+
+describe('GanttEngineImpl — link stubs on a summary row (#5134)', () => {
+  it('hands the slip label the room the stubs take', () => {
+    const { engine, flushFrame } = setup();
+    const slip = vi.mocked(drawBaselineSummarySlip);
+    engine.setBaselineDates(new Map([['s', { start: '2026-04-01', finish: '2026-04-20' }]]));
+    engine.setChartOptions({
+      taskNamePlacement: 'next',
+      showProgressPills: true,
+      showSprintBands: true,
+      showBaselineBars: true,
+    });
+    engine.setTasks([{ ...makeTask('s', '2026-04-01', '2026-04-30'), isSummary: true }]);
+    slip.mockClear();
+    engine.setLinkStubs({ linkIds: new Set(), leadByTask: new Map([['s', 180]]) });
+    flushFrame();
+    expect(slip.mock.lastCall?.[7]).toBe(180);
   });
 });
 
@@ -3021,5 +3077,89 @@ describe('GanttEngineImpl — touch tap (#481)', () => {
     t.internals._onPointerDown(ptr({ clientX: t.barX, clientY: y }));
     t.internals._onPointerUp(ptr({ clientX: t.barX, clientY: y }));
     expect(t.taps).not.toHaveBeenCalled();
+  });
+});
+
+describe('GanttEngineImpl — density rules (ADR-1485)', () => {
+  const OPTS = {
+    taskNamePlacement: 'next' as const,
+    showProgressPills: true,
+    showSprintBands: true,
+    criticalAtRest: { nearCriticalDays: 2 },
+  };
+  const link = (sourceId: string, targetId: string) => ({
+    id: `${sourceId}>${targetId}`,
+    sourceId,
+    targetId,
+    type: 'FS' as const,
+    lag: 0,
+    isCritical: false,
+  });
+
+  /** Rows 0 and 1 are critical; 2 to 5 chain on; the rest pad the outline. */
+  function paint(opts: {
+    rows: number;
+    zoom: 'day' | 'week';
+    density?: { showAll: boolean } | null;
+    select?: string;
+    outline?: string;
+  }) {
+    const { engine, flushFrame, barsCtx } = setup({ initialZoom: opts.zoom });
+    engine.setChartOptions({ ...OPTS, density: opts.density });
+    engine.setTasks(
+      Array.from({ length: opts.rows }, (_, i) => ({
+        ...makeTask(`t${i}`, '2026-04-01', '2026-04-01'),
+        plannedStart: '2026-04-01',
+        isCritical: i < 2,
+      })),
+    );
+    engine.setLinks([
+      link('t0', 't1'),
+      link('t1', 't2'),
+      link('t2', 't3'),
+      link('t3', 't4'),
+      link('t4', 't5'),
+    ]);
+    if (opts.select) engine.selectTask(opts.select);
+    if (opts.outline) engine.setOutlineSelection(new Set([opts.outline]));
+    // The arrow cull reads the canvas size, which jsdom leaves at 0.
+    barsCtx.canvas.width = 1400;
+    barsCtx.canvas.height = 800;
+    flushFrame();
+    const painted = { links: getLastPendingPathCount(), options: getRendererChartOptions() };
+    engine.destroy();
+    return painted;
+  }
+  const on = { showAll: false };
+
+  it('draws every link at 150 rows and only critical ones at 151', () => {
+    expect(paint({ rows: 150, zoom: 'day', density: on }).links).toBe(5);
+    expect(paint({ rows: 151, zoom: 'day', density: on }).links).toBe(1);
+  });
+
+  it('draws every link at Day zoom (40 px per day) and only critical ones at Week', () => {
+    expect(paint({ rows: 10, zoom: 'day', density: on }).links).toBe(5);
+    expect(paint({ rows: 10, zoom: 'week', density: on }).links).toBe(1);
+  });
+
+  it("adds the selected item's chain: two links up, one down", () => {
+    // t4's chain is t2>t3, t3>t4 and t4>t5; t0>t1 is the critical link.
+    expect(paint({ rows: 151, zoom: 'day', density: on, select: 't4' }).links).toBe(4);
+    expect(paint({ rows: 151, zoom: 'day', density: on, outline: 't4' }).links).toBe(4);
+  });
+
+  it('drops on-bar names and progress labels at 401 rows, not at 400', () => {
+    const at400 = paint({ rows: 400, zoom: 'day', density: on }).options;
+    expect(at400).toMatchObject({ taskNamePlacement: 'next', showProgressPills: true });
+    const at401 = paint({ rows: 401, zoom: 'day', density: on }).options;
+    expect(at401).toMatchObject({ taskNamePlacement: 'hidden', showProgressPills: false });
+  });
+
+  it('draws everything with the override, and on a host that sets no density', () => {
+    for (const density of [{ showAll: true }, null, undefined]) {
+      const { links, options } = paint({ rows: 401, zoom: 'week', density });
+      expect(links).toBe(5);
+      expect(options.taskNamePlacement).toBe('next');
+    }
   });
 });

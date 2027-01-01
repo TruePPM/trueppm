@@ -43049,11 +43049,32 @@
                     },
                     {
                         "in": "query",
+                        "name": "causes",
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "Default true. `false` leaves every `cause` and `derivation_ref` null, which needs no critical-path pass: pages then hold up to 1000 rows and the request counts against the `baseline_variance_rows` rate limit instead of `cpm_on_read`."
+                    },
+                    {
+                        "in": "query",
                         "name": "min_days",
                         "schema": {
                             "type": "integer"
                         },
                         "description": "List a task when its start or finish moved by at least this many working days. Default 1; 0 lists every task on both sides."
+                    },
+                    {
+                        "in": "query",
+                        "name": "order",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "finish_slip",
+                                "move_size"
+                            ],
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "`finish_slip` (default) lists the latest finish slip first, so the largest early finishes come last. `move_size` lists the largest start or finish move first, in either direction."
                     },
                     {
                         "in": "query",
@@ -43102,7 +43123,7 @@
                         "description": ""
                     },
                     "400": {
-                        "description": "`min_days` is not a whole number of 0 or more."
+                        "description": "`min_days` is not a whole number of 0 or more, `causes` is not true or false, or `order` is not one of its values."
                     },
                     "404": {
                         "description": "Unknown project or baseline."
@@ -87336,7 +87357,7 @@
                     },
                     "causes_unavailable": {
                         "type": "boolean",
-                        "description": "True when the server was too busy to work out causes for this response. Each ``cause`` and ``derivation_ref`` is then null; retry to get them."
+                        "description": "True when the server was too busy to work out causes for this response. Each ``cause`` and ``derivation_ref`` is then null; retry to get them. False when the request set ``causes=false``, where they are null by choice."
                     }
                 },
                 "required": [

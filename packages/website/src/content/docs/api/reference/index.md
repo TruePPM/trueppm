@@ -295,6 +295,7 @@ return `429` with the same `Retry-After` envelope shown above.
 | `schedule_whatif_recompute` | 10/min (`TRUEPPM_THROTTLE_SCHEDULE_WHATIF_RECOMPUTE_RATE`) | Schedule what-if verdict, `recompute` mode (two CPM passes per call; refused above `TRUEPPM_WHATIF_RECOMPUTE_MAX_TASKS`, default 800 tasks). Ships in 0.5. Per account; an API token's calls also count against `mcp_read_compute` (12/min, shared with the other compute-heavy reads) |
 | `template_preview` | 20/min (`TRUEPPM_THROTTLE_TEMPLATE_PREVIEW_RATE`) | Template schedule preview (one CPM pass and one simulation per call). Ships in 0.5 |
 | `cpm_on_read` | 60/min (`TRUEPPM_THROTTLE_CPM_ON_READ_RATE`) | Schedule derivation read (a full CPM pass per call) |
+| `baseline_variance_rows` | 120/min (`TRUEPPM_THROTTLE_BASELINE_VARIANCE_ROWS_RATE`) | Baseline variance with `causes=false` (no CPM pass; the Schedule chart calls it after a recalculation). Ships in 0.5. Per account; an API token also stacks `mcp_read_compute` (12/min) |
 | `program_schedule` | 60/min (`TRUEPPM_THROTTLE_PROGRAM_SCHEDULE_RATE`) | Merged program schedule read (at most one CPM pass over every member project per call) |
 | `burn` | 60/min (`TRUEPPM_THROTTLE_BURN_RATE`) | Burn chart + flow metrics reads (shared bucket — both replay `HistoricalTask`) |
 | `sample_load` | 6/min (`TRUEPPM_THROTTLE_SAMPLE_LOAD_RATE`) | Bundled-sample demo loader |

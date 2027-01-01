@@ -58,7 +58,8 @@ export function useDrawnBaselineOverlay(
   return {
     hasBaseline,
     activeBaselineDates: drawn.dates,
-    baselineDrawable: hasBaseline && drawn.dates !== null,
+    /** The baseline whose marks are on, once its dates are loaded. */
+    drawnBaselineId: barsVisible && drawn.dates !== null ? (drawn.baseline?.id ?? null) : null,
     drawnBaselineName,
     baselineLabel: drawnBaselineName ? `${drawnBaselineName} (not active)` : undefined,
     // Only a non-active baseline needs naming; turning the bars off hides the

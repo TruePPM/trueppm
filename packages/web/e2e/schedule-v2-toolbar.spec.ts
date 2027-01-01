@@ -273,7 +273,9 @@ test.describe('shell v2 Schedule toolbar (#4796)', () => {
       const inBar = await toolbar(page).getByRole('button', { name: 'Baseline' }).count();
       const trigger = toolbar(page).getByRole('button', { name: /^More schedule actions/ });
       await trigger.click();
-      const inMenu = await page.getByRole('menuitemcheckbox', { name: 'Baseline' }).count();
+      const inMenu = await page
+        .getByRole('menuitemcheckbox', { name: 'Baseline', exact: true })
+        .count();
       expect(inBar + inMenu, `Baseline is in one place at ${width}`).toBe(1);
       // The count names exactly the commands the menu renders (the v1 acts
       // carried over in #5106 included), never a fixed number.
@@ -408,7 +410,7 @@ test.describe('shell v2 Schedule toolbar (#4796)', () => {
 
     const more = toolbar(page).getByRole('button', { name: /^More schedule actions/ });
     await more.click();
-    const item = page.getByRole('menuitemcheckbox', { name: 'Baseline' });
+    const item = page.getByRole('menuitemcheckbox', { name: 'Baseline', exact: true });
     const was = await item.getAttribute('aria-checked');
     // The point a pointer would land on is the item itself, not the bar above
     // it or the canvas below — the clip that #4796's audit found.
@@ -422,10 +424,9 @@ test.describe('shell v2 Schedule toolbar (#4796)', () => {
     await item.click();
     await expect(page.getByRole('menu')).toHaveCount(0);
     await more.click();
-    await expect(page.getByRole('menuitemcheckbox', { name: 'Baseline' })).toHaveAttribute(
-      'aria-checked',
-      was === 'true' ? 'false' : 'true',
-    );
+    await expect(
+      page.getByRole('menuitemcheckbox', { name: 'Baseline', exact: true }),
+    ).toHaveAttribute('aria-checked', was === 'true' ? 'false' : 'true');
   });
 
   test('Milestones only is this view’s own filter and removes the other rows', async ({ page }) => {

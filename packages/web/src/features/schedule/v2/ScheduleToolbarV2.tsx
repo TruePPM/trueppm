@@ -58,6 +58,9 @@ export interface V2ActionItem {
   shortcut?: string;
 }
 
+/** A row of an action section: an action, or a setting that belongs beside it. */
+export type V2SectionItem = V2ActionItem | Extract<V2MenuItem, { checked: boolean }>;
+
 /**
  * A titled group of those actions. `start` sections sit above Structure (the
  * authoring acts: Add milestone, Add phase); `end` sections follow Export (the
@@ -66,7 +69,7 @@ export interface V2ActionItem {
 export interface V2ActionSection {
   heading: string;
   position: 'start' | 'end';
-  items: V2ActionItem[];
+  items: V2SectionItem[];
 }
 
 /**
@@ -357,6 +360,9 @@ export interface ScheduleToolbarV2Props {
   foldDisabled?: boolean;
   dependencyLinesShown: boolean;
   onToggleDependencyLines: () => void;
+  /** Draw every link and on-bar label however crowded the chart is. */
+  showAllAtAnyDensity: boolean;
+  onToggleShowAll: () => void;
   exportItems: { label: string; onSelect: () => void; disabled?: boolean }[];
   /** Rendered in the bar while the ladder keeps it there. */
   legend: (placement: 'bar') => ReactNode;
@@ -530,6 +536,12 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
       checked: props.dependencyLinesShown,
       onSelect: props.onToggleDependencyLines,
     },
+    {
+      kind: 'checkbox',
+      label: 'All links and labels',
+      checked: props.showAllAtAnyDensity,
+      onSelect: props.onToggleShowAll,
+    },
   ];
   const columns = props.phone ? [] : props.columns;
   // A heading with no rows under it is never drawn.
@@ -580,7 +592,7 @@ export function ScheduleToolbarV2(props: ScheduleToolbarV2Props) {
       .filter((sec) => sec.position === position && sec.items.length > 0)
       .flatMap<V2MenuItem>((sec) => [
         { kind: 'heading', label: sec.heading },
-        ...sec.items.map<V2MenuItem>((x) => ({ kind: 'item', ...x })),
+        ...sec.items.map<V2MenuItem>((x) => ('kind' in x ? x : { kind: 'item', ...x })),
       ]);
 
   const overflowItems: V2MenuItem[] = [

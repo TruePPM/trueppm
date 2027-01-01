@@ -1,0 +1,1 @@
+The baseline variance read, `GET /api/v1/projects/{id}/baselines/{baseline_id}/variance/`, takes `causes=false`, which skips the critical-path pass, returns up to 1,000 rows a page and has its own rate limit (`TRUEPPM_THROTTLE_BASELINE_VARIANCE_ROWS_RATE`, 120/min), and `order=move_size`, which lists the largest moves first whether later or earlier (#5134)

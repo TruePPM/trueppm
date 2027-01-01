@@ -1,12 +1,11 @@
 /**
- * The Schedule outline's fold toggle (#5656): box size, what covers it, drawn
- * triangle and name alignment. A browser is needed for all of them: jsdom lays
- * nothing out.
+ * The Schedule outline's fold toggle (#5656): box size, hit area, drawn triangle
+ * and name alignment. A browser is needed for all of them: jsdom lays nothing out.
  *
- * The rows' insert `+` paints over the toggle where the two overlap, so the
- * toggle's hittable area is smaller than its box there (#5660).
+ * The rows' insert `+` sits on the row boundary and is drawn above the toggle, so
+ * the two must not share any pixel, or the `+` takes the tap (#5660).
  */
-import { test, expect, type Page } from './fixtures/coverage';
+import { test, expect, type Locator, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { setupScheduleColumns } from './fixtures/shell2';
 
@@ -62,10 +61,36 @@ const TASKS = [
   taskRow({ id: 'long-kid', wbs_path: '4.1', name: 'Walkdown', parent_id: 'long' }),
 ];
 
-async function open(page: Page) {
+/** Phases at levels 1 to 5, then a level-1 phase directly under the level-6 leaf. */
+const DEEP_TASKS = [
+  taskRow({ id: 'd1', wbs_path: '1', name: 'Depth one', is_summary: true }),
+  taskRow({ id: 'd2', wbs_path: '1.1', name: 'Depth two', parent_id: 'd1', is_summary: true }),
+  taskRow({ id: 'd3', wbs_path: '1.1.1', name: 'Depth three', parent_id: 'd2', is_summary: true }),
+  taskRow({ id: 'd4', wbs_path: '1.1.1.1', name: 'Depth four', parent_id: 'd3', is_summary: true }),
+  taskRow({
+    id: 'd5',
+    wbs_path: '1.1.1.1.1',
+    name: 'Depth five',
+    parent_id: 'd4',
+    is_summary: true,
+  }),
+  taskRow({ id: 'd6', wbs_path: '1.1.1.1.1.1', name: 'Deep leaf', parent_id: 'd5' }),
+  taskRow({ id: 'e1', wbs_path: '2', name: 'Next phase', is_summary: true }),
+  taskRow({ id: 'e2', wbs_path: '2.1', name: 'Next leaf', parent_id: 'e1' }),
+];
+const DEEP_PHASES = [
+  'Depth one',
+  'Depth two',
+  'Depth three',
+  'Depth four',
+  'Depth five',
+  'Next phase',
+];
+
+async function open(page: Page, tasks = TASKS) {
   await setupAuth(page);
   await setupCatchAll(page);
-  await setupApiMocks(page, { projects: PROJECTS, projectId: PROJECT_ID, tasks: TASKS });
+  await setupApiMocks(page, { projects: PROJECTS, projectId: PROJECT_ID, tasks });
   await page.route('**/api/v1/projects/*/baselines/', (route) =>
     route.fulfill({ json: { count: 0, next: null, previous: null, results: [] } }),
   );
@@ -103,6 +128,37 @@ async function coveredInserts(page: Page) {
   );
 }
 
+/**
+ * Every 2px sample of the control's own hit box that something else answers. The box
+ * is the element's, or `tap` px square around its center for a `::before` pad. Rounded
+ * corners do not hit-test, so samples outside the border radius are skipped.
+ */
+async function stolen(target: Locator, tap?: number): Promise<string[]> {
+  return target.evaluate((el, pad) => {
+    const r = el.getBoundingClientRect();
+    const w = pad ?? r.width;
+    const h = pad ?? r.height;
+    const left = r.left + (r.width - w) / 2;
+    const top = r.top + (r.height - h) / 2;
+    const radius = pad ? 0 : Math.min(Number.parseFloat(getComputedStyle(el).borderRadius), w / 2);
+    const inCorner = (x: number, y: number) => {
+      const dx = Math.max(left + radius - x, x - (left + w - radius), 0);
+      const dy = Math.max(top + radius - y, y - (top + h - radius), 0);
+      return Math.hypot(dx, dy) > radius - 1 && dx > 0 && dy > 0;
+    };
+    const others = new Set<string>();
+    for (let x = left + 2; x <= left + w - 2; x += 2) {
+      for (let y = top + 2; y <= top + h - 2; y += 2) {
+        if (inCorner(x, y)) continue;
+        const hit = document.elementFromPoint(x, y);
+        if (hit && el.contains(hit)) continue;
+        others.add(hit?.closest('button')?.getAttribute('aria-label') ?? hit?.tagName ?? 'none');
+      }
+    }
+    return [...others];
+  }, tap);
+}
+
 async function nameX(page: Page, id: string, name: string) {
   const box = await row(page, id).getByText(name, { exact: true }).boundingBox();
   if (!box) throw new Error(`no box for ${name}`);
@@ -121,31 +177,12 @@ for (const { coarse, size, triangle } of [
     );
     test.beforeEach(async ({ page }) => open(page));
 
-    test(`has a ${size}x${size}px box that only an insert + covers`, async ({ page }) => {
+    test(`has a ${size}x${size}px hit area that nothing covers`, async ({ page }) => {
       for (const name of PHASES) {
         const toggle = foldToggle(page, name);
-        const { box, covering } = await toggle.evaluate((el) => {
-          const r = el.getBoundingClientRect();
-          const points = [
-            [r.left + 2, r.top + 3],
-            [r.right - 3, r.top + 3],
-            [r.left + 2, r.bottom - 3],
-            [r.right - 3, r.bottom - 3],
-            [r.left + 2, r.top + r.height / 2],
-          ];
-          return {
-            box: { w: r.width, h: r.height },
-            covering: points
-              .map(([x, y]) => document.elementFromPoint(x, y))
-              .filter((h) => !h || !el.contains(h))
-              .map((h) => h?.closest('button')?.getAttribute('aria-label') ?? h?.outerHTML),
-          };
-        });
-        expect(box, `${name} toggle`).toEqual({ w: size, h: size });
-        // A mouse on these rows (levels 1 and 2) gets the whole box. A finger
-        // does not: the 44px tap box of an insert `+` takes part of it (#5660).
-        if (!coarse) expect(covering, `${name} toggle`).toEqual([]);
-        for (const by of covering) expect(by, `${name} toggle`).toMatch(/^Insert an item below/);
+        const box = await toggle.boundingBox();
+        expect({ w: box?.width, h: box?.height }, `${name} toggle`).toEqual({ w: size, h: size });
+        expect(await stolen(toggle), `${name} toggle`).toEqual([]);
       }
     });
 
@@ -208,9 +245,7 @@ for (const { coarse, size, triangle } of [
       await open(page);
     });
 
-    // The `+` covers part of each toggle here, on a finger sometimes its center
-    // (#5660). What holds today: the left edge is clear and folds the phase.
-    test('folds from its left edge and leaves the insert + on top', async ({ page }) => {
+    test('folds from its center and leaves the insert + clear', async ({ page }) => {
       await expect(
         page.getByRole('columnheader', { name: 'Work breakdown structure' }),
       ).toHaveCount(0);
@@ -219,14 +254,51 @@ for (const { coarse, size, triangle } of [
       for (const name of [...PHASES].reverse()) {
         const toggle = foldToggle(page, name);
         const before = await toggle.getAttribute('aria-expanded');
-        const box = await toggle.boundingBox();
-        if (!box) throw new Error(`no box for ${name}`);
-        const x = box.x + 2;
-        const y = box.y + box.height / 2;
-        if (coarse) await page.touchscreen.tap(x, y);
-        else await page.mouse.click(x, y);
+        if (coarse) await toggle.tap();
+        else await toggle.click();
         await expect(toggle).toHaveAttribute('aria-expanded', before === 'true' ? 'false' : 'true');
       }
     });
   });
+
+  for (const wbs of [true, false]) {
+    test.describe(`fold toggle and insert + at depths 1 to 5, WBS ${wbs ? 'shown' : 'hidden'}, ${coarse ? 'coarse' : 'fine'} pointer (#5660)`, () => {
+      test.use(
+        coarse
+          ? { viewport: { width: 1100, height: 900 }, hasTouch: true, isMobile: true }
+          : { viewport: { width: 1440, height: 900 } },
+      );
+
+      test('share no pixel, and both keep their full size', async ({ page }) => {
+        await setupScheduleColumns(page, { wbs });
+        await open(page, DEEP_TASKS);
+        await expect(
+          page.getByRole('columnheader', { name: 'Work breakdown structure' }),
+        ).toHaveCount(wbs ? 1 : 0);
+        // The page may open phases folded; unfold top-down so every depth is on screen.
+        for (const name of DEEP_PHASES) {
+          const toggle = foldToggle(page, name);
+          if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+          await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        }
+        // Focus or hover on a row dims the others, and a dimmed row stacks on its own,
+        // so its `+` drops behind the next row. Measure the page at rest.
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await page.mouse.move(0, 0);
+        for (const id of ['d1', 'd6', 'e2']) await expect(row(page, id)).toHaveCSS('opacity', '1');
+        for (const name of DEEP_PHASES) {
+          const toggle = foldToggle(page, name);
+          const box = await toggle.boundingBox();
+          expect({ w: box?.width, h: box?.height }, name).toEqual({ w: size, h: size });
+          expect(await stolen(toggle), `${name} toggle`).toEqual([]);
+        }
+        for (const name of [...DEEP_PHASES, 'Deep leaf']) {
+          const insert = page.getByRole('button', {
+            name: new RegExp(`^Insert an item below ${name}`),
+          });
+          expect(await stolen(insert, coarse ? 44 : undefined), `${name} +`).toEqual([]);
+        }
+      });
+    });
+  }
 }

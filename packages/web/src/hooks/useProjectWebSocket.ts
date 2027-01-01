@@ -202,6 +202,8 @@ type InvalidateKey =
   | 'project-phases'
   | 'poker'
   | 'sprint-backlog'
+  // Both project forecast reads, ['project', id, 'forecast' | 'sprint-forecast'].
+  | 'project-forecasts'
   // The opt-in view-tab badges, ['shellStats', id, 'viewBadges'] (#1465).
   | 'viewBadges';
 // What the sprint planning card reads. The server hides a poker round while its task is
@@ -639,8 +641,18 @@ function registerPresenceAndCpmHandlers(on: OnFn, deps: WsHandlerDeps): void {
     // with it — the finish-date KPI, the health chip, and the critical-path panel
     // above all. Invalidated unconditionally, before the splice/refetch branch below:
     // the aggregates are server-computed and the delta splice only maintains the
-    // client's own task rows, so neither branch refreshes them (#2912).
-    scheduleInvalidate(...OVERVIEW_KEYS);
+    // client's own task rows, so neither branch refreshes them (#2912). The project
+    // forecasts move with them, and the mounted header names which one leads (#5134).
+    scheduleInvalidate(...OVERVIEW_KEYS, 'project-forecasts');
+    // The chart's baseline marks print the server's working-day moves, which this
+    // recalculation just changed. Marked stale only: a chart showing them re-reads once per
+    // burst through `useAfterRecalculation`, since every open client gets this event.
+    // Only the marks: the rollup panels accept a minute's age.
+    void queryClient.invalidateQueries({
+      predicate: ({ queryKey: k }) =>
+        k[0] === 'baselines' && k[1] === projectIdRef.current && k[4] === 'moves',
+      refetchType: 'none',
+    });
     if (payload.truncated === true) {
       // Too many tasks moved to ship economically — fall back to a re-fetch.
       scheduleInvalidate('tasks');
@@ -1232,6 +1244,10 @@ function registerSprintHandlers(on: OnFn, deps: WsHandlerDeps): void {
       void queryClient.invalidateQueries({
         queryKey: ['project', projectIdRef.current, 'forecast'],
       });
+      // The velocity Monte Carlo behind the header's "Team forecast" date.
+      void queryClient.invalidateQueries({
+        queryKey: ['project', projectIdRef.current, 'sprint-forecast'],
+      });
     },
   );
 
@@ -1724,6 +1740,14 @@ function makeScheduleInvalidate(
           void queryClient.invalidateQueries({
             queryKey: ['shellStats', projectIdRef.current, 'viewBadges'],
           });
+        }
+        // The header's headline kind, and the team P80 behind it.
+        else if (key === 'project-forecasts') {
+          for (const read of ['forecast', 'sprint-forecast']) {
+            void queryClient.invalidateQueries({
+              queryKey: ['project', projectIdRef.current, read],
+            });
+          }
         }
         // Keyed by sprint, not by project.
         else if (key === 'poker') void queryClient.invalidateQueries({ queryKey: [key] });

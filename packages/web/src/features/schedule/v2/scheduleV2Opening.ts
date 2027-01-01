@@ -73,19 +73,25 @@ export function v2HiddenColumns(
  * measured, keep the fixed width.
  *
  * `explicit` is the reader's own column choices, which count against the budget.
+ * `insertReserve` is the lane the row adds for its insert `+` when the WBS column is
+ * hidden; it does not decide which columns hide, because that reads defaults only.
  */
 export function v2TaskWidth(
   paneWidth: number,
   reserve: number,
   explicit: Partial<Record<ColumnKey, boolean>>,
   surface: ScheduleViewMode = 'grid',
+  insertReserve = 0,
 ): number {
   if (paneWidth <= 0 || surface === 'timeline') {
     return Math.max(MIN_COL_WIDTHS.task, V2_GRID_WIDTH - V2_FIXED_COLUMNS_WIDTH - reserve);
   }
   const hidden = v2HiddenColumns(paneWidth, reserve, surface);
   const target = Math.round(paneWidth * V2_GRID_SHARE);
-  return Math.max(V2_READABLE_TASK_WIDTH, target - takenWidth(reserve, explicit, hidden));
+  return Math.max(
+    V2_READABLE_TASK_WIDTH,
+    target - insertReserve - takenWidth(reserve, explicit, hidden),
+  );
 }
 /** The opening window: 12 weeks, starting 16 days before today (#5106). */
 export const V2_WINDOW_DAYS = 84;
@@ -153,6 +159,71 @@ export function openingExpandedIds(tasks: readonly Task[], today: string): strin
   };
   walk(current);
   return out;
+}
+
+/** Loaded tasks above which a plan opens collapsed around its critical path (ADR-1485). */
+export const V2_COLLAPSED_OPEN_TASKS = 1000;
+/** Rows a collapsed opening may list. One more level is opened only while it stays under. */
+export const V2_COLLAPSED_OPEN_ROWS = 600;
+
+/**
+ * Ids to expand when a plan is too long to open by phase: the summaries above a critical
+ * task, one outline level at a time, for as long as every level fits in `maxRows`. Other
+ * branches stay folded, so the rows on screen are the ones that set the finish date.
+ *
+ * A level is opened whole or not at all. Stopping partway would show some critical
+ * branches and not others, with nothing to say which. Returns null when no phase holds a
+ * critical task, so the caller can open by date instead.
+ */
+export function criticalExpandedIds(
+  tasks: readonly Task[],
+  maxRows: number = V2_COLLAPSED_OPEN_ROWS,
+  cap: number = V2_CHILD_CAP,
+): string[] | null {
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const childCount = new Map<string, number>();
+  let rows = 0;
+  for (const t of tasks) {
+    if (t.parentId && byId.has(t.parentId)) {
+      childCount.set(t.parentId, (childCount.get(t.parentId) ?? 0) + 1);
+    } else rows += 1;
+  }
+  const critical = new Set<string>();
+  for (const t of tasks) {
+    if (t.isSummary || !t.isCritical || t.isComplete) continue;
+    for (let p = t.parentId ? byId.get(t.parentId) : undefined; p && !critical.has(p.id); ) {
+      critical.add(p.id);
+      p = p.parentId ? byId.get(p.parentId) : undefined;
+    }
+  }
+  if (critical.size === 0) return null;
+  const depthOf = (t: Task): number => {
+    let depth = 0;
+    for (let p = t.parentId ? byId.get(t.parentId) : undefined; p; depth += 1) {
+      p = p.parentId ? byId.get(p.parentId) : undefined;
+    }
+    return depth;
+  };
+  const levels: string[][] = [];
+  for (const id of critical) {
+    const t = byId.get(id);
+    if (t) (levels[depthOf(t)] ??= []).push(id);
+  }
+  const out: string[] = [];
+  for (const level of levels) {
+    // The ten-child cap holds the rest of a long phase behind one "N more" row.
+    const added = level.reduce((n, id) => n + Math.min(childCount.get(id) ?? 0, cap), 0);
+    if (rows + added > maxRows) break;
+    rows += added;
+    out.push(...level);
+  }
+  return out;
+}
+
+/** Which phases a plan opens with: by critical path on a large plan, else today's phase. */
+export function openingPhaseIds(tasks: readonly Task[], today: string): string[] {
+  const critical = tasks.length > V2_COLLAPSED_OPEN_TASKS ? criticalExpandedIds(tasks) : null;
+  return critical ?? openingExpandedIds(tasks, today);
 }
 
 /**

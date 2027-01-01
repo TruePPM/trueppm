@@ -19,7 +19,8 @@ import type { CadenceSegment, SprintBand } from '../sprintBands';
 import type { RowMode } from '../deliveryModePresentation';
 import type { FilterHighlight, GanttEngine, GanttEngineEventMap, HoverChain } from './GanttEngine';
 import type { FiscalConfig, GanttScaleData, WorkingTimeConfig, ZoomLevel } from './GanttScaleData';
-import type { BaselineDates, ChartRenderOptions } from './GanttRenderer';
+import type { BaselineDates, BaselineMoves, ChartRenderOptions } from './GanttRenderer';
+import type { LinkStubMarks } from './ganttLayers';
 
 export class GanttEngineStub implements GanttEngine {
   // ── Data ──────────────────────────────────────────────────────────────────
@@ -56,6 +57,8 @@ export class GanttEngineStub implements GanttEngine {
 
   selectTasks(_taskIds: string[]): void {}
 
+  setOutlineSelection(_taskIds: ReadonlySet<string>): void {}
+
   openTask(_taskId: string): void {
     // no-op: the stub has no detail drawer to open (test double / Storybook only)
   }
@@ -74,6 +77,10 @@ export class GanttEngineStub implements GanttEngine {
 
   setSprintBands(_bands: SprintBand[]): void {}
   setBaselineDates(_dates: ReadonlyMap<string, BaselineDates> | null): void {}
+
+  setBaselineMoves(_moves: BaselineMoves | null): void {}
+
+  setLinkStubs(_stubs: LinkStubMarks | null): void {}
   setCadenceSegments(_segments: CadenceSegment[]): void {}
   setRowModes(_modes: ReadonlyMap<string, RowMode>): void {}
 

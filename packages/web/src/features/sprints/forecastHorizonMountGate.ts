@@ -23,19 +23,38 @@
  * ("each run re-samples past sprints...", "stops at a fixed sprint horizon")
  * misdescribes the mechanism; see the #2653 scope-boundary tests in
  * `VelocityForecastLine.test.tsx` and `MilestoneBridgeForecast.test.tsx`.
+ *
+ * A `.ts` module cannot mount anything, so a hook that wraps the read passes the
+ * obligation on: every file calling that hook must mount the caveat, through as
+ * many `.ts` wrappers as there are.
  */
 export function findMissingForecastHorizonMounts(files: Record<string, string>): string[] {
-  const offenders: string[] = [];
-  for (const [path, source] of Object.entries(files)) {
-    // ForecastHorizonHelp's own module/spec necessarily contain the identifier
-    // without "mounting" it in the gated sense; test files are covered by the
-    // components they test, not by this source-level scan.
-    if (path.includes('ForecastHorizonHelp')) continue;
-    if (path.includes('.test.')) continue;
-    if (!/\buseSprintForecast\(/.test(source)) continue;
-    if (!/<ForecastHorizonHelp\b/.test(source)) {
-      offenders.push(path);
+  // ForecastHorizonHelp's own module and this one name the identifiers without
+  // rendering a forecast; test files are covered by the components they test.
+  const sources = Object.entries(files).filter(
+    ([path]) =>
+      !path.includes('ForecastHorizonHelp') &&
+      !path.includes('forecastHorizonMountGate') &&
+      !path.includes('.test.'),
+  );
+  const offenders = new Set<string>();
+  const reads = ['useSprintForecast'];
+  for (const read of reads) {
+    // A call, not the hook's own declaration.
+    const call = new RegExp(`(?<!function )\\b${read}\\(`);
+    for (const [path, source] of sources) {
+      if (!call.test(source)) continue;
+      if (path.endsWith('.ts')) {
+        const wrappers = [...source.matchAll(/export (?:function|const) (use\w+)/g)].map(
+          (match) => match[1],
+        );
+        // A `.ts` caller with no hook to follow would hide the forecast from this scan.
+        if (wrappers.length === 0) offenders.add(path);
+        for (const wrapper of wrappers) if (!reads.includes(wrapper)) reads.push(wrapper);
+      } else if (!/<ForecastHorizonHelp\b/.test(source)) {
+        offenders.add(path);
+      }
     }
   }
-  return offenders;
+  return [...offenders];
 }

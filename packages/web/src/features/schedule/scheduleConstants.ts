@@ -588,15 +588,23 @@ export function resolveOutlineNudgeReserve(coarse: boolean, authorable: boolean)
 /**
  * Everything the outline reserves at a row's left edge before its first column.
  *
- * The grip lane plus the nudge lane. This is the number the panel's own `width`
+ * The grip lane, the nudge lane, and whatever the insert `+` needs beyond the WBS
+ * column (`resolveOutlineInsertReserve`; `wbsWidth` is null when that column is
+ * hidden, and is required so no reader can forget it). This is the number the panel's own `width`
  * must carry, the number the pending and draft rows must space by, and the
  * number the drop indicator insets by — anything that positions against "where
- * the columns start" reads this rather than adding the two itself, so a reader
- * that learns about one lane and not the other cannot exist.
+ * the columns start" reads this rather than adding the lanes itself, so a reader
+ * that learns about one lane and not the others cannot exist.
  */
-export function resolveOutlineLeftReserve(coarse: boolean, authorable: boolean): number {
+export function resolveOutlineLeftReserve(
+  coarse: boolean,
+  authorable: boolean,
+  wbsWidth: number | null,
+): number {
   return (
-    resolveOutlineGripReserve(coarse, authorable) + resolveOutlineNudgeReserve(coarse, authorable)
+    resolveOutlineGripReserve(coarse, authorable) +
+    resolveOutlineNudgeReserve(coarse, authorable) +
+    resolveOutlineInsertReserve(coarse, authorable, wbsWidth)
   );
 }
 
@@ -706,13 +714,74 @@ export function resolveInsertTapSize(coarse: boolean): number {
 /**
  * Gap from the nudge lane's right edge to the insert `+` disc.
  *
- * On a coarse pointer this absorbs the tap box's left overhang as well as the
- * visible gutter; on a fine pointer the `before:` box is not rendered at all, so
- * the gutter alone is the whole gap. The `+` is absolutely positioned, so
- * widening this costs the row no chrome — it moves the disc, not the columns.
+ * On a coarse pointer the tap box's left overhang is the gap: the box starts where
+ * the nudge lane ends, and the disc still shows 14px of daylight. Adding the
+ * visible gutter on top would cost 12px of the lane below for nothing. On a fine
+ * pointer no `before:` box is drawn, so the gutter alone is the gap.
  */
 export function resolveInsertLaneGap(coarse: boolean): number {
-  return coarse ? INSERT_LANE_GAP + INSERT_TAP_INSET_COARSE : INSERT_LANE_GAP;
+  return coarse ? INSERT_TAP_INSET_COARSE : INSERT_LANE_GAP;
+}
+
+/** Left padding of the task cell before any indent. */
+export const TASK_CELL_PAD_LEFT = 8;
+
+/** How far the `+` steps right per outline level, while its lane has room. */
+export const INSERT_DEPTH_STEP = 12;
+
+/**
+ * Width from the nudge lane's right edge that the `+`'s hit box needs at level 1,
+ * measured to the left edge of a level-1 fold toggle: the leftmost toggle there is.
+ */
+function insertLaneWidth(coarse: boolean): number {
+  const hitRight = coarse
+    ? resolveInsertLaneGap(true) + INSERT_DISC_SIZE + INSERT_TAP_INSET_COARSE
+    : resolveInsertLaneGap(false) + INSERT_DISC_SIZE;
+  return hitRight - (TASK_CELL_PAD_LEFT - resolveRowTogglePull(coarse));
+}
+
+/** The WBS column's width, or null while it is hidden: the insert lane's input. */
+export function shownWbsWidth(
+  visible: { readonly wbs: boolean },
+  widths: { readonly wbs: number },
+): number | null {
+  return visible.wbs ? widths.wbs : null;
+}
+
+/**
+ * Width the row reserves for the insert `+`, so its hit box never lies on a fold
+ * toggle (#5660).
+ *
+ * The `+` straddles the row boundary, so it can meet its own row's toggle and the
+ * next row's, and the next row can be a level-1 phase under a level-5 row. Only a
+ * horizontal lane that ends before the leftmost toggle separates them; a z-order
+ * change moves the overlap to the other control. The WBS column holds nothing to
+ * press, so it is that lane while it is shown and this returns what it lacks
+ * (nothing, at its default width). With the column hidden the row pays for the lane.
+ *
+ * @param wbsWidth The WBS column's width, or null when it is hidden.
+ */
+export function resolveOutlineInsertReserve(
+  coarse: boolean,
+  authorable: boolean,
+  wbsWidth: number | null,
+): number {
+  return authorable ? Math.max(0, insertLaneWidth(coarse) - (wbsWidth ?? 0)) : 0;
+}
+
+/**
+ * Left offset of the `+` disc from the nudge lane's right edge.
+ *
+ * It steps with the row's depth, because the new row lands at that depth, and stops
+ * where another step would put its hit box on a level-1 toggle.
+ */
+export function resolveInsertOffset(
+  coarse: boolean,
+  level: number,
+  wbsWidth: number | null,
+): number {
+  const room = Math.max(0, (wbsWidth ?? 0) - insertLaneWidth(coarse));
+  return resolveInsertLaneGap(coarse) + Math.min((level - 1) * INSERT_DEPTH_STEP, room);
 }
 
 /**

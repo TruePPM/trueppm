@@ -145,7 +145,7 @@ In 0.5 the redesigned Schedule page will put a smaller set of controls in its to
   - **Add**: **Add milestone** and **Add phase**.
   - **Structure**: **Ungroup**, **Undo last change** (the newest structural change you can still undo, the same one `⌘Z` / `Ctrl+Z` undoes) and **Edit selection…** for bulk edit, beside **Group**. Each is disabled, with its name still shown, when there is nothing for it to act on.
   - **Export**: **Share this schedule…** beside the exports.
-  - **Baselines**: **Capture baseline** and **Baselines…** (the baseline manager).
+  - **Baselines**: **Capture baseline** and **Baselines…** (the baseline manager). While a baseline is drawn, also how large a move is marked, and **All baseline bars**.
   - **Bring work in**: **Import from MS Project…** and **Import from spreadsheet (CSV/Excel)…**.
   - **View**: **Grid** or **Timeline** (the layout), **Comfortable rows**, **Enter creates a new row** and **How-to bar**, which the current toolbar keeps in its layout switch and in **Display → Outline**. **Sprint windows** is there too when the project has sprints, and is the same setting as **Display → Chart → Sprint windows**. The fiscal or calendar quarter button, shown at quarter and year zoom when the fiscal year does not start in January, will sit beside **Zoom**.
   - **Project**: **Recently deleted…** and **Switch to Read mode** / **Switch to Author mode** (**Switch to Amend mode** once the plan is committed, see [Plan state and Amend](/features/schedule-build-mode/#plan-state-and-amend)). The mode chip in the bar does the same; on a phone, where the chip is not shown, this row is how you change mode.
@@ -153,6 +153,15 @@ In 0.5 the redesigned Schedule page will put a smaller set of controls in its to
 The toolbar will measure itself rather than switch at fixed screen sizes: it gives up room one step at a time until everything fits, so the exact width at which a control moves depends on your project and on whether the side rail is open. The sentences beside the controls will shorten first. Zoom will then shrink to a single **Month ▾**-style button, then the legend will move into the timeline header, and **+ Item** will become a `+` button only when nothing else is left to give up. Nothing in the bar is ever cut off. Filter chips give up room before any control does: they fold to **+N more** first.
 
 The toolbar will be a single stop for the `Tab` key. Use the left and right arrow keys, `Home` and `End` to move between its controls, and `Escape` to close the **More** menu. Inside a menu, the up and down arrow keys move between rows, and every row is 44 pixels tall.
+
+### Finding your way round a large plan
+
+These will appear in the redesigned Schedule as soon as a plan needs them:
+
+- **Link stubs.** A dependency link that would run for more than two screens is not drawn as a line. Each end gets a small button instead, such as **→ 4 Handover, Oct 4**. Choose it to scroll to the other task and move focus to its row. A bar with several shows arrows only (hover or focus one for its name), and more than six show as a count, such as **×9**, that opens into single stubs. Press `Tab` to reach the stubs and the arrow keys to move between them.
+- **Bundled links.** When more than six links run into one task, they are drawn as one line marked with their number. Hover over or select the task to see each of them. Critical links are always drawn singly.
+- **Breadcrumb.** Once some rows are off screen, a strip above the chart names the phases that the first row belongs to. Choose one to go to it. The strip also says how many rows are above and below.
+- **Row map.** A narrow strip down the chart's right edge stands for the whole list: short ticks are critical tasks, full-width ticks are selected ones, and the box is what you see now. Press or drag to jump.
 
 ### Expand or collapse everything
 
@@ -176,9 +185,16 @@ The legend will always be on screen on the desktop chart. It names only the mark
 |---|---|
 | Critical | A solid red outline around the bar. The bar's fill still shows its status. |
 | Near-critical | A dashed orange outline (amber in dark mode) around the bar: its total float is more than zero and at or under the project's near-critical threshold |
-| Baseline | The pale bar behind a task, shown only while baseline bars are on |
+| Moved from baseline | The outline behind a task that moved from the baseline, shown only while baseline bars are on. It reads **Baseline** when every task is outlined, and says so in words when nothing listed moved. See [Marking only what moved](/features/baselines/#marking-only-what-moved) |
 | Today | A vertical line |
 | Sprint window | A violet hatched band behind the bars, shown only while **Sprint windows** is on |
+
+On a crowded or zoomed-out chart, the redesigned page will leave some marks out:
+
+- With more than 150 rows listed, or zoomed out from **Day**, only these links will be drawn: links between two critical tasks, and the links of the task you select or point at, in the outline or on the chart. A selected task keeps its links two steps back and one step ahead.
+- With more than 400 rows listed, task names and progress labels beside the bars will be off. The names stay in the list.
+
+The legend will say what is missing, for example **24 links not drawn · Bar labels off**. To stop this thinning, turn on **All links and labels** in the **More** menu. Long and bundled links will keep their short form. Your browser will remember the choice for every project. A screen reader will hear when the chart starts leaving marks out. The links themselves do not change, and each task's drawer still lists them.
 
 The near-critical threshold is the one set in project settings (10 working days unless changed). Near-critical outlines will appear once the project's settings have loaded, never from a guessed threshold. A selected bar will get a dotted ring, so you can still tell it apart from a critical one.
 
@@ -189,6 +205,8 @@ The forecast strip under the chart will go away in the redesigned page. The P80 
 ### Commit marker and P80 tick
 
 In the marker lane under the timescale, the commitment the forecast is measured against will read **Commit** rather than **Target**, beside the **P80** tick. Hover either label for its definition and the date the forecast was computed (for example, "P80 finish: … The finish date 80% of the simulated schedules finish on or before. The risk register is not included. As of …"); a screen reader reads the same text from a list of the forecast markers. Both definitions come from the server, from the same forecast the project header shows, so the chart never describes a number differently from the server that computed it. The **P50** and **P95** labels at the top of their lines will show the same date as **as of**, taken from the forecast run on the server. The **Commit** marker only appears when the project has a commitment: an active baseline with dates, or else the program's target date.
+
+The project header will state one forecast and name its kind: **Schedule: P80 …** is the finish simulated from the schedule's links and estimates, and **Team forecast: P80 …** is the finish the team's velocity points to. The server picks which one leads, from whether the project runs sprints and how many of its tasks are linked. **or later** after a team date means some simulations ran out of sprints, so the date is the earliest it could be.
 
 ### When the schedule cannot be computed
 
@@ -210,7 +228,7 @@ This opening state will be applied once, when the project opens: the phase that 
 
 The 40% split and the column cut-offs apply to the grid layout only. The timeline layout will keep its fixed-width list of ID, task and delivery mode at every window size.
 
-It will also open on a 12-week window that starts about two weeks before today, so today sits in the left fifth of the chart. Only the phase that contains today will be expanded; the others stay folded one caret away. A phase shows its first ten children and a **N more** button that reveals the rest. Turning a column on or off overrides the column default, dragging the divider overrides the 40% split, and a zoom or divider position you leave on a project [comes back with it](#what-the-schedule-remembers).
+It will also open on a 12-week window that starts about two weeks before today, so today sits in the left fifth of the chart. Only the phase that contains today will be expanded; the others stay folded one caret away. On a plan with more than 1,000 tasks, the phases that hold unfinished critical tasks will be expanded instead, level by level for as long as the list stays within 600 rows, and everything else stays folded. Such a plan with no critical tasks opens on today's phase like any other. A phase shows its first ten children and a **N more** button that reveals the rest. Turning a column on or off overrides the column default, dragging the divider overrides the 40% split, and a zoom or divider position you leave on a project [comes back with it](#what-the-schedule-remembers).
 
 The amber "no committed start" chip will no longer repeat on every row. The item list's footer will say how many tasks there are and how many are blocked, and one **N no committed start** button will filter the list to those tasks (select it again to show everything). The one warning a row still carries is a **Blocked** pill on a blocked task. An empty project will offer **Import plan** and **Add phase** next to **Add item**.
 
@@ -283,7 +301,7 @@ Three ways to zoom:
 - **Toolbar stepper** — the **−**, current-level, and **+** controls, plus a **Fit to project** button that frames the whole project in the viewport.
 - **Wheel / pinch** — hold **Ctrl/Cmd** and scroll the mouse wheel, or pinch on a trackpad, while pointing at the timeline. The zoom centers on the cursor: the date under your pointer stays put while everything else scales around it.
 - **Touch (tablet)** — on the timeline canvas, **pinch with two fingers** to zoom; the point between your fingers stays put as the scale changes.
-- **Row height follows the pointer** — schedule rows are 28px with a mouse or trackpad and **44px on a touch device**, so a row is as tall as the touch-target minimum (not every control inside it has a clear area that large). In 0.5 the triangle that folds a phase will become a bigger button, 24px square with a mouse and 44px on touch. The row's insert **+** will still sit on top of part of it, so a tap or click on the covered part will insert a row instead of folding the phase. On touch with the WBS column hidden that can include the middle of the button; tap its left edge to fold ([#5660](https://gitlab.com/trueppm/trueppm/-/issues/5660)). The taller row applies to the timeline canvas as well as the outline: a bar is itself a drag target, so it gets the same room. It is keyed on the pointer rather than the window width, so a tablet with a keyboard attached keeps the compact rows and re-flows if you detach it. You can also ask for the taller rows on a mouse: **Display → Outline → Comfortable rows** raises the row height to 44px on any pointer. It raises a floor rather than setting one, so a touch device stays at 44px whether the option is on or off.
+- **Row height follows the pointer** — schedule rows are 28px with a mouse or trackpad and **44px on a touch device**, so a row is as tall as the touch-target minimum (not every control inside it has a clear area that large). In 0.5 the triangle that folds a phase will become a bigger button, 24px square with a mouse and 44px on touch. The row's insert **+** will have its own space to the left of every triangle, whether the WBS column is showing or not, so a tap on either one will always do what that button says ([#5660](https://gitlab.com/trueppm/trueppm/-/issues/5660)). With the WBS column hidden, rows will be a little wider to make that space. The taller row applies to the timeline canvas as well as the outline: a bar is itself a drag target, so it gets the same room. It is keyed on the pointer rather than the window width, so a tablet with a keyboard attached keeps the compact rows and re-flows if you detach it. You can also ask for the taller rows on a mouse: **Display → Outline → Comfortable rows** raises the row height to 44px on any pointer. It raises a floor rather than setting one, so a touch device stays at 44px whether the option is on or off.
 - **One hint at a time** — from 0.5 four of the hints under the plan will share one place, so only one of them shows at a time: the result of the last group or ungroup, then the notice that a row became a phase, then the how-to bar, then the [Next strip](/features/project-templates/#the-next-strip). The next one will appear when you dismiss the one above it. Date-change and recalculation notices will still show alongside.
 - **How-to bar** — the teaching band under the plan shows a short how-to while nothing in the outline is selected, and hands the band to the [build-mode hint strip](/features/schedule-build-mode/) as soon as you focus a row. **Display → Outline → How-to bar** turns the how-to half off once you no longer need it, and turns it back on — dismissing it with its own **×** is never a one-way door, which matters because it is the surface that explains the keyboard.
 - **Enter creates a new row** — by default, pressing `Enter` in the outline commits the row you are on **and** inserts a new one below it, which is the motion for typing a plan in one pass. When you are editing rows that already exist — renaming one, fixing a typo — that extra blank row is something to delete every time. **Display → Outline → Enter creates a new row** turns the insert off: `Enter` then commits the field and leaves the cursor in the name cell of the row you were on. `Shift`+`Enter` (sibling above) and `⌘`/`Ctrl`+`Enter` (child) still insert either way, because a modifier is an explicit request for a row.

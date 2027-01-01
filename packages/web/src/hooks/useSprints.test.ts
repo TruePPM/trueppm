@@ -375,6 +375,9 @@ describe('useSprintMutations', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['sprints', 'proj-1'] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['project', 'proj-1', 'velocity'] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['project', 'proj-1', 'forecast'] });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ['project', 'proj-1', 'sprint-forecast'],
+    });
   });
 });
 

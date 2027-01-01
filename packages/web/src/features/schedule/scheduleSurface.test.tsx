@@ -169,13 +169,13 @@ describe('scheduleSurface — geometry at both pointer classes (#2960/#2997)', (
     // cancels — the assertion said only `columns === 364`, which the line above
     // already says. What is worth pinning is that the box is STRICTLY wider than
     // the columns, i.e. the lanes are added rather than taken out of a column.
-    expect(columns + resolveOutlineLeftReserve(false, true)).toBeGreaterThan(columns);
+    expect(columns + resolveOutlineLeftReserve(false, true, WIDTHS.wbs)).toBeGreaterThan(columns);
     // The fine pointer reserves both lanes: the nudges are in flow, and since
     // #3078 the grip has a lane of its own here too rather than lying on them.
     expect(resolveOutlineGripReserve(false, true)).toBeGreaterThan(0);
-    expect(resolveOutlineLeftReserve(false, true)).toBeGreaterThan(0);
-    expect(resolveOutlineLeftReserve(true, true)).toBeGreaterThan(
-      resolveOutlineLeftReserve(false, true),
+    expect(resolveOutlineLeftReserve(false, true, WIDTHS.wbs)).toBeGreaterThan(0);
+    expect(resolveOutlineLeftReserve(true, true, WIDTHS.wbs)).toBeGreaterThan(
+      resolveOutlineLeftReserve(false, true, WIDTHS.wbs),
     );
   });
 });
@@ -267,14 +267,14 @@ describe('The bar track keeps its floor when the pane shrinks (#3279)', () => {
     // The lanes render INSIDE the outline's box and are subtracted from no column,
     // so a floor on the box alone spent them out of the name. The floor now carries
     // them, and the bar track (soft target) is what gives way.
-    const lanes = resolveOutlineLeftReserve(false, true);
+    const lanes = resolveOutlineLeftReserve(false, true, WIDTHS.wbs);
     expect(outlinePaneWidthFor(400, 738, SPLITTER_WIDTH, lanes)).toBe(240 + lanes);
     // Wide enough for both: unchanged.
     expect(outlinePaneWidthFor(1920, 738, SPLITTER_WIDTH, lanes)).toBe(738);
     // When the pane has room above the raised floor the track still gets its target.
     expect(outlinePaneWidthFor(900, 738, SPLITTER_WIDTH, lanes)).toBe(900 - MIN_BAR_TRACK - SPLITTER_WIDTH);
     // And a coarse pointer's wider lanes raise the floor with them.
-    const coarseLanes = resolveOutlineLeftReserve(true, true);
+    const coarseLanes = resolveOutlineLeftReserve(true, true, WIDTHS.wbs);
     expect(outlinePaneWidthFor(400, 738, SPLITTER_WIDTH, coarseLanes)).toBe(240 + coarseLanes);
   });
 
@@ -360,7 +360,7 @@ function renderSurface(surface: 'grid' | 'timeline', opts: { authorable?: boolea
       // about. Read the shared resolver, never restate the arithmetic.
       totalWidth={
         surfaceOutlineWidth(surface, WIDTHS, ALL_VISIBLE) +
-        resolveOutlineLeftReserve(isCoarse(), onMoveRow !== undefined)
+        resolveOutlineLeftReserve(isCoarse(), onMoveRow !== undefined, WIDTHS.wbs)
       }
       summaryIds={SUMMARY_IDS}
       expandedIds={EXPANDED_IDS}
@@ -475,7 +475,7 @@ describe('one row model, two surfaces (#2960)', () => {
     const mq = stubCoarsePointer(true);
     try {
       const timeline = renderSurface('timeline', { authorable: true });
-      expect(timeline.panelWidth).toBe(`${364 + resolveOutlineLeftReserve(true, true)}px`);
+      expect(timeline.panelWidth).toBe(`${364 + resolveOutlineLeftReserve(true, true, WIDTHS.wbs)}px`);
       expect(timeline.headerGripReserve).toContain('44px');
 
       // A viewer has neither lane, so gives up nothing — absence, not a hole.
@@ -485,7 +485,7 @@ describe('one row model, two surfaces (#2960)', () => {
       // the change #3026 made to the desktop geometry.
       mq.flip(false);
       expect(renderSurface('timeline', { authorable: true }).panelWidth).toBe(
-        `${364 + resolveOutlineLeftReserve(false, true)}px`,
+        `${364 + resolveOutlineLeftReserve(false, true, WIDTHS.wbs)}px`,
       );
       expect(renderSurface('timeline').panelWidth).toBe('364px');
     } finally {

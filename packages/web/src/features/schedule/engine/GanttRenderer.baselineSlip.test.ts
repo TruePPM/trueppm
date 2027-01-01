@@ -4,8 +4,14 @@ import {
   baselineSlipDays,
   drawBaselineMilestoneGhost,
   drawBaselineSummarySlip,
+  drawBaselineTaskSlipLabel,
+  drawBaselineTaskWhisker,
+  baselineMarkDays,
   formatSlipLabel,
   hasBaselineSlipMarks,
+  pickPalette,
+  resetLabelPlacement,
+  setRendererColorMode,
 } from './GanttRenderer';
 import { buildScaleData, dateToRight, isoDayDelta, milestoneX } from './GanttScaleData';
 import type { Task } from '@/types';
@@ -91,6 +97,19 @@ describe('drawBaselineSummarySlip (#5065)', () => {
     expect(ctx.fill).not.toHaveBeenCalled();
   });
 
+  it('starts the label past the link stubs at the end of the bar (#5134)', () => {
+    const labelX = (baseline: string, lead: number) => {
+      const ctx = fakeCtx();
+      const b = { start: '2026-04-06', finish: baseline };
+      drawBaselineSummarySlip(ctx, summary('2026-04-15'), b, 0, scales, 0, 5, lead);
+      return (ctx.fillText as ReturnType<typeof vi.fn>).mock.calls[0][1] as number;
+    };
+    const live = dateToRight('2026-04-15', scales);
+    expect(labelX('2026-04-10', 180)).toBe(live + 180 + 4);
+    // A baseline end beyond the stubs still places the label itself.
+    expect(labelX('2026-05-29', 20)).toBe(dateToRight('2026-05-29', scales) + 10);
+  });
+
   it('draws nothing for an on-plan summary', () => {
     const ctx = fakeCtx();
     drawBaselineSummarySlip(
@@ -147,5 +166,57 @@ describe('hasBaselineSlipMarks (#5065)', () => {
       false,
     );
     expect(hasBaselineSlipMarks([summary('2026-04-15')], null)).toBe(false);
+  });
+});
+
+describe('task slip marks from the server moves (ADR-1485)', () => {
+  const task = (finish: string) =>
+    ({ id: 't', start: '2026-04-06', finish, isSummary: false, isMilestone: false }) as Task;
+  const b = { start: '2026-04-06', finish: '2026-04-10' };
+  const moves = (finish: number | null) => ({
+    byTask: new Map([['t', { start: 2, finish }]]),
+    all: false,
+  });
+
+  it('prints the days the server sent, for any row it lists', () => {
+    // 2026-04-10 to 04-15 is 5 calendar days and 3 working days: the 3 is the server's.
+    expect(baselineMarkDays(task('2026-04-15'), b, moves(3))).toBe(3);
+    expect(baselineMarkDays(summary('2026-04-15'), b, moves(3))).toBeNull(); // not listed
+    expect(baselineMarkDays(task('2026-04-10'), b, moves(0))).toBeNull(); // only its start moved
+    expect(baselineMarkDays(task('2026-04-15'), undefined, moves(3))).toBeNull();
+    expect(baselineMarkDays(task('2026-04-15'), b, null)).toBeNull(); // no moves: no task marks
+    const uncommitted = { ...milestone('2026-04-15'), id: 't', plannedStart: undefined } as Task;
+    expect(baselineMarkDays(uncommitted, b, moves(3))).toBeNull();
+    expect(hasBaselineSlipMarks([task('2026-04-15')], new Map([['t', b]]), moves(3))).toBe(true);
+  });
+
+  it('draws a whisker from the baseline finish to a later finish, and none for an early one', () => {
+    const late = fakeCtx();
+    drawBaselineTaskWhisker(late, task('2026-04-15'), b, 0, scales, 20, 3);
+    expect(vi.mocked(late.moveTo).mock.calls[0][0]).toBe(dateToRight('2026-04-10', scales) - 20);
+    expect(vi.mocked(late.lineTo).mock.calls[0][0]).toBe(dateToRight('2026-04-15', scales) - 20);
+    const early = fakeCtx();
+    drawBaselineTaskWhisker(early, task('2026-04-08'), b, 0, scales, 20, -2);
+    expect(early.stroke).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['light', false, false],
+    ['dark', true, false],
+    ['forced colors', false, true],
+  ])('labels late "+3d" and early "−2d early" in plain ink (%s)', (_name, dark, forced) => {
+    setRendererColorMode(dark, forced);
+    resetLabelPlacement();
+    const ctx = fakeCtx();
+    const lead = drawBaselineTaskSlipLabel(ctx, task('2026-04-15'), 0, scales, 0, 3);
+    expect(lead).toBeGreaterThan(10);
+    expect(vi.mocked(ctx.fillText).mock.calls[0][0]).toBe('+3d');
+    expect(ctx.fillStyle).toBe(pickPalette(dark, forced).textSecondary);
+    drawBaselineTaskSlipLabel(ctx, task('2026-04-08'), 1, scales, 0, -2);
+    expect(vi.mocked(ctx.fillText).mock.calls[1][0]).toBe('−2d early');
+    expect(ctx.fillStyle).toBe(pickPalette(dark, forced).textSecondary);
+    drawBaselineTaskWhisker(ctx, task('2026-04-15'), b, 0, scales, 0, 3);
+    expect(ctx.strokeStyle).toBe(pickPalette(dark, forced).ghostBorder);
+    setRendererColorMode(false);
   });
 });

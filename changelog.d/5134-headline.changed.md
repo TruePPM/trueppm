@@ -1,0 +1,1 @@
+In the redesigned layout, the forecast in the project header names its kind: **Schedule:** for the finish date simulated from the schedule, or **Team forecast:** for the one based on team velocity, whichever the server picks for the project (#5134)

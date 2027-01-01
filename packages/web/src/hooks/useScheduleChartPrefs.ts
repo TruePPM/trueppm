@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { BASELINE_MOVE_THRESHOLDS, type BaselineMoveThreshold } from './useBaselineMoves';
 import type { TaskNamePlacement } from '@/features/schedule/engine';
 import type { ScheduleViewMode } from '@/stores/scheduleStore';
 
@@ -58,6 +59,15 @@ export interface ScheduleChartPrefs {
    * comparison the capture was done for.
    */
   baselineBarsVisible: boolean;
+  /** Smallest move from the baseline, in working days, that the chart marks (shell v2). */
+  baselineMoveThreshold: BaselineMoveThreshold;
+  /** Outline on-plan tasks too, for a full baseline review (shell v2). Default OFF. */
+  allBaselineBars: boolean;
+  /**
+   * Draw every link and on-bar label however crowded the chart is, overriding the
+   * shell v2 density rules (ADR-1485). Default OFF.
+   */
+  showAllAtAnyDensity: boolean;
 }
 
 // Defaults (#2107, revised #2422, revised again #2960): both views hide the
@@ -76,6 +86,9 @@ const DEFAULT_PREFS: ScheduleChartPrefs = {
   progressPillsVisible: true,
   sprintBandsVisible: true,
   baselineBarsVisible: true,
+  baselineMoveThreshold: 1,
+  allBaselineBars: false,
+  showAllAtAnyDensity: false,
 };
 
 function defaults(): ScheduleChartPrefs {
@@ -144,6 +157,11 @@ function loadPrefs(): ScheduleChartPrefs {
         typeof parsed.baselineBarsVisible === 'boolean'
           ? parsed.baselineBarsVisible
           : DEFAULT_PREFS.baselineBarsVisible,
+      baselineMoveThreshold:
+        BASELINE_MOVE_THRESHOLDS.find((t) => t === parsed.baselineMoveThreshold) ??
+        DEFAULT_PREFS.baselineMoveThreshold,
+      allBaselineBars: parsed.allBaselineBars === true,
+      showAllAtAnyDensity: parsed.showAllAtAnyDensity === true,
     };
   } catch {
     return defaults();
@@ -213,6 +231,9 @@ export interface UseScheduleChartPrefs {
   setProgressPillsVisible: (v: boolean) => void;
   setSprintBandsVisible: (v: boolean) => void;
   setBaselineBarsVisible: (v: boolean) => void;
+  setShowAllAtAnyDensity: (v: boolean) => void;
+  setBaselineMoveThreshold: (v: BaselineMoveThreshold) => void;
+  setAllBaselineBars: (v: boolean) => void;
 }
 
 /**
@@ -266,8 +287,27 @@ export function useScheduleChartPrefs(): UseScheduleChartPrefs {
     [persist],
   );
 
+  const setShowAllAtAnyDensity = useCallback(
+    (v: boolean) => setPrefs((prev) => persist({ ...prev, showAllAtAnyDensity: v })),
+    [persist],
+  );
+
+  const setBaselineMoveThreshold = useCallback(
+    (v: BaselineMoveThreshold) =>
+      setPrefs((prev) => persist({ ...prev, baselineMoveThreshold: v })),
+    [persist],
+  );
+
+  const setAllBaselineBars = useCallback(
+    (v: boolean) => setPrefs((prev) => persist({ ...prev, allBaselineBars: v })),
+    [persist],
+  );
+
   return {
     prefs,
+    setBaselineMoveThreshold,
+    setAllBaselineBars,
+    setShowAllAtAnyDensity,
     setBaselineBarsVisible,
     setDependencyLinesVisible,
     setTaskNamePlacement,

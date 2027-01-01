@@ -320,7 +320,7 @@ test.describe('Grid ↔ Timeline — a coarse pointer on the Timeline (#2960/#29
       (await page.getByRole('columnheader', { name }).boundingBox())!;
     const first = await column('Work breakdown structure');
     const last = await column('Delivery mode');
-    expect(Math.round(first.x - box!.x)).toBe(resolveOutlineLeftReserve(true, true));
+    expect(Math.round(first.x - box!.x)).toBe(resolveOutlineLeftReserve(true, true, 48));
     expect(Math.round(box!.x + box!.width)).toBe(Math.round(last.x + last.width));
 
     // …and the rows still fit inside it, which is the thing the shared reserve

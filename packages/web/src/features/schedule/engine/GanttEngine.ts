@@ -15,7 +15,8 @@ import type { Task, TaskLink } from '@/types';
 import type { CadenceSegment, SprintBand } from '../sprintBands';
 import type { RowMode } from '../deliveryModePresentation';
 import type { FiscalConfig, GanttScaleData, WorkingTimeConfig, ZoomLevel } from './GanttScaleData';
-import type { BaselineDates, ChartRenderOptions } from './GanttRenderer';
+import type { BaselineDates, BaselineMoves, ChartRenderOptions } from './GanttRenderer';
+import type { LinkStubMarks } from './ganttLayers';
 
 /**
  * Hover chain payload pushed from React via `engine.setHoverChain` (#475).
@@ -271,6 +272,18 @@ export interface GanttEngine {
   /** Current selection. Immutable — do not mutate the returned set. */
   readonly selectedTaskIds: ReadonlySet<string>;
 
+  /**
+   * Rows selected in the outline beside the chart. Their links count as the selected
+   * chain when links are thinned out; the bars draw no selection ring for them.
+   */
+  setOutlineSelection(taskIds: ReadonlySet<string>): void;
+
+  /**
+   * Links the host shows as stubs (shell v2), which the canvas then leaves out. Non-null
+   * also bundles a task's incoming lines once more than six meet there.
+   */
+  setLinkStubs(stubs: LinkStubMarks | null): void;
+
   // ── Hover chain (#475) ───────────────────────────────────────────────────
 
   /**
@@ -330,6 +343,12 @@ export interface GanttEngine {
    * `ChartRenderOptions.showBaselineBars` is also on.
    */
   setBaselineDates(dates: ReadonlyMap<string, BaselineDates> | null): void;
+
+  /**
+   * Which tasks moved from the drawn baseline, and by how much. Null (the default)
+   * outlines every baselined task, and marks summaries and milestones by their dates.
+   */
+  setBaselineMoves(moves: BaselineMoves | null): void;
 
   // ── Sprint cadence rail (#3012) ───────────────────────────────────────────
 

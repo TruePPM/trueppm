@@ -113,6 +113,54 @@ async function setup(page: Page, latest: 'result' | 'none' | 'stale', flag = tru
   );
 }
 
+test.describe('the header names the kind of forecast it states (#5134)', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+  const stamp = (page: Page) => page.getByTestId('shell2-forecast-stamp');
+
+  test('the schedule P80, when the server says the schedule leads', async ({ page }) => {
+    await setup(page, 'result');
+    await page.goto(`/projects/${PROJECT_ID}/forecast`);
+    await expect(stamp(page)).toContainText(/^Schedule:\s*P80\s*Dec 10/);
+  });
+
+  test('the team P80, when the server says team velocity leads', async ({ page }) => {
+    await setup(page, 'result');
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/forecast/`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          headline_forecast_kind: 'team_velocity',
+          headline_forecast_reason: 'sparse_dependency_network',
+        }),
+      }),
+    );
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/sprint-forecast/`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          status: 'ready',
+          remaining_points: 60,
+          remaining_count: null,
+          sample_count: 4,
+          p50_sprints: 2,
+          p80_sprints: 3,
+          p50_date: '2026-09-18',
+          p80_date: '2026-10-02',
+          p95_date: '2026-10-16',
+          basis: 'monte_carlo',
+          forecast_basis: 'velocity',
+          velocity_suppressed: false,
+          horizon_saturated: false,
+        }),
+      }),
+    );
+    await page.goto(`/projects/${PROJECT_ID}/forecast`);
+    await expect(stamp(page)).toHaveText(/^Team forecast:\s*P80\s*Oct 2$/);
+  });
+});
+
 test.describe('shell v2 forecast view', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 

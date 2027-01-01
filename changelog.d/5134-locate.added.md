@@ -1,0 +1,1 @@
+In the redesigned Schedule, a dependency link longer than two screens is shown as a button at each end that goes to the other task, more than six links into one task are drawn as one line with a count, a breadcrumb names the phases above the first row shown, and a row map down the chart's right edge shows critical and selected tasks (#5134)

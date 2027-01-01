@@ -347,6 +347,7 @@ These rules are enforced at review time. Violations block merge.
 458. **A term of art on a read surface gets a `FieldHelp` beside the label, never inside a sort button or tooltip wrapper.** → [rule](../../docs/design/invariants/458-a-term-of-art-on-a-read-surface-gets-a-fieldhelp-beside-the-label.md)
 459. **A canvas Gantt label that would overdraw an arrowhead, a through-passing arrow segment, or another label is suppressed — never truncated or moved; labels are the lowest paint priority.** → [rule](../../docs/design/invariants/459-gantt-labels-yield-to-arrows.md)
 460. **A canvas baseline mark is a halo behind the live bar, and the legend names it only while it is drawn; summaries and milestones get a slip whisker / hollow diamond only where they moved.** → [rule](../../docs/design/invariants/460-a-canvas-baseline-mark-is-a-halo-behind-the-bar-and-the-legend-names-it-only-while-drawn.md)
+519. **A mark the Schedule chart leaves out for density is disclosed in the legend, from the function that left it out.** → [rule](../../docs/design/invariants/519-density-suppression-is-disclosed-in-the-legend.md)
 
 510. **A persistent Schedule status chip never covers the date-tier header, and its actions are at least 24px.** → [rule](../../docs/design/invariants/510-a-persistent-status-chip-never-covers-the-schedule-date-tiers.md)
 

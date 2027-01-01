@@ -16,6 +16,7 @@
  *   arrows (no critical-red), summary rollups excluded as endpoints. SS/FF/SF Bézier.
  */
 
+import { STUB_BUNDLE_MAX } from './ganttLayers';
 import type { ResourceKind } from '@/api/types';
 import { isNearCriticalByFloat } from '../nearCritical';
 import type { DeliveryMode, ExternalLinkStatus, Task, TaskLink } from '@/types';
@@ -553,6 +554,12 @@ export interface ChartRenderOptions {
    * dashed critical frame of #4397 stands.
    */
   criticalAtRest?: { nearCriticalDays: number | null } | null;
+  /**
+   * Shell v2 density rules (`resolveDensity`, ADR-1485). Present, the engine thins
+   * links and drops on-bar labels on a crowded chart, unless the reader chose
+   * `showAll`. Absent (v1, the program schedule), everything always draws.
+   */
+  density?: { showAll: boolean } | null;
 }
 
 // Active chart options — swapped by GanttEngineImpl before each paint pass,
@@ -2438,6 +2445,8 @@ export function drawTaskBarLabel(
   scales: GanttScaleData,
   scrollLeft: number,
   viewportWidth: number,
+  /** Width already taken at the end of the bar by the slip label. */
+  lead = 0,
 ): void {
   if (!task.start || !task.finish) return;
   if (!task.plannedStart && !task.sprintId) return;
@@ -2457,7 +2466,7 @@ export function drawTaskBarLabel(
   const nameY = barTop + BAR_HEIGHT / 2;
   const nameWidth = measureTextWidth(ctx, task.name);
   // Shift the label right past the external-link dot when one is drawn (issue 767).
-  const rightOfBar = barRight + (hasLinkStatusDot(task, scales) ? LINK_DOT_LABEL_OFFSET : 4);
+  const rightOfBar = barRight + (hasLinkStatusDot(task, scales) ? LINK_DOT_LABEL_OFFSET : 4) + lead;
   const nameRight = rightOfBar + nameWidth;
 
   // Paint a measured run unless it would overdraw higher-priority geometry (#2434).
@@ -2608,9 +2617,8 @@ export function drawBaselineGhostBar(
 
 /**
  * Baseline marks for summary rows and milestones draw only where the row moved at
- * least this many calendar days (ADR-1485 "halo where changed", #5065). 1 matches
- * the variance read's default `min_days=1`; a 1/3/5 d user setting is not wired
- * yet, so every viewer sees the 1-day reading.
+ * least this many calendar days (ADR-1485 "halo where changed", #5065), on a host that
+ * supplies no {@link BaselineMoves}. 1 matches the variance read's default `min_days=1`.
  */
 export const BASELINE_MARK_MIN_DAYS = 1;
 
@@ -2653,6 +2661,37 @@ export function baselineMarkDrawable(
   return baselineSlipDays(task, baseline, minDays) !== null;
 }
 
+/**
+ * How far tasks moved from the drawn baseline, as the server measured it: signed working
+ * days, positive later, listing only the tasks that moved far enough to mark.
+ */
+export interface BaselineMoves {
+  byTask: ReadonlyMap<string, { start: number | null; finish: number | null }>;
+  /** Outline the tasks that did not move as well. */
+  all: boolean;
+}
+
+/**
+ * The days this row's slip mark prints, or null for no mark. `moves` decides where a host
+ * supplies it, for every kind of row; without it only summaries and milestones are marked,
+ * in calendar days read off the two dates. An uncommitted milestone draws no diamond, so
+ * it has nothing to mark.
+ */
+export function baselineMarkDays(
+  task: Pick<
+    Task,
+    'id' | 'start' | 'finish' | 'isSummary' | 'isMilestone' | 'plannedStart' | 'sprintId'
+  >,
+  baseline: BaselineDates | undefined,
+  moves: BaselineMoves | null,
+): number | null {
+  if (!moves) return baselineMarkDrawable(task, baseline) ? baselineSlipDays(task, baseline) : null;
+  if (!baseline || !task.start || !task.finish) return null;
+  if (task.isMilestone && !task.plannedStart && !task.sprintId) return null;
+  const days = moves.byTask.get(task.id)?.finish ?? 0;
+  return days === 0 ? null : days;
+}
+
 /** "+5d" / "−3d" (a true minus sign, so the sign survives a monospace face). */
 export function formatSlipLabel(days: number): string {
   return `${days > 0 ? '+' : '\u2212'}${Math.abs(days)}d`;
@@ -2675,9 +2714,10 @@ export function drawBaselineSummarySlip(
   rowIndex: number,
   scales: GanttScaleData,
   scrollLeft: number,
-  minDays: number = BASELINE_MARK_MIN_DAYS,
+  days: number | null = baselineSlipDays(task, baseline),
+  /** Width already taken at the end of the bar by link stubs. */
+  lead = 0,
 ): void {
-  const days = baselineSlipDays(task, baseline, minDays);
   if (days === null || !task.finish) return;
   const baseX = dateToRight(baseline.finish, scales) - scrollLeft;
   const liveX = dateToRight(task.finish, scales) - scrollLeft;
@@ -2697,7 +2737,10 @@ export function drawBaselineSummarySlip(
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   const label = formatSlipLabel(days);
-  const x = Math.max(baseX, liveX) + MILESTONE_SIZE / 2 + 4;
+  const x = Math.max(
+    Math.max(baseX, liveX) + MILESTONE_SIZE / 2 + 4,
+    liveX + lead + SLIP_LABEL_GAP,
+  );
   strokeLabelHalo(ctx, label, x, y);
   ctx.fillStyle = _palette.textSecondary;
   ctx.fillText(label, x, y);
@@ -2717,9 +2760,9 @@ export function drawBaselineMilestoneGhost(
   rowIndex: number,
   scales: GanttScaleData,
   scrollLeft: number,
-  minDays: number = BASELINE_MARK_MIN_DAYS,
+  days: number | null = baselineMarkDays(task, baseline, null),
 ): void {
-  if (!task.start || !baselineMarkDrawable(task, baseline, minDays)) return;
+  if (!task.start || days === null) return;
   // BaselineDates carries no baseline-side flag, so the baseline diamond reuses the
   // live milestone's milestoneAtDayEnd.
   const baseX = milestoneX(baseline.start, task.milestoneAtDayEnd, scales) - scrollLeft;
@@ -2741,9 +2784,94 @@ export function drawBaselineMilestoneGhost(
   ctx.restore();
 }
 
+/** Gap between a bar's end, its slip label and whatever follows. */
+const SLIP_LABEL_GAP = 4;
+
 /**
- * Whether any summary row or milestone has a baseline mark to draw. The legend's
- * "Baseline slip" row is gated on this (rule 460: name a mark only while drawn).
+ * Slip whisker of a task finishing later than its baseline: a line along the top edge of
+ * the baseline outline, from the baseline finish to the live finish, ticked at the
+ * baseline end. The top edge, because the actual-date bar owns the strip under the bar.
+ * An early finish gets no whisker; its label says it. Call AFTER the live bar.
+ * Callers must translate(0, -scrollTop) first.
+ */
+export function drawBaselineTaskWhisker(
+  ctx: CanvasRenderingContext2D,
+  task: Task,
+  baseline: BaselineDates,
+  rowIndex: number,
+  scales: GanttScaleData,
+  scrollLeft: number,
+  days: number,
+): void {
+  if (days <= 0 || !task.finish) return;
+  const baseX = dateToRight(baseline.finish, scales) - scrollLeft;
+  const liveX = dateToRight(task.finish, scales) - scrollLeft;
+  if (liveX <= baseX) return;
+  const y = baselineGhostRect(baseline, rowIndex, scales).top + 0.5;
+  ctx.save();
+  ctx.strokeStyle = _palette.ghostBorder;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(baseX, y);
+  ctx.lineTo(liveX, y);
+  ctx.moveTo(baseX, y - 2);
+  ctx.lineTo(baseX, y + 5);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * A task's signed slip label at the end of its bar: "+4d", or "−2d early". Plain ink both
+ * ways: the sign and the word carry the direction, never a color (WCAG 1.4.1), and an
+ * early finish is not a status.
+ *
+ * Returns the width the label took, so the task name can start after it; 0 when it was
+ * left out because an arrow or another label holds the spot (rule 459).
+ */
+export function drawBaselineTaskSlipLabel(
+  ctx: CanvasRenderingContext2D,
+  task: Task,
+  rowIndex: number,
+  scales: GanttScaleData,
+  scrollLeft: number,
+  days: number,
+  /** Width already taken at the end of the bar by link stubs. */
+  lead = 0,
+): number {
+  if (!task.finish) return 0;
+  const x =
+    dateToRight(task.finish, scales) -
+    scrollLeft +
+    lead +
+    (hasLinkStatusDot(task, scales) ? LINK_DOT_LABEL_OFFSET : SLIP_LABEL_GAP);
+  const y = rowIndex * ROW_HEIGHT + CHART_HEADER_HEIGHT + BAR_TOP_OFFSET + BAR_HEIGHT / 2;
+  const label = days < 0 ? `${formatSlipLabel(days)} early` : formatSlipLabel(days);
+  ctx.save();
+  ctx.font = canvasFont();
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  const width = measureTextWidth(ctx, label);
+  const fits = labelFits(
+    {
+      left: x,
+      right: x + width,
+      top: y - LABEL_RUN_HALF_HEIGHT,
+      bottom: y + LABEL_RUN_HALF_HEIGHT,
+    },
+    rowIndex,
+  );
+  if (fits) {
+    strokeLabelHalo(ctx, label, x, y);
+    ctx.fillStyle = _palette.textSecondary;
+    ctx.fillText(label, x, y);
+  }
+  ctx.restore();
+  return fits ? width + SLIP_LABEL_GAP : 0;
+}
+
+/**
+ * Whether any listed row has a slip mark to draw. The legend's "Baseline slip" row is
+ * gated on this (rule 460: name a mark only while drawn).
  */
 export function hasBaselineSlipMarks(
   tasks: readonly Pick<
@@ -2751,10 +2879,10 @@ export function hasBaselineSlipMarks(
     'id' | 'start' | 'finish' | 'isSummary' | 'isMilestone' | 'plannedStart' | 'sprintId'
   >[],
   dates: ReadonlyMap<string, BaselineDates> | null,
-  minDays: number = BASELINE_MARK_MIN_DAYS,
+  moves: BaselineMoves | null = null,
 ): boolean {
   if (!dates) return false;
-  return tasks.some((t) => baselineMarkDrawable(t, dates.get(t.id), minDays));
+  return tasks.some((t) => baselineMarkDays(t, dates.get(t.id), moves) !== null);
 }
 
 /**
@@ -3265,6 +3393,16 @@ interface PendingJunction {
   x: number;
   y: number;
   stroke: string;
+  /** Lines bundled into this junction, printed as "×9"; 0 when each is drawn. */
+  bundled: number;
+}
+
+/** How shell v2 thins links beyond the density rules; null on v1. */
+interface LinkThinning {
+  /** Shown as stubs at both ends instead. */
+  stubbed: ReadonlySet<string>;
+  /** Selected tasks, whose bundles are drawn line by line. */
+  split: ReadonlySet<string>;
 }
 
 function segHorizontal(a: { x: number; y: number }, b: { x: number; y: number }): boolean {
@@ -3624,6 +3762,14 @@ function ancestorIdsOf(nodes: Map<string, DepNode>, id: string): ReadonlySet<str
 
 const isFsLink = (l: TaskLink): boolean => l.type !== 'SS' && l.type !== 'FF' && l.type !== 'SF';
 
+/** Whether a row draws a bar an arrow can attach to. */
+export function canAnchorLink(
+  t: Pick<Task, 'start' | 'finish' | 'isSummary' | 'plannedStart' | 'sprintId'>,
+): boolean {
+  if (!t.start || !t.finish) return false;
+  return t.isSummary || Boolean(t.plannedStart) || Boolean(t.sprintId);
+}
+
 /**
  * Arrow-endpoint anchors, canvas-origin.
  *
@@ -3640,8 +3786,7 @@ function buildAnchorNodes(
   const nodes = new Map<string, DepNode>();
   for (let i = 0; i < tasks.length; i++) {
     const t = tasks[i];
-    if (!t.start || !t.finish) continue;
-    if (!t.isSummary && !t.plannedStart && !t.sprintId) continue;
+    if (!canAnchorLink(t)) continue;
     const cx = dateToLeft(t.start, scales);
     // finish is inclusive — arrows attach at the true (exclusive) bar edge (#950).
     const rectRight = dateToRight(t.finish, scales);
@@ -3861,6 +4006,16 @@ interface DepPaintContext {
    */
   isCriticalLink: (link: TaskLink) => boolean;
   /**
+   * Whether the density rules let this link draw at all. Critical links always do,
+   * and so do the chain links the engine passed and the hovered item's chain.
+   */
+  linkDrawn: (link: TaskLink) => boolean;
+  /**
+   * Whether a crowded merge may fold this line into its count. Never a critical link, nor
+   * one the reader has selected or hovered an end of.
+   */
+  canBundle: (link: TaskLink) => boolean;
+  /**
    * Project a cached canvas-origin node into screen space. Called only for tasks
    * touched by a link, so the paint stays O(visible) rather than rebuilding an
    * N-entry map per frame. The projected node is memoized per id for this
@@ -3997,8 +4152,19 @@ export function makeDepPaintContext(
   hoverChain: DepArrowHoverChain | null,
   visibleFirstRow: number,
   visibleLastRow: number,
+  {
+    onlyChainLinkIds = null,
+    thinning = null,
+  }: { onlyChainLinkIds?: ReadonlySet<string> | null; thinning?: LinkThinning | null } = {},
 ): DepPaintContext {
   const { nodes, barByRow, anyDriving } = layout;
+
+  const isCriticalLink = (link: TaskLink): boolean =>
+    _chartOptions.criticalAtRest != null &&
+    nodes.get(link.sourceId)?.isCritical === true &&
+    nodes.get(link.targetId)?.isCritical === true;
+  const inHoverChain = (link: TaskLink): boolean =>
+    hoverChain !== null && arrowRole(link.sourceId, link.targetId, hoverChain) !== 'dim';
 
   const boxesInRows = (lo: number, hi: number, skip?: (id: string) => boolean): RoutingBox[] => {
     const out: RoutingBox[] = [];
@@ -4045,10 +4211,19 @@ export function makeDepPaintContext(
     selectedTaskIds,
     hoverChain,
     effectiveDriving: (link) => !anyDriving || link.isDriving === true,
-    isCriticalLink: (link) =>
-      _chartOptions.criticalAtRest != null &&
-      nodes.get(link.sourceId)?.isCritical === true &&
-      nodes.get(link.targetId)?.isCritical === true,
+    isCriticalLink,
+    linkDrawn: (link) =>
+      !thinning?.stubbed.has(link.id) &&
+      (onlyChainLinkIds === null ||
+        onlyChainLinkIds.has(link.id) ||
+        isCriticalLink(link) ||
+        inHoverChain(link)),
+    canBundle: (link) =>
+      thinning !== null &&
+      !isCriticalLink(link) &&
+      !inHoverChain(link) &&
+      !thinning.split.has(link.sourceId) &&
+      !thinning.split.has(link.targetId),
     getScreen: (id) => {
       const cached = screenCache.get(id);
       if (cached) return cached;
@@ -4155,8 +4330,12 @@ function pushMergeJunction(
   // Computed once for the whole group — every predecessor shares this target,
   // so its ancestor set is the same for each iteration below (#3769).
   const tgtAncestors = pc.ancestorsOf(targetId);
+  const bundle = validPreds.filter((p) => pc.canBundle(p.link));
+  const bundled = bundle.length > STUB_BUNDLE_MAX ? new Set(bundle) : null;
 
-  for (const { link, src } of validPreds) {
+  for (const pred of validPreds) {
+    if (bundled?.has(pred)) continue;
+    const { link, src } = pred;
     const srcY = pc.rowY(src.rowIndex);
     if (offScreen(src.barRight, junctionX, srcY, junctionY, pc.cpWidth, pc.cpHeight)) continue;
     const isSelected =
@@ -4223,7 +4402,12 @@ function pushMergeJunction(
     arrowhead: { tipX, tipY: junctionY, angle: 0 },
     rows: { min: tgt.rowIndex, max: tgt.rowIndex },
   });
-  pendingJunctions.push({ x: junctionX, y: junctionY, stroke: trunkStroke });
+  pendingJunctions.push({
+    x: junctionX,
+    y: junctionY,
+    stroke: trunkStroke,
+    bundled: bundled?.size ?? 0,
+  });
 }
 
 /**
@@ -4305,7 +4489,9 @@ function collectFSPaths(
     _lastFSGroupsEvaluated++;
     const tgt = pc.getScreen(targetId);
     if (!tgt) continue;
-    collectFSGroup(pc, targetId, tgt, group, pendingPaths, pendingJunctions);
+    const drawn = group.filter(pc.linkDrawn);
+    if (drawn.length === 0) continue;
+    collectFSGroup(pc, targetId, tgt, drawn, pendingPaths, pendingJunctions);
   }
 }
 
@@ -4397,6 +4583,7 @@ function collectNonFSPaths(
     const rowMin = Math.min(srcNode.rowIndex, tgtNode.rowIndex);
     const rowMax = Math.max(srcNode.rowIndex, tgtNode.rowIndex);
     if (rowMax < lo || rowMin > hi) continue;
+    if (!pc.linkDrawn(link)) continue;
 
     const src = pc.getScreen(link.sourceId);
     const tgt = pc.getScreen(link.targetId);
@@ -4445,6 +4632,15 @@ function paintMergeJunctions(
     ctx.beginPath();
     ctx.arc(j.x, j.y, MERGE_DOT_RADIUS, 0, Math.PI * 2);
     ctx.fill();
+    if (j.bundled > 0) {
+      ctx.font = canvasFont();
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'right';
+      const x = j.x - MERGE_HALO_RADIUS - 2;
+      strokeLabelHalo(ctx, `×${j.bundled}`, x, j.y);
+      ctx.fillStyle = _palette.textSecondary;
+      ctx.fillText(`×${j.bundled}`, x, j.y);
+    }
     ctx.restore();
   }
 }
@@ -4475,6 +4671,8 @@ export function paintDependencyLayout(
   selectedTaskIds: ReadonlySet<string> = EMPTY_SELECTION,
   hoverChain: DepArrowHoverChain | null = null,
   visibleRowRange?: { firstRow: number; lastRow: number },
+  onlyChainLinkIds: ReadonlySet<string> | null = null,
+  thinning: LinkThinning | null = null,
 ): void {
   // #4087: reset every per-frame test-only counter before the `empty` early
   // return, not after — an empty-layout frame (e.g. every link just got
@@ -4497,6 +4695,7 @@ export function paintDependencyLayout(
     hoverChain,
     visibleFirstRow,
     visibleLastRow,
+    { onlyChainLinkIds, thinning },
   );
 
   // PHASE 1 — collect every drawable path without stroking. The collect-then-draw
@@ -4525,6 +4724,12 @@ export function paintDependencyLayout(
   // Captured right after collection, before hop detection/stroking add nothing
   // further to either array.
   _lastPendingPathCount = pendingPaths.length;
+  // Critical links (L5) paint over the others (L4). The sort is stable, and without
+  // `criticalAtRest` no path is critical, so v1's order does not change.
+  if (_chartOptions.criticalAtRest) {
+    const layer = (p: PendingPath): number => (p.stroke === _palette.barCritical ? 1 : 0);
+    pendingPaths.sort((a, b) => layer(a) - layer(b));
+  }
   _lastPendingJunctionCount = pendingJunctions.length;
   collectLabelKeepouts(pendingPaths, scrollTop);
 

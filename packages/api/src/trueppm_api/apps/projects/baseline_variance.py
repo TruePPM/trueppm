@@ -108,6 +108,22 @@ def variance_sort_key(row: dict[str, Any]) -> tuple[bool, int, int, str, str]:
     )
 
 
+def move_size_sort_key(row: dict[str, Any]) -> tuple[int, str, str]:
+    """Largest move first, whichever direction and whichever end of the task moved.
+
+    The same quantity ``min_days`` filters on, so a reader that stops after N rows has
+    left out only moves no larger than the ones it read.
+    """
+    return (
+        -max(
+            abs(row["start_delta_working_days"] or 0),
+            abs(row["finish_delta_working_days"] or 0),
+        ),
+        row["task_name"],
+        row["task_id"],
+    )
+
+
 def baseline_variance(baseline: Baseline, calendar: Any, *, min_days: int) -> Variance:
     """Compare the live tasks of ``baseline.project`` with the snapshot.
 

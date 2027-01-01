@@ -3,7 +3,9 @@ import { Tooltip } from '@/components/Tooltip';
 import type { DeliveryMode } from '@/types';
 import { deliveryModeLabel, modePresentation, type RowMode } from '../deliveryModePresentation';
 import { COLOR, COLOR_DARK } from '../engine/GanttRenderer';
+import { LABELS_MAX_ROWS, LINKS_MAX_ROWS } from '../engine/ganttLayers';
 import { SprintBandSwatch } from '../ScheduleLegend';
+import { densityPhrase, type DensityDisclosure } from '../useScheduleDensity';
 
 /**
  * The shell v2 Schedule legend (#4796): persistent, never folded, never behind a
@@ -85,10 +87,14 @@ export interface ScheduleLegendV2Props {
   baselineShown: boolean;
   /** Names a drawn non-active baseline (ADR-1756 U2). */
   baselineLabel?: string;
-  /** A summary row or milestone is drawing a slip mark (#5065). */
+  /** Said in place of the Baseline entry while no listed task has an outline. */
+  baselineNote?: string;
+  /** A whisker, a signed label or a hollow diamond is on the chart. */
   baselineSlipShown?: boolean;
   /** The project's word for a sprint ("Sprint"), while its windows are painted behind the bars. */
   sprintWindowWord?: string | null;
+  /** What the chart is not drawing because it is crowded or zoomed out; null when nothing. */
+  density?: DensityDisclosure | null;
   /** What a blank Mode cell stands for, and the other modes this plan contains. */
   modes?: {
     defaultMode: DeliveryMode;
@@ -98,8 +104,15 @@ export interface ScheduleLegendV2Props {
   };
 }
 
+/** Says when the rules apply, and the way out. The numbers are `ganttLayers.ts`'s. */
+const DENSITY_HELP =
+  `Above ${LINKS_MAX_ROWS} rows, or zoomed out from Day, only critical links and the selected ` +
+  `item's links are drawn. Above ${LABELS_MAX_ROWS} rows, bar labels are off. ` +
+  'To stop this thinning, turn on All links and labels in the More menu. Long and bundled ' +
+  'links keep their short form.';
+
 const MODE_ENTRY_CLASS =
-  'min-h-6 shrink-0 whitespace-nowrap rounded-chip focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1';
+  'min-h-6 [@media(pointer:coarse)]:min-h-11 shrink-0 whitespace-nowrap rounded-chip focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1';
 
 /**
  * The mode entries: what a blank cell means, then only the modes on screen. Buttons, so
@@ -144,13 +157,15 @@ export function ScheduleLegendV2({
   placement,
   baselineShown,
   baselineLabel,
+  baselineNote,
   baselineSlipShown = false,
   sprintWindowWord,
+  density,
   modes,
 }: ScheduleLegendV2Props) {
   const entries = LEGEND_ENTRIES.filter(
     (e) =>
-      (e.key !== 'baseline' || baselineShown) &&
+      (e.key !== 'baseline' || (baselineShown && !baselineNote)) &&
       (e.key !== 'baseline-slip' || (baselineShown && baselineSlipShown)),
   );
   return (
@@ -173,7 +188,7 @@ export function ScheduleLegendV2({
             style={swatchStyle(e)}
           />
           {e.key === 'baseline' && baselineLabel ? (
-            <span className="max-w-64 truncate" title={baselineLabel}>
+            <span className="max-w-80 truncate" title={baselineLabel}>
               {baselineLabel}
             </span>
           ) : (
@@ -181,12 +196,26 @@ export function ScheduleLegendV2({
           )}
         </li>
       ))}
+      {baselineShown && baselineNote && (
+        <li data-legend="baseline-none" className="shrink-0">
+          {baselineNote}
+        </li>
+      )}
       {sprintWindowWord && (
         <li data-legend="sprint-window" className="flex shrink-0 items-center gap-1.5">
           <span aria-hidden="true" data-swatch className="inline-block w-5">
             <SprintBandSwatch />
           </span>
           <span>{sprintWindowWord} window</span>
+        </li>
+      )}
+      {density && (
+        <li data-legend="density" className="flex shrink-0 items-center">
+          <Tooltip content={DENSITY_HELP}>
+            <button type="button" className={MODE_ENTRY_CLASS}>
+              {densityPhrase(density)}
+            </button>
+          </Tooltip>
         </li>
       )}
       {modes && <ModeEntries {...modes} />}

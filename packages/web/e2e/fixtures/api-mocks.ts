@@ -386,6 +386,32 @@ export async function setupCatchAll(page: Page): Promise<void> {
   await page.route('**/api/v1/projects/*/baseline-decisions/', (route) =>
     route.fulfill(jsonResponse([], 200)),
   );
+  // The project header reads which forecast leads (ADR-1485 D4) on every page of shell v2.
+  // Default to the schedule's, which needs no further read.
+  await page.route('**/api/v1/projects/*/forecast/', (route) =>
+    route.fulfill(
+      jsonResponse({
+        velocity: {
+          sprints: [],
+          rolling_avg_points: null,
+          rolling_stdev_points: null,
+          forecast_range_low: null,
+          forecast_range_high: null,
+          rolling_avg_tasks: null,
+          rolling_stdev_tasks: null,
+          team_velocity_per_day: null,
+          excluded_count: 0,
+        },
+        remaining_committed_points: 0,
+        sprints_to_complete_low: null,
+        sprints_to_complete_high: null,
+        milestones: [],
+        milestone_confidence: [],
+        headline_forecast_kind: 'cpm_monte_carlo',
+        headline_forecast_reason: 'no_sprints',
+      }),
+    ),
+  );
   await setupIdentityResolver(page);
 }
 

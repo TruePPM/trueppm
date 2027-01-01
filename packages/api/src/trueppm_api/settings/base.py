@@ -2085,6 +2085,13 @@ REST_FRAMEWORK = {
         # than the 10/min monte_carlo tier: a person clicking through the "why" of a
         # dozen values never trips it, a scripted loop is held to one pass a second.
         "cpm_on_read": env("TRUEPPM_THROTTLE_CPM_ON_READ_RATE", default=_STANDARD_RATE),
+        # Baseline variance with causes=false: no CPM pass, one compare of the live tasks
+        # with the snapshot per page. The Schedule chart re-reads it after every
+        # recalculation, up to 5 pages each time and no more than once in 3 s, so it has
+        # its own bucket rather than spending the budget a person asks "why" from.
+        "baseline_variance_rows": env(
+            "TRUEPPM_THROTTLE_BASELINE_VARIANCE_ROWS_RATE", default="120/min"
+        ),
         # Stateless template preview, POST /project-templates/<pk>/preview/. One
         # CPM pass plus one simulation on the request thread, over at most
         # MAX_TEMPLATE_NODES rows. Its own bucket, so trying start dates in setup does not

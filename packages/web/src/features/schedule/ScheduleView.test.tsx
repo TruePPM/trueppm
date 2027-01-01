@@ -259,6 +259,10 @@ vi.mock('@/components/Toast', () => ({
 
 // Fake canvas engine handed to onEngineReady by the CanvasScheduleTimeline stub.
 const fakeEngine = {
+  selectedTaskIds: new Set<string>(),
+  setOutlineSelection: vi.fn(),
+  setBaselineMoves: vi.fn(),
+  setLinkStubs: vi.fn(),
   on: vi.fn(() => vi.fn()),
   setHoverChain: vi.fn(),
   setFilterHighlight: vi.fn(),
@@ -965,7 +969,9 @@ function getScheduleStatus(): HTMLElement {
       // The toolbar's demotion announcer (#3076) — mounted unconditionally
       // so the region is already in the a11y tree when its text changes, so
       // it is always present and never the one these tests mean.
-      n.getAttribute('data-testid') !== 'schedule-demotion-live',
+      n.getAttribute('data-testid') !== 'schedule-demotion-live' &&
+      // What density leaves off the chart (#5134); always mounted, like the above.
+      n.getAttribute('data-testid') !== 'schedule-density-status',
   );
   expect(regions).toHaveLength(1);
   return regions[0];

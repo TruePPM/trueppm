@@ -10,6 +10,7 @@ import { stubCoarsePointer, restoreCoarsePointer } from '@/test/coarsePointer';
 import {
   resolveGripReserve,
   resolveNudgeLaneWidth,
+  resolveOutlineInsertReserve,
   resolveOutlineLeftReserve,
 } from './scheduleConstants';
 
@@ -691,7 +692,7 @@ describe('TaskListPanel — the row pitch follows the pointer class (#2997)', ()
     expect(lane.getAttribute('aria-hidden')).toBe('true');
     // BOTH lanes (#3026) — a pending row that spaced by the grip alone would
     // slide left by the nudge lane the instant the scheduler answered.
-    expect(lane.style.width).toBe(`${resolveOutlineLeftReserve(true, true)}px`);
+    expect(lane.style.width).toBe(`${resolveOutlineLeftReserve(true, true, null)}px`);
   });
 
   it('hands the header and every row the SAME nudge lane (#3026)', () => {
@@ -704,7 +705,12 @@ describe('TaskListPanel — the row pitch follows the pointer class (#2997)', ()
     // the rows each render the spacer themselves, so a lane resolved per
     // component is a table whose columns do not line up.
     const lane = String(resolveNudgeLaneWidth(true));
-    expect(screen.getByTestId('task-list-header')).toHaveAttribute('data-nudge-reserve', lane);
+    // The rows add the insert `+`'s lane themselves; the header gets it in this number (#5660).
+    const headerLane = resolveNudgeLaneWidth(true) + resolveOutlineInsertReserve(true, true, null);
+    expect(screen.getByTestId('task-list-header')).toHaveAttribute(
+      'data-nudge-reserve',
+      String(headerLane),
+    );
     expect(screen.getByTestId('row-a')).toHaveAttribute('data-nudge-reserve', lane);
     expect(screen.getByTestId('row-b')).toHaveAttribute('data-nudge-reserve', lane);
   });

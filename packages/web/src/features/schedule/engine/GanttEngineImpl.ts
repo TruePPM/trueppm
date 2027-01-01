@@ -69,9 +69,19 @@ import {
   drawBaselineGhostBar,
   drawBaselineMilestoneGhost,
   drawBaselineSummarySlip,
+  drawBaselineTaskSlipLabel,
+  drawBaselineTaskWhisker,
+  baselineMarkDays,
   drawScheduleVarianceBadge,
 } from './GanttRenderer';
-import type { BaselineDates, ChartRenderOptions, DependencyLayout } from './GanttRenderer';
+import type {
+  BaselineDates,
+  BaselineMoves,
+  ChartRenderOptions,
+  DependencyLayout,
+} from './GanttRenderer';
+import type { LinkStubMarks } from './ganttLayers';
+import { resolveDensity, selectionChainLinkIds, type DensityRules } from './ganttLayers';
 import type { CadenceSegment, SprintBand } from '../sprintBands';
 import type { RowMode } from '../deliveryModePresentation';
 import { CHART_HEADER_HEIGHT, subscribeCadenceRail } from '../scheduleConstants';
@@ -179,6 +189,13 @@ export class GanttEngineImpl implements GanttEngine {
   private _viewportWidth = 0;
   private _viewportHeight = 0;
   private _selectedTaskIds: Set<string> = new Set();
+  private _outlineSelection: ReadonlySet<string> = new Set();
+  private _chainCache: {
+    links: readonly TaskLink[];
+    selected: ReadonlySet<string>;
+    outline: ReadonlySet<string>;
+    ids: ReadonlySet<string>;
+  } | null = null;
   // Hover chain — set from the React side (#475). When non-null, the canvas
   // dims out-of-chain bars (globalAlpha 0.25) and recolors in-chain dep
   // arrows (predecessor chain blue, successor chain green). React owns the
@@ -310,6 +327,8 @@ export class GanttEngineImpl implements GanttEngine {
   private _sprintBands: SprintBand[] = [];
   /** Drawn baseline's dates by task id (#3821); null when none is drawn. */
   private _baselineDates: ReadonlyMap<string, BaselineDates> | null = null;
+  private _baselineMoves: BaselineMoves | null = null;
+  private _linkStubs: LinkStubMarks | null = null;
   /** Rolled-up delivery mode per task id (#3040) — pushed by the host, painted
    *  by `drawDeliveryModeMark`. Empty until a host with a rollup pushes one. */
   private _rowModes: ReadonlyMap<string, RowMode> = new Map();
@@ -739,6 +758,30 @@ export class GanttEngineImpl implements GanttEngine {
     return this._selectedTaskIds;
   }
 
+  setLinkStubs(stubs: LinkStubMarks | null): void {
+    if (this._linkStubs === stubs) return;
+    this._linkStubs = stubs;
+    this._fullRepaintPending = true;
+    this._requestRepaint();
+  }
+
+  /** Shell v2's link thinning beyond the density rules: stubs out, crowded merges bundled. */
+  private _linkThinning(): { stubbed: ReadonlySet<string>; split: ReadonlySet<string> } | null {
+    const stubs = this._linkStubs;
+    if (!stubs) return null;
+    return {
+      stubbed: stubs.linkIds,
+      split: new Set([...this._selectedTaskIds, ...this._outlineSelection]),
+    };
+  }
+
+  setOutlineSelection(taskIds: ReadonlySet<string>): void {
+    if (this._outlineSelection === taskIds) return;
+    this._outlineSelection = taskIds;
+    this._fullRepaintPending = true;
+    this._requestRepaint();
+  }
+
   // ---------------------------------------------------------------------------
   // GanttEngine — Hover chain (#475)
   // ---------------------------------------------------------------------------
@@ -904,6 +947,25 @@ export class GanttEngineImpl implements GanttEngine {
   // ---------------------------------------------------------------------------
   // GanttEngine — Chart presentation toggles (#2097)
   // ---------------------------------------------------------------------------
+
+  setBaselineMoves(moves: BaselineMoves | null): void {
+    if (this._baselineMoves === moves) return;
+    this._baselineMoves = moves;
+    this._fullRepaintPending = true;
+    this._requestRepaint();
+  }
+
+  /** The drawn baseline's dates for a row and the days its slip mark prints, if any. */
+  private _baselineMark(task: Task): { dates: BaselineDates; days: number | null } | null {
+    const dates = this._chartOptions.showBaselineBars && this._baselineDates?.get(task.id);
+    return dates ? { dates, days: baselineMarkDays(task, dates, this._baselineMoves) } : null;
+  }
+
+  /** A task is outlined where it moved, or everywhere when the host asks or cannot say. */
+  private _outlinesBaseline(task: Task): boolean {
+    const moves = this._baselineMoves;
+    return moves === null || moves.all || moves.byTask.has(task.id);
+  }
 
   setBaselineDates(dates: ReadonlyMap<string, BaselineDates> | null): void {
     // Reference comparison — the host memoizes the map on the baseline detail.
@@ -1479,6 +1541,47 @@ export class GanttEngineImpl implements GanttEngine {
   // Private — Paint: bars
   // ---------------------------------------------------------------------------
 
+  /** The chain links drawn while L4 is thinned, cached until the links or selection change. */
+  private _chainLinkIds(): ReadonlySet<string> {
+    const cached = this._chainCache;
+    if (
+      cached?.links === this._links &&
+      cached.selected === this._selectedTaskIds &&
+      cached.outline === this._outlineSelection
+    ) {
+      return cached.ids;
+    }
+    const ids = selectionChainLinkIds(
+      this._links,
+      new Set([...this._selectedTaskIds, ...this._outlineSelection]),
+    );
+    this._chainCache = {
+      links: this._links,
+      selected: this._selectedTaskIds,
+      outline: this._outlineSelection,
+      ids,
+    };
+    return ids;
+  }
+
+  /** What the density rules take off this frame; nothing when the host sets no density. */
+  private _density(): DensityRules {
+    const density = this._chartOptions.density;
+    const zoom = this.pxPerDay;
+    if (!density || zoom === null) return { linksReduced: false, labelsOff: false };
+    return resolveDensity({
+      rows: this._tasks.length,
+      pxPerDay: zoom,
+      showAll: density.showAll,
+    });
+  }
+
+  /** The chart options as this frame draws them: the reader's, less the labels density drops. */
+  private _paintedChartOptions(density: DensityRules = this._density()): ChartRenderOptions {
+    if (!density.labelsOff) return this._chartOptions;
+    return { ...this._chartOptions, taskNamePlacement: 'hidden', showProgressPills: false };
+  }
+
   private _paintAllBars(): void {
     const ctx = this._barsCtx;
     const w = this._viewportWidth;
@@ -1486,7 +1589,8 @@ export class GanttEngineImpl implements GanttEngine {
 
     // Apply Chart menu toggles (name placement / progress pills) for this pass —
     // the bars layer reads them from module state, same as the palette (#2097).
-    setRendererChartOptions(this._chartOptions);
+    const density = this._density();
+    setRendererChartOptions(this._paintedChartOptions(density));
     setRendererRowModes(this._rowModes);
 
     ctx.clearRect(0, 0, w, h);
@@ -1528,6 +1632,8 @@ export class GanttEngineImpl implements GanttEngine {
       this._selectedTaskIds,
       this._hoverChain,
       { firstRow, lastRow },
+      density.linksReduced ? this._chainLinkIds() : null,
+      this._linkThinning(),
     );
 
     for (let i = firstRow; i <= lastRow; i++) {
@@ -1535,7 +1641,13 @@ export class GanttEngineImpl implements GanttEngine {
       if (!task || task.isMilestone || task.isSummary) continue;
       ctx.save();
       ctx.translate(0, -this._scrollTop);
-      drawTaskBarLabel(ctx, task, i, this._scales, this._scrollLeft, this._viewportWidth);
+      const days = this._baselineMark(task)?.days;
+      const stubs = this._linkStubs?.leadByTask.get(task.id) ?? 0;
+      const slip = days
+        ? drawBaselineTaskSlipLabel(ctx, task, i, this._scales, this._scrollLeft, days, stubs)
+        : 0;
+      const lead = stubs + slip;
+      drawTaskBarLabel(ctx, task, i, this._scales, this._scrollLeft, this._viewportWidth, lead);
       ctx.restore();
     }
 
@@ -1625,7 +1737,7 @@ export class GanttEngineImpl implements GanttEngine {
 
   private _paintRow(rowIndex: number): void {
     setRendererColorMode(this._isDark, this._forcedColors);
-    setRendererChartOptions(this._chartOptions);
+    setRendererChartOptions(this._paintedChartOptions());
     setRendererRowModes(this._rowModes);
     if (!this._scales) return;
     const ctx = this._barsCtx;
@@ -1677,19 +1789,22 @@ export class GanttEngineImpl implements GanttEngine {
     if (!isInChain) ctx.globalAlpha = 0.25;
     if (filterDimmed) ctx.globalAlpha *= FILTER_DIM_ALPHA;
 
-    // Baseline marks: behind the live bar. A task gets the ghost outline (#3821);
-    // a summary row a slip whisker + signed label and a milestone a hollow
-    // baseline diamond (#5065, ADR-1485) — those two draw only where the row
-    // moved by at least BASELINE_MARK_MIN_DAYS.
-    if (this._chartOptions.showBaselineBars && this._baselineDates) {
-      const baseline = this._baselineDates.get(task.id);
-      if (baseline) {
-        if (task.isMilestone) {
-          drawBaselineMilestoneGhost(ctx, task, baseline, rowIndex, this._scales, this._scrollLeft);
-        } else if (!task.isSummary) {
-          drawBaselineGhostBar(ctx, baseline, rowIndex, this._scales, this._scrollLeft);
-        }
-      }
+    // Baseline marks: behind the live bar. A task gets the ghost outline (#3821); a
+    // summary row a slip whisker + signed label and a milestone a hollow baseline
+    // diamond (#5065, ADR-1485). Where each one is drawn is `_baselineMark`'s answer.
+    const mark = this._baselineMark(task);
+    if (mark && task.isMilestone) {
+      drawBaselineMilestoneGhost(
+        ctx,
+        task,
+        mark.dates,
+        rowIndex,
+        this._scales,
+        this._scrollLeft,
+        mark.days,
+      );
+    } else if (mark && !task.isSummary && this._outlinesBaseline(task)) {
+      drawBaselineGhostBar(ctx, mark.dates, rowIndex, this._scales, this._scrollLeft);
     }
 
     if (task.isMilestone) {
@@ -1697,9 +1812,17 @@ export class GanttEngineImpl implements GanttEngine {
     } else if (task.isSummary) {
       drawSummaryBar(ctx, task, rowIndex, this._scales, this._scrollLeft, isSelected);
       // After the bar: the fill would otherwise paint over the slip whisker (#5065).
-      const slipBaseline = this._chartOptions.showBaselineBars && this._baselineDates?.get(task.id);
-      if (slipBaseline) {
-        drawBaselineSummarySlip(ctx, task, slipBaseline, rowIndex, this._scales, this._scrollLeft);
+      if (mark) {
+        drawBaselineSummarySlip(
+          ctx,
+          task,
+          mark.dates,
+          rowIndex,
+          this._scales,
+          this._scrollLeft,
+          mark.days,
+          this._linkStubs?.leadByTask.get(task.id) ?? 0,
+        );
       }
     } else {
       drawTaskBar(
@@ -1712,20 +1835,38 @@ export class GanttEngineImpl implements GanttEngine {
         this._viewportWidth,
         skipLabel,
       );
+      if (mark?.days) {
+        drawBaselineTaskWhisker(
+          ctx,
+          task,
+          mark.dates,
+          rowIndex,
+          this._scales,
+          this._scrollLeft,
+          mark.days,
+        );
+      }
     }
 
     // Actual-date overlay: drawn after the planned bar so it renders on top.
     // Only shown for non-summary tasks that have actual execution data.
     if (!task.isSummary && !task.isMilestone && (task.actualStart || task.actualFinish)) {
       drawActualDateBar(ctx, task, rowIndex, this._scales, this._scrollLeft);
-      drawScheduleVarianceBadge(
-        ctx,
-        task,
-        rowIndex,
-        this._scales,
-        this._scrollLeft,
-        this._viewportWidth,
-      );
+      // The slip label says the same thing for the drawn baseline, in the same spot.
+      if (!mark?.days) {
+        ctx.save();
+        // Clear of the link stubs, which sit right at the end of the bar.
+        ctx.translate(this._linkStubs?.leadByTask.get(task.id) ?? 0, 0);
+        drawScheduleVarianceBadge(
+          ctx,
+          task,
+          rowIndex,
+          this._scales,
+          this._scrollLeft,
+          this._viewportWidth,
+        );
+        ctx.restore();
+      }
     }
 
     if (filterDimmed) {

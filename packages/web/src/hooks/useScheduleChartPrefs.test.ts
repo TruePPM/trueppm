@@ -20,6 +20,9 @@ describe('useScheduleChartPrefs (#2097, per-view placement #2107)', () => {
     const { result } = renderHook(() => useScheduleChartPrefs());
     expect(result.current.prefs).toEqual({
       baselineBarsVisible: true,
+      baselineMoveThreshold: 1,
+      allBaselineBars: false,
+      showAllAtAnyDensity: false,
       dependencyLinesVisible: true,
       taskNamePlacementByView: { grid: 'hidden', timeline: 'hidden' },
       progressPillsVisible: true,
@@ -45,6 +48,24 @@ describe('useScheduleChartPrefs (#2097, per-view placement #2107)', () => {
     );
     const { result } = renderHook(() => useScheduleChartPrefs());
     expect(result.current.prefs.sprintBandsVisible).toBe(true);
+  });
+
+  it('remembers the baseline mark settings and refuses a threshold it does not offer', () => {
+    const { result } = renderHook(() => useScheduleChartPrefs());
+    expect(result.current.prefs).toMatchObject({
+      baselineMoveThreshold: 1,
+      allBaselineBars: false,
+    });
+    act(() => result.current.setBaselineMoveThreshold(5));
+    act(() => result.current.setAllBaselineBars(true));
+    expect(renderHook(() => useScheduleChartPrefs()).result.current.prefs).toMatchObject({
+      baselineMoveThreshold: 5,
+      allBaselineBars: true,
+    });
+    localStorage.setItem(KEY, JSON.stringify({ baselineMoveThreshold: 2 }));
+    expect(
+      renderHook(() => useScheduleChartPrefs()).result.current.prefs.baselineMoveThreshold,
+    ).toBe(1);
   });
 
   it('sets each view placement independently and persists to localStorage', () => {
@@ -191,6 +212,9 @@ describe('hiddenChartCountForView (#2107)', () => {
     progressPillsVisible: true,
     sprintBandsVisible: true,
     baselineBarsVisible: true,
+    baselineMoveThreshold: 1,
+    allBaselineBars: false,
+    showAllAtAnyDensity: false,
   };
 
   it('counts hidden baseline ghost bars only when a baseline is active (#3821)', () => {

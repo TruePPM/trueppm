@@ -115,8 +115,26 @@ describe('ForecastHorizonHelp mount gate (#2653)', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('every real source file calling useSprintForecast() also mounts ForecastHorizonHelp', () => {
-    const modules = import.meta.glob('../../**/*.tsx', {
+  it('follows a hook file to its consumers (#5134)', () => {
+    const hook = `export function useHeadline(id: string) { return useSprintForecast(id); }`;
+    expect(
+      findMissingForecastHorizonMounts({
+        './useHeadline.ts': hook,
+        './Header.tsx': `const h = useHeadline(id);`,
+      }),
+    ).toEqual(['./Header.tsx']);
+    expect(
+      findMissingForecastHorizonMounts({
+        './useHeadline.ts': hook,
+        './useWrapped.ts': `export const useWrapped = (id: string) => useHeadline(id);`,
+        './Header.tsx': `const h = useWrapped(id); return <ForecastHorizonHelp basis="velocity" />;`,
+        './Other.tsx': `const h = useWrapped(id);`,
+      }),
+    ).toEqual(['./Other.tsx']);
+  });
+
+  it('every real source file that renders the useSprintForecast() read mounts ForecastHorizonHelp', () => {
+    const modules = import.meta.glob('../../**/*.{ts,tsx}', {
       query: '?raw',
       import: 'default',
       eager: true,
@@ -148,6 +166,7 @@ describe('ForecastHorizonHelp mount gate (#2653)', () => {
       [
         '../board/FlowAnalyticsPanel.tsx',
         '../project/SprintForecastWidget.tsx',
+        '../shell2/ContextHeader2.tsx',
         './SprintForecastChips.tsx',
       ].sort(),
     );
