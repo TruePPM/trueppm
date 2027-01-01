@@ -293,7 +293,8 @@ def test_a_restored_subtree_is_in_every_rows_history(owner: Any, project: Projec
     parent, child, _ = _created(project)
     client = _client(owner)
     token = client.delete(f"/api/v1/tasks/{parent.pk}/").json()["undo_token"]
-    assert client.post("/api/v1/tasks/restore/", {"undo_token": token}, format="json").status_code
+    resp = client.post("/api/v1/tasks/restore/", {"undo_token": token}, format="json")
+    assert resp.status_code == 200, resp.content
     for row in (parent, child):
         entries = Task.history.filter(id=row.pk).order_by("history_date", "history_id")
         assert [(e.is_deleted, e.history_user_id) for e in entries] == [
