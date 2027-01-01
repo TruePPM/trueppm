@@ -405,8 +405,9 @@ def _create_and_enqueue(
     # which only lazily allocates a sequence — already set above. Rows are inserted
     # (and committed) before any task is enqueued, so a worker never races an
     # uncommitted row.
-    if deliveries:
-        WebhookDelivery.objects.bulk_create(deliveries)
+    if not deliveries:
+        return
+    WebhookDelivery.objects.bulk_create(deliveries)
 
     if enqueue_on_commit:
         transaction.on_commit(partial(_enqueue_deliveries, deliveries, event_type))
