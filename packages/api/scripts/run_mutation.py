@@ -74,7 +74,7 @@ DB_SETUP = (
     "--timeout=0",
     "--no-cov",
 )
-# The exit codes mutmut 3.8.0 reports as "timeout" (mutmut.stats.status_by_exit_code).
+# The exit codes mutmut 3.10.0 reports as "timeout" (mutmut.stats.status_by_exit_code).
 TIMEOUT_CODES = frozenset({-24, 24, 36, 152, 255})
 
 

@@ -267,7 +267,7 @@ dev = [
     # minor release can change WHAT gets measured (3.8.0 itself started
     # mutating @dataclass methods and ternary conditions, moving the scheduler's
     # denominator with no commit on our side, #3720). Bump it in its own MR.
-    "mutmut==3.8.0",
+    "mutmut==3.10.0",
 ]
 # Nightly OpenAPI fuzzing only (the schedule-gated `api:fuzz` CI job, #2121).
 # Deliberately a separate extra rather than part of `dev`: Schemathesis 4.x
