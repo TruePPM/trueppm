@@ -756,3 +756,90 @@ test.describe('Program schedule — cross-project slips', () => {
     });
   });
 });
+
+test.describe('Program schedule — a proposed cross-project link (ADR-0120 D2)', () => {
+  const card = (id: string, title: string, hex: string, project: string, day: string) => ({
+    id,
+    title,
+    hex_id: hex,
+    project_id: project,
+    project_name: project === 'proj-a' ? 'Helios Platform' : 'Helios Mobile',
+    is_milestone: false,
+    early_start: day,
+    early_finish: day,
+    is_critical: false,
+  });
+  const PENDING = {
+    id: 'dep-1',
+    predecessor: 't-a1',
+    successor: 't-b1',
+    dep_type: 'FS',
+    lag: 0,
+    pending_acceptance: true,
+    predecessor_card: card('t-a1', 'Design API', 'A-1', 'proj-a', '2026-03-02'),
+    successor_card: card('t-b1', 'Integrate API', 'B-1', 'proj-b', '2026-03-16'),
+  };
+
+  test('accepting it clears the review banner and re-reads the schedule', async ({ page }) => {
+    let accepted = false;
+    let scheduleReads = 0;
+    // A pending edge is inert: the merged schedule carries it only once accepted.
+    await setup(page, { status: 200, body: FIXTURE_SCHEDULE });
+    await page.route(`**/api/v1/programs/${PROGRAM_ID}/schedule/`, async (r) => {
+      scheduleReads += 1;
+      await r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(
+          accepted
+            ? FIXTURE_SCHEDULE
+            : { ...FIXTURE_SCHEDULE, links: [], cross_project_edge_count: 0 },
+        ),
+      });
+    });
+    await page.route('**/api/v1/dependencies/?*', async (r) => {
+      const query = new URL(r.request().url()).searchParams;
+      // Incoming for the downstream lane; either end for both lanes.
+      const matches =
+        query.get('pending_for_project') === 'proj-b' || query.has('involves_project');
+      const results = matches && !accepted ? [PENDING] : [];
+      await r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ count: results.length, next: null, previous: null, results }),
+      });
+    });
+    await page.route('**/api/v1/dependencies/dep-1/accept/', async (r) => {
+      accepted = true;
+      await r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ...PENDING, pending_acceptance: false }),
+      });
+    });
+    // Resource Manager on the downstream project, which is what may accept.
+    await page.route('**/api/v1/projects/proj-b/members/?*', (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([{ id: 'm1', role: 200, role_label: 'Resource Manager' }]),
+      }),
+    );
+    await page.goto(`/programs/${PROGRAM_ID}/schedule`);
+
+    const legend = page.getByRole('list', { name: 'Schedule legend' });
+    await expect(legend.getByText('Awaiting acceptance')).toBeVisible();
+    const banner = page
+      .getByRole('status')
+      .filter({ hasText: /awaiting your review in Helios Mobile/ });
+    await expect(banner).toBeVisible();
+
+    await banner.getByRole('button', { name: 'Review' }).click();
+    const readsBefore = scheduleReads;
+    await page.getByRole('button', { name: 'Accept cross-project link from Design API' }).click();
+
+    await expect(banner).toHaveCount(0);
+    await expect(legend.getByText('Awaiting acceptance')).toHaveCount(0);
+    await expect.poll(() => scheduleReads).toBeGreaterThan(readsBefore);
+  });
+});

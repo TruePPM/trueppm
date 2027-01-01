@@ -95,6 +95,11 @@ and logged. That is how #3887's view inventory can retire keys without editing t
 Precedence: methodology default, then workspace capability, then the lens seed (narrows only),
 then the user's own choices (override the seed). The fields:
 
+> **Extended by [ADR-1801](1801-project-default-view-set.md):** a project default can sit
+> between the seed and the user's own choices. It adds a `project` source, and
+> `PUT`/`DELETE …/views/default/` writes shared project data (Admin+, refused on archived
+> projects), outside the own-row rule in §5.
+
 | Field | Values |
 |---|---|
 | `key` | the view key |

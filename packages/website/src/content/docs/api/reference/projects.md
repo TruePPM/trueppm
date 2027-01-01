@@ -702,9 +702,12 @@ workspace-wide `hidden_views` list on `/api/v1/auth/me/profile/`.
 :::
 
 Your own resolved tab set for one project, and why each view is shown or hidden.
-Every route reads and writes **only the caller's own** row; no parameter names
-another user. Any project member (Viewer and up) may call them, archived projects
-included, because they change navigation, not project data. See
+Every route except `views/default/` reads and writes **only the caller's own** row;
+no parameter names another user. Any project member (Viewer and up) may call those,
+archived projects included, because they change navigation, not project data.
+`PUT` and `DELETE views/default/` (ship in 0.5) are the exception: they write the
+project's default, which everyone on the project resolves from. They require Project
+Manager (Admin) or above and return `403` on an archived project. See
 [Customize views](/features/view-focus/).
 
 | Method | Path | Description |

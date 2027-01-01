@@ -455,20 +455,47 @@ describe('ProgramScheduleLiveSync — slip and pending-link lists (ADR-0120 D2/D
     globalThis.WebSocket = originalWebSocket;
   });
 
+  function dispatchToAll(eventTypes: string[]) {
+    vi.useFakeTimers();
+    const qc = new QueryClient();
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    const view = render(
+      <QueryClientProvider client={qc}>
+        <ProgramScheduleLiveSync programId="prog" projectIds={['p1', 'p2', 'p3']} />
+      </QueryClientProvider>,
+    );
+    act(() => {
+      for (const id of ['p1', 'p2', 'p3']) {
+        for (const event_type of eventTypes) {
+          socketsFor(id)[0].dispatch('message', { data: JSON.stringify({ event_type }) });
+        }
+      }
+    });
+    const beforeWindowCloses = spy.mock.calls.length;
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    const keys = spy.mock.calls.map(([filters]) => filters?.queryKey);
+    view.unmount();
+    vi.useRealTimers();
+    return { beforeWindowCloses, keys };
+  }
+
   it.each([
     ['slip_conflict_acknowledged', 'slip-conflicts'],
     ['slip_conflicts_updated', 'slip-conflicts'],
-    ['dependency_updated', 'pending-incoming-deps'],
-  ])('refreshes on %s', (eventType, key) => {
-    const qc = new QueryClient();
-    const spy = vi.spyOn(qc, 'invalidateQueries');
-    render(
-      <QueryClientProvider client={qc}>
-        <ProgramScheduleLiveSync programId="prog" projectIds={['p1']} />
-      </QueryClientProvider>,
-    );
-    socketsFor('p1')[0].dispatch('message', { data: JSON.stringify({ event_type: eventType }) });
+  ])('refreshes the slip list once per window on %s', (eventType, key) => {
+    const { beforeWindowCloses, keys } = dispatchToAll([eventType, eventType]);
+    expect(beforeWindowCloses).toBe(0);
+    expect(keys).toEqual([[key]]);
+  });
 
-    expect(spy).toHaveBeenCalledWith({ queryKey: [key] });
+  it('refreshes the pending links once per window, with the schedule (#2839)', () => {
+    const { beforeWindowCloses, keys } = dispatchToAll([
+      'dependency_updated',
+      'dependency_updated',
+    ]);
+    expect(beforeWindowCloses).toBe(0);
+    expect(keys).toEqual([['programs', 'prog', 'schedule'], ['pending-incoming-deps']]);
   });
 });

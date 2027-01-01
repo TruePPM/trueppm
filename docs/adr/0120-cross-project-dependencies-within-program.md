@@ -19,7 +19,12 @@ landed in the final slice. D6 (the program schedule web view) is #1118.
 > team acknowledges a conflict during the beta.
 >
 > D6 pending edges: the program schedule draws them dotted and offers the accept/reject
-> review per downstream project, reading `?pending_for_project=` for each.
+> review per downstream project. It makes two reads per project, because drawing and
+> deciding need different sets. The dotted edges read
+> `?involves_project=&pending_acceptance=true` (either end), so that whoever proposed a
+> link sees it even when they belong only to the upstream project (D2/D5). The review
+> banner reads `?pending_for_project=` (incoming only), because only the downstream
+> project can accept or reject.
 
 **Tracking:** [#1150](https://gitlab.com/trueppm/trueppm/-/issues/1150) — cross-project dependencies within a program (program-scoped CPM pass). Demo on-ramp: [#1151](https://gitlab.com/trueppm/trueppm/-/issues/1151) (the "1.0 GA Launch" sample program, `docs/specs/ga-launch-sample-program.spec.md`).
 
