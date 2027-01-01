@@ -10,7 +10,9 @@ instance on a private network ships in 0.5. In 0.4 that host goes in
 `TRUEPPM_EGRESS_ALLOWLISTED_HOSTS`. **Check for new items automatically** will be on for
 a newly connected source from 0.5; in 0.4 it starts off. **Changes while a sync is
 running** and **When a pull is already running** also describe 0.5. Everything else on
-this page is in 0.4.
+this page is in 0.4, but Atlassian is removing the Jira Cloud search that 0.4 uses, so
+pulls from **Jira Cloud** can fail there until you upgrade to 0.5. Data Center and Server
+are not affected.
 :::
 
 TruePPM lets each contributor connect their **own** Git host credentials and
@@ -205,9 +207,10 @@ A task holds at most 100 links; adding a 101st returns `400` (ships in 0.5).
 - **What the last pull did** — the connected card reports the outcome of the last
   sync, not just when it happened: how many items were pulled, and — when the
   source had more than one pull can carry — an explicit *"Showing the first 100
-  of 412 items assigned to you."* A pull is a **single page** from the source (100
-  items for Jira) and the personal cache is capped at 500 rows per source, both
-  deliberate bounds. Narrow the JQL or the project keys to change *which* items
+  of 412 items assigned to you."* A pull carries at most **100 items** for Jira, and the
+  personal cache is capped at 500 rows per source, both deliberate bounds. From 0.5,
+  Jira Cloud will show *"the first 100"* without a total, because Jira Cloud's search no
+  longer reports one. Narrow the JQL or the project keys to change *which* items
   are pulled. The same line appears in My Work next to the external feed it
   qualifies, so a partial list is never presented as a complete one. If the last
   pull failed while your token is still valid — the source was unreachable, or it
@@ -241,7 +244,9 @@ A task holds at most 100 links; adding a 101st returns `400` (ships in 0.5).
   different fixes. **Reconnect** means the token was rejected (expired or revoked).
   **Update filter** means the token is fine but the saved JQL or project keys can
   no longer be scoped to the projects you selected, so TruePPM stops pulling rather
-  than pull wider than you asked for. Both are fixed by reopening the connect
+  than pull wider than you asked for. From 0.5 you will also see **Update filter** when
+  Jira Cloud refuses your JQL: it no longer accepts a filter without a restriction, such
+  as a bare `ORDER BY updated`. Both are fixed by reopening the connect
   wizard, and in both cases the items already in My Work are kept until the next
   successful pull.
 - **When the source is busy** — if Jira rate-limits the pull, nothing is flagged

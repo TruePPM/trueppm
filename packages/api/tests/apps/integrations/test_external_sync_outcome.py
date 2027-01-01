@@ -114,7 +114,11 @@ def _issue(key: str) -> dict[str, Any]:
 def _mock_search(
     monkeypatch: pytest.MonkeyPatch, issues: list[dict[str, Any]], total: Any = None
 ) -> None:
-    """Mock the Jira search. ``total`` omitted mirrors a provider that sends none."""
+    """Mock the Jira search. ``total`` omitted mirrors a provider that sends none.
+
+    Only Data Center / Server reports a total, so a test that needs one connects with
+    ``deployment="server"``.
+    """
     payload: dict[str, Any] = {"issues": issues}
     if total is not None:
         payload["total"] = total
@@ -175,7 +179,7 @@ def test_truncation_detected_from_the_providers_own_total(
     user: AbstractBaseUser, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The exact case from the issue: >100 assigned issues, one 100-item page."""
-    _connect(user)
+    _connect(user, deployment="server")
     _mock_search(monkeypatch, [_issue(f"RIV-{n}") for n in range(100)], total=412)
 
     outcome = _sync(user).config["last_sync"]
@@ -208,7 +212,7 @@ def test_a_duplicated_id_is_deduplication_not_truncation(
     A page carrying a duplicate would otherwise satisfy the cap rung with the
     cap nowhere in sight, and tell an owner their complete list is partial.
     """
-    _connect(user)
+    _connect(user, deployment="server")
     monkeypatch.setattr(tasks, "CACHE_ITEM_CAP", 500)
     _mock_search(monkeypatch, [_issue("RIV-1"), _issue("RIV-1"), _issue("RIV-2")], total=2)
 
@@ -223,7 +227,7 @@ def test_truncation_falls_back_to_a_full_page_when_no_total_is_reported(
     user: AbstractBaseUser, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """No ``total`` in the body: a full page is the only remaining signal."""
-    _connect(user)
+    _connect(user, deployment="server")
     monkeypatch.setattr(tasks, "CACHE_ITEM_CAP", 500)
     _mock_search(monkeypatch, [_issue(f"RIV-{n}") for n in range(100)])
 
@@ -231,6 +235,21 @@ def test_truncation_falls_back_to_a_full_page_when_no_total_is_reported(
 
     assert outcome["truncated"] is True
     # Unknown, not zero — the client must not render a denominator from this.
+    assert outcome["total_available"] is None
+
+
+def test_a_cut_cloud_pull_is_truncated_without_a_total(
+    user: AbstractBaseUser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Jira Cloud only says that another page exists (#5696)."""
+    _connect(user)
+    body = json.dumps({"issues": [_issue(f"RIV-{n}") for n in range(100)], "nextPageToken": "t"})
+    monkeypatch.setattr(http, "get", lambda *a, **k: http.EgressResponse(200, body.encode(), {}))
+
+    outcome = _sync(user).config["last_sync"]
+
+    assert outcome["truncated"] is True
+    assert outcome["stored"] == 100
     assert outcome["total_available"] is None
 
 
@@ -250,7 +269,7 @@ def test_a_nonsense_total_degrades_to_unknown(
     user: AbstractBaseUser, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A provider-supplied total that is not a count must not become a denominator."""
-    _connect(user)
+    _connect(user, deployment="server")
     _mock_search(monkeypatch, [_issue("RIV-1")], total="lots")
 
     outcome = _sync(user).config["last_sync"]
@@ -487,7 +506,7 @@ def test_a_source_that_predates_the_result_api_still_works() -> None:
 def test_connection_summary_exposes_the_outcome(
     client: APIClient, user: AbstractBaseUser, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _connect(user)
+    _connect(user, deployment="server")
     _mock_search(monkeypatch, [_issue(f"RIV-{n}") for n in range(100)], total=412)
     _sync(user)
 
@@ -558,7 +577,7 @@ def test_my_work_source_block_carries_the_outcome(
     user: AbstractBaseUser, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """My Work is where the truncated list is actually read, so it must say so."""
-    _connect(user)
+    _connect(user, deployment="server")
     _mock_search(monkeypatch, [_issue(f"RIV-{n}") for n in range(100)], total=250)
     _sync(user)
 

@@ -148,8 +148,10 @@ pull; `stored` is what survived the cache cap and de-duplication, and is
 therefore the "first N" a user is shown. `total_available` is the provider's own
 count of everything matching your filter, or `null` when it did not report one —
 `null` means *unknown*, never zero, so do not render it as a denominator.
-`truncated` means the source had more than this pull carried (a pull is one page
-— 100 items for Jira — and the cache is capped at 500 rows per source), so the
+From 0.5 it will be `null` for a cut Jira Cloud pull, because Jira Cloud's search no
+longer reports a total. `truncated` means the source had more than this pull carried (a
+pull carries at most 100 items for Jira, and the cache is capped at 500 rows per source),
+so the
 items you see are the first `stored` of your assigned work. On a failure `reason`
 is a token from a fixed set — `auth_failed`, `invalid_filter`, `unreachable`,
 `rate_limited`, `credential_unreadable` — deliberately never a formatted message,

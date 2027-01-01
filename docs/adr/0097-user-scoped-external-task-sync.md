@@ -219,6 +219,7 @@ and its threat model. Three statements above change with it:
   submitted are the one copy their reviewer sees, and that copy outlives the connection.
 - **The Cloud search endpoint.** `JiraSource` calls `/rest/api/3/search`, which Atlassian
   documents as being removed (CHANGE-2046). Both reads move to `/rest/api/3/search/jql`,
-  which pages by token.
+  which pages by token. Built for the issue pull in #5696. It reports no total, so a Jira
+  Cloud list that was cut is shown without one.
 
-Planned for 0.5. Not built yet.
+Reading time is planned for 0.5 and not finished.
