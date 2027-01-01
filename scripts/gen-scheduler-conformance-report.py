@@ -243,7 +243,7 @@ def mutation_floor_line(ci: str | None = None) -> str:
     return (
         f"Score floors: `MUTATION_MIN` {f['MUTATION_MIN']} over the non-engine modules, "
         "enforced by `scheduler:mutation`; `MUTATION_ENGINE_MIN` "
-        f"{f['MUTATION_ENGINE_MIN']} over the mutated `engine/` modules, {source}."
+        f"{f['MUTATION_ENGINE_MIN']} over the gated `engine/` modules, {source}."
     )
 
 
@@ -299,13 +299,41 @@ def engine_scope(
     return mutated, unmutated
 
 
+def report_only_engine_files() -> set[str]:
+    """``engine/`` files whose mutants run with no floor (#5377).
+
+    Read from ``mutation_shards.py`` SCOPES, so the page cannot claim a score floor
+    for a module whose survivors never reach the gate.
+    """
+    text = read(f"{SCHED}/scripts/mutation_shards.py")
+    found = re.search(r"^_PASSES = \((.*?)^\)", text, re.S | re.M)
+    if found is None:
+        return set()
+    modules = re.findall(r'"trueppm_scheduler\.engine\.(\w+)\.\*"', found.group(1))
+    return {f"{module}.py" for module in modules}
+
+
+def gated_engine_files() -> list[str]:
+    return [m for m in engine_scope()[0] if m not in report_only_engine_files()]
+
+
 def engine_scope_line(
-    only_mutate: list[str] | None = None, engine_files: list[str] | None = None
+    only_mutate: list[str] | None = None,
+    engine_files: list[str] | None = None,
+    report_only: set[str] | None = None,
 ) -> str:
     mutated, unmutated = engine_scope(only_mutate, engine_files)
+    if report_only is None:
+        report_only = report_only_engine_files()
+    unscored = [m for m in mutated if m in report_only]
+    mutated = [m for m in mutated if m not in report_only]
     if not mutated:
         return "No `engine/` module is mutated: its mutants are not scored."
     line = "Engine modules mutated: " + ", ".join(f"`{m}`" for m in mutated)
+    if unscored:
+        line += "; mutated but report-only, with no score floor yet: " + ", ".join(
+            f"`{m}`" for m in unscored
+        )
     if unmutated:
         line += "; not mutated: " + ", ".join(f"`{m}`" for m in unmutated)
     return line + "."
@@ -577,7 +605,7 @@ def release_report(
     ]
     for label, stats, modules in (
         ("Non-engine modules", mutation, beachhead),
-        ("`engine/` modules", mutation_engine, engine_scope()[0]),
+        ("`engine/` modules", mutation_engine, gated_engine_files()),
     ):
         out += [_score_line(label, stats, modules, strict), ""]
     out.append(engine_scope_line())
@@ -737,6 +765,18 @@ def self_test() -> int:
         engine_scope(["*/engine/montecarlo/*.py"], files)[1]
         == ["cpm.py", "forward.py"],
         "a montecarlo glob must leave the top-level modules unmutated",
+    )
+    ro = engine_scope_line(
+        ["*/engine/cpm.py", "*/engine/forward.py"], files, {"forward.py"}
+    )
+    check(
+        "mutated: `cpm.py`; mutated but report-only" in ro
+        and "no score floor yet: `forward.py`; not mutated" in ro,
+        f"a report-only module must not read as gated: {ro}",
+    )
+    check(
+        report_only_engine_files() == {"forward.py", "backward.py"},
+        f"report-only scope not read from SCOPES: {report_only_engine_files()}",
     )
     check("not available in this build" not in lenient, "stale wording")
     check(

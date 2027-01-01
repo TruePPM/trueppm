@@ -31,7 +31,10 @@ def _shards(status: str = "killed") -> list[dict[str, object]]:
     for index in range(1, ms.total_shards() + 1):
         scope, shard = ms.slot(index, ms.total_shards())
         prefix = scope.patterns[0][:-1]
-        names = sorted(f"{prefix}x_f__mutmut_{i}" for i in range(11))
+        names = sorted(
+            f"{prefix}x_f__mutmut_{i}"
+            for i in range(11 * scope.shards if scope.name == "beachhead" else 11)
+        )
         out.append(
             {
                 "scope": scope.name,
@@ -57,7 +60,7 @@ def test_round_robin_covers_every_name_once_with_even_sizes() -> None:
     assert max(map(len, parts)) - min(map(len, parts)) <= 1
 
 
-@pytest.mark.parametrize(("index", "total"), [(1, 4), (1, 6), (0, 5), (6, 5)])
+@pytest.mark.parametrize(("index", "total"), [(1, 5), (1, 13), (0, 12), (13, 12)])
 def test_slot_rejects_a_node_count_that_would_leave_a_scope_unrun(index: int, total: int) -> None:
     with pytest.raises(ValueError):
         ms.slot(index, total)
@@ -66,8 +69,8 @@ def test_slot_rejects_a_node_count_that_would_leave_a_scope_unrun(index: int, to
 def test_complete_run_is_scored_and_writes_beachhead_stats(tmp_path: Path) -> None:
     assert _report(tmp_path, _shards()) == 0
     stats = json.loads((tmp_path / "mutmut-cicd-stats.json").read_text("utf-8"))
-    assert stats["killed"] == 11
-    assert stats["total"] == 11
+    assert stats["killed"] == 22  # two beachhead shards of 11 names
+    assert stats["total"] == 22
     # The conformance report reads the engine counts from their own file (#5114).
     engine = json.loads((tmp_path / "mutmut-engine-stats.json").read_text("utf-8"))
     assert engine["killed"] == engine["total"] > 0
@@ -78,7 +81,8 @@ def test_survivors_fail_the_floor(tmp_path: Path) -> None:
 
 
 def test_missing_shard_is_not_measured(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert _report(tmp_path, _shards()[:-1]) == 2
+    shards = [d for d in _shards() if (d["scope"], d["shard"]) != ("engine", 3)]
+    assert _report(tmp_path, shards) == 2
     assert "missing engine shard 4/4" in capsys.readouterr().err
     assert not (tmp_path / "mutmut-cicd-stats.json").exists()
 
@@ -87,7 +91,7 @@ def test_duplicate_shard_is_not_measured(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     shards = _shards()
-    assert _report(tmp_path, [*shards, shards[1]]) == 2
+    assert _report(tmp_path, [*shards, shards[2]]) == 2
     assert "duplicate of engine shard 1/4" in capsys.readouterr().err
 
 
@@ -96,7 +100,7 @@ def test_partial_run_is_not_measured(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], status: str
 ) -> None:
     shards = _shards()
-    results = shards[2]["results"]
+    results = shards[3]["results"]
     assert isinstance(results, dict)
     results[next(iter(results))] = status
     assert _report(tmp_path, shards) == 2
@@ -115,9 +119,35 @@ def test_inconsistent_shard_is_not_measured(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], change: dict[str, object], message: str
 ) -> None:
     shards = _shards()
-    shards[-1] = {**shards[-1], **change}
+    last = max(i for i, d in enumerate(shards) if d["scope"] == "engine")
+    shards[last] = {**shards[last], **change}
     assert _report(tmp_path, shards) == 2
     assert message in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_report_only_scope_never_changes_the_verdict(tmp_path: Path, missing: bool) -> None:
+    shards = [
+        d if d["scope"] != "passes" else {**d, "results": dict.fromkeys(d["results"], "survived")}  # type: ignore[call-overload]
+        for d in _shards()
+    ]
+    assert _report(tmp_path, shards[:-1] if missing else shards) == 0
+    gated = (tmp_path / "mutmut-results.txt").read_text("utf-8")
+    assert "engine.forward." not in gated and "engine.backward." not in gated
+    assert "survived" in (tmp_path / "mutmut-passes-results.txt").read_text("utf-8")
+    # A partial run must not leave a score a floor could be set from.
+    assert (tmp_path / "mutmut-passes-stats.json").exists() is not missing
+
+
+def test_passes_names_are_not_also_engine_names() -> None:
+    names = [
+        "trueppm_scheduler.engine.forward.x_f__mutmut_1",
+        "trueppm_scheduler.engine.backward.x_f__mutmut_1",
+        "trueppm_scheduler.engine.digraph.x_f__mutmut_1",
+    ]
+    by_scope = {s.name: ms.scope_names(s, names) for s in ms.SCOPES}
+    assert by_scope["engine"] == names[2:]
+    assert by_scope["passes"] == sorted(names[:2])
 
 
 def test_ci_file_parallel_must_match_the_shard_count() -> None:
@@ -161,7 +191,7 @@ def test_run_shard_writes_its_round_robin_slice_of_the_scope(
 ) -> None:
     engine = [f"trueppm_scheduler.engine.calendar_math.x_f__mutmut_{i}" for i in range(10)]
     other = ["trueppm_scheduler.models.x_g__mutmut_1", "elsewhere.x_h__mutmut_1"]
-    index = 2  # engine scope, shard 0 of 4 (beachhead is job 1)
+    index = 3  # engine scope, shard 0 of 4 (beachhead is jobs 1 and 2)
     scope, shard = ms.slot(index, ms.total_shards())
     assert scope.name == "engine"
     want = sorted(engine)[shard :: scope.shards]  # independent of ms.deal
@@ -179,14 +209,14 @@ def test_run_shard_writes_its_round_robin_slice_of_the_scope(
 def test_run_shard_fills_unreported_names_as_not_checked(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    names = [f"trueppm_scheduler.models.x_f__mutmut_{i}" for i in range(4)]
+    names = [f"trueppm_scheduler.models.x_f__mutmut_{i}" for i in range(8)]
     verdicts = f"    {names[0]}: killed\n"
     rc, data = _run_shard_with_fakes(monkeypatch, tmp_path, names, verdicts, 1)
     assert rc == 0
     results = data["results"]
     assert isinstance(results, dict)
     assert results[names[0]] == "killed"
-    assert {results[n] for n in names[1:]} == {"not checked"}
+    assert {results[n] for n in names[2::2]} == {"not checked"}
 
 
 def test_run_shard_exits_2_when_nothing_was_checked(

@@ -270,7 +270,7 @@ class TestPerScopeFloors:
 
 
 class TestTimeoutCaps:
-    """A timeout counts as a kill, so each scope caps how many there may be (#5447)."""
+    """A timeout counts as a kill, so each gated scope caps how many there may be (#5447)."""
 
     @pytest.mark.parametrize(
         ("beach_timeouts", "engine_timeouts", "expected"), [(1, 2, 0), (2, 2, 1), (1, 3, 1)]

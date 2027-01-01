@@ -89,9 +89,9 @@ the generator.
 
 ### Mutation testing scope
 
-Mutated modules: `models.py`, `derive.py`, `cli.py`, `engine/calendar_math.py`, `engine/digraph.py`. Engine modules mutated: `calendar_math.py`, `digraph.py`; not mutated: `backward.py`, `cpm.py`, `deadline.py`, `errors.py`, `forward.py`, `graph.py`, `limits.py`, `milestones.py`, `montecarlo/*`, `replay.py`, `results.py`, `summary.py`, `validate.py`.
+Mutated modules: `models.py`, `derive.py`, `cli.py`, `engine/calendar_math.py`, `engine/digraph.py`, `engine/forward.py`, `engine/backward.py`. Engine modules mutated: `calendar_math.py`, `digraph.py`; mutated but report-only, with no score floor yet: `backward.py`, `forward.py`; not mutated: `cpm.py`, `deadline.py`, `errors.py`, `graph.py`, `limits.py`, `milestones.py`, `montecarlo/*`, `replay.py`, `results.py`, `summary.py`, `validate.py`.
 
-Score floors: `MUTATION_MIN` 0.95 over the non-engine modules, enforced by `scheduler:mutation`; `MUTATION_ENGINE_MIN` 0.90 over the mutated `engine/` modules, set from a measurement on 2026-12-19.
+Score floors: `MUTATION_MIN` 0.95 over the non-engine modules, enforced by `scheduler:mutation`; `MUTATION_ENGINE_MIN` 0.90 over the gated `engine/` modules, set from a measurement on 2026-12-19.
 
 <!-- generated:end -->
 
@@ -99,7 +99,7 @@ Score floors: `MUTATION_MIN` 0.95 over the non-engine modules, enforced by `sche
 
 A release's report repeats the sections above and adds the numbers that exist only
 after a run: the engine version, git sha and date; the mutation score over the
-modules listed above; the `pytest-benchmark` timings for CPM and Monte Carlo; the
+gated modules listed above; the `pytest-benchmark` timings for CPM and Monte Carlo; the
 Python/Rust parity corpus size and the Rust test result on it; how many saved MS Project task dates the engine
 matched at day level; how many cases of each frozen result-stability corpus it now
 answers differently; and the job, pipeline and commit each downloaded artifact came
@@ -119,5 +119,7 @@ job log name the runs it used.
   the engine, but it is still code, written by the same project.
 - A cell marked *reference-checked* means the generator draws that shape, not that
   every value in it is drawn. Hypothesis samples; the budgets above say how much.
-- Mutation scoring covers the modules listed. The `engine/` modules marked not mutated,
-  which include the forward and backward passes and Monte Carlo, have no mutation score.
+- Mutation scoring covers the modules listed. The `engine/` modules marked report-only,
+  the forward and backward passes, will not count toward a floor or the published score
+  until CI has measured them. The modules marked not mutated, which include Monte Carlo,
+  have no mutation score.

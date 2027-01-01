@@ -461,17 +461,19 @@ nightly runs (2026-12-17 and 2026-12-19) that each scored 91.0% (657 of 722 muta
 killed or timed out, 65 survivors). Those survivors have since been triaged: 40 are
 now killed by new tests, 21 are equivalent (no input can tell them apart from the real
 code), and 4 were in a function that has since been rewritten. The forward and backward
-passes, milestones, validation, and Monte Carlo will stay outside the mutated set in 0.5;
-the [conformance page](/architecture/scheduler-conformance/) lists the exact set.
+passes will be mutated in 0.5 as a report-only set, with no score floor until CI has
+measured them. Milestones, validation, CPM assembly, and Monte Carlo will stay outside
+the mutated set; the [conformance page](/architecture/scheduler-conformance/) lists the
+exact set.
 
 - **Impact:** the strongest available evidence of assertion strength does not yet
-  reach the CPM passes or Monte Carlo. Where the roadmap describes "mutation testing
+  hold the CPM passes or Monte Carlo to a floor. Where the roadmap describes "mutation testing
   on the scheduler", read it as covering the models/serialization layer (and, once 0.5
   ships, the calendar arithmetic and dependency graph) — not the whole engine.
 - **What to do:** do not cite the mutation score as evidence about the CPM passes or
-  Monte Carlo. For those, rely on the conformance suite and the reproducible README
+  Monte Carlo, including once the report-only run exists. For those, rely on the conformance suite and the reproducible README
   values described above, and run the published package against your own schedules.
-- **Tracked:** the remaining `engine/` modules are phase-2 scope on
+- **Tracked:** the passes floor and the remaining `engine/` modules are phase-2 scope on
   [#5377](https://gitlab.com/trueppm/trueppm/-/issues/5377).
 
 ## Reporting a new one
