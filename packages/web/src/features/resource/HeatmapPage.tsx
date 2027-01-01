@@ -1,7 +1,7 @@
-import { useState } from 'react';
 import { Link } from 'react-router';
 import { ROLE_SCHEDULER } from '@/lib/roles';
 import { useProjectId } from '@/hooks/useProjectId';
+import { useStoredUrlSetting, useUrlWriter } from '@/hooks/useUrlSettings';
 import { useProjectRef } from '@/hooks/useProjectRef';
 import { useResourceHeatmap } from '@/hooks/useResourceHeatmap';
 import { useResourceSummary } from '@/hooks/useResourceSummary';
@@ -12,8 +12,12 @@ import { ResourcesHeatmap, ResourcesHeatmapSkeleton } from './ResourcesHeatmap';
 import { ResourceEmptyState } from './ResourceEmptyState';
 import { PermissionDeniedNotice } from './PermissionDeniedNotice';
 import { RoleReadFailedNotice } from './RoleReadFailedNotice';
-import { WeeksWindowControl, readPersistedWindow } from './WeeksWindowControl';
-import type { WeeksWindow } from './WeeksWindowControl';
+import {
+  WeeksWindowControl,
+  parseWeeksToken,
+  readPersistedWeeksToken,
+} from './WeeksWindowControl';
+import type { WeeksWindow, WeeksWindowToken } from './WeeksWindowControl';
 import { registry } from '@/lib/widget-registry';
 
 type GroupBy = 'role' | 'project' | 'none';
@@ -52,6 +56,15 @@ export function currentWeekMonday(now: Date = new Date()): string {
   const diff = now.getDay() === 0 ? -6 : 1 - now.getDay(); // getDay: 0=Sun
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diff);
   return localIsoDate(monday);
+}
+
+/** The Monday of the week a link names, or null when it is not a real date. */
+function linkedWeek(raw: string | null): string | null {
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const date = new Date(`${raw}T00:00:00`);
+  // `2026-02-31` parses as 3 March; a date that moved was not a date.
+  if (Number.isNaN(date.getTime()) || localIsoDate(date) !== raw) return null;
+  return currentWeekMonday(date);
 }
 
 /** Format an ISO week label into a display string, e.g. "W18" → "W18". */
@@ -157,9 +170,18 @@ export function HeatmapPage() {
   const projectId = useProjectId();
   const triggerScheduler = useTriggerScheduler(projectId);
 
-  const [weekStart, setWeekStart] = useState(currentWeekMonday);
-  const [weeks, setWeeks] = useState<WeeksWindow>(readPersistedWindow);
-  const [groupBy, setGroupBy] = useState<GroupBy>('none');
+  const [searchParams, writeUrl] = useUrlWriter();
+  const weekStart = linkedWeek(searchParams.get('week')) ?? currentWeekMonday();
+  // The control saves a picked window itself, so there is nothing more to store here.
+  const weeksSetting = useStoredUrlSetting<WeeksWindowToken>({
+    key: 'weeks',
+    parse: parseWeeksToken,
+    scope: null,
+    load: readPersistedWeeksToken,
+    save: () => undefined,
+  });
+  const weeks = Number(weeksSetting.value ?? '8') as WeeksWindow;
+  const groupBy: GroupBy = searchParams.get('group') === 'role' ? 'role' : 'none';
 
   // --- Permission gate (rule 94, #3844) ---
   const {
@@ -210,12 +232,14 @@ export function HeatmapPage() {
   function shiftWeeks(direction: -1 | 1) {
     const date = new Date(weekStart + 'T00:00:00');
     date.setDate(date.getDate() + direction * 7);
-    setWeekStart(localIsoDate(date));
+    const next = localIsoDate(date);
+    // This week is the default and stays out, so the link keeps meaning "this week".
+    writeUrl({ week: next === currentWeekMonday() ? null : next });
   }
 
   function cycleGroupBy() {
     // Cycle none → role → none (project grouping deferred to Enterprise)
-    setGroupBy((g) => (g === 'none' ? 'role' : 'none'));
+    writeUrl({ group: groupBy === 'none' ? 'role' : null });
   }
 
   // --------------------------------------------------------------------------
@@ -291,7 +315,7 @@ export function HeatmapPage() {
           </button>
 
           {/* Window control */}
-          <WeeksWindowControl value={weeks} onChange={setWeeks} />
+          <WeeksWindowControl value={weeks} onChange={(next) => weeksSetting.set(`${next}`)} />
 
           {/* Level loads — Enterprise injects its button via the
               resources_heatmap.level_loads slot. In OSS the slot has no

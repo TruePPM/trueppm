@@ -1,6 +1,6 @@
 import { screen, fireEvent, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderWithProviders } from '@/test/utils';
+import { renderWithProvidersAndRouter } from '@/test/utils';
 import { ROLE_SCHEDULER, ROLE_MEMBER } from '@/lib/roles';
 import { ResourceView } from './ResourceView';
 import type {
@@ -167,7 +167,7 @@ afterEach(() => vi.clearAllMocks());
 describe('ResourceView loading/error states (#2177)', () => {
   it('renders a busy role=status skeleton while loading (not a bare "Loading" line)', () => {
     allocationMock.mockReturnValue({ data: undefined, status: 'loading', error: null });
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     const status = screen.getByRole('status', { name: 'Loading resource data' });
     expect(status).toHaveAttribute('aria-busy', 'true');
     expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
@@ -175,7 +175,7 @@ describe('ResourceView loading/error states (#2177)', () => {
 
   it('renders a retry-able QueryErrorState on fetch failure (not a dead-end line)', () => {
     allocationMock.mockReturnValue({ data: undefined, status: 'error', error: new Error('x') });
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load resource data.");
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     expect(screen.queryByText('Failed to load resource data.')).not.toBeInTheDocument();
@@ -183,14 +183,14 @@ describe('ResourceView loading/error states (#2177)', () => {
 
   it('renders the idle placeholder when the query has not been enabled yet', () => {
     allocationMock.mockReturnValue({ data: undefined, status: 'idle', error: null });
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     expect(screen.getByText('No project selected.')).toBeInTheDocument();
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
   });
 
   it('offers a Run Scheduler CTA when the schedule has not been computed', () => {
     allocationMock.mockReturnValue({ data: undefined, status: 'schedule-not-run', error: null });
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     expect(screen.getByText('Schedule not yet computed')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Run Scheduler' }));
     expect(triggerSchedulerMock).toHaveBeenCalledTimes(1);
@@ -201,7 +201,7 @@ describe('ResourceView permission gate (rule 94)', () => {
   it('shows the permission notice for a role below Scheduler', () => {
     roleMock.mockReturnValue({ role: ROLE_MEMBER, roleLabel: 'Member', isLoading: false });
     allocationSuccess(allocation([allocResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     expect(
       screen.getByText('Resource utilization is only visible to Schedulers, Admins, and Owners.'),
     ).toBeInTheDocument();
@@ -210,7 +210,7 @@ describe('ResourceView permission gate (rule 94)', () => {
 
   it('shows the permission notice when the role resolves to null', () => {
     roleMock.mockReturnValue({ role: null, roleLabel: null, isLoading: false });
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     expect(
       screen.getByText('Resource utilization is only visible to Schedulers, Admins, and Owners.'),
     ).toBeInTheDocument();
@@ -219,7 +219,7 @@ describe('ResourceView permission gate (rule 94)', () => {
   it('defers the decision (does not deny) while the role is still loading', () => {
     roleMock.mockReturnValue({ role: null, roleLabel: null, isLoading: true });
     allocationSuccess(allocation([allocResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     expect(
       screen.queryByText('Resource utilization is only visible to Schedulers, Admins, and Owners.'),
     ).not.toBeInTheDocument();
@@ -231,7 +231,7 @@ describe('ResourceView permission gate (rule 94)', () => {
   // Scheduler goes and asks a colleague for a role they already hold.
   it('does not claim a permission denial when the role read failed', () => {
     roleMock.mockReturnValue({ role: null, roleLabel: null, isLoading: false, isError: true });
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     expect(
       screen.queryByText('Resource utilization is only visible to Schedulers, Admins, and Owners.'),
     ).not.toBeInTheDocument();
@@ -248,7 +248,7 @@ describe('ResourceView permission gate (rule 94)', () => {
       isError: true,
       refetch,
     });
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
 
     expect(screen.getByRole('alert')).toHaveTextContent(/Couldn’t check your role on this project/);
     expect(screen.getByText(/not a permission decision/)).toBeInTheDocument();
@@ -265,7 +265,7 @@ describe('ResourceView permission gate (rule 94)', () => {
       isError: false,
     });
     allocationSuccess(allocation([allocResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     expect(
       screen.getByText('Resource utilization is only visible to Schedulers, Admins, and Owners.'),
     ).toBeInTheDocument();
@@ -274,7 +274,7 @@ describe('ResourceView permission gate (rule 94)', () => {
   it('prefers the loading state over the failed-read state', () => {
     roleMock.mockReturnValue({ role: null, roleLabel: null, isLoading: true, isError: true });
     allocationSuccess(allocation([allocResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
@@ -283,14 +283,14 @@ describe('ResourceView project resolution', () => {
   it('falls back to the route project id when no projectId prop is supplied', () => {
     routeProject.id = 'proj-from-url';
     allocationSuccess(allocation([allocResource()]));
-    renderWithProviders(<ResourceView />);
+    renderWithProvidersAndRouter(<ResourceView />);
     expect(screen.getByRole('toolbar', { name: 'Resource toolbar' })).toBeInTheDocument();
     expect(allocationMock).toHaveBeenCalledWith('proj-from-url', expect.anything());
   });
 
   it('renders the no-project placeholder when neither the prop nor the route has an id', () => {
     routeProject.id = undefined;
-    renderWithProviders(<ResourceView />);
+    renderWithProvidersAndRouter(<ResourceView />);
     expect(screen.getByText('No project selected.')).toBeInTheDocument();
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
   });
@@ -300,7 +300,7 @@ describe('ResourceView persisted view mode', () => {
   it('starts in utilization mode when that is the persisted preference', () => {
     localStorage.setItem(MODE_STORAGE_KEY, 'utilization');
     utilizationSuccess(utilization([utilResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     expect(screen.getByRole('button', { name: 'Utilization' })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -312,7 +312,7 @@ describe('ResourceView persisted view mode', () => {
       throw new Error('storage blocked');
     });
     allocationSuccess(allocation([allocResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     expect(screen.getByRole('button', { name: 'Timeline' })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -323,8 +323,9 @@ describe('ResourceView persisted view mode', () => {
   it('persists the mode when the user switches to utilization', () => {
     allocationSuccess(allocation([allocResource()]));
     utilizationSuccess(utilization([utilResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
-    expect(localStorage.getItem(MODE_STORAGE_KEY)).toBe('timeline');
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
+    // A mode nobody picked is not a choice to remember, nor one to put in a shared link.
+    expect(localStorage.getItem(MODE_STORAGE_KEY)).toBeNull();
     switchToUtilization();
     expect(localStorage.getItem(MODE_STORAGE_KEY)).toBe('utilization');
   });
@@ -334,7 +335,7 @@ describe('ResourceView persisted view mode', () => {
       throw new Error('quota exceeded');
     });
     allocationSuccess(allocation([allocResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     expect(screen.getByRole('toolbar', { name: 'Resource toolbar' })).toBeInTheDocument();
     spy.mockRestore();
   });
@@ -343,7 +344,7 @@ describe('ResourceView persisted view mode', () => {
 describe('ResourceView timeline mode', () => {
   it('carries the over-allocation glyph on the Over-allocated legend entry only (#1235)', () => {
     allocationSuccess(allocation([allocResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     const over = screen.getByText('Over-allocated', { selector: 'span' }).parentElement!;
     expect(within(over).getByTestId('overalloc-glyph')).toHaveTextContent('▲');
     const complete = within(over.parentElement!).getByText('Complete', { selector: 'span' });
@@ -352,7 +353,7 @@ describe('ResourceView timeline mode', () => {
 
   it('says the timeline reads resource assignments only (#3882)', () => {
     allocationSuccess(allocation([allocResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     expect(
       screen.getByText(
         'Reads resource assignments only; work held only by an assignee is not shown.',
@@ -362,7 +363,7 @@ describe('ResourceView timeline mode', () => {
 
   it('summarises a single resource with singular nouns', () => {
     allocationSuccess(allocation([allocResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     const summary = screen.getByLabelText('Resource timeline summary');
     expect(summary).toHaveTextContent('1 resource');
     expect(summary).toHaveTextContent('1 assignment');
@@ -383,7 +384,7 @@ describe('ResourceView timeline mode', () => {
         }),
       ]),
     );
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     const summary = screen.getByLabelText('Resource timeline summary');
     expect(summary).toHaveTextContent('2 resources');
     expect(summary).toHaveTextContent('3 assignments');
@@ -391,7 +392,7 @@ describe('ResourceView timeline mode', () => {
 
   it('counts over-allocated resources in the status bar and the toolbar badge', () => {
     allocationSuccess(allocation([overallocatedResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     expect(screen.getByLabelText('Resource timeline summary')).toHaveTextContent(
       '1 over-allocated',
     );
@@ -400,14 +401,14 @@ describe('ResourceView timeline mode', () => {
 
   it('shows the empty-window message and hides the status bar when nobody is booked', () => {
     allocationSuccess(allocation([]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     expect(screen.getByText('No assignments in this window.')).toBeInTheDocument();
     expect(screen.queryByLabelText('Resource timeline summary')).not.toBeInTheDocument();
   });
 
   it('renders the toolbar but no timeline panel when the payload is still absent', () => {
     allocationSuccess(undefined);
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     expect(screen.getByRole('toolbar', { name: 'Resource toolbar' })).toBeInTheDocument();
     expect(screen.queryByText('No assignments in this window.')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Resource timeline summary')).not.toBeInTheDocument();
@@ -421,7 +422,7 @@ describe('ResourceView timeline mode', () => {
         }),
       ]),
     );
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     fireEvent.click(screen.getByRole('button', { name: 'Run scheduler' }));
     expect(triggerSchedulerMock).toHaveBeenCalledTimes(1);
   });
@@ -439,7 +440,7 @@ describe('ResourceView resource search', () => {
         }),
       ]),
     );
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
   }
 
   it('narrows the rows to the matching resource (case-insensitive)', () => {
@@ -475,7 +476,7 @@ describe('ResourceView utilization mode', () => {
   it('queries utilization for the project and renders the load grid', () => {
     allocationSuccess(allocation([allocResource()]));
     utilizationSuccess(utilization([utilResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     switchToUtilization();
 
     expect(utilizationMock).toHaveBeenLastCalledWith(
@@ -490,14 +491,14 @@ describe('ResourceView utilization mode', () => {
 
   it('shows the utilization empty-window message when nobody is assigned', () => {
     utilizationSuccess(utilization([]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     switchToUtilization();
     expect(screen.getByText('No resources assigned in this window.')).toBeInTheDocument();
   });
 
   it('surfaces the unassigned-task count in the toolbar', () => {
     utilizationSuccess(utilization([utilResource()], 3));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     switchToUtilization();
     expect(screen.getByText('3 tasks without assignment')).toBeInTheDocument();
   });
@@ -505,7 +506,7 @@ describe('ResourceView utilization mode', () => {
   it('drops the over-allocation badge when leaving timeline mode', () => {
     allocationSuccess(allocation([overallocatedResource()]));
     utilizationSuccess(utilization([utilResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     expect(screen.getByLabelText('1 over-allocated resource')).toBeInTheDocument();
     switchToUtilization();
     expect(screen.queryByLabelText('1 over-allocated resource')).not.toBeInTheDocument();
@@ -515,7 +516,7 @@ describe('ResourceView utilization mode', () => {
     utilizationMock.mockReturnValue({ data: undefined, status: 'success', error: null });
     allocationMock.mockReturnValue({ data: undefined, status: 'error', error: new Error('x') });
     localStorage.setItem(MODE_STORAGE_KEY, 'utilization');
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     // The failed allocation query must not leak into utilization mode.
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('toolbar', { name: 'Resource toolbar' })).toBeInTheDocument();
@@ -530,7 +531,7 @@ describe('ResourceView window navigation', () => {
 
   it('steps the window forward, back, and home again', () => {
     allocationSuccess(allocation([allocResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     const initial = windowLabel();
 
     fireEvent.click(screen.getByRole('button', { name: 'Next period' }));
@@ -547,7 +548,7 @@ describe('ResourceView window navigation', () => {
 
   it('cancels "fit to project" as soon as the user navigates away', () => {
     allocationSuccess(allocation([allocResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" projectStartDate="2026-01-05" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" projectStartDate="2026-01-05" />);
     fireEvent.click(fitButton());
     expect(fitButton()).toHaveTextContent('Reset to today');
 
@@ -559,7 +560,7 @@ describe('ResourceView window navigation', () => {
 describe('ResourceView fit to project', () => {
   it('fits the window to the allocation span and resets on a second press', () => {
     allocationSuccess(allocation([allocResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" projectStartDate="2026-01-05" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" projectStartDate="2026-01-05" />);
     const before = screen.getByRole('toolbar', { name: 'Resource toolbar' }).textContent;
 
     fireEvent.click(fitButton());
@@ -573,21 +574,21 @@ describe('ResourceView fit to project', () => {
 
   it('does nothing when the project has no start date to fit to', () => {
     allocationSuccess(allocation([allocResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     fireEvent.click(fitButton());
     expect(fitButton()).toHaveTextContent('Fit to project');
   });
 
   it('does nothing in timeline mode while the allocation payload is missing', () => {
     allocationSuccess(undefined);
-    renderWithProviders(<ResourceView projectId="proj-1" projectStartDate="2026-01-05" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" projectStartDate="2026-01-05" />);
     fireEvent.click(fitButton());
     expect(fitButton()).toHaveTextContent('Fit to project');
   });
 
   it('fits the window to the utilization span in utilization mode', () => {
     utilizationSuccess(utilization([utilResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" projectStartDate="2026-01-05" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" projectStartDate="2026-01-05" />);
     switchToUtilization();
     fireEvent.click(fitButton());
     expect(fitButton()).toHaveTextContent('Reset to today');
@@ -595,7 +596,7 @@ describe('ResourceView fit to project', () => {
 
   it('does nothing in utilization mode while the utilization payload is missing', () => {
     utilizationMock.mockReturnValue({ data: undefined, status: 'success', error: null });
-    renderWithProviders(<ResourceView projectId="proj-1" projectStartDate="2026-01-05" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" projectStartDate="2026-01-05" />);
     switchToUtilization();
     fireEvent.click(fitButton());
     expect(fitButton()).toHaveTextContent('Fit to project');
@@ -605,7 +606,7 @@ describe('ResourceView fit to project', () => {
 describe('ResourceView "My allocation" shortcut', () => {
   it('scopes the allocation query to the current user when toggled on', () => {
     allocationSuccess(allocation([allocResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" currentUserResourceId="res-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" currentUserResourceId="res-1" />);
     const toggle = screen.getByRole('button', { name: 'My allocation' });
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
 
@@ -622,7 +623,7 @@ describe('ResourceView "My allocation" shortcut', () => {
 
   it('leaves the query unscoped when the user has no resource record', () => {
     allocationSuccess(allocation([allocResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     expect(screen.queryByRole('button', { name: 'My allocation' })).not.toBeInTheDocument();
     expect(allocationMock).toHaveBeenLastCalledWith(
       'proj-1',
@@ -634,7 +635,7 @@ describe('ResourceView "My allocation" shortcut', () => {
 describe('ResourceView status filters', () => {
   it('drops a status from the query when its pill is unchecked', () => {
     allocationSuccess(allocation([allocResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     fireEvent.click(screen.getByLabelText('Not started'));
     expect(allocationMock).toHaveBeenLastCalledWith(
       'proj-1',
@@ -644,7 +645,7 @@ describe('ResourceView status filters', () => {
 
   it('sends no status filter at all once every pill is unchecked', () => {
     allocationSuccess(allocation([allocResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     fireEvent.click(screen.getByLabelText('Not started'));
     fireEvent.click(screen.getByLabelText('In progress'));
     expect(allocationMock).toHaveBeenLastCalledWith(
@@ -662,7 +663,7 @@ describe('ResourceView overallocation live region', () => {
 
   it('leaves the live region empty when nothing has been announced', () => {
     allocationSuccess(allocation([allocResource()]));
-    const { container } = renderWithProviders(<ResourceView projectId="proj-1" />);
+    const { container } = renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     const live = container.querySelector(LIVE_REGION);
     expect(live).not.toBeNull();
     expect(live?.textContent).toBe('');
@@ -671,7 +672,7 @@ describe('ResourceView overallocation live region', () => {
   it('mirrors the drawer announcement into the live region', () => {
     resolveState.ariaMessage = 'Overallocation: Ada Lovelace is at 150% on 2026-01-06.';
     allocationSuccess(allocation([allocResource()]));
-    const { container } = renderWithProviders(<ResourceView projectId="proj-1" />);
+    const { container } = renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     const live = container.querySelector(LIVE_REGION);
     expect(live?.textContent).toBe('Overallocation: Ada Lovelace is at 150% on 2026-01-06.');
   });
@@ -687,7 +688,7 @@ describe('ResourceView truncation notice (#3576 / ADR-1118)', () => {
       resource_count: 62,
       truncated: true,
     });
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
 
     expect(screen.getByText(/Showing 2 of 62 resources/)).toBeInTheDocument();
     expect(screen.getByText(/60 resources are not listed/)).toBeInTheDocument();
@@ -697,7 +698,7 @@ describe('ResourceView truncation notice (#3576 / ADR-1118)', () => {
     // Negative control: the notice must key on `truncated`, not on the mere
     // presence of the field.
     allocationSuccess(allocation([allocResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
 
     expect(screen.queryByText(/Showing \d+ of \d+ resources/)).not.toBeInTheDocument();
   });
@@ -712,7 +713,7 @@ describe('ResourceView truncation notice (#3576 / ADR-1118)', () => {
       resource_count: 60,
       truncated: true,
     });
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
 
     expect(screen.getByText(/Showing 0 of 60 resources/)).toBeInTheDocument();
     expect(screen.queryByText('No assignments in this window.')).not.toBeInTheDocument();
@@ -727,7 +728,7 @@ describe('ResourceView truncation notice (#3576 / ADR-1118)', () => {
       resource_count: 62,
       truncated: true,
     });
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Filter resources by name' }), {
       target: { value: 'zzzz-matches-nothing' },
@@ -740,7 +741,7 @@ describe('ResourceView truncation notice (#3576 / ADR-1118)', () => {
 describe('ResourceView assignee-load disclosure (#3882)', () => {
   it('says load is incomplete when an assignee has no linked resource', () => {
     utilizationSuccess({ ...utilization([]), unlinked_assignee_task_count: 2 });
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     switchToUtilization();
     expect(screen.getByRole('note')).toHaveTextContent(
       'Load is incomplete: 2 open tasks in this window are not counted. Their assignees have no linked resource.',
@@ -749,7 +750,7 @@ describe('ResourceView assignee-load disclosure (#3882)', () => {
 
   it('says when tasks count as a full-time estimate', () => {
     utilizationSuccess({ ...utilization([utilResource()]), estimated_task_count: 1 });
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     switchToUtilization();
     expect(screen.getByRole('note')).toHaveTextContent(
       '1 open task in this window counts as a full-time estimate, because its assignee has no resource assignment on it.',
@@ -762,7 +763,7 @@ describe('ResourceView assignee-load disclosure (#3882)', () => {
       estimated_task_count: 3,
       unlinked_assignee_task_count: 1,
     });
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     switchToUtilization();
     const note = screen.getByRole('note');
     expect(note).toHaveTextContent(
@@ -775,7 +776,7 @@ describe('ResourceView assignee-load disclosure (#3882)', () => {
 
   it('shows no note when every count comes from assignments', () => {
     utilizationSuccess(utilization([utilResource()]));
-    renderWithProviders(<ResourceView projectId="proj-1" />);
+    renderWithProvidersAndRouter(<ResourceView projectId="proj-1" />);
     switchToUtilization();
     expect(screen.queryByRole('note')).not.toBeInTheDocument();
   });

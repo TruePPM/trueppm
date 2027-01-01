@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
@@ -419,6 +419,27 @@ describe('GridView — mode toggle', () => {
     });
     // Crucially, the persisted preference is untouched (regression guard):
     expect(window.localStorage.getItem('trueppm.grid.mode.proj-1.v1')).toBeNull();
+  });
+
+  it('opens the mode and grouping a link names, without saving them (#3886)', async () => {
+    window.localStorage.setItem('trueppm.grid.mode.proj-1.v1', 'outline');
+    const { search } = await renderGridWithRouter(['/grid?mode=grouped&group=owner']);
+    expect(await screen.findByLabelText('Group by dimension')).toHaveValue('owner');
+    expect(window.localStorage.getItem('trueppm.grid.mode.proj-1.v1')).toBe('outline');
+    // Only Grouped has a grouping, so the key goes with the mode.
+    await userEvent.click(screen.getByRole('button', { name: 'Flat list' }));
+    await waitFor(() => expect(search()).toBe('?mode=flat'));
+    expect(window.localStorage.getItem('trueppm.grid.mode.proj-1.v1')).toBe('flat');
+  });
+
+  it('a drill-down keeps the remembered mode out of the URL, and a linked mode wins over it', async () => {
+    window.localStorage.setItem('trueppm.grid.mode.proj-1.v1', 'outline');
+    const drill = await renderGridWithRouter(['/grid?due=overdue']);
+    expect(await screen.findByRole('grid', { name: /item list/i })).toBeInTheDocument();
+    expect(drill.search()).toBe('?due=overdue');
+    cleanup();
+    await renderGridWithRouter(['/grid?due=overdue&mode=outline']);
+    expect(await screen.findByRole('treegrid', { name: /outline task tree/i })).toBeInTheDocument();
   });
 
   it('a critical-count drill-down (leaf=1) is flat too, and plain critical=1 is not (#1298)', async () => {

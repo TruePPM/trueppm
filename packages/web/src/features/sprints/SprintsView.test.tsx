@@ -1077,6 +1077,34 @@ describe('SprintsView — surfaces, lifecycle, and gates', () => {
     expect(persisted.statuses).toEqual(expect.arrayContaining(['IN_PROGRESS', 'BACKLOG']));
   });
 
+  it('opens the filter a link names, and does not save it over the stored one (#3886)', async () => {
+    const userEvent = (await import('@testing-library/user-event')).default;
+    const stored = JSON.stringify({ assignee: 'me', statuses: ['IN_PROGRESS'] });
+    window.sessionStorage.setItem('trueppm.sprintFilter.sp-active', stored);
+    useSprintsMock.mockReturnValue({ sprints: [ACTIVE], isLoading: false, error: null });
+    useSprintsByStateMock.mockReturnValue({
+      closed: [],
+      active: ACTIVE,
+      planned: [],
+      isLoading: false,
+      error: null,
+    });
+    renderWithRouter(<SprintsView />, {
+      initialEntries: ['/projects/proj-1/sprints?status=review,nonsense'],
+    });
+    await userEvent.click(screen.getByRole('button', { name: /^Filter$/i }));
+    const dialog = screen.getByRole('dialog', { name: /Filter sprint backlog/i });
+    expect(
+      within(dialog)
+        .getAllByRole('button', { pressed: true })
+        .map((b) => b.textContent),
+    ).toEqual(expect.arrayContaining([expect.stringMatching(/review/i)]));
+    expect(
+      within(dialog).getByRole('button', { name: /In Progress/i, pressed: false }),
+    ).toBeInTheDocument();
+    expect(window.sessionStorage.getItem('trueppm.sprintFilter.sp-active')).toBe(stored);
+  });
+
   it('opens the add-task modal targeting the active sprint on the "c" shortcut', () => {
     useSprintsMock.mockReturnValue({ sprints: [ACTIVE], isLoading: false, error: null });
     useSprintsByStateMock.mockReturnValue({

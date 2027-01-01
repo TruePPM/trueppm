@@ -1,7 +1,8 @@
 /**
  * A copied address bar opens the same view (#3886). On the Schedule the layout and zoom
  * travel in the URL, outrank the reader's own stored choice, and are not saved over it. On
- * the Board the sort and card switches do, next to the shared filters.
+ * the Board the sort and card switches do, next to the shared filters. The Grid's mode and
+ * grouping do too.
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
@@ -156,5 +157,26 @@ test('a copied Board URL keeps the sort, the card switches and the filters', asy
   await openBoardOptions(fresh);
   await expect(fresh.getByRole('menuitemradio', { name: '% complete' })).toBeChecked();
   await expect(fresh.getByRole('menuitemcheckbox', { name: 'SPI on cards' })).toBeChecked();
+  await context.close();
+});
+
+test('a copied Grid URL keeps the mode and grouping, over the reader’s own', async ({
+  page,
+  browser,
+}) => {
+  test.slow(); // Loads the app twice.
+  await open(page, `/projects/${PROJECT_ID}/grid`);
+  await page.getByRole('button', { name: 'Grouped' }).click();
+  await page.getByLabel('Group by dimension').selectOption('status');
+  await expect.poll(() => param(page, 'group')).toBe('status');
+  expect(param(page, 'mode')).toBe('grouped');
+
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const fresh = await context.newPage();
+  const key = `trueppm.grid.mode.${PROJECT_ID}.v1`;
+  await fresh.addInitScript((k) => localStorage.setItem(k, 'flat'), key);
+  await open(fresh, page.url());
+  await expect(fresh.getByLabel('Group by dimension')).toHaveValue('status');
+  expect(await fresh.evaluate((k) => localStorage.getItem(k), key)).toBe('flat');
   await context.close();
 });

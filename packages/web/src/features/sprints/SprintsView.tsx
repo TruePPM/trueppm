@@ -8,6 +8,9 @@ import {
   type RefObject,
 } from 'react';
 import { usePageSearchParams } from '@/hooks/usePageSearchParams';
+import { useUrlWriter, type UrlChanges } from '@/hooks/useUrlSettings';
+import { useViewConfigUrl } from '@/hooks/useViewConfigUrl';
+import { STATUS_FACET_ORDER } from '@/components/filters/statusFilter';
 import { useQueryClient } from '@tanstack/react-query';
 import { ROLE_ADMIN, ROLE_MEMBER, ROLE_SCHEDULER } from '@/lib/roles';
 import { useProjectId } from '@/hooks/useProjectId';
@@ -208,37 +211,68 @@ function useSelectedSprint(
   return { selectedSprintId, selectedSprint, setSelectedSprintId };
 }
 
+/** The filter a link asks for (`?owner=`, `?status=`), or null when it names none. */
+function linkedSprintFilter(params: URLSearchParams): SprintFilterValue | null {
+  if (!params.has('owner') && !params.has('status')) return null;
+  const statuses = (params.get('status') ?? '')
+    .split(',')
+    .map((v) => v.trim().toUpperCase())
+    .filter((v) => (STATUS_FACET_ORDER as string[]).includes(v));
+  return {
+    assignee: params.get('owner')?.trim() || 'anyone',
+    statuses: new Set(statuses as TaskStatus[]),
+  };
+}
+
+function sprintFilterParams({ assignee, statuses }: SprintFilterValue): UrlChanges {
+  return {
+    owner: assignee === 'anyone' ? null : assignee,
+    status: statuses.size > 0 ? [...statuses].join(',') : null,
+  };
+}
+
+const isSprintFilterOn = (f: SprintFilterValue) => f.assignee !== 'anyone' || f.statuses.size > 0;
+
 /**
- * The per-sprint backlog filter (#299), persisted in sessionStorage keyed by the
- * active sprint id. Hydrates fresh on active-sprint rollover.
+ * The per-sprint backlog filter (#299), remembered in sessionStorage under the active
+ * sprint id, so a sprint rollover starts fresh. The URL carries it with the shared filter's
+ * `owner` and `status` keys; a link outranks the remembered filter and is not saved over it.
  */
 function useSprintFilter(activeSprint: ApiSprint | null) {
+  const [searchParams, write] = useUrlWriter();
   const [filterOpen, setFilterOpen] = useState(false);
-  const [filter, setFilter] = useState<SprintFilterValue>(EMPTY_FILTER);
-  const [filterHydratedFor, setFilterHydratedFor] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!activeSprint) {
-      setFilter(EMPTY_FILTER);
-      setFilterHydratedFor(null);
-      return;
-    }
-    if (filterHydratedFor === activeSprint.id) return;
-    const stored = readStoredFilter(activeSprint.id);
-    setFilter(stored ?? EMPTY_FILTER);
-    setFilterHydratedFor(activeSprint.id);
-  }, [activeSprint, filterHydratedFor]);
+  const sprintId = activeSprint?.id ?? null;
+  const [chosen, setChosen] = useState<{ sprintId: string; filter: SprintFilterValue } | null>(
+    null,
+  );
+  const remembered = useMemo(() => {
+    if (sprintId === null) return EMPTY_FILTER;
+    if (chosen?.sprintId === sprintId) return chosen.filter;
+    return readStoredFilter(sprintId) ?? EMPTY_FILTER;
+  }, [sprintId, chosen]);
+  const linked = useMemo(() => linkedSprintFilter(searchParams), [searchParams]);
+  const mirror = linked === null && isSprintFilterOn(remembered);
+  useViewConfigUrl(mirror ? sprintFilterParams(remembered) : {});
 
   const handleFilter = useCallback(() => setFilterOpen((open) => !open), []);
   const handleFilterChange = useCallback(
     (next: SprintFilterValue) => {
-      setFilter(next);
-      if (activeSprint) writeStoredFilter(activeSprint.id, next);
+      if (sprintId !== null) {
+        setChosen({ sprintId, filter: next });
+        writeStoredFilter(sprintId, next);
+      }
+      write(sprintFilterParams(next));
     },
-    [activeSprint],
+    [sprintId, write],
   );
 
-  return { filter, filterOpen, setFilterOpen, handleFilter, handleFilterChange };
+  return {
+    filter: linked ?? remembered,
+    filterOpen,
+    setFilterOpen,
+    handleFilter,
+    handleFilterChange,
+  };
 }
 
 /**
@@ -636,7 +670,9 @@ export function SprintsView() {
   const myTeamsCount = myTeams.data?.length ?? 0;
   // Toggle only useful when the user has assignments in ≥ 2 active sprints.
   const showLensToggle = myTeamsCount >= 2;
-  const [scope, setScope] = useState<SprintScope>('project');
+  const [scopeParams, writeScope] = useUrlWriter();
+  const scope: SprintScope = scopeParams.get('scope') === 'teams' ? 'teams' : 'project';
+  const setScope = (next: SprintScope) => writeScope({ scope: next === 'teams' ? next : null });
   const [planOpen, setPlanOpen] = useState(false);
   // Cadence generator (#2968) — stand up a run of iterations in one pass instead
   // of opening PlanSprintModal a dozen times.

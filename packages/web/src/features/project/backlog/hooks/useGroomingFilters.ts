@@ -1,23 +1,17 @@
 /**
- * Grooming filter state (issue 1044) — the search query, DoR-state facet, and
+ * Grooming filter state (issue 1044): the search query, DoR-state facet, label facet and
  * "unestimated only" toggle shared by the desktop bar and the mobile toolbar.
  *
- * Local component state, not URL/localStorage: unlike the board facet bar
- * (ADR-0199, shareable links), the grooming filter is a transient find-aid the
- * PO clears as they groom, and the existing grooming view carries no URL state.
- * Keeping it local avoids widening the surface for no user-visible gain.
- *
- * The label facet (#2383, ADR-0620) follows that existing decision rather than
- * the `?fl=` convention its sibling views use: this view has *no* URL state at
- * all, so making labels alone shareable would leave a link that restores one
- * facet and silently drops readiness, search, and the unestimated toggle — worse
- * than not being shareable. Giving the whole grooming filter a URL is a separate,
- * deliberate change, not a side effect of adding one facet.
+ * The URL is the only store (#3886), so a copied address opens the same list. Search and
+ * labels use the shared filter's keys (`q`, `label`) with the same meaning; readiness
+ * (`dor`) and `unestimated` exist only here.
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import type { DorState } from '@/types';
-import { EMPTY_GROOMING_FILTERS, isFilterActive, type GroomingFilters } from '../filter';
+import { useUrlWriter } from '@/hooks/useUrlSettings';
+import { MAX_QUERY_LENGTH } from '@/components/filters/shared/sharedFilters';
+import { isFilterActive, type GroomingFilters } from '../filter';
 
 export interface GroomingFilterControls {
   filters: GroomingFilters;
@@ -29,31 +23,52 @@ export interface GroomingFilterControls {
   reset: () => void;
 }
 
+const DOR_STATES: ReadonlySet<string> = new Set<DorState>(['idea', 'refine', 'ready']);
+
+const list = (params: URLSearchParams, key: string): string[] => [
+  ...new Set((params.get(key) ?? '').split(',').filter(Boolean)),
+];
+
+/** Read the grooming filter out of a query string. Values it does not know are ignored. */
+export function parseGroomingFilters(params: URLSearchParams): GroomingFilters {
+  return {
+    query: (params.get('q') ?? '').slice(0, MAX_QUERY_LENGTH),
+    dorStates: list(params, 'dor').filter((v): v is DorState => DOR_STATES.has(v)),
+    unestimatedOnly: params.get('unestimated') === '1',
+    labelIds: list(params, 'label'),
+  };
+}
+
 export function useGroomingFilters(): GroomingFilterControls {
-  const [filters, setFilters] = useState<GroomingFilters>(EMPTY_GROOMING_FILTERS);
+  const [searchParams, write] = useUrlWriter();
+  const filters = useMemo(() => parseGroomingFilters(searchParams), [searchParams]);
 
-  const setQuery = useCallback((query: string) => {
-    setFilters((prev) => ({ ...prev, query }));
-  }, []);
-
-  const toggleDor = useCallback((state: DorState) => {
-    setFilters((prev) => ({
-      ...prev,
-      dorStates: prev.dorStates.includes(state)
-        ? prev.dorStates.filter((s) => s !== state)
-        : [...prev.dorStates, state],
-    }));
-  }, []);
-
-  const setUnestimatedOnly = useCallback((on: boolean) => {
-    setFilters((prev) => ({ ...prev, unestimatedOnly: on }));
-  }, []);
-
-  const setLabelIds = useCallback((labelIds: string[]) => {
-    setFilters((prev) => ({ ...prev, labelIds }));
-  }, []);
-
-  const reset = useCallback(() => setFilters(EMPTY_GROOMING_FILTERS), []);
+  const setQuery = useCallback(
+    (query: string) => write({ q: query.slice(0, MAX_QUERY_LENGTH) || null }),
+    [write],
+  );
+  const { dorStates } = filters;
+  const toggleDor = useCallback(
+    (state: DorState) => {
+      const next = dorStates.includes(state)
+        ? dorStates.filter((s) => s !== state)
+        : [...dorStates, state];
+      write({ dor: next.join(',') || null });
+    },
+    [dorStates, write],
+  );
+  const setUnestimatedOnly = useCallback(
+    (on: boolean) => write({ unestimated: on ? '1' : null }),
+    [write],
+  );
+  const setLabelIds = useCallback(
+    (labelIds: string[]) => write({ label: labelIds.join(',') || null }),
+    [write],
+  );
+  const reset = useCallback(
+    () => write({ q: null, dor: null, unestimated: null, label: null }),
+    [write],
+  );
 
   const active = useMemo(() => isFilterActive(filters), [filters]);
 

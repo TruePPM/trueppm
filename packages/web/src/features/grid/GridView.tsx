@@ -7,6 +7,7 @@ import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { ChevronDownIcon, ChevronUpIcon, InfoIcon } from '@/components/Icons';
 import type { ReactNode, RefObject } from 'react';
 import { usePageSearchParams } from '@/hooks/usePageSearchParams';
+import { useStoredUrlSetting } from '@/hooks/useUrlSettings';
 import { useProjectId } from '@/hooks/useProjectId';
 import { canAuthorPlan } from '@/lib/roles';
 import { setSearchParam } from '@/hooks/useUrlSelectedId';
@@ -28,6 +29,8 @@ import {
   saveMode,
   loadGroupBy,
   saveGroupBy,
+  parseMode,
+  parseGroupBy,
   type GridMode,
   type GridGroupBy,
 } from './persistence';
@@ -133,7 +136,8 @@ function EmptyGridShell({
  * surface that switches between Flat / Outline / Grouped display modes via a
  * shell-level segmented control.
  *
- * Mode + group-by selection persist to localStorage per project. The default
+ * Mode + group-by selection persist to localStorage per project, and the URL carries them
+ * (`?mode=`, `?group=`) so a copied link opens the same grouping. The default
  * mode falls back to a methodology-specific value when no persisted selection
  * exists (WATERFALL/HYBRID → outline, AGILE → flat).
  */
@@ -167,46 +171,6 @@ export function GridView() {
   const methodology = project.data?.methodology ?? 'HYBRID';
   const agileFeatures = project.data?.agile_features === true;
 
-  // Mode + group-by are persisted per project. The first paint reads from
-  // localStorage; subsequent project switches reload from that project's
-  // stored value (or the methodology default).
-  const [mode, setModeState] = useState<GridMode>(() => {
-    if (!projectId) return methodologyDefaultMode(methodology);
-    return loadMode(projectId) ?? methodologyDefaultMode(methodology);
-  });
-  const [groupBy, setGroupByState] = useState<GridGroupBy>(() => {
-    if (!projectId) return 'phase';
-    return loadGroupBy(projectId) ?? 'phase';
-  });
-
-  useEffect(() => {
-    if (!projectId) return;
-    const persisted = loadMode(projectId);
-    setModeState(persisted ?? methodologyDefaultMode(methodology));
-  }, [projectId, methodology]);
-
-  useEffect(() => {
-    if (!projectId) return;
-    const persisted = loadGroupBy(projectId);
-    setGroupByState(persisted ?? 'phase');
-  }, [projectId]);
-
-  const setMode = useCallback(
-    (next: GridMode) => {
-      setModeState(next);
-      if (projectId) saveMode(projectId, next);
-    },
-    [projectId],
-  );
-
-  const setGroupBy = useCallback(
-    (next: GridGroupBy) => {
-      setGroupByState(next);
-      if (projectId) saveGroupBy(projectId, next);
-    },
-    [projectId],
-  );
-
   // The shared filter lives in the URL under the same keys as on the Board and Schedule;
   // `?task=` (the open drawer, #2031) and the flat-mode sort ride the same params object.
   const [searchParams, setSearchParams] = usePageSearchParams();
@@ -224,18 +188,35 @@ export function GridView() {
   // `leaf` is what a count's drill-down carries, and an outline has no rows without phases.
   const drillDown = overdue || leaf;
 
+  // Mode and grouping are remembered per project and travel in a copied link, which
+  // outranks the reader's own choice without replacing it (ADR-1795 amends ADR-0053 §2).
+  const modeSetting = useStoredUrlSetting<GridMode>({
+    key: 'mode',
+    parse: parseMode,
+    scope: projectId,
+    load: () => (projectId ? loadMode(projectId) : undefined),
+    save: (next) => projectId && saveMode(projectId, next),
+    // Writing the remembered mode would undo the drill-down's flat list below.
+    paused: drillDown,
+  });
+  const mode = modeSetting.value ?? methodologyDefaultMode(methodology);
+
   // Arriving via a count's drill-down shows the counted tasks as a single clean,
-  // clickable flat list rather than scattered through the outline/grouped
-  // hierarchy. This is a DERIVED display override, not a persisted mode change:
-  // it never touches localStorage (so it can't clobber the user's saved
-  // preference — the #1691 regression note), reverts the instant the filter is
-  // cleared, and yields to a deliberate in-session mode change via the toolbar.
-  const [manualModeSinceDrill, setManualModeSinceDrill] = useState(false);
-  useEffect(() => {
-    // Reset the manual-override flag whenever the drill-down param toggles.
-    setManualModeSinceDrill(false);
-  }, [drillDown]);
-  const effectiveMode: GridMode = drillDown && !manualModeSinceDrill ? 'flat' : mode;
+  // clickable flat list rather than scattered through the outline/grouped hierarchy.
+  // This is a DERIVED display override, not a persisted mode change: it never touches
+  // localStorage (so it can't clobber the user's saved preference — the #1691 regression
+  // note) and reverts the instant the filter is cleared. A mode the URL names was chosen,
+  // by this reader or by whoever sent the link, so it wins.
+  const effectiveMode: GridMode = drillDown && !modeSetting.inUrl ? 'flat' : mode;
+  const groupSetting = useStoredUrlSetting<GridGroupBy>({
+    key: 'group',
+    parse: parseGroupBy,
+    scope: projectId,
+    load: () => (projectId ? loadGroupBy(projectId) : undefined),
+    save: (next) => projectId && saveGroupBy(projectId, next),
+    paused: effectiveMode !== 'grouped',
+  });
+  const groupBy = groupSetting.value ?? 'phase';
   // The changeset's grouping key (ADR-1477 §3): Outline is its own surface, and
   // any mode change closes the open group.
   useEffect(() => {
@@ -351,16 +332,14 @@ export function GridView() {
   // Single shell-level live region for mode-switch announcements.
   const [modeAnnouncement, setModeAnnouncement] = useState('');
   const handleModeChange = (next: GridMode) => {
-    setMode(next);
-    // A deliberate toolbar mode change wins over the overdue drill-down's
-    // derived flat view (and persists, since the user chose it).
-    setManualModeSinceDrill(true);
+    // Only Grouped has a grouping, so the key leaves the URL with the mode.
+    modeSetting.set(next, next === 'grouped' ? undefined : { group: null });
     if (next !== 'outline') clearSelection();
     setModeAnnouncement(modeSwitchAnnouncement(next, tasks?.length ?? 0, groupBy));
   };
 
   const handleGroupByChange = (next: GridGroupBy) => {
-    setGroupBy(next);
+    groupSetting.set(next);
     setModeAnnouncement(
       next === 'resource'
         ? `Grouped by resource. Tasks with multiple assignees appear under each resource.`

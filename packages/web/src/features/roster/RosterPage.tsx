@@ -6,6 +6,8 @@
  * Route: /projects/:projectId/resources/roster
  */
 import { useState } from 'react';
+import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
+import { useUrlWriter } from '@/hooks/useUrlSettings';
 import { createPortal } from 'react-dom';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useProjectResourcePool, useAddProjectResource } from '@/hooks/useProjectResourcePool';
@@ -37,7 +39,12 @@ export function RosterPage() {
   const canBook = !archived && (canBookPeople(role) || roleUnknown === true);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [filterQuery, setFilterQuery] = useState('');
+  const [searchParams, writeUrl] = useUrlWriter();
+  const { local: filterQuery, emit: setFilterQuery } = useDebouncedSearchValue(
+    searchParams.get('q') ?? '',
+    (q) => writeUrl({ q: q || null }),
+    200,
+  );
   const [showAddCombobox, setShowAddCombobox] = useState(false);
 
   // The desktop popover (toolbar) and the mobile BottomSheet share this open

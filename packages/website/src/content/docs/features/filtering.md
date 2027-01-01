@@ -82,24 +82,27 @@ The address bar will also carry some of how the view is set up, so a copied link
 with those settings for the person you send it to. It does not carry every setting, so
 what they see can differ from what you see; the settings left out are listed below.
 
-This section covers only the views in the table. The filters and view modes on a project's
-Sprints, Backlog and Team views will not be carried in the address bar (the selected sprint
-is).
-
 | View | What the link will carry |
 |---|---|
-| Grid | The flat-mode sort (`sort`, `dir`) |
+| Grid | Outline, Flat or Grouped mode (`mode`), the grouping (`group`), and the flat-mode sort (`sort`, `dir`) |
 | Schedule | Grid or Timeline layout (`layout`), zoom (`zoom`, in pixels per day), **Milestones only** (`ms`), and the [baseline drawn](/features/baselines/#drawing-a-baseline-that-is-not-active) when it is not the active one (`baseline`) |
 | Board | Card sort (`sort`), and the WIP limits (`wip`), card fields (`fields`) and SPI (`spi`) switches |
 | Risk register | Segment (`segment`) and ordering (`order`). The **Mine** segment (`segment=mine`) shows the reader their own risks, not yours |
+| Product backlog | Search (`q`), labels (`label`), readiness (`dor`), **Unestimated only** (`unestimated`), and By epic or Ranked (`layout`) |
+| Sprints | The selected sprint (`sprint`), the sprint backlog's assignee and statuses (`owner`, `status`), and the project or my-teams scope (`scope`) |
+| Team: Roster | Search (`q`) |
+| Team: Allocation | Timeline or Utilization (`mode`), the dates shown (`from`, `to`), statuses (`status`, or `all`), search (`q`), and **My allocation** (`owner=me`), which shows the reader their own, not yours |
+| Team: Heatmap | The first week (`week`), how many weeks (`weeks`), and grouping by role (`group`) |
 | Calendar | Month or week (`calView`), the date shown (`calAnchor`), lanes by assignee in the week view (`calGroup`), and the mine-only switch (`calMine`), which shows the reader their own tasks, not yours |
 
 A value in a link applies to that visit and will not replace the reader's saved choice. The
 exception is `baseline`: a link that carries it will turn baseline bars back on for a reader
 who had switched them off, and they stay on after the visit.
 
-A link will **not** carry what belongs to one person or one moment: the Grid's Outline,
-Flat or Grouped mode and its grouping, scroll position, which phases are expanded, column
+The Team dates and week are left out while they are the current ones, so that link keeps
+opening on today.
+
+A link will **not** carry what belongs to one person or one moment: scroll position, which phases are expanded, column
 widths, card density, and the Schedule's other Display menu choices. It will also not carry
 these, which change what is on screen:
 

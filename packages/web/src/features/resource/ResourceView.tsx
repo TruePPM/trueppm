@@ -8,7 +8,7 @@
  *   timeline    — per-resource task spans on a time axis (default, issue #85)
  *   utilization — per-resource day-cell load heat-map (issue #22)
  *
- * The active mode is stored in localStorage so it persists per-session.
+ * The active mode is remembered in localStorage and carried in the URL, like the window and filters.
  */
 import { OverallocBadge } from '@/components/Overalloc';
 import { useState, useRef, useEffect, type ComponentProps } from 'react';
@@ -22,7 +22,6 @@ import { QueryErrorState } from '@/components/QueryErrorState';
 import { ResourceOverallocationDrawer } from './ResourceOverallocationDrawer';
 import { ResourceAllocationTimeline } from './ResourceAllocationTimeline';
 import {
-  defaultWindow,
   fitToProjectWindow,
   fitToAllocationWindow,
   addDays,
@@ -32,6 +31,8 @@ import {
   partialAllocationStripeStyle,
 } from './resourceUtils';
 import type { AllocationResponse, UtilizationResponse } from './resourceUtils';
+import { useStoredUrlSetting } from '@/hooks/useUrlSettings';
+import { useAllocationUrl } from './useAllocationUrl';
 import { useResourceUtilization } from '@/hooks/useResourceUtilization';
 import { AllocationTruncationNotice } from './AllocationTruncationNotice';
 import {
@@ -60,12 +61,15 @@ interface Props {
 
 type TimeWindow = { start: string; end: string };
 
+const parseViewMode = (raw: string | null): ViewMode | undefined =>
+  raw === 'timeline' || raw === 'utilization' ? raw : undefined;
+
 /** Read the persisted view mode, tolerating a blocked/unavailable localStorage. */
-function readStoredViewMode(): ViewMode {
+function readStoredViewMode(): ViewMode | undefined {
   try {
-    return localStorage.getItem(MODE_STORAGE_KEY) === 'utilization' ? 'utilization' : 'timeline';
+    return parseViewMode(localStorage.getItem(MODE_STORAGE_KEY));
   } catch {
-    return 'timeline';
+    return undefined;
   }
 }
 
@@ -391,13 +395,26 @@ export function ResourceView({
   const projectIdFromUrl = useProjectId();
   const projectId = projectIdProp ?? projectIdFromUrl;
   const triggerScheduler = useTriggerScheduler(projectId);
-  const [viewMode, setViewMode] = useState<ViewMode>(readStoredViewMode);
+  const modeSetting = useStoredUrlSetting<ViewMode>({
+    key: 'mode',
+    parse: parseViewMode,
+    scope: null,
+    load: readStoredViewMode,
+    save: persistViewMode,
+  });
+  const viewMode = modeSetting.value ?? 'timeline';
 
-  const [window_, setWindow] = useState(() => defaultWindow());
+  const {
+    window: window_,
+    setWindow,
+    myAllocationActive,
+    setMyAllocationActive,
+    statusFilters,
+    setStatusFilters,
+    resourceSearch,
+    setResourceSearch,
+  } = useAllocationUrl();
   const [isFitToProject, setIsFitToProject] = useState(false);
-  const [myAllocationActive, setMyAllocationActive] = useState(false);
-  const [statusFilters, setStatusFilters] = useState<string[]>(['NOT_STARTED', 'IN_PROGRESS']);
-  const [resourceSearch, setResourceSearch] = useState('');
 
   const resourceFilter = computeResourceFilter(myAllocationActive, currentUserResourceId);
 
@@ -425,11 +442,6 @@ export function ResourceView({
       ariaLiveRef.current.textContent = ariaMessage ?? '';
     }
   }, [ariaMessage]);
-
-  // Persist view mode
-  useEffect(() => {
-    persistViewMode(viewMode);
-  }, [viewMode]);
 
   // --- Permission gate (rule 94) ---
   const {
@@ -475,29 +487,29 @@ export function ResourceView({
   // --- Navigation ---
   function goNext() {
     setIsFitToProject(false);
-    setWindow((w) => ({
-      start: formatISODate(addDays(parseUTCDate(w.start), 28)),
-      end: formatISODate(addDays(parseUTCDate(w.end), 28)),
-    }));
+    setWindow({
+      start: formatISODate(addDays(parseUTCDate(window_.start), 28)),
+      end: formatISODate(addDays(parseUTCDate(window_.end), 28)),
+    });
   }
 
   function goPrev() {
     setIsFitToProject(false);
-    setWindow((w) => ({
-      start: formatISODate(addDays(parseUTCDate(w.start), -28)),
-      end: formatISODate(addDays(parseUTCDate(w.end), -28)),
-    }));
+    setWindow({
+      start: formatISODate(addDays(parseUTCDate(window_.start), -28)),
+      end: formatISODate(addDays(parseUTCDate(window_.end), -28)),
+    });
   }
 
   function goToday() {
     setIsFitToProject(false);
-    setWindow(defaultWindow());
+    setWindow(null);
   }
 
   function handleFitToggle() {
     if (isFitToProject) {
       setIsFitToProject(false);
-      setWindow(defaultWindow());
+      setWindow(null);
       return;
     }
     const fit = computeFitWindow(
@@ -513,7 +525,7 @@ export function ResourceView({
   }
 
   function handleMyAllocationToggle() {
-    setMyAllocationActive((v) => !v);
+    setMyAllocationActive(!myAllocationActive);
   }
 
   const unassignedCount =
@@ -536,7 +548,7 @@ export function ResourceView({
         <h1 className="sr-only">Team</h1>
         <ResourceToolbar
           viewMode={viewMode}
-          onViewModeChange={setViewMode}
+          onViewModeChange={(next) => modeSetting.set(next)}
           windowStart={window_.start}
           windowEnd={window_.end}
           unassignedCount={unassignedCount}

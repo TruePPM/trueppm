@@ -235,15 +235,15 @@ test.describe('View switching', () => {
     await expect(boardColumn(page, 'To Do')).toBeVisible();
   });
 
-  test('Grid mode toggle switches between Outline and Flat without changing the URL', async ({ page }) => {
+  test('Grid mode toggle switches between Outline and Flat on the same route', async ({ page }) => {
     await openView(page, 'Grid');
     await expect(page).toHaveURL(/\/grid$/);
     // Switch to Flat — the segmented control labels each button with its
     // descriptive name (per UX spec § 9 accessibility).
     await page.getByRole('button', { name: 'Flat list' }).click();
     await expect(page.getByRole('grid', { name: 'Item list' })).toBeVisible();
-    // URL is unchanged — modes are component state, not routes (ADR-0053 § 2).
-    await expect(page).toHaveURL(/\/grid$/);
+    // Still /grid: a mode is a setting on the route, carried so a link can share it (ADR-1795).
+    await expect(page).toHaveURL(/\/grid\?mode=flat$/);
   });
 
   test('round-trip Schedule → Grid → Board → Schedule', async ({ page }) => {
