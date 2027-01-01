@@ -623,7 +623,7 @@ judged, for the reasons listed [below](#assignment-check); those are saved all t
 | `409` `allocation_over_ceiling` | A project's part breaks the ceiling and has no entry in `accept_overages`; body carries `projects`; nothing saved |
 | `503` `allocation_check_unavailable` | The check could not complete; nothing saved |
 | `400` | Invalid body, or an id that is not this person's assignment on a project you are on |
-| `403` | Below Resource Manager on one of the projects, or one is archived |
+| `403` | Below Resource Manager on one of the projects, or one is archived. Also, before the body is read, a caller who may change none of the person's assignments (none on an unarchived project where they are Resource Manager or above) |
 
 ### Assignment check
 

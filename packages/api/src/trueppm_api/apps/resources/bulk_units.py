@@ -271,17 +271,6 @@ def _break_week(verdict: dict[str, Any]) -> str:
     return str(verdict["first_breaking_week"]["week_start"])
 
 
-def _frame(rows: list[tuple[str, str]]) -> dict[str, Any]:
-    """One board frame for a project's changed rows, in the single edit's shape when it can be.
-
-    A client that finds no ``task_id`` rereads the task list once, which for several rows
-    is less than one reread each.
-    """
-    if len(rows) == 1:
-        return {"id": rows[0][0], "task_id": rows[0][1]}
-    return {"ids": [row[0] for row in rows], "task_ids": [row[1] for row in rows]}
-
-
 def _save(
     request: Request,
     selection: _Selection,
@@ -317,15 +306,29 @@ def _save(
         ensure_project_resource(selection.projects[project_id], resource)
         enqueue_recalculate(project_id)
 
-    # Each project hears only of its own rows: another project's ids would say that the
-    # person works there.
-    payloads = [(project_id, _frame(changed)) for project_id, changed in frames.items()]
-
     def _on_commit() -> None:
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
-        for project_id, payload in payloads:
-            broadcast_board_event(project_id, "assignment_updated", payload)
+        # Each project hears only of its own rows: another project's ids would say that
+        # the person works there. One row is the single edit's frame. Several are one
+        # frame with no `task_id`, so a client rereads the task list once instead of once
+        # a row; `id` is the first of `ids`, for consumers that expect every frame to
+        # name a row.
+        for project_id, rows in frames.items():
+            if len(rows) == 1:
+                broadcast_board_event(
+                    project_id, "assignment_updated", {"id": rows[0][0], "task_id": rows[0][1]}
+                )
+            else:
+                broadcast_board_event(
+                    project_id,
+                    "assignment_updated",
+                    {
+                        "id": rows[0][0],
+                        "ids": [row[0] for row in rows],
+                        "task_ids": [row[1] for row in rows],
+                    },
+                )
 
     transaction.on_commit(_on_commit)
 
@@ -346,8 +349,10 @@ class BulkAssignmentUnitsView(IdempotencyMixin, APIView):
         IsProjectNotArchived,
     )
     resolves_scope_in_body = (
-        "Flat route: the assignments in the body name the projects. `_authorize` applies "
-        "the Scheduler+ floor and the archived check to every one before reading any load."
+        "Flat route: the assignments in the body name the projects. `post` refuses a caller "
+        "who may change none of this person's assignments before reading the body, then "
+        "`_authorize` applies the Scheduler+ floor and the archived check to every project "
+        "selected before reading any load."
     )
 
     @extend_schema(
@@ -376,6 +381,15 @@ class BulkAssignmentUnitsView(IdempotencyMixin, APIView):
         the save is refused with a 409 and nothing changes. Needs the Resource Manager
         role or above on every project selected.
         """
+        # Before the body is read: a caller who may change none of this person's
+        # assignments is refused whatever they send, not told what is wrong with it. One
+        # message whether the person has assignments elsewhere, none, or does not exist.
+        if not TaskResource.objects.filter(
+            resource_id=pk,
+            task__is_deleted=False,
+            task__project_id__in=editable_projects(request),
+        ).exists():
+            raise PermissionDenied("You may not change any of this person's assignments.")
         body = BulkAssignmentUnitsRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         data = body.validated_data

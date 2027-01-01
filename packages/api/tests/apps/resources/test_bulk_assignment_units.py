@@ -133,6 +133,7 @@ def test_a_recalculation_and_a_board_event_per_project_after_commit(
     assert updates == {
         str(world["Atlas"].pk): {"id": str(a.pk), "task_id": str(a.task_id)},
         str(world["Borealis"].pk): {
+            "id": str(b.pk),
             "ids": [str(b.pk), str(c.pk)],
             "task_ids": [str(b.task_id), str(c.task_id)],
         },
@@ -316,7 +317,38 @@ def test_a_workspace_admin_who_reads_the_list_may_not_write_a_project_they_are_n
     assert send(world, [mine, unknown], "0.30").json() == refused.json()
 
 
+@pytest.mark.parametrize("caller", ["viewer", "owner_elsewhere"])
+def test_a_caller_who_may_change_nothing_is_refused_before_the_body_is_read(
+    world: dict[str, Any], caller: str
+) -> None:
+    a = assigned(world, "Atlas", "0.20")
+    user = User.objects.create_user(username=caller, password="x")
+    if caller == "viewer":
+        ProjectMembership.objects.create(user=user, project=world["Atlas"], role=Role.VIEWER)
+    else:
+        other = Project.objects.create(name="Other", start_date=date(0))
+        ProjectMembership.objects.create(user=user, project=other, role=Role.OWNER)
+    world["client"].force_authenticate(user)
+    url = f"/api/v1/resources/{world['person'].pk}/assignments/units/"
+
+    refused = [
+        world["client"].post(url, {}, format="json"),
+        world["client"].post(url + "?dry_run=maybe", {"units": "9"}, format="json"),
+        send(world, [a], "0.30"),
+        send(world, [a], "0.30", dry=True),
+        # No assignments, or no such person: the same answer.
+        world["client"].post(f"/api/v1/resources/{uuid.uuid4()}/assignments/units/", {}),
+    ]
+
+    assert [r.status_code for r in refused] == [403] * len(refused)
+    assert all(r.json() == refused[0].json() for r in refused)
+    assert units_of(a) == ["0.20"]
+    assert not TaskActivityEvent.objects.exists()
+
+
 def test_another_persons_assignment_is_refused(world: dict[str, Any]) -> None:
+    # A row of the person's own that the caller may change, so the selection is looked at.
+    assigned(world, "Atlas", "0.10")
     a = assigned(world, "Atlas", "0.20")
     other = Resource.objects.create(name="Ben")
     TaskResource.objects.filter(pk=a.pk).update(resource=other)

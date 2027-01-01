@@ -192,7 +192,8 @@ The Pass 3 design checks an allocation before it is saved and assumes
     decision 12. Rows that cannot be judged are saved and named, as there.
 20. **The write needs what the single edit needs, on every project selected**: Scheduler or
     above, not archived. An id outside the caller's projects gets the same `400` as one
-    that does not exist. Workspace Admin opens the cross-project list (ADR-0499) and grants
+    that does not exist. A caller who may change none of the person's assignments gets a
+    `403` before the body is read, whatever they send. Workspace Admin opens the cross-project list (ADR-0499) and grants
     no write, so the list says per row whether the caller may change it (`can_edit_units`).
     Agent tokens are refused. Each project gets one board event, naming only its own rows.
 

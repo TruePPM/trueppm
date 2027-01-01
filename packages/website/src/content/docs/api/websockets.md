@@ -240,7 +240,8 @@ The set is open-ended and grows as features land; current event types include:
 - **Roster / assignments**: `roster_changed`, `assignment_created`,
   `assignment_updated`, `assignment_deleted`. The `assignment_*` payload is
   `{"id", "task_id"}`. From 0.5, when one save changes several assignments of a project,
-  a single `assignment_updated` will carry `{"ids", "task_ids"}` instead
+  a single `assignment_updated` will carry `{"id", "ids", "task_ids"}` instead, with no
+  `task_id`; `ids` lists every changed assignment and `id` is the first of them
 - **Board config**: `board_config_updated`, `board_view_created`,
   `board_view_updated`, `board_view_deleted`, `project_custom_fields_updated`
 - **Guardrails (ADR-0101)**: `guardrail_policy_updated` — a sprint-composition
