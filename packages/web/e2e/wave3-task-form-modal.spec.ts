@@ -368,11 +368,12 @@ test.describe('Task create modal (#305)', () => {
     // disambiguate from the modal itself).
     const help = page.getByRole('dialog', { name: 'Governance class' });
     await expect(help).toBeVisible();
-    // Every option is visible at once, not just the selected one. Exact match:
-    // "Flow" as a substring also appears in the Hybrid description ("Mixes flow…").
+    // Every offered option is visible at once, not just the selected one. Hybrid is
+    // no longer offered, and the intro says the label blocks nothing (ADR-1794).
     await expect(help.getByText('Flow', { exact: true })).toBeVisible();
     await expect(help.getByText('Gated', { exact: true })).toBeVisible();
-    await expect(help.getByText('Hybrid', { exact: true })).toBeVisible();
+    await expect(help.getByText('Hybrid', { exact: true })).toHaveCount(0);
+    await expect(help).toContainText("It doesn't block anything.");
     // The default (Flow) is marked as current.
     await expect(help.getByText('Current')).toBeVisible();
 
