@@ -97,16 +97,47 @@ export function useSavedViews({
   // A link whose list cannot be read would otherwise do nothing, and say nothing: the
   // control that reports the failure is usually closed (ADR-1795 §4).
   const failedFor = useRef<string | null>(null);
-  const unreadable = projectId !== null && linkedId !== null && isError && !isLoaded;
-  useEffect(() => {
-    if (!unreadable || failedFor.current === linkedId) return;
-    failedFor.current = linkedId;
-    toast.error("Couldn't load the saved view in this link.");
-  }, [unreadable, linkedId]);
+  // A list cached before the link was opened cannot say that a view is gone: the view may
+  // be newer than it. So a missing view is looked for once more, in a list read since.
+  const arrival = useRef<{ id: string; hadList: boolean; asked: boolean } | null>(null);
+  const [reread, setReread] = useState<{ for: object; ok: boolean } | null>(null);
   const linked = views.find((v) => v.id === linkedId);
   const urlFiltered = Object.keys(filters).length > 0;
   useEffect(() => {
-    if (projectId === null || linkedId === null || !isLoaded) return;
+    if (projectId === null) return;
+    if (linkedId === null) {
+      arrival.current = null;
+      return;
+    }
+    if (arrival.current?.id !== linkedId) {
+      arrival.current = { id: linkedId, hadList: isLoaded, asked: false };
+    }
+    const link = arrival.current;
+    const sayUnreadable = () => {
+      if (failedFor.current === linkedId) return;
+      failedFor.current = linkedId;
+      toast.error("Couldn't load the saved view in this link.");
+    };
+    if (!isLoaded) {
+      if (isError) sayUnreadable();
+      return;
+    }
+    if (!linked && link.hadList && settled.current !== linkedId && UUID.test(linkedId)) {
+      const answer = reread?.for === link ? reread : null;
+      if (answer === null) {
+        if (link.asked) return;
+        link.asked = true;
+        void refetch({ cancelRefetch: false }).then((r) =>
+          setReread({ for: link, ok: !r.isError }),
+        );
+        return;
+      }
+      // The reread failed. A later one that succeeds clears `isError` and settles it.
+      if (!answer.ok && isError) {
+        sayUnreadable();
+        return;
+      }
+    }
     if (linked && sameFilters(filters, openSavedView(linked.saved, home).applied)) {
       settled.current = linkedId;
       return;
@@ -143,6 +174,9 @@ export function useSavedViews({
     setSearchParams,
     urlFiltered,
     at,
+    isError,
+    reread,
+    refetch,
   ]);
 
   return {

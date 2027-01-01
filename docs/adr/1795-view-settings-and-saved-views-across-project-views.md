@@ -34,6 +34,10 @@ Grid view on the Schedule and expect to be taken to the Grid.
   never saved over it.
 - A remembered choice is written to the URL, so a copied address says what its sender sees.
 - A setting nobody has chosen stays out, so an untouched address is clean.
+- A choice remembered for one sprint or project goes with it. When the active sprint changes
+  while the Sprints page is open, filter keys that equal the old sprint's remembered filter
+  leave the URL and the new sprint's own filter applies. A filter that came from a link and
+  differs from the remembered one stays.
 - A value never leaves the reader without its control. The My Teams lens needs two active
   sprints, and sprint grouping needs agile features; otherwise the link opens the default.
   A filter that a link brings to a phone keeps a way to clear it.
@@ -93,6 +97,10 @@ key that has no effect here keeps its dashed chip (ADR-1697).
 
 A `?view=<id>` link with no filter of its own applies the view. With filters beside it, the
 filters in the link win, because the sender may have changed them since.
+
+A link's view is called deleted only after a list read since the link was opened lacks it. A
+list already in the cache may be older than the view, so a missing view is looked for once
+more; if that read fails, the reader gets the failed-read notice below and the link is kept.
 
 The **redesigned Board** gets no control. Leaving saved views out of it was a deliberate
 choice, recorded in the Board documentation, to be revisited only if users ask. #2445 does
