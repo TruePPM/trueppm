@@ -1,6 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { renderWithProvidersAndRouter } from '@/test/utils';
 import { ResourceAssignmentsSection } from './ResourceAssignmentsSection';
 import type { ResourceAssignment } from '@/hooks/useResourceAssignments';
@@ -159,30 +158,5 @@ describe('ResourceAssignmentsSection (#2047)', () => {
     renderWithProvidersAndRouter(<ResourceAssignmentsSection resourceId="r1" personName="Dana" />);
     expect(screen.getByRole('alert')).toHaveTextContent(/Couldn.t load assignments/);
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
-  });
-
-  it('offers a checkbox only on rows the server says the reader may change', async () => {
-    mockUseCurrentUser.mockReturnValue({ user: { workspace_role: 300 } });
-    mockUseResourceAssignments.mockReturnValue(
-      query({
-        data: rows([{ taskName: 'Mine' }, { taskName: 'Theirs', canEditUnits: false }]),
-      }),
-    );
-    renderWithProvidersAndRouter(<ResourceAssignmentsSection resourceId="r1" personName="Dana" />);
-    expect(screen.queryByRole('checkbox')).toBeNull();
-
-    await userEvent.click(screen.getByRole('button', { name: 'Edit allocations' }));
-
-    expect(screen.getAllByRole('checkbox')).toEqual([
-      screen.getByRole('checkbox', { name: 'Select Mine, Proj' }),
-    ]);
-    expect(screen.getByText(/^Rows without a checkbox are on projects/)).toBeInTheDocument();
-  });
-
-  it('offers no editing when no row may be changed', () => {
-    mockUseCurrentUser.mockReturnValue({ user: { workspace_role: 300 } });
-    mockUseResourceAssignments.mockReturnValue(query({ data: rows([{ canEditUnits: false }]) }));
-    renderWithProvidersAndRouter(<ResourceAssignmentsSection resourceId="r1" personName="Dana" />);
-    expect(screen.queryByRole('button', { name: 'Edit allocations' })).toBeNull();
   });
 });

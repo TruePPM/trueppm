@@ -817,3 +817,21 @@ test('linking a member who already has a resource shows the refusal', async ({ p
   );
   await expect(page.getByText(/Not linked/)).toBeVisible();
 });
+
+test('on a phone each sheet names the project it is about and keeps focus (#3463)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openBulkEdit(page, (pct) => pct + 50);
+  await page.getByRole('button', { name: 'Select all 2' }).click();
+  await page.getByLabel('New allocation (%)').fill('80');
+
+  const first = page.getByRole('dialog', { name: /Alice Nguyen, Omega Launch \(1 of 2/ });
+  await expect(first.getByText('Omega Launch (1 of 2 projects over the ceiling)')).toBeVisible();
+  await first.getByLabel(/why is this OK/).fill('Launch week');
+  await first.getByRole('button', { name: 'Accept and review next' }).click();
+
+  const second = page.getByRole('dialog', { name: /Alice Nguyen, Bravo Rollout \(2 of 2/ });
+  await expect(second.getByText('Bravo Rollout (2 of 2 projects over the ceiling)')).toBeVisible();
+  await expect(second.locator(':focus')).toHaveCount(1);
+});

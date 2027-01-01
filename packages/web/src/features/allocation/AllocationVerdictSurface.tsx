@@ -7,13 +7,21 @@ import { BottomSheet } from '@/components/ui/BottomSheet';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { AllocationVerdictPanel, type AllocationVerdictPanelProps } from './AllocationVerdictPanel';
 
+export interface AllocationVerdictSurfaceProps extends AllocationVerdictPanelProps {
+  /**
+   * What the sheet is about, when one save can break more than one thing. The caller's own
+   * heading is behind the sheet on a phone.
+   */
+  sheetTitle?: string;
+}
+
 /**
  * The verdict panel where the change was made, or in a bottom sheet on a phone.
  *
  * Closing the sheet decides nothing: the change stays held, and a line in its place says
  * so and reopens it.
  */
-export function AllocationVerdictSurface(props: AllocationVerdictPanelProps) {
+export function AllocationVerdictSurface({ sheetTitle, ...props }: AllocationVerdictSurfaceProps) {
   const isPhone = useBreakpoint() === 'sm';
   const [open, setOpen] = useState(true);
   const breaks = !props.verdict.fits && props.verdict.first_breaking_week !== null;
@@ -51,9 +59,12 @@ export function AllocationVerdictSurface(props: AllocationVerdictPanelProps) {
           <BottomSheet
             isOpen={open}
             onClose={() => setOpen(false)}
-            ariaLabel={`Over the ceiling: ${props.personName}`}
+            ariaLabel={`Over the ceiling: ${props.personName}${sheetTitle ? `, ${sheetTitle}` : ''}`}
           >
             <div className="flex flex-col gap-3 p-4">
+              {sheetTitle && (
+                <p className="m-0 text-sm font-semibold text-p1-text-1">{sheetTitle}</p>
+              )}
               <AllocationVerdictPanel {...props} />
               <Button variant="secondary" className={PAGE_BUTTON} onClick={() => setOpen(false)}>
                 Back to the change

@@ -96,13 +96,20 @@ export function BulkUnitsForm({
   const breaking = (check.projects ?? []).filter((p) => p.fits === false);
   const current = breaking.find((p) => !(p.project in reasons));
   const step = current ? breaking.indexOf(current) + 1 : 0;
+  const stepTitle =
+    current &&
+    current.project_name +
+      (breaking.length > 1 ? ` (${step} of ${breaking.length} projects over the ceiling)` : '');
   const nothingToDo = check.projects?.every((p) => p.changing === 0) ?? false;
   const canSave = Boolean(proposal && check.projects) && !current && !nothingToDo && !busy;
 
   // Accepting one project replaces the panel that held focus with the next project's.
   const currentId = current?.project;
   useEffect(() => {
-    if (step > 1) stepRef.current?.focus();
+    // On a phone the next project opens in its own sheet, which has taken the focus.
+    if (step > 1 && !document.activeElement?.closest('[aria-modal="true"]')) {
+      stepRef.current?.focus();
+    }
   }, [step, currentId]);
 
   function commit(withReasons: Record<string, string>) {
@@ -225,14 +232,14 @@ export function BulkUnitsForm({
             tabIndex={-1}
             className="text-sm font-semibold text-neutral-text-primary focus:outline-none"
           >
-            {current.project_name}
-            {breaking.length > 1 && ` (${step} of ${breaking.length} projects over the ceiling)`}
+            {stepTitle}
           </p>
           <AllocationVerdictSurface
             key={current.project}
             verdict={current.verdict}
             personName={personName}
             change="bulk"
+            sheetTitle={stepTitle}
             busy={busy}
             acceptLabel={step < breaking.length ? 'Accept and review next' : undefined}
             onAccept={(reason) => accept(current.project, reason)}
