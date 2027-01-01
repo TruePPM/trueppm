@@ -491,29 +491,35 @@ from a simulated persona panel, not a user report. Kelly decided it on 2027-01-0
 
 **Decision.** While the project's default team has a Scrum Master or Product Owner, someone
 who passes the gate only on role >= Admin cannot **accept** a scope change they requested.
-This narrows "Admin keeps the ability to decide" in the #3461 amendment and leaves the rest
-of it alone.
+This narrows "Admin keeps the ability to decide" in the #3461 amendment.
 
-1. **Deciding other people's requests is unchanged.** An Admin may still do that, and it is
-   still recorded as `admin_override`.
-2. **The facet still wins.** An Admin who is also the Scrum Master or Product Owner decides as
-   the team, including on their own request.
-3. **With neither role filled, an Admin still decides**, their own requests included. The
+**Decided with it:**
+
+1. **With neither role filled, an Admin still decides**, their own requests included. The
    #3461 amendment refused a flat 403 for exactly this case, and that reasoning stands.
+2. **Slips follow the same rule** (ADR-1485 D1, amended the same day). Requests made by
+   resource leveling are stricter: there the requester can never accept, whatever facet they
+   hold.
+
+**Derived from the existing rules, not decided separately:**
+
+3. **The facet still wins** (#3461). An Admin who is also the Scrum Master or Product Owner
+   decides as the team, including on their own request. Leveling is the exception above.
 4. **Rejecting your own request stays allowed.** It withdraws the request and adds nothing to
    the sprint.
 5. **A token's request counts as its owner's.** Otherwise an Admin could ask through a token
    and accept in the browser.
-6. **Slips follow the same rule** (ADR-1485 D1, amended the same day). Requests made by
-   resource leveling are stricter: there the requester can never accept, whatever facet they
-   hold and even when rules 2 or 3 would allow it.
+
+**Open:** whether a *different* Admin may still accept while the team has a Scrum Master or
+Product Owner. Today they can, recorded as `admin_override`. The decision on #2562 says the
+request "waits for one of them", which can be read as ruling that out. Settle it before
+building either half.
 
 **Known limit.** A project Admin can give themselves the Scrum Master or Product Owner facet
-(`IsTeamFacetEditor`) and then decide as the team, or clear those facets and decide under
-rule 3. The rule makes skipping the team a
-separate, deliberate step. It does not make it impossible.
+(`IsTeamFacetEditor`) and then decide as the team, or clear those facets and decide
+under rule 1. The rule makes skipping the team a separate, deliberate step. It does not make
+it impossible.
 
 **Compatibility.** None of this is built. Once it is, a client that accepts its own additions
-will get a 403 where it succeeds today. That needs an
-API changelog entry and one release of notice, in which the accept still works and returns a
-deprecation warning.
+will get a 403 where it succeeds today. That needs an API changelog entry and one
+release of notice, in which the accept still works and returns a deprecation warning.
