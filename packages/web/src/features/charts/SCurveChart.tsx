@@ -44,6 +44,8 @@ export interface SCurveChartProps {
   /** Today line. */
   today?: string;
   yLabel?: string;
+  /** Shown instead of the plot when no series has a point. */
+  emptyNote?: string;
   width?: number;
   height?: number;
 }
@@ -69,6 +71,7 @@ export function SCurveChart({
   markers = [],
   today,
   yLabel = '% complete',
+  emptyNote = 'There is nothing to plot yet.',
   width = 640,
   height = 280,
 }: Readonly<SCurveChartProps>) {
@@ -112,8 +115,10 @@ export function SCurveChart({
           .filter(Boolean)
           .join(', ')}`;
 
+  const drawn = series.filter((s) => s.points.length > 0);
   const legend: LegendItem[] = [
-    ...series.map((s) => ({
+    // A series with no points draws nothing, so a swatch for it would name a missing line.
+    ...drawn.map((s) => ({
       label: s.label,
       swatch: <LineSwatch color={toneMark(s.tone ?? 'brand')} dash={DASH[s.dash ?? 'solid']} />,
     })),
@@ -132,6 +137,32 @@ export function SCurveChart({
         : `${s.label} has no data`;
     })
     .join('; ')}.${markedSentence}`;
+
+  // Axes, a band and rules with no line between them read as a chart that failed to
+  // load. Say what is missing and keep the dates, which are real.
+  if (drawn.length === 0) {
+    return (
+      <ChartFrame title={title} definition={definition} summary={`${title}. ${emptyNote}`}>
+        {() => (
+          <div className="flex flex-col gap-2 text-sm text-p1-text-2">
+            <p className="m-0">{emptyNote}</p>
+            {markers.length > 0 && (
+              <dl className="m-0 flex flex-wrap gap-x-4 gap-y-1">
+                {markers.map((m) => (
+                  <div key={m.key} className="flex gap-1.5">
+                    <dt>{m.label}</dt>
+                    <dd className="m-0 font-semibold text-p1-text-1">
+                      {formatTick(parseDate(m.date))}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </div>
+        )}
+      </ChartFrame>
+    );
+  }
 
   return (
     <ChartFrame
@@ -353,8 +384,8 @@ function tableDates(series: SCurveSeries[]): number[] {
  * Adapter from the metric-provenance forecast payload (ADR-1314, the
  * MonteCarloResult the Monte Carlo endpoint serves) to chart props. It maps and
  * formats only: dates, percentiles, the cumulative curve, the commitment and the
- * definition are all the server's. When `confidenceCurve` is empty (served from
- * persisted history), the series is empty and the P50/P80 band and markers still draw.
+ * definition are all the server's. When `confidenceCurve` is empty (a run stored
+ * without its distribution), the chart says so and lists the dates (#5651).
  */
 export function forecastToSCurveProps(
   r: Pick<
@@ -381,6 +412,8 @@ export function forecastToSCurveProps(
     title: 'Chance of finishing by date',
     definition: r.definitions?.p80,
     yLabel: '% of runs finished',
+    emptyNote:
+      'This forecast was saved without the details of its runs, so there is no curve to draw. The next run will add one.',
     series: [
       {
         key: 'confidence',

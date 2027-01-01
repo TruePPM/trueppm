@@ -96,6 +96,10 @@ Three things worth knowing:
 Schedules recalculate in the background afterwards, so the Schedule view shows
 its *Recalculating…* badge for a few seconds.
 
+From 0.5, loading a sample or shifting its dates will also run a forecast for each
+project that has one, as soon as the schedule is calculated. Until that run lands, the
+forecast chart on the Overview will say there is no curve to draw.
+
 A demo loaded before this feature shipped has no recorded anchor and cannot be
 shifted; the banner says so and points you at remove-and-reload instead. Every
 viewer sees that notice, not only the owner. Viewers who are not the program

@@ -106,3 +106,11 @@ concern.
 8. Dead-letter / failure handling: **N/A** — a synthesis failure raises inside
    the atomic import and rolls the whole import back, exactly like any other
    malformed-seed failure. There is no partial-history state to recover.
+
+## Amendment 2026-12-31 — the newest run is simulated (#5651)
+
+The backfilled runs carry percentiles and no distribution, which suits a trend line. The
+newest of them was also served as the project's current forecast, so the S-curve chart drew
+axes with no curve, over an authored P80 that no simulation had produced. Once a loaded sample
+is scheduled, `scheduling/owed_forecast.py` now queues a real run for each of its projects
+whose latest run has no distribution. The authored history stays behind it as the trend.

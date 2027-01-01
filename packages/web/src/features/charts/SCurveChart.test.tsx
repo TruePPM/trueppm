@@ -57,11 +57,28 @@ describe('SCurveChart from a provenance-shaped forecast', () => {
     expect(overlappingLabels(container)).toEqual([]);
   });
 
-  it('degrades with an empty confidence curve (persisted history)', () => {
+  it('explains a run stored without its curve instead of drawing an empty plot (#5651)', () => {
     const props = forecastToSCurveProps({ ...FORECAST, confidenceCurve: [] });
     const { container } = render(<SCurveChart {...props} />);
-    expect(container.querySelectorAll('path.chart-line')).toHaveLength(1);
-    expect(screen.getAllByText('P80').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(container.querySelector('path.chart-line')).toBeNull();
+    // No legend: neither the curve nor the band it named is on screen.
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    expect(screen.queryByText(/has no data/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/there is no curve to draw/).length).toBeGreaterThan(0);
+    // The dates are real and stay readable.
+    for (const term of ['P50', 'P80', 'P95', 'Commitment']) {
+      expect(screen.getByText(term).nextElementSibling).not.toBeEmptyDOMElement();
+    }
+  });
+
+  it('keeps the plot but drops the legend entry of one empty series among several', () => {
+    const [first, ...rest] = PROGRESS_SERIES;
+    render(<SCurveChart series={[{ ...first, points: [] }, ...rest]} />);
+    expect(screen.getByRole('img')).toBeInTheDocument();
+    const legend = screen.getByRole('list');
+    expect(within(legend).queryByText(first.label)).not.toBeInTheDocument();
+    expect(within(legend).getByText(rest[0].label)).toBeInTheDocument();
   });
 
   it('omits the definition control when the payload has none, and carries a data table', () => {

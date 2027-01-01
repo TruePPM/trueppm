@@ -21,6 +21,7 @@ from trueppm_api.apps.projects.models import (
     TemplateApplication,
     TemplateApplicationStatus,
 )
+from trueppm_api.apps.projects.seed.reanchor import shift_sample_dates
 from trueppm_api.apps.projects.seed.samples import load_sample
 from trueppm_api.apps.projects.template_tasks import apply_template
 from trueppm_api.apps.scheduling import views as scheduling_views
@@ -187,3 +188,20 @@ def test_a_loaded_sample_ends_with_a_simulated_forecast(owner: Any) -> None:
         # The authored trend stays; the real run is added to the end of it.
         assert MonteCarloRun.objects.filter(project=project).count() == history[project.pk] + 1
     assert queue_owed_forecasts([p.pk for p in projects]) == 0
+
+
+def test_a_re_anchored_sample_is_simulated_again(owner: Any) -> None:
+    program = load_sample("atlas-platform-launch", owner=owner, create_users=True)
+    projects = _forecastable(program)
+    _run_program_schedule(str(program.pk))
+    queue_owed_forecasts([p.pk for p in projects])
+    program.refresh_from_db()
+    program.sample_anchor_date -= timedelta(days=28)
+    program.save(update_fields=["sample_anchor_date"])
+
+    shift_sample_dates(program, actor=owner)
+
+    # A kept curve would still hold the dates from before the shift.
+    runs = MonteCarloRun.objects.filter(project__in=projects)
+    assert not runs.filter(distribution__isnull=False).exists()
+    assert queue_owed_forecasts([p.pk for p in projects]) == 3

@@ -24,7 +24,7 @@ visitor reads as a fault*:
 Seed indicator               Overlay
 ===========================  =========================================================
 Health ``AT_RISK``           Override cleared to ``AUTO`` — the chip reads "On track".
-P80 after the commitment     A final run lands P80 a few days AHEAD of the commitment.
+P80 after the commitment     The commitment is set a few days AFTER a real run's P80.
 "Edited since this run"      Monte Carlo runs LAST, so the run outlives every edit.
 Unconfirmed milestone        "Migration complete" is confirmed (``edited_at`` stamped).
 Dry-run slip                 Dry-run migration is 100% and complete.
@@ -90,7 +90,7 @@ KEPT_SIGNAL_HALF_SPAN_DAYS = 7
 #: five-day week; stated rather than derived so the duration chip and the bar agree.
 KEPT_SIGNAL_DURATION_DAYS = 10
 
-#: Days of headroom between the final P80 and the project's commitment date. Small on
+#: Days from the final P80 to the commitment date the overlay sets. Small on
 #: purpose: a forecast comfortably early is as unrealistic as one comfortably late,
 #: and the visitor is meant to read "on track", not "sandbagged".
 P80_HEADROOM_DAYS = 4
@@ -98,10 +98,6 @@ P80_HEADROOM_DAYS = 4
 #: The most unscheduled rows the landing project keeps. Two reads as a backlog; the
 #: fixture's full set reads as work somebody lost.
 MAX_UNSCHEDULED = 2
-
-#: Simulation count recorded on the final run. Matches the fixture's own
-#: ``forecast_history.mc_iterations`` so the demo's run history is self-consistent.
-FINAL_RUN_SIMULATIONS = 2000
 
 
 class DemoOverlayRefused(RuntimeError):
@@ -217,24 +213,6 @@ def _task(project: Project, name: str) -> Task:
             "found none. See this module's docstring on why this raises."
         )
     return task
-
-
-def _commitment_finish(project: Project, tasks: Iterable[Task]) -> dt.date:
-    """The date the plan is measured against.
-
-    Taken from the latest finish among the project's scheduled rows rather than from
-    the fixture's ``forecast_history.commitment_finish`` literal: the seed re-anchors
-    every relative date to the import day (ADR-1175), so the literal is not a date at
-    all until the importer has resolved it, and re-resolving it here would be a second
-    implementation of the same rule (feedback: two derivations of one fact drift).
-    """
-    finishes = [t.early_finish for t in tasks if t.early_finish is not None]
-    if not finishes:
-        raise DemoOverlayFixtureMismatch(
-            f"{project.name!r} has no scheduled task finish to measure a forecast "
-            "against; the seed import did not produce a usable schedule."
-        )
-    return max(finishes)
 
 
 def _schedule_program(program: Program) -> None:
@@ -430,41 +408,57 @@ def _trim_unscheduled(project: Project) -> int:
     return len(surplus)
 
 
-def _run_monte_carlo_last(
-    project: Project, *, commitment: dt.date, cpm_finish: dt.date
-) -> MonteCarloRun:
-    """Record the final forecast, after every other write.
+def _run_monte_carlo_last(project: Project) -> tuple[MonteCarloRun, dt.date]:
+    """Record the final forecast, after every other write; return it and the commitment.
 
     **The ordering is the fix, not a detail.** "Edited since this run" is
     ``plan_version < plan_version_current`` or ``recalculated_at > taken_at``
     (``scheduling/forecast_staleness.py``). A run recorded before the overlay's edits
     is stale *by construction*, and the demo would carry a staleness warning that is
-    both true and entirely self-inflicted. So this is the last thing that happens, it
-    reads ``last_sync_version`` after the edits, and its ``taken_at`` (``auto_now_add``)
-    is therefore later than every one of them.
+    both true and entirely self-inflicted. So this is the last thing that happens.
 
-    The percentiles are authored rather than simulated. Running the real engine here
-    would produce whatever the fixture's three-point estimates imply — which is the
-    A+86-vs-A+67 overshoot this overlay exists to remove — so simulating and then
-    overwriting the answer would be a more expensive way to write the same row while
-    pretending it was derived. The fixture's own backfilled history is synthesized the
-    same way and for the same reason (``forecast_backfill``, ADR-0211).
+    The run is a real simulation of the plan on screen. An authored one used to stand
+    here, with P80 a few days before the computed finish and no distribution: a date the
+    engine can never produce, over a chart with no curve (#5651). What makes the landing
+    read "on track" is the commitment, and that is a promise the fixture's author picks,
+    so it is set from the forecast rather than the forecast from it.
+
+    Hence two simulations. The commitment has to be written before the recorded run, or
+    the run is older than an edit, and it cannot be written before P80 is known. The
+    engine's random stream is seeded from its inputs, and the commitment is not one of
+    them, so both runs give the same dates.
     """
-    p80 = commitment - dt.timedelta(days=P80_HEADROOM_DAYS)
-    return MonteCarloRun.objects.create(
-        project=project,
-        triggered_by=None,
-        p50=p80 - dt.timedelta(days=5),
-        p80=p80,
-        p95=p80 + dt.timedelta(days=6),
-        cpm_finish=cpm_finish,
-        n_simulations=FINAL_RUN_SIMULATIONS,
-        task_count=Task.objects.filter(project=project, is_deleted=False).count(),
-        status_date=timezone.localdate(),
-        # Read AFTER every edit above — this is what makes the run current rather
-        # than merely recent.
-        plan_version=Project.objects.values_list("last_sync_version", flat=True).get(pk=project.pk),
+    forecast = _simulate(project, persist=False)
+    if forecast["cpm_finish"] is None:
+        raise DemoOverlayFixtureMismatch(
+            f"{project.name!r} has no scheduled task finish to measure a forecast "
+            "against; the seed import did not produce a usable schedule."
+        )
+    p80 = forecast["p80"]
+    commitment = dt.date.fromisoformat(str(p80)[:10]) + dt.timedelta(days=P80_HEADROOM_DAYS)
+    if project.commitment_date != commitment:
+        project.commitment_date = commitment
+        project.save(update_fields=["commitment_date"])
+    run_id = _simulate(project, persist=True).get("run_id")
+    if run_id is None:
+        raise RuntimeError(f"The demo forecast for {project.name!r} could not be stored.")
+    return MonteCarloRun.objects.get(pk=run_id), commitment
+
+
+def _simulate(project: Project, *, persist: bool) -> dict[str, Any]:
+    """Simulate ``project`` in place, as the worker behind the Run button does."""
+    from trueppm_api.apps.scheduling.views import simulate_and_record_monte_carlo
+
+    result = simulate_and_record_monte_carlo(
+        str(project.pk),
+        n_simulations=settings.MC_SIMULATION_CAP or 1_000,
+        n_explicit=False,
+        user=None,
+        persist=persist,
     )
+    if not isinstance(result, dict):
+        raise RuntimeError(f"The engine refused the demo forecast for {project.name!r}.")
+    return result
 
 
 @transaction.atomic
@@ -523,8 +517,7 @@ def apply_demo_landing_overlay(program: Program) -> DemoLandingOverlayResult:
     _place_the_kept_signal(project)
     target = _keep_one_behind_plan(project)
 
-    commitment = _commitment_finish(project, _live_tasks(project))
-    run = _run_monte_carlo_last(project, commitment=commitment, cpm_finish=commitment)
+    run, commitment = _run_monte_carlo_last(project)
 
     return DemoLandingOverlayResult(
         project_id=str(project.pk),

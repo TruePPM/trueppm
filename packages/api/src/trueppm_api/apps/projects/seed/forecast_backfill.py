@@ -230,8 +230,9 @@ def backfill_monte_carlo_run_history(
             # distribution/diagnostic/plan_version are left null — the same
             # "Nullable with NO backfill" precedent MonteCarloRun already
             # documents for pre-feature runs: a seeded historical row has no
-            # stored simulation payload, and the frontend already renders the
-            # empty-state prose for that case.
+            # stored simulation payload, and the chart says so in place of a curve.
+            # The project's current forecast is a real run, queued once the loaded
+            # plan is scheduled (scheduling/owed_forecast.py).
         )
         for snap in candidates
     ]
