@@ -1335,7 +1335,7 @@ reverse no migration at all: read
 [Migration reversibility](/getting-started/upgrade/#migration-reversibility--read-this-first)
 first.
 
-**0.5 migrations** (planned for 0.5; a rollback from 0.5 to 0.4 will cross these):
+**0.5 migrations** (planned for 0.5; you will cross these if you roll back from 0.5 to 0.4):
 
 | Migration | What reversing will not restore |
 |---|---|
