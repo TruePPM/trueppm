@@ -6134,6 +6134,19 @@
                     },
                     {
                         "in": "query",
+                        "name": "pending_acceptance",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "false",
+                                "true"
+                            ],
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "Filter by whether the edge is waiting for acceptance. Combine with `involves_project` to read proposed links from either end. Exact; an unknown value is a 400."
+                    },
+                    {
+                        "in": "query",
                         "name": "pending_for_project",
                         "schema": {
                             "type": "string",

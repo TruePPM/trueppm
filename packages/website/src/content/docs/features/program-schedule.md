@@ -111,7 +111,7 @@ While a conflict is open, a **cross-project slip** badge will show in three plac
 Reviewing proposed links from the program schedule ships in 0.5. In the current release, accept or decline them on the affected project's schedule.
 :::
 
-A cross-project link that is [waiting for acceptance](/features/schedule/editing/#creating-a-dependency) does not move any date. The program schedule will draw it as a **dotted** line, and will show a review banner for each downstream project that has one waiting. **Review** opens the same accept and decline panel as that project's schedule, with the same permission: Resource Manager or higher on the downstream project.
+A cross-project link that is [waiting for acceptance](/features/schedule/editing/#creating-a-dependency) does not move any date. The program schedule will draw it as a **dotted** line if you can open the project at either end, so whoever proposed the link will see it too, even without access to the downstream project. It will show a review banner for each downstream project you can open that has one waiting. **Review** opens the same accept and decline panel as that project's schedule, with the same permission: Resource Manager or higher on the downstream project.
 
 ## Export or print
 

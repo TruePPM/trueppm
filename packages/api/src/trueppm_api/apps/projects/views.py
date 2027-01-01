@@ -11330,6 +11330,18 @@ SLIP_BLOCKED_RESPONSE = OpenApiResponse(
                 description="Pending cross-project edges incoming to this project.",
             ),
             OpenApiParameter(
+                name="pending_acceptance",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                enum=["true", "false"],
+                description=(
+                    "Filter by whether the edge is waiting for acceptance. Combine with "
+                    "`involves_project` to read proposed links from either end. Exact; an "
+                    "unknown value is a 400."
+                ),
+            ),
+            OpenApiParameter(
                 name="dep_type",
                 type=OpenApiTypes.STR,
                 location=OpenApiParameter.QUERY,
@@ -11516,6 +11528,13 @@ class DependencyViewSet(
         pending_for_project = self.request.query_params.get("pending_for_project")
         if pending_for_project:
             qs = qs.filter(successor__project_id=pending_for_project, pending_acceptance=True)
+        # ?pending_acceptance= -- with involves_project, lets the proposing side
+        # (member of the predecessor's project only) see its own waiting link.
+        # Narrows the member-scoped set; it grants no accept/reject authority.
+        pending = self.request.query_params.get("pending_acceptance")
+        if pending:
+            _require_known_value("pending_acceptance", pending, ["true", "false"])
+            qs = qs.filter(pending_acceptance=pending == "true")
         return qs
 
     def perform_create(self, serializer: BaseSerializer[Dependency]) -> None:

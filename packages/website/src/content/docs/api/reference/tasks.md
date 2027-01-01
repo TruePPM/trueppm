@@ -329,7 +329,7 @@ it can't honor.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/v1/dependencies/` | List (filter: `?project=`, `?dep_type=FS`, `?task=`) |
+| GET | `/api/v1/dependencies/` | List (filter: `?project=`, `?dep_type=FS`, `?task=`; `?pending_acceptance=true` or `false`, which ships in 0.5) |
 | POST | `/api/v1/dependencies/` | Create. Answers `400` (`A dependency already links these two tasks.`) when an edge with the same predecessor, successor and type exists, including when another create or a restore commits it first |
 | GET | `/api/v1/dependencies/{id}/` | Retrieve |
 | PUT / PATCH | `/api/v1/dependencies/{id}/` | Update |

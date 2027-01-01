@@ -1868,6 +1868,29 @@ class TestCrossProjectDependency:
         # The D5 card names the blocking upstream task across the boundary.
         assert rows[0]["predecessor_card"]["title"] == "Sign-off"
 
+    def test_pending_acceptance_shows_the_proposer_their_own_outgoing_link(
+        self, client: APIClient, user: object, calendar: Calendar
+    ) -> None:
+        # The proposer belongs to the upstream project only, so the incoming-only
+        # ?pending_for_project read can never show them the link they created.
+        pred, succ, program = self._program_pair(
+            calendar, user, pred_role=Role.SCHEDULER, succ_role=None
+        )
+        # Program membership is what lets them name the downstream task at all.
+        ProgramMembership.objects.create(program=program, user=user, role=Role.MEMBER)
+        dep_id = self._post_edge(client, pred, succ).data["id"]
+        live = Task.objects.create(project=pred.project, name="Sibling", duration=1)
+        accepted_id = self._post_edge(client, pred, live).data["id"]
+        url = f"/api/v1/dependencies/?involves_project={pred.project_id}"
+
+        def ids(query: str) -> set[str]:
+            return {row["id"] for row in client.get(url + query).data["results"]}
+
+        assert ids("&pending_acceptance=true") == {dep_id}
+        assert ids("&pending_acceptance=false") == {accepted_id}
+        # Seeing it grants no say over it.
+        assert client.post(f"/api/v1/dependencies/{dep_id}/accept/").status_code == 403
+
     def test_pending_for_project_excludes_accepted_edges(
         self, client: APIClient, user: object, calendar: Calendar
     ) -> None:
