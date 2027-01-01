@@ -835,6 +835,25 @@ def test_clearing_the_default_restores_seeds(cal: Calendar) -> None:
 
 
 @pytest.mark.django_db
+def test_setting_and_clearing_the_default_announce_project_updated(
+    cal: Calendar, django_capture_on_commit_callbacks: Any
+) -> None:
+    project = _project(cal)
+    client = _client(_member(project, role=Role.ADMIN, name="adm"))
+    pid = str(project.pk)
+
+    with mock.patch.object(services, "broadcast_board_event") as send:
+        for write in (
+            lambda: _set_default(client, project, ["risk"]),
+            lambda: client.delete(_url(project, "default/")),
+        ):
+            send.reset_mock()
+            with django_capture_on_commit_callbacks(execute=True):
+                assert write().status_code == 200
+            send.assert_called_once_with(pid, "project_updated", {"id": pid})
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize("role", [Role.VIEWER, Role.MEMBER, Role.SCHEDULER])
 def test_below_admin_cannot_write_the_project_default(cal: Calendar, role: int) -> None:
     project = _project(cal)
