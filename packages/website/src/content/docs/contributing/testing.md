@@ -94,6 +94,45 @@ coordinate math, hit-testing, dependency routing — and its pure helpers are un
 tested rather than hidden from the number. Visual-regression checks guard the
 pixels; unit tests guard the logic.
 
+## Visual regression
+
+Screenshot baselines cover the Schedule, the Board, project settings, Reports, an
+empty risk register, and a failed burn chart, each in light and dark. The specs
+are `packages/web/e2e/visual/*.visual.ts`, run only through
+`playwright.visual.config.ts`, so `npx playwright test` does not pick them up.
+
+The `web:e2e:visual` CI job runs nightly and can be started by hand on a merge
+request. It does not block a merge yet. It is promoted to blocking after 14
+consecutive scheduled runs in which every failure was an intended visual change.
+
+When it fails, download the job artifacts and open
+`playwright-report-visual/index.html` to compare the expected, actual, and diff
+images.
+
+### Update the baselines
+
+Baselines are valid only in the CI Playwright image on `linux/amd64`. Do not
+generate them on the host: the specs skip themselves outside Linux. Run from the
+repository root, with the image tag set to `PLAYWRIGHT_BASE_TAG` in
+`.gitlab-ci.yml`:
+
+```bash
+(cd packages/web && npm run build)
+docker run --rm --platform linux/amd64 --ipc=host -e CI=1 \
+  -v "$PWD":/src mcr.microsoft.com/playwright:v1.62.1-noble bash -c '
+    mkdir /work && cd /src &&
+    tar --exclude=node_modules -cf - packages/web docs/api | tar -xf - -C /work &&
+    cd /work/packages/web && npm ci --no-audit --no-fund &&
+    npx playwright test --config=playwright.visual.config.ts --update-snapshots &&
+    cp -r e2e/visual/surfaces.visual.ts-snapshots /src/packages/web/e2e/visual/'
+```
+
+On an arm64 host, add `-e TRUEPPM_VISUAL_EMULATED=1`: Chromium crashes under
+emulation without it. Look at every changed image before you commit it.
+
+To check a change without updating anything, run the same command without
+`--update-snapshots` and without the final `cp`.
+
 ## Beyond coverage — does an assertion actually catch a bug?
 
 Coverage answers "did a test *execute* this line?" It does not answer "would a

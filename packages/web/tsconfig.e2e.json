@@ -23,6 +23,7 @@
     "playwright.marketing.config.ts",
     "playwright.bench.config.ts",
     "playwright.merge.config.ts",
-    "playwright.crossbrowser.config.ts"
+    "playwright.crossbrowser.config.ts",
+    "playwright.visual.config.ts"
   ]
 }

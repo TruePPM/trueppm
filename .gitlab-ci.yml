@@ -5470,6 +5470,10 @@ web:coverage:
     # no test loads count at 0%: the floor is re-baselined against a full run of that
     # denominator. Measured 2026-12-28: 93.72% lines over 1,695 files (four local shards,
     # merged by scripts/merge-coverage.mjs).
+    # Measured limit (2027-01-01, b6801ec139): 582 covered lines must be lost
+    # before this fails and one test file rarely covers 100 alone, so the floor
+    # catches losing many test files, not one; web:diff-coverage guards changed
+    # lines.
     WEB_COVERAGE_MIN: "93"
     # Full history — check-added-files-covered.mjs diffs against the MR target's
     # merge-base, which a shallow clone may not contain.
@@ -5794,6 +5798,53 @@ web:e2e:crossbrowser:
     when: on_failure
     paths:
       - packages/web/test-results/
+    expire_in: 1 week
+
+web:e2e:visual:
+  # Screenshot comparison of a curated set of surfaces, light and dark (#2240).
+  # Config: packages/web/playwright.visual.config.ts; runbook: "Visual regression"
+  # in packages/website/src/content/docs/contributing/testing.md. Baselines are
+  # only valid in this image. Nightly on the SonarCloud schedule and manual on an
+  # MR, like web:e2e:crossbrowser, to stay under the MR job cap.
+  #
+  # Non-blocking on purpose. Promote (drop allow_failure and run it on every MR
+  # that touches packages/web) once 14 consecutive scheduled runs have passed or
+  # failed only on an intended visual change whose baselines the same change
+  # should have updated.
+  stage: test
+  image: $CI_REGISTRY_IMAGE/playwright-base:$PLAYWRIGHT_BASE_TAG
+  needs:
+    - web:build
+    - job: ci:mirror-playwright-base
+      optional: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SONAR_SCHEDULED == "true"'
+      allow_failure: true
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      # Must stay a subset of .rules-web's paths, or web:build is absent and the
+      # pipeline fails to create.
+      changes:
+        - packages/web/**/*
+        - .gitlab-ci.yml
+      when: manual
+      allow_failure: true
+  timeout: 30m
+  cache:
+    <<: *web-cache
+    policy: pull
+  variables:
+    HOME: /root
+  before_script:
+    - *retry-fn
+    - cd packages/web
+    - retry npm ci --prefer-offline --no-audit --no-fund --quiet
+  script:
+    - npx playwright test --config=playwright.visual.config.ts
+  artifacts:
+    when: on_failure
+    paths:
+      - packages/web/test-results/
+      - packages/web/playwright-report-visual/
     expire_in: 1 week
 
 web:e2e:soak:detect:
