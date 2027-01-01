@@ -384,7 +384,7 @@ test.describe('Product backlog grooming (#494/#921/#922)', () => {
   test('omits the forecast strip on an empty backlog (#2411)', async ({ page }) => {
     await setup(page, { empty: true });
     await page.goto(`${BASE_URL}/product-backlog`);
-    await expect(page.getByText('No stories yet')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('heading', { name: 'No stories yet' })).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('backlog-forecast-strip')).toHaveCount(0);
   });
 
