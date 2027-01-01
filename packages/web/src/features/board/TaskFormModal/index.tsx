@@ -95,6 +95,8 @@ const STATUS_OPTIONS: Array<{ value: TaskStatus; label: string }> = [
 // Values mirror the backend enums exactly — TaskType (ADR-0105/#363),
 // GovernanceClass + DeliveryMode (ADR-0036/#407). The per-value descriptions
 // are grounded in those models' docstrings, not invented enforcement copy.
+// Governance is a label that gates nothing, and `hybrid` is not offered (ADR-1794);
+// this dialog only creates, so no stored `hybrid` value ever needs to show here.
 interface TaxonomyOption<V extends string> {
   value: V;
   label: string;
@@ -123,9 +125,8 @@ const TYPE_OPTIONS: Array<TaxonomyOption<TaskType>> = [
 // groups the methodology-consistent value(s) first instead (see
 // `governanceClassGroups` / `deliveryModeGroups`).
 const GOVERNANCE_OPTIONS: Array<TaxonomyOption<GovernanceClass>> = [
-  { value: 'flow', label: 'Flow', desc: 'Agile, sprint- or kanban-governed work.' },
-  { value: 'gated', label: 'Gated', desc: 'Phase-gate–governed waterfall work.' },
-  { value: 'hybrid', label: 'Hybrid', desc: 'Mixes flow and gated within the subtree.' },
+  { value: 'flow', label: 'Flow', desc: 'A label for agile, sprint or kanban work.' },
+  { value: 'gated', label: 'Gated', desc: 'A label for phase-gated waterfall work.' },
 ];
 
 const DELIVERY_OPTIONS: Array<TaxonomyOption<DeliveryMode>> = [
@@ -779,7 +780,7 @@ export function TaskFormModal({
             </label>
             <FieldHelp
               label="Governance class"
-              intro="Which overlay governs this task's subtree."
+              intro="A label for how this task's branch is overseen. It doesn't block anything."
               options={GOVERNANCE_OPTIONS.map((o) => ({
                 label: o.label,
                 desc: o.desc,

@@ -27,9 +27,9 @@ export function governanceClassGroups(
 ): TaxonomyGroups<GovernanceClass> | null {
   switch (methodology) {
     case 'WATERFALL':
-      return { primary: ['gated'], other: ['flow', 'hybrid'] };
+      return { primary: ['gated'], other: ['flow'] };
     case 'AGILE':
-      return { primary: ['flow'], other: ['gated', 'hybrid'] };
+      return { primary: ['flow'], other: ['gated'] };
     default:
       return null;
   }
@@ -45,9 +45,7 @@ export function governanceClassGroups(
  * than chosen directly, and only ever appears on this control when editing an
  * existing milestone task.
  */
-export function deliveryModeGroups(
-  methodology: Methodology,
-): TaxonomyGroups<DeliveryMode> | null {
+export function deliveryModeGroups(methodology: Methodology): TaxonomyGroups<DeliveryMode> | null {
   switch (methodology) {
     case 'WATERFALL':
       return { primary: ['waterfall'], other: ['scrum', 'kanban', 'milestone'] };

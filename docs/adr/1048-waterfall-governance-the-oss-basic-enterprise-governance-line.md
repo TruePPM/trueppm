@@ -2,7 +2,8 @@
 
 ## Status
 
-Proposed (2026-09-05). Resolves #3337. Extends the boundary rule in `CLAUDE.md`
+Accepted (2026-12-31). Proposed 2026-09-05. Resolves #3337. The maintainer accepted the
+record, including single-program leveling in OSS (row (d)). Extends the boundary rule in `CLAUDE.md`
 ("adoption versus governance") to the five waterfall-governance surfaces the
 2026-09-03 methodology audit graded **Engine A, Governance D**. Companion records:
 ADR-1049 (constraint types) and ADR-1050 (configurable task status) settle the two

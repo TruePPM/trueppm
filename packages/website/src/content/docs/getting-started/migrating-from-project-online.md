@@ -68,7 +68,7 @@ so `<Deadline>` is dropped on import and listed in the import receipt.
 The constraint rows are the ones that matter for a contractual plan. The direction
 TruePPM intends to take — honoring `FNLT`, `MSO`, and `MFO` alongside `SNET` — is
 recorded in
-[ADR-1049](/architecture/decisions/), proposed and not yet accepted. Until it ships, a
+[ADR-1049](/architecture/decisions/). Until it ships, a
 plan that leans on must-finish-on dates cannot be expressed here, and this page will
 say so until it can.
 

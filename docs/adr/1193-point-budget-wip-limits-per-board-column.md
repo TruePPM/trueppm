@@ -171,7 +171,7 @@ Reasons, in order of weight:
   second structure would need its own concurrency story against the same row, and the
   `notify_board_config_change` baseline diff (ADR-1174) reads exactly one `old_columns`
   list. Two structures means two baselines and two race windows.
-- ADR-1050 (`Proposed`) will carry `columns[]` forward to configurable statuses. A sibling
+- ADR-1050 (`Proposed` when this was written, accepted 2026-12-31) will carry `columns[]` forward to configurable statuses. A sibling
   structure would have to be ported twice.
 - `_require_positive_int_or_none` (`serializers.py:8035`) is reusable **verbatim**,
   including its `bool`-is-an-`int` guard.

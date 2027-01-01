@@ -151,7 +151,7 @@ Two consequences worth knowing:
   show negative float: the working days they are behind. On a phase, the deadline
   applies to every task inside it. Setting or clearing one recalculates the
   schedule, which updates float and the critical path. The constraint set TruePPM intends to adopt is recorded in
-  [ADR-1049](/architecture/decisions/) (proposed); see
+  [ADR-1049](/architecture/decisions/); see
   [Scheduling before the project start](#scheduling-before-the-project-start)
   for the related project-boundary behavior.
 

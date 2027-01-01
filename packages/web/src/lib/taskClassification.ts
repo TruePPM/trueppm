@@ -33,6 +33,7 @@ const WORK_MODE_LABEL: Record<WorkMode, string> = {
   kanban: 'Kanban',
 };
 
+/** Every `governance_class` the server stores. Pickers use `governanceChoices` instead. */
 export const GOVERNANCE_CLASSES: readonly GovernanceClass[] = ['flow', 'gated', 'hybrid'];
 
 const GOVERNANCE_LABEL: Record<GovernanceClass, string> = {
@@ -40,6 +41,17 @@ const GOVERNANCE_LABEL: Record<GovernanceClass, string> = {
   gated: 'Gated',
   hybrid: 'Hybrid',
 };
+
+/**
+ * The values a picker offers (ADR-1794). `hybrid` is no longer offered, but a task that
+ * already holds it keeps it as a choice, so the control shows the stored value and an
+ * untouched save does not change it. Pass every value the control may be showing.
+ */
+export function governanceChoices(
+  ...current: ReadonlyArray<string | null | undefined>
+): readonly GovernanceClass[] {
+  return GOVERNANCE_CLASSES.filter((g) => g !== 'hybrid' || current.includes('hybrid'));
+}
 
 /** A stored `governance_class` in words. */
 export function governanceLabel(value: string): string {

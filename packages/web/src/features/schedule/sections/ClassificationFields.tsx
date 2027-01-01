@@ -14,10 +14,10 @@ import { PlanningDisclosure } from '@/components/PlanningDisclosure';
 import { ROLE_ADMIN } from '@/lib/roles';
 import {
   DELIVERY_MODE_DOC,
-  GOVERNANCE_CLASSES,
   GOVERNANCE_HELP,
   TASK_TYPES,
   WORK_MODES,
+  governanceChoices,
   governanceLabel,
   modeCountsText,
   rollupLabel,
@@ -249,12 +249,15 @@ function EditableFields({ task, projectId }: ClassificationFieldsProps) {
             }
             className={SELECT_CLASS}
           >
-            {GOVERNANCE_CLASSES.map((g) => (
+            {governanceChoices(task.governanceClass, governance).map((g) => (
               <option key={g} value={g}>
                 {governanceLabel(g)}
               </option>
             ))}
-            <UnknownOption value={governance} known={GOVERNANCE_CLASSES} />
+            <UnknownOption
+              value={governance}
+              known={governanceChoices(task.governanceClass, governance)}
+            />
           </select>
         )}
       >

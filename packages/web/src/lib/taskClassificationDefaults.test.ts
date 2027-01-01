@@ -1,21 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import {
-  deliveryModeGroups,
-  governanceClassGroups,
-} from './taskClassificationDefaults';
+import { deliveryModeGroups, governanceClassGroups } from './taskClassificationDefaults';
 
 describe('governanceClassGroups', () => {
-  it('WATERFALL puts gated first, flow/hybrid de-emphasized', () => {
+  it('WATERFALL puts gated first, flow de-emphasized', () => {
     expect(governanceClassGroups('WATERFALL')).toEqual({
       primary: ['gated'],
-      other: ['flow', 'hybrid'],
+      other: ['flow'],
     });
   });
 
-  it('AGILE puts flow first, gated/hybrid de-emphasized', () => {
+  it('AGILE puts flow first, gated de-emphasized', () => {
     expect(governanceClassGroups('AGILE')).toEqual({
       primary: ['flow'],
-      other: ['gated', 'hybrid'],
+      other: ['gated'],
     });
   });
 

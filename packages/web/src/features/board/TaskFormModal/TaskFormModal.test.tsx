@@ -37,16 +37,46 @@ const addAssignmentMutate = vi.fn().mockResolvedValue({ assignment: {}, warnings
 const addDependencyMutate = vi.fn().mockResolvedValue({});
 const toastSuccessSpy = vi.hoisted(() => vi.fn());
 vi.mock('@/components/Toast', () => ({
-  toast: { success: toastSuccessSpy, info: vi.fn(), error: vi.fn(), warm: vi.fn(), dismiss: vi.fn() },
+  toast: {
+    success: toastSuccessSpy,
+    info: vi.fn(),
+    error: vi.fn(),
+    warm: vi.fn(),
+    dismiss: vi.fn(),
+  },
 }));
 
 vi.mock('@/hooks/useScheduleTasks', () => ({
   useScheduleTasks: () => ({
     tasks: [
-      { id: 'parent-task-id', wbs: '1', name: 'Parent task', isSummary: true, isMilestone: false } as Partial<Task>,
-      { id: 'sibling-1', wbs: '2', name: 'Sibling one', isSummary: false, isMilestone: false } as Partial<Task>,
-      { id: 'leaf-phase-id', wbs: '3', name: 'Phase 4', isSummary: false, isMilestone: false } as Partial<Task>,
-      { id: 'milestone-1', wbs: '4', name: 'Launch GA', isSummary: false, isMilestone: true } as Partial<Task>,
+      {
+        id: 'parent-task-id',
+        wbs: '1',
+        name: 'Parent task',
+        isSummary: true,
+        isMilestone: false,
+      } as Partial<Task>,
+      {
+        id: 'sibling-1',
+        wbs: '2',
+        name: 'Sibling one',
+        isSummary: false,
+        isMilestone: false,
+      } as Partial<Task>,
+      {
+        id: 'leaf-phase-id',
+        wbs: '3',
+        name: 'Phase 4',
+        isSummary: false,
+        isMilestone: false,
+      } as Partial<Task>,
+      {
+        id: 'milestone-1',
+        wbs: '4',
+        name: 'Launch GA',
+        isSummary: false,
+        isMilestone: true,
+      } as Partial<Task>,
     ] as Task[],
     links: [],
     isLoading: false,
@@ -239,9 +269,9 @@ describe('TaskFormModal (issue #305)', () => {
     mockEffectiveMethodology = 'WATERFALL';
     renderModal();
     await waitFor(() => {
-      expect(screen.getByLabelText<HTMLSelectElement>('Governance class', { exact: true }).value).toBe(
-        'gated',
-      );
+      expect(
+        screen.getByLabelText<HTMLSelectElement>('Governance class', { exact: true }).value,
+      ).toBe('gated');
     });
     expect(screen.getByLabelText<HTMLSelectElement>('Delivery mode', { exact: true }).value).toBe(
       'waterfall',
@@ -253,9 +283,9 @@ describe('TaskFormModal (issue #305)', () => {
     mockBoardCadence = 'sprint';
     renderModal();
     await waitFor(() => {
-      expect(screen.getByLabelText<HTMLSelectElement>('Governance class', { exact: true }).value).toBe(
-        'flow',
-      );
+      expect(
+        screen.getByLabelText<HTMLSelectElement>('Governance class', { exact: true }).value,
+      ).toBe('flow');
     });
     expect(screen.getByLabelText<HTMLSelectElement>('Delivery mode', { exact: true }).value).toBe(
       'scrum',
@@ -280,9 +310,9 @@ describe('TaskFormModal (issue #305)', () => {
     mockEffectiveMethodology = 'HYBRID';
     renderModal();
     await waitFor(() => {
-      expect(screen.getByLabelText<HTMLSelectElement>('Governance class', { exact: true }).value).toBe(
-        'flow',
-      );
+      expect(
+        screen.getByLabelText<HTMLSelectElement>('Governance class', { exact: true }).value,
+      ).toBe('flow');
     });
     expect(screen.getByLabelText<HTMLSelectElement>('Delivery mode', { exact: true }).value).toBe(
       'waterfall',
@@ -297,9 +327,9 @@ describe('TaskFormModal (issue #305)', () => {
     mockEffectiveMethodology = 'WATERFALL';
     const { props } = renderModal();
     await waitFor(() => {
-      expect(screen.getByLabelText<HTMLSelectElement>('Governance class', { exact: true }).value).toBe(
-        'gated',
-      );
+      expect(
+        screen.getByLabelText<HTMLSelectElement>('Governance class', { exact: true }).value,
+      ).toBe('gated');
     });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(props.onClose).toHaveBeenCalledTimes(1);
@@ -323,12 +353,14 @@ describe('TaskFormModal (issue #305)', () => {
     fireEvent.click(submit);
     // mutateAsync runs in microtask — flush awaits.
     await Promise.resolve();
-    expect(createMutate).toHaveBeenCalledWith(expect.objectContaining({
-      name: 'New task',
-      parent_id: 'phase-uuid',
-      duration: 1,
-      status: 'NOT_STARTED',
-    }));
+    expect(createMutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'New task',
+        parent_id: 'phase-uuid',
+        duration: 1,
+        status: 'NOT_STARTED',
+      }),
+    );
   });
 
   it('fires a "Created" toast on successful create (rule 185)', async () => {
@@ -361,11 +393,19 @@ describe('TaskFormModal (issue #305)', () => {
     fireEvent.change(screen.getByLabelText('Delivery mode'), { target: { value: 'kanban' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create task' }));
     await Promise.resolve();
-    expect(createMutate).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'spike',
-      governance_class: 'gated',
-      delivery_mode: 'kanban',
-    }));
+    expect(createMutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'spike',
+        governance_class: 'gated',
+        delivery_mode: 'kanban',
+      }),
+    );
+  });
+
+  it('does not offer Hybrid governance when creating a task (ADR-1794)', () => {
+    renderModal();
+    const select = screen.getByLabelText<HTMLSelectElement>('Governance class', { exact: true });
+    expect(Array.from(select.options, (o) => o.value).sort()).toEqual(['flow', 'gated']);
   });
 
   // ----- Duration input (#1974) -------------------------------------------
@@ -432,7 +472,9 @@ describe('TaskFormModal (issue #305)', () => {
       fireEvent.change(field(/Most likely/), { target: { value: '4' } });
       fireEvent.change(field(/Pessimistic/), { target: { value: '2' } });
       expect(screen.getByRole('button', { name: 'Create task' })).toBeDisabled();
-      expect(screen.getByRole('alert')).toHaveTextContent(/optimistic . most likely . pessimistic/i);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /optimistic . most likely . pessimistic/i,
+      );
     });
 
     it('is hidden on an AGILE project (estimates there are story points, not days)', () => {
@@ -440,7 +482,6 @@ describe('TaskFormModal (issue #305)', () => {
       renderModal();
       expect(screen.queryByTestId('task-pert-create')).not.toBeInTheDocument();
     });
-
   });
 
   it('folds the taxonomy for a contributor and still submits the server defaults (#2863)', async () => {
@@ -515,10 +556,12 @@ describe('TaskFormModal (issue #305)', () => {
     fireEvent.change(screen.getByLabelText('Task name *'), { target: { value: 'Child of leaf' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create task' }));
     await Promise.resolve();
-    expect(createMutate).toHaveBeenCalledWith(expect.objectContaining({
-      name: 'Child of leaf',
-      parent_id: 'leaf-phase-id',
-    }));
+    expect(createMutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Child of leaf',
+        parent_id: 'leaf-phase-id',
+      }),
+    );
   });
 
   it('renders the parent picker seeded from the inferred parentId, and posts the chosen id (#360)', async () => {
@@ -534,10 +577,12 @@ describe('TaskFormModal (issue #305)', () => {
     fireEvent.change(screen.getByLabelText('Task name *'), { target: { value: 'Child' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create task' }));
     await Promise.resolve();
-    expect(createMutate).toHaveBeenCalledWith(expect.objectContaining({
-      name: 'Child',
-      parent_id: 'parent-task-id',
-    }));
+    expect(createMutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Child',
+        parent_id: 'parent-task-id',
+      }),
+    );
   });
 
   it('Cmd+S submits when the form is valid', async () => {
@@ -552,11 +597,13 @@ describe('TaskFormModal (issue #305)', () => {
   // ----- Last edited footer ------------------------------------------------
 
   it('omits the last-edited footer in create mode', () => {
-    mockHistory = [{
-      history_date: new Date().toISOString(),
-      history_user: 'Maya',
-      diff: [],
-    }];
+    mockHistory = [
+      {
+        history_date: new Date().toISOString(),
+        history_user: 'Maya',
+        diff: [],
+      },
+    ];
     renderModal();
     expect(screen.queryByText(/^Edited/)).not.toBeInTheDocument();
   });
@@ -718,9 +765,7 @@ describe('TaskFormModal (issue #305)', () => {
     expect(onClose).toHaveBeenCalled();
     // Order: onCreated runs before onClose so the caller can use the new id
     // while the modal is still rendered (e.g. focus, pulse).
-    expect(onCreated.mock.invocationCallOrder[0]).toBeLessThan(
-      onClose.mock.invocationCallOrder[0],
-    );
+    expect(onCreated.mock.invocationCallOrder[0]).toBeLessThan(onClose.mock.invocationCallOrder[0]);
   });
 
   it('non-milestone mode: onCreated fires on plain task create too', async () => {

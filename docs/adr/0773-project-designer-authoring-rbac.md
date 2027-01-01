@@ -8,6 +8,19 @@ Accepted — status corrected 2026-08-03 when #2723 implemented it (verified:
 #2719 (0.4). Cross-cutting prerequisite for the Project Designer epics #2739 / #2740 /
 #2741, and a hard predecessor of ADR-0772 and #2723.
 
+### Note: delivery mode and governance class follow the task-edit rule (#3300, 2027-01-01)
+
+The Redesign Pass 6 design said "Scheduler and above" edit a task's delivery mode and
+governance class. The maintainer kept the server's existing rule instead. The two fields are
+task content, so a single-task edit follows `can_user_edit_task`, in this order: Admin and above
+on any task; the Product Owner facet on an epic or story, whatever the role, Scheduler included;
+otherwise the Scheduler band on none, Member on an own assigned task, and Viewer on none. Task
+create, bulk edit and the subtree classification cascade also carry `IsProjectPlanAuthor`, which
+refuses the whole Scheduler band and Viewer, facet or not. (The endpoint map below lists the
+cascade as Admin-only; as shipped it is `IsProjectMemberWrite` plus `IsProjectPlanAuthor` with a
+per-row `can_user_edit_task` check.) No permission changed. The task drawer offers the editable
+fields to Admin and above only.
+
 ### Implementation status: root-level rows have two floors (#2748, maintainer decision 2026-12-29)
 
 A root-level task is a Phase (same rows, same table), and the floor for creating one

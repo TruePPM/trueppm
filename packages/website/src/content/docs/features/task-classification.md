@@ -18,7 +18,8 @@ The dialog that creates a task has a **Classification** group with three selects
 
 Since **0.4**, each of the three fields also carries an info (ⓘ) button next to its label. Clicking it opens a short popover that lists *every* option for that field with its one-line meaning — so you can compare all the choices before you pick, rather than selecting each in turn to read its description — plus a **Learn more** link back to the relevant section of this page. The inline description of the current selection stays put; the popover is additive.
 
-The controls are read-only for Viewers and non-owning Members; the server remains the authority on who may write each field.
+The server decides who may write each field; see
+[Who can change these fields](#who-can-change-these-fields).
 
 :::note[Ships in 0.5]
 For Team Members and Viewers the group will start folded under **Planning details**, whose
@@ -51,8 +52,22 @@ Under each field a line will say who last changed it and when, with a link to th
 history. A field nobody has changed since the task was created has no such line.
 
 Project Managers and Project Admins will edit the fields there. Viewers and Members will find
-them in a collapsed **Planning details** group, as plain text. A Resource Manager (the Scheduler
-role) plans people, not task content, so the server refuses a change from that role.
+them in a collapsed **Planning details** group, as plain text. That is what the drawer offers,
+which is narrower than what the server accepts.
+
+### Who can change these fields
+
+The two fields are task content, so changing them on one existing task follows the same server
+rule as any other task edit:
+
+- A Project Manager or Project Admin can change any task.
+- A project member who holds the Product Owner team facet can change an epic or a story,
+  whatever their project role, including Resource Manager (the Scheduler role).
+- Otherwise, a Team Member can change a task assigned to them, and a Resource Manager or a
+  Viewer can change none.
+
+Creating a task, editing in bulk and classifying a subtree also need permission to author the
+plan. That refuses every Resource Manager and Viewer, with or without the Product Owner facet.
 
 ## Type — what kind of work this is
 
@@ -73,7 +88,7 @@ Epic is special: it changes hierarchy rather than adding schedulable work, so ch
 
 ## Governance class — which overlay governs the subtree
 
-Governance class records *which* governance model applies to a task and everything beneath it in the plan. It is distinct from delivery mode: governance is about oversight, delivery is about execution.
+Governance class is a label that records *which* governance model you mean to apply to a task and everything beneath it in the plan. It does not block or enforce anything. It is distinct from delivery mode: governance is about oversight, delivery is about execution.
 
 **What it affects today.** One thing: a template's **gates** count, which tallies the milestones marked **Gated** in the shape you are about to publish or adopt. Everything else about this field is stored and carried along faithfully — setting it on a whole branch of the plan at once keeps track of any tasks that were deliberately set differently, an MS Project or seed import/export round-trips the value, and it comes back from the API — but no board lane, rollup figure, forecast, or schedule display currently changes just because a task is **Gated** rather than **Flow**. Set it to describe your plan and to drive the template gate count; don't expect a different number to show up anywhere else yet.
 
@@ -82,6 +97,13 @@ Governance class records *which* governance model applies to a task and everythi
 | **Flow** | Agile work, governed by the sprint or kanban board. |
 | **Gated** | Phase-gate–governed waterfall work. |
 | **Hybrid** | Mixes flow and gated within the same subtree. |
+
+:::note[Ships in 0.5]
+**Hybrid** will no longer be offered when you create or edit a task. A task that already
+holds it will keep showing **Hybrid** until you choose another value, and the API,
+imports and exports will keep accepting it. A built-in template can still set it: the
+Preparation task in **Regulated release** is **Hybrid**.
+:::
 
 ## Delivery mode — how the work executes and rolls up
 
@@ -106,7 +128,7 @@ Creating a task pre-selects Governance class and Delivery mode from the project'
 | **Agile** | Flow | Scrum — or **Kanban** if the project's board already runs continuous flow with no sprint cadence |
 | **Hybrid** | Flow | Waterfall (unchanged — Hybrid is the preset that deliberately mixes both models) |
 
-The picker still lists every governance class and every delivery mode on every methodology — the taxonomy stays additive, so a Waterfall program can mark one compliance-sensitive subtree `flow` / `scrum` without losing anything, and a Hybrid program can mix freely as before. The methodology-consistent value(s) are simply listed first; the rest sit under an "Other" group in the same select, one click away.
+The picker does not narrow its choices by methodology. In 0.5 it will offer every delivery mode, and the **Flow** and **Gated** governance classes, on every methodology; **Hybrid** will show only on a task that already holds it. The taxonomy stays additive, so a Waterfall program can mark one compliance-sensitive subtree `flow` / `scrum` without losing anything, and a Hybrid program can mix freely as before. The methodology-consistent value(s) are simply listed first; the rest sit under an "Other" group in the same select, one click away.
 
 The default is resolved **server-side**, in the task-create request, so web, mobile, and the MCP server agree — none of them re-implements the rule. It is a *create-time* default only: switching a project's methodology later never rewrites the stored `governance_class` / `delivery_mode` on its existing tasks, and editing an existing task always shows what is actually stored, never a re-derived value.
 

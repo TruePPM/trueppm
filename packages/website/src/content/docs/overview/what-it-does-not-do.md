@@ -72,11 +72,11 @@ A task that cannot meet it, and every task that feeds it, will show negative flo
 MS Project ships eight constraint types. If your schedules are
 contractual and lean on must-finish-on dates, TruePPM cannot express them yet.
 
-The intended direction is recorded in [ADR-1049](/architecture/decisions/), **proposed
-and not yet accepted**: honor `SNET`, `FNLT`, `MSO`, and `MFO`, keep the deadline as a
-separate soft marker with negative float against it (0.5), and omit `ALAP`, `SNLT`, and
-`FNET` with a documented workaround for each. The constraint set itself is sequenced for
-0.6. Until then this section stands as written.
+The decision is made ([ADR-1049](/architecture/decisions/)): TruePPM will honor `SNET`,
+`FNLT`, `MSO`, and `MFO`, keep the deadline as a separate soft marker with negative float
+against it (0.5), and omit `ALAP`, `SNLT`, and `FNET` with a documented workaround for
+each. The constraint set itself is sequenced for 0.6. Until then this section stands as
+written.
 
 ### Effort-driven scheduling — the engine is duration-only
 
@@ -181,7 +181,7 @@ recipients who are members of that project. See
   ([#370](https://gitlab.com/trueppm/trueppm/-/issues/370)) — the report written for
   you, edited before it goes out.
 - **Enterprise:** a report builder, scheduled delivery to arbitrary audiences, and
-  cross-program status packs ([ADR-1048](/architecture/decisions/), proposed).
+  cross-program status packs ([ADR-1048](/architecture/decisions/)).
 
 **If the weekly status report is the artifact your PMO runs on, the latest release
 cannot produce it.** It is the largest gap on this page that is not an engine gap, and
@@ -200,7 +200,7 @@ a recorded disposition — does not exist for a human proposer.
 [#1312](https://gitlab.com/trueppm/trueppm/-/issues/1312) (0.6) delivers a single-approver
 change request that a PM or an agent can raise. Multi-approver change-control boards
 and org-mandated approval are Enterprise; the line is
-[ADR-1048](/architecture/decisions/), proposed: the PM's own record, including one
+[ADR-1048](/architecture/decisions/): the PM's own record, including one
 approver they chose, is OSS; a mandated second-party sign-off is Enterprise.
 
 ## RAID — one letter of four
@@ -227,11 +227,10 @@ A team whose workflow is `Triage → Spec → Build → QA → UAT → Done` can
 and imports from Taiga or OpenProject collapse their statuses onto the fixed six.
 OpenProject Community and Taiga both ship per-project statuses for free.
 
-The intended direction is [ADR-1050](/architecture/decisions/), **proposed and not yet
-accepted**: per-project workflow states layered over the fixed set as a canonical, so
-the team's vocabulary becomes a fact about the task while every subsystem keeps
-reasoning against the same six values. Statuses are sequenced for 0.6, transition
-rules for 0.7. Until then, lanes are the workaround for the board and there is none for
+The decision is made ([ADR-1050](/architecture/decisions/)): per-project workflow states
+will be layered over the fixed set as a canonical, so the team's vocabulary becomes a
+fact about the task while every subsystem keeps reasoning against the same six values.
+Statuses are sequenced for 0.6, transition rules for 0.7. Until then, lanes are the workaround for the board and there is none for
 filtering or the API.
 
 ## Scale — a measured ceiling, and an unflattering one

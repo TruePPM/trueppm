@@ -2,9 +2,8 @@
 
 ## Status
 
-Proposed (2026-12-26), #4748. Question 4 was answered on 2026-12-29 (see below); questions
-1, 2, 3, 5 and 6 are open. The maintainer accepts or changes it; the questions that
-need the maintainer are at the end.
+Accepted (2027-01-01). Proposed 2026-12-26, #4748. The maintainer accepted the decision as
+written and answered every question; the answers are at the end.
 
 > **Implementation status (2026-12-26):** no code ships with this ADR. The library has no
 > `Resource`, no `Assignment` and no leveling pass: none is in `__all__` in
@@ -184,15 +183,21 @@ It is still the implementation issue for the library model, with four changes:
 ## Questions for the maintainer
 
 1. Accept option (b), with CPM never reading resources? (yes / no)
+   > **Answered 2027-01-01: yes.**
 2. Move #4573 to 0.6, to land with leveling? The alternative is to ship it in 0.5 as
    provisional. (0.6 / 0.5)
+   > **Answered 2027-01-01: 0.6.**
 3. Convert effort in an explicit function, and rewrite #84 to match? (yes / no)
+   > **Answered 2027-01-01: yes.**
 4. Name the API field `resource_kind`, not `actor_kind`, in #1836 and #4808? (yes / no)
    > **Answered 2026-12-29: yes.** The maintainer chose `resource_kind` with the four kinds
    > person, AI agent, machine and crew, on the workspace `Resource`. ADR-1751 records the
-   > profile. This answers question 4 only.
+   > profile.
 5. Is an exact single-program solver (#4558) OSS or Enterprise? (OSS / Enterprise)
+   > **Answered 2027-01-01: OSS.** `overview/the-oss-enterprise-line.md` was updated to say
+   > that solving within one program is OSS.
 6. May the provisional label cover whole types until #4169 decides? (yes / no)
+   > **Answered 2027-01-01: yes.**
 
 ### On Acceptance
 

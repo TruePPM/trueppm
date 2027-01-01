@@ -727,7 +727,7 @@ governed and how it is delivered, in one call.
 
 | Field | Values | Means | Inherit bit |
 |---|---|---|---|
-| `governance_class` | `gated` · `flow` · `hybrid` | declares how the subtree is governed | **yes** (`parent_governance_inherited`) |
+| `governance_class` | `gated` · `flow` · `hybrid` | a label for how the subtree is governed; blocks nothing | **yes** (`parent_governance_inherited`) |
 | `delivery_mode` | `waterfall` · `scrum` · `kanban` · `milestone` | how work is executed, estimated, rolled up | no |
 
 The two are not read to the same depth, and it matters if you are integrating.

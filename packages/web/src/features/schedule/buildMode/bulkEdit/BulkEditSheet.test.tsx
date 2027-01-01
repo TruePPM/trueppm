@@ -77,6 +77,12 @@ function renderSheet(over: Partial<BulkEditSheetProps> = {}) {
 }
 
 describe('BulkEditSheet — form phase', () => {
+  it('offers no hybrid governance choice (ADR-1794)', () => {
+    renderSheet();
+    expect(screen.getByTestId('bulk_governance_class-flow')).toBeInTheDocument();
+    expect(screen.queryByTestId('bulk_governance_class-hybrid')).not.toBeInTheDocument();
+  });
+
   it('names the selection size in the item noun and says it will not cascade', () => {
     renderSheet();
     const sheet = screen.getByTestId('bulk-edit-sheet');

@@ -390,7 +390,8 @@ of it.
 - MS Project has eight constraint types plus deadlines. P6 has primary and
   secondary constraints.
 
-**Go deeper:** [#3345](https://gitlab.com/trueppm/trueppm/-/issues/3345); deadlines
+**Go deeper:** [ADR-1049](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/adr/1049-schedule-constraint-types-b-lite-with-a-soft-deadline.md)
+(the constraint types planned for 0.6); deadlines
 are [ADR-1763](https://gitlab.com/trueppm/trueppm/-/blob/main/docs/adr/1763-deadline-driven-negative-float.md).
 
 ### Links from a summary
