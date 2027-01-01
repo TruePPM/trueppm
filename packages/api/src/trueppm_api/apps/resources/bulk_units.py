@@ -306,29 +306,32 @@ def _save(
         ensure_project_resource(selection.projects[project_id], resource)
         enqueue_recalculate(project_id)
 
+    # Each project hears only of its own rows: another project's ids would say that the
+    # person works there. One row is the single edit's frame. Several are one frame with
+    # no `task_id`, so a client rereads the task list once instead of once a row; `id` is
+    # the first of `ids`, for consumers that expect every frame to name a row.
+    # Split here so that the callback calls nothing but the broadcast
+    # (on-commit-durability gate).
+    singles = [(project_id, *rows[0]) for project_id, rows in frames.items() if len(rows) == 1]
+    several = [
+        (project_id, [row[0] for row in rows], [row[1] for row in rows])
+        for project_id, rows in frames.items()
+        if len(rows) > 1
+    ]
+
     def _on_commit() -> None:
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
-        # Each project hears only of its own rows: another project's ids would say that
-        # the person works there. One row is the single edit's frame. Several are one
-        # frame with no `task_id`, so a client rereads the task list once instead of once
-        # a row; `id` is the first of `ids`, for consumers that expect every frame to
-        # name a row.
-        for project_id, rows in frames.items():
-            if len(rows) == 1:
-                broadcast_board_event(
-                    project_id, "assignment_updated", {"id": rows[0][0], "task_id": rows[0][1]}
-                )
-            else:
-                broadcast_board_event(
-                    project_id,
-                    "assignment_updated",
-                    {
-                        "id": rows[0][0],
-                        "ids": [row[0] for row in rows],
-                        "task_ids": [row[1] for row in rows],
-                    },
-                )
+        for project_id, row_id, task_id in singles:
+            broadcast_board_event(
+                project_id, "assignment_updated", {"id": row_id, "task_id": task_id}
+            )
+        for project_id, ids, task_ids in several:
+            broadcast_board_event(
+                project_id,
+                "assignment_updated",
+                {"id": ids[0], "ids": ids, "task_ids": task_ids},
+            )
 
     transaction.on_commit(_on_commit)
 
