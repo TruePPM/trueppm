@@ -9,6 +9,8 @@ import { SCHEDULE_SHELL_V2_FLAG } from './v2/scheduleV2Columns';
 import { useRowMetrics } from '@/hooks/useRowHeight';
 import {
   resolveOutlineGripReserve,
+  resolveOutlineInsertReserve,
+  shownWbsWidth,
   resolveOutlineNudgeReserve,
   resolveOutlineLeftReserve,
   resolveRowToggleAdvance,
@@ -446,8 +448,11 @@ export function TaskListPanel({
    * choice can no longer decide whether a control exists.
    */
   const nudgeReserve = resolveOutlineNudgeReserve(coarse, onMoveRow !== undefined);
-  /** Both lanes — what anything positioning against "where the columns start" reads. */
-  const leftReserve = resolveOutlineLeftReserve(coarse, onMoveRow !== undefined);
+  /** What the insert `+` needs beyond the WBS column, so it clears every fold toggle (#5660). */
+  const wbsWidth = shownWbsWidth(visible, widths);
+  const insertReserve = resolveOutlineInsertReserve(coarse, onMoveRow !== undefined, wbsWidth);
+  /** Every lane — what anything positioning against "where the columns start" reads. */
+  const leftReserve = resolveOutlineLeftReserve(coarse, onMoveRow !== undefined, wbsWidth);
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollToTaskId = useScheduleStore((s) => s.scrollToTaskId);
   const scrollToTask = useScheduleStore((s) => s.scrollToTask);
@@ -653,7 +658,7 @@ export function TaskListPanel({
         visible={visible}
         setWidth={setWidth}
         gripReserve={gripReserve}
-        nudgeReserve={nudgeReserve}
+        nudgeReserve={nudgeReserve + insertReserve}
         maxTaskWidth={maxTaskWidth}
         foldAll={foldAll}
       />
@@ -786,7 +791,7 @@ export function TaskListPanel({
                 key={id}
                 name={name}
                 leftReserve={leftReserve}
-                wbsWidth={visible.wbs ? widths.wbs : null}
+                wbsWidth={shownWbsWidth(visible, widths)}
                 nameWidth={widths.task}
               />
             ))}

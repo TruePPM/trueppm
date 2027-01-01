@@ -70,7 +70,7 @@ test('at a pane too narrow for both floors the bar track yields and the outline 
   }, PANE);
 
   // Mouse pointer, authorable project: the desktop lane reserve.
-  const leftReserve = resolveOutlineLeftReserve(false, true);
+  const leftReserve = resolveOutlineLeftReserve(false, true, 48);
   expect(leftReserve).toBeGreaterThan(0);
 
   // Poll the END STATE, not the initial wide layout: the first assertion that

@@ -25,6 +25,11 @@ import {
   resolveOutlineNudgeReserve,
   resolveOutlineGripReserve,
   resolveOutlineLeftReserve,
+  resolveOutlineInsertReserve,
+  resolveInsertOffset,
+  resolveInsertTapSize,
+  INSERT_DISC_SIZE,
+  TASK_CELL_PAD_LEFT,
   syncRowMetrics,
 } from './scheduleConstants';
 import * as constants from './scheduleConstants';
@@ -514,7 +519,7 @@ describe('the structural-nudge lane (#3026)', () => {
     // that drifted.
     for (const coarse of [false, true]) {
       for (const authorable of [false, true]) {
-        expect(resolveOutlineLeftReserve(coarse, authorable)).toBe(
+        expect(resolveOutlineLeftReserve(coarse, authorable, 48)).toBe(
           resolveOutlineGripReserve(coarse, authorable) +
             resolveOutlineNudgeReserve(coarse, authorable),
         );
@@ -565,5 +570,51 @@ describe('the outline fold toggle (#5656)', () => {
   it('draws a larger triangle on a finger', () => {
     expect(resolveRowToggleGlyphSize(false)).toBe(12);
     expect(resolveRowToggleGlyphSize(true)).toBe(14);
+  });
+});
+
+describe('the insert + lane (#5660)', () => {
+  /** Right edge of the `+`'s hit box, from the nudge lane's right edge. */
+  function insertHitRight(coarse: boolean, level: number, wbs: number | null): number {
+    const center = resolveInsertOffset(coarse, level, wbs) + INSERT_DISC_SIZE / 2;
+    return center + resolveInsertTapSize(coarse) / 2;
+  }
+  /** Left edge of a level-1 fold toggle, the leftmost one, from the same origin. */
+  function firstToggleLeft(coarse: boolean, wbs: number | null): number {
+    const columns = resolveOutlineInsertReserve(coarse, true, wbs) + (wbs ?? 0);
+    return columns + TASK_CELL_PAD_LEFT - resolveRowTogglePull(coarse);
+  }
+
+  for (const coarse of [false, true]) {
+    for (const wbs of [null, 40, 48, 120]) {
+      it(`ends before every toggle: coarse ${coarse}, WBS ${wbs ?? 'hidden'}`, () => {
+        for (let level = 1; level <= 8; level++) {
+          expect(insertHitRight(coarse, level, wbs)).toBeLessThanOrEqual(
+            firstToggleLeft(coarse, wbs),
+          );
+        }
+      });
+    }
+  }
+
+  it('costs the row nothing at the default WBS width, and nothing for a viewer', () => {
+    expect(resolveOutlineInsertReserve(false, true, 48)).toBe(0);
+    expect(resolveOutlineInsertReserve(true, true, 48)).toBe(0);
+    expect(resolveOutlineInsertReserve(true, false, null)).toBe(0);
+  });
+
+  it('pays for the lane when the WBS column is hidden', () => {
+    expect(resolveOutlineInsertReserve(false, true, null)).toBe(24);
+    expect(resolveOutlineInsertReserve(true, true, null)).toBe(44);
+    expect(resolveOutlineLeftReserve(true, true, null)).toBe(
+      resolveOutlineLeftReserve(true, true, 48) + 44,
+    );
+  });
+
+  it('steps with depth while the lane has room, then stops', () => {
+    const at = (level: number) => resolveInsertOffset(false, level, 48);
+    expect(at(2) - at(1)).toBe(12);
+    expect(at(3) - at(2)).toBe(12);
+    expect(at(6)).toBe(at(3));
   });
 });

@@ -35,7 +35,10 @@ import {
   resolveRowToggleGlyphSize,
   resolveRowTogglePull,
   resolveRowToggleSize,
-  resolveInsertLaneGap,
+  TASK_CELL_PAD_LEFT,
+  resolveInsertOffset,
+  resolveOutlineInsertReserve,
+  shownWbsWidth,
   resolveInsertTapSize,
 } from './scheduleConstants';
 import { formatContainmentCount } from './containmentCount';
@@ -2170,9 +2173,8 @@ function RowStructureNudges({
  * aligned. Split out of TaskListRowInner (#2081). Sizes follow the pointer class
  * (#5656, `resolveRowToggleSize`).
  *
- * The rows' insert `+` (z-10) paints over the toggle, so where the two overlap
- * the `+` takes the tap and the hittable area is smaller than the box.
- * TODO(#5660): separate them horizontally.
+ * Nothing covers it: the rows' insert `+` keeps to a lane that ends before the
+ * leftmost toggle (`resolveOutlineInsertReserve`).
  *
  * The hover wash is translucent so the phase edge and depth guides under the
  * toggle stay visible.
@@ -2868,6 +2870,9 @@ function TaskListRowInner({
    * structural move could not commit in any case.
    */
   const nudgeLane = nudgeReserve;
+  const wbsWidth = shownWbsWidth(visible, widths);
+  // The insert `+`'s own lane, for what the WBS column does not already give it.
+  const insertReserve = resolveOutlineInsertReserve(coarse, nudgeLane > 0, wbsWidth);
 
   // Data-integrity warning (issue #317): a task that has reached IN_PROGRESS /
   // REVIEW without a PM-committed `planned_start` is a data error, not "needs
@@ -2876,10 +2881,10 @@ function TaskListRowInner({
   const hasMissingDatesWarning = isMissingCommittedStart(task);
 
   // Width available for task name content: full task column minus indent, fold
-  // toggle, and base left padding (paddingLeft = (level-1)*WBS_INDENT + 8).
+  // toggle, and base left padding (paddingLeft = (level-1)*WBS_INDENT + TASK_CELL_PAD_LEFT).
   const taskNameWidth = Math.max(
     0,
-    widths.task - (level - 1) * WBS_INDENT - 8 - resolveRowToggleAdvance(coarse),
+    widths.task - (level - 1) * WBS_INDENT - TASK_CELL_PAD_LEFT - resolveRowToggleAdvance(coarse),
   );
 
   // Pending state during indent/outdent/delete — shows the row in an "in-flight"
@@ -3147,9 +3152,9 @@ function TaskListRowInner({
             // subtle one: omit the nudge term and the disc lands inside the ⇤/⇥
             // lane; include it but clear only the disc, and the `before:` box —
             // which is what the browser actually hit-tests — still covers the
-            // indent button's bottom-right 10px. `resolveInsertLaneGap` owns
-            // both, so the gap is the one on a mouse (no `before:` box is drawn)
-            // and the one plus the overhang on a finger.
+            // indent button's bottom-right corner. `resolveInsertOffset` owns
+            // both, and the right-hand limit too: the offset stops stepping with
+            // depth before the hit box reaches a level-1 fold toggle (#5660).
             //
             // The disc is sized here rather than by `w-4 h-4` so it and the tap
             // box come from one place: `INSERT_DISC_SIZE` is what
@@ -3157,8 +3162,7 @@ function TaskListRowInner({
             // drift into a box that is no longer centered on its mark.
             style={
               {
-                marginLeft:
-                  gripReserve + nudgeLane + resolveInsertLaneGap(coarse) + (level - 1) * 12,
+                marginLeft: gripReserve + nudgeLane + resolveInsertOffset(coarse, level, wbsWidth),
                 width: INSERT_DISC_SIZE,
                 height: INSERT_DISC_SIZE,
                 // Resolved for THIS pointer class, and emitted on both so the
@@ -3199,6 +3203,15 @@ function TaskListRowInner({
         />
       )}
 
+      {insertReserve > 0 && (
+        <span
+          aria-hidden="true"
+          className="shrink-0"
+          data-testid="insert-lane"
+          style={{ width: insertReserve }}
+        />
+      )}
+
       {visible.wbs && <RowWbsCell wbs={task.wbs} widthPx={widths.wbs} />}
 
       {/* ── Task column ─────────────────────────────────────────────────────── */}
@@ -3216,7 +3229,7 @@ function TaskListRowInner({
             : ''
         }`}
         data-filter-state={filterState}
-        style={{ width: widths.task, paddingLeft: (level - 1) * WBS_INDENT + 8 }}
+        style={{ width: widths.task, paddingLeft: (level - 1) * WBS_INDENT + TASK_CELL_PAD_LEFT }}
       >
         {/* Containment chrome (#2956) — one vertical rule per ancestor level,
             and, on a phase, its own sage edge at the indent origin those rules

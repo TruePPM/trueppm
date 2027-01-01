@@ -73,19 +73,25 @@ export function v2HiddenColumns(
  * measured, keep the fixed width.
  *
  * `explicit` is the reader's own column choices, which count against the budget.
+ * `insertReserve` is the lane the row adds for its insert `+` when the WBS column is
+ * hidden; it does not decide which columns hide, because that reads defaults only.
  */
 export function v2TaskWidth(
   paneWidth: number,
   reserve: number,
   explicit: Partial<Record<ColumnKey, boolean>>,
   surface: ScheduleViewMode = 'grid',
+  insertReserve = 0,
 ): number {
   if (paneWidth <= 0 || surface === 'timeline') {
     return Math.max(MIN_COL_WIDTHS.task, V2_GRID_WIDTH - V2_FIXED_COLUMNS_WIDTH - reserve);
   }
   const hidden = v2HiddenColumns(paneWidth, reserve, surface);
   const target = Math.round(paneWidth * V2_GRID_SHARE);
-  return Math.max(V2_READABLE_TASK_WIDTH, target - takenWidth(reserve, explicit, hidden));
+  return Math.max(
+    V2_READABLE_TASK_WIDTH,
+    target - insertReserve - takenWidth(reserve, explicit, hidden),
+  );
 }
 /** The opening window: 12 weeks, starting 16 days before today (#5106). */
 export const V2_WINDOW_DAYS = 84;

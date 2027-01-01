@@ -63,7 +63,13 @@ import { ancestorIdsOf } from './unscheduledSelection';
 import type { GanttEngine, GanttScaleData } from './engine';
 import { dateToLeft, leftToDate, milestoneX, ZOOM_CONFIGS, ZOOM_STEP_FACTOR } from './engine';
 import { computeInitialFraming, type RowBar } from './scheduleUtils';
-import { resolveOutlineLeftReserve, CHART_HEADER_HEIGHT, ROW_HEIGHT } from './scheduleConstants';
+import {
+  resolveOutlineInsertReserve,
+  resolveOutlineLeftReserve,
+  shownWbsWidth,
+  CHART_HEADER_HEIGHT,
+  ROW_HEIGHT,
+} from './scheduleConstants';
 import { useCadenceRail, useChartHeaderHeight, useMarkerLane } from '@/hooks/useChartHeaderHeight';
 import { useRowHeight, useRowMetrics, useComfortableRows } from '@/hooks/useRowHeight';
 import { useIsCoarsePointer } from '@/hooks/useIsCoarsePointer';
@@ -93,7 +99,12 @@ import { useWbsStore } from '@/stores/wbsStore';
 import { useDragCpm } from '@/hooks/useDragCpm';
 import { useKeyboardReschedule } from '@/hooks/useKeyboardReschedule';
 import { useDragStore } from '@/stores/dragStore';
-import { DEFAULT_TASK_WIDTH, useColumnWidths, type ColumnKey } from '@/hooks/useColumnWidths';
+import {
+  DEFAULT_COL_WIDTHS,
+  DEFAULT_TASK_WIDTH,
+  useColumnWidths,
+  type ColumnKey,
+} from '@/hooks/useColumnWidths';
 import { useScheduleChartPrefs, hiddenChartCountForView } from '@/hooks/useScheduleChartPrefs';
 import {
   buildWbsTree,
@@ -2242,9 +2253,11 @@ export function ScheduleView() {
   // columns when that cannot hold a readable name (#5368). All derived: nothing
   // is stored, so a window resize refits and only the reader's own acts persist.
   const splitPaneWidth = useElementWidth(timelineEl);
+  const planAuthorable = canAuthorPlan(projectDetail?.can_author);
   const gridReserve = resolveOutlineLeftReserve(
     coarsePointer,
-    canAuthorPlan(projectDetail?.can_author),
+    planAuthorable,
+    DEFAULT_COL_WIDTHS.wbs,
   );
   const autoHiddenColumns = useMemo(
     () => v2HiddenColumns(splitPaneWidth, gridReserve, effectiveViewMode),
@@ -2284,13 +2297,25 @@ export function ScheduleView() {
     },
     [setProjectTaskWidth, setSharedWidth],
   );
+  // The row's lane for its insert `+` when the WBS column is hidden (#5660).
+  const gridInsertReserve = resolveOutlineInsertReserve(
+    coarsePointer,
+    planAuthorable,
+    shownWbsWidth(visible, storedWidths),
+  );
   // The Task column takes what the 40% leaves. A divider dragged on this project
   // wins, as does a shared Task width from before the divider was per project.
   const widths = useMemo(() => {
     const own = projectTaskWidth === null ? {} : { task: projectTaskWidth };
     const sharedTask = hasCustomWidths && storedWidths.task !== DEFAULT_TASK_WIDTH;
     if (!shellV2 || sharedTask) return { ...storedWidths, ...own };
-    const taskWidth = v2TaskWidth(splitPaneWidth, gridReserve, explicitVisible, effectiveViewMode);
+    const taskWidth = v2TaskWidth(
+      splitPaneWidth,
+      gridReserve,
+      explicitVisible,
+      effectiveViewMode,
+      gridInsertReserve,
+    );
     return { ...storedWidths, task: taskWidth, ...own };
   }, [
     shellV2,
@@ -2299,6 +2324,7 @@ export function ScheduleView() {
     projectTaskWidth,
     splitPaneWidth,
     gridReserve,
+    gridInsertReserve,
     explicitVisible,
     effectiveViewMode,
   ]);
@@ -2921,7 +2947,9 @@ export function ScheduleView() {
    * (line ~3375) — one function returns both lanes, so a reader cannot learn
    * about one and miss the other.
    */
-  const outlineWidth = surfaceWidth + resolveOutlineLeftReserve(coarsePointer, !readOnly);
+  const outlineWidth =
+    surfaceWidth +
+    resolveOutlineLeftReserve(coarsePointer, !readOnly, shownWbsWidth(surfaceVisible, widths));
 
   /** Is the outline on screen at all? One predicate — see the function. */
   const outlineRendered = scheduleOutlineRendered(
@@ -8301,7 +8329,11 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
   // (#3279). Only the Timeline surface passes this — the Grid has no bar track, so
   // there is nothing there for the outline to crowd out.
   const outlineCoarsePointer = useIsCoarsePointer();
-  const outlineLeftReserve = resolveOutlineLeftReserve(outlineCoarsePointer, !readOnly);
+  const outlineLeftReserve = resolveOutlineLeftReserve(
+    outlineCoarsePointer,
+    !readOnly,
+    shownWbsWidth(visible, widths),
+  );
   const outlinePaneWidth = outlinePaneWidthFor(
     paneWidth,
     totalWidth,
