@@ -26,7 +26,8 @@ CSRF posture:
     access token returned in the response body — which a cross-site attacker
     cannot read (CORS). There is therefore no additional CSRF *token* required
     on the refresh path. Login and logout are likewise safe against a *missing*
-    CSRF token: login carries no ambient credential, and logout is idempotent
+    CSRF token: login carries no ambient credential and runs the same cross-site
+    check described below, and logout is idempotent
     (clearing a cookie + best-effort blacklist) with no cross-site state-change
     value beyond revoking the caller's own session.
 
@@ -34,7 +35,7 @@ CSRF posture:
     ``TRUEPPM_AUTH_REFRESH_COOKIE_SAMESITE`` can be relaxed to ``Lax`` or
     ``None`` for a split-origin/framed deploy, and at ``None`` the cookie rides
     on every cross-site request. :func:`_is_cross_site_auth_request` is defense
-    in depth for exactly that case: it independently refuses a refresh/logout
+    in depth for exactly that case: it independently refuses a login/refresh/logout
     request whose ``Sec-Fetch-Site`` is ``cross-site``, or whose ``Origin`` is
     present and neither same-origin nor in ``CSRF_TRUSTED_ORIGINS`` — so a
     relaxed SameSite policy is not the *only* thing standing between a forged
@@ -61,7 +62,7 @@ from django.http import HttpRequest
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_serializer
 from rest_framework import serializers, status
-from rest_framework.exceptions import AuthenticationFailed, Throttled
+from rest_framework.exceptions import AuthenticationFailed, PermissionDenied, Throttled
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -151,29 +152,35 @@ def _is_same_origin(request: Request, origin: str) -> bool:
 
 
 def _is_cross_site_auth_request(request: Request) -> bool:
-    """Whether a refresh/logout POST carries a browser-supplied cross-site signal.
+    """Whether a login/refresh/logout POST carries a browser-supplied cross-site signal.
 
-    Defense in depth for #3556: ``SameSite`` on the refresh cookie is the
-    unconditional CSRF control, but it is operator-configurable
-    (``TRUEPPM_AUTH_REFRESH_COOKIE_SAMESITE``) and can be relaxed to ``Lax`` or
-    ``None`` for a split-origin/framed deploy. This check is independent of that
-    setting — it refuses on either of two signals, checked in order:
+    ``SameSite`` on the refresh cookie governs when a browser *sends* the cookie, so
+    it covers refresh and logout (and is operator-configurable:
+    ``TRUEPPM_AUTH_REFRESH_COOKIE_SAMESITE`` can be relaxed to ``Lax`` or ``None``
+    for a split-origin/framed deploy). This check is independent of that setting and
+    is the same for all three endpoints. It reads two signals, in order:
 
     1. ``Sec-Fetch-Site: cross-site`` — the Fetch Metadata header every current
        mainstream browser sends, and unambiguous: the browser itself is
-       reporting that the request's initiator is a different site. Values other
-       than exactly ``"cross-site"`` (``same-origin``, ``same-site``, ``none``,
-       or the header absent) are not refused here.
+       reporting that the request's initiator is a different site. The value
+       ``same-origin`` settles the question the other way: page script cannot set
+       this header, and the browser compared the real address-bar origins, which
+       the server cannot do behind a proxy that rewrites ``Host`` (the Vite dev
+       proxy), drops its port (``Host $host`` behind a port-forward), or ends TLS
+       without ``X-Forwarded-Proto``. ``same-site``, ``none``, and an absent header
+       fall through to the second signal.
     2. An ``Origin`` header that is present and names neither this request's own
        origin nor an entry in ``CSRF_TRUSTED_ORIGINS`` (for a reverse proxy that
        rewrites ``Origin``/``Referer``, same as the CSRF middleware's own use of
-       that setting).
+       that setting). ``Origin: null`` names no origin, so it is refused here: a
+       sandboxed frame or a redirect from another site sends it, and the web app's
+       own requests do not.
 
     **Absence of both headers is deliberately NOT treated as cross-site.** A
     non-browser caller — the mobile app, a server-to-server integration, a
     script using curl/httpx — sends neither Fetch Metadata nor (usually) an
-    ``Origin`` header, and these two endpoints are unauthenticated-by-anything-
-    but-the-cookie by design (the access token may already have expired). Failing
+    ``Origin`` header, and these endpoints are unauthenticated-by-anything-but-the-
+    password-or-cookie by design (the access token may already have expired). Failing
     such a request closed would lock out every legitimate non-browser client
     while adding no protection — an attacker forging a cross-site *browser*
     request cannot suppress the headers a real cross-site fetch/form-post
@@ -181,8 +188,11 @@ def _is_cross_site_auth_request(request: Request) -> bool:
     This function is therefore a browser-specific backstop layered on top of
     SameSite, never the sole gate.
     """
-    if request.META.get("HTTP_SEC_FETCH_SITE") == "cross-site":
+    fetch_site = request.META.get("HTTP_SEC_FETCH_SITE")
+    if fetch_site == "cross-site":
         return True
+    if fetch_site == "same-origin":
+        return False
 
     origin = request.META.get("HTTP_ORIGIN")
     if not origin:
@@ -662,12 +672,27 @@ class CookieTokenObtainPairView(TokenObtainPairView):
     *account* (hashed username) across all source IPs — closing the distributed
     credential-stuffing gap where a rotating IP pool gets the full per-IP allowance
     from every fresh IP. Both must pass for a request to reach authentication.
+
+    The request's origin is checked before both throttles, in :meth:`initial`.
     """
 
     # RUF012: throttle_classes is inherited from the simplejwt base; ruff reads
     # this as a fresh mutable default it can't resolve.
     throttle_classes = [ScopedRateThrottle, LoginAccountRateThrottle]  # noqa: RUF012
     throttle_scope = "login"
+
+    def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
+        """Refuse a cross-site sign-in before anything is counted or compared.
+
+        Here rather than at the top of ``post`` because DRF charges the throttles in
+        ``initial``. A refused request says nothing about the password, so it must not
+        use up the sign-in allowance of an address or an account, or be recorded as a
+        failed login.
+        """
+        if request.method == "POST" and _is_cross_site_auth_request(request):
+            logger.warning("auth.login_cross_site_rejected client_ip=%s", _client_ip(request))
+            raise PermissionDenied("Cross-site request refused.")
+        super().initial(request, *args, **kwargs)
 
     @extend_schema(
         summary="Log in and obtain a JWT access token",
@@ -692,7 +717,12 @@ class CookieTokenObtainPairView(TokenObtainPairView):
                 response=AuthErrorDetailSerializer,
                 description=(
                     "Password sign-in is disabled for this account by policy "
-                    "(e.g. enforced SSO); use single sign-on instead."
+                    "(e.g. enforced SSO); use single sign-on instead. Also returned, "
+                    "before the credentials are read, when a browser reports that the "
+                    "request comes from another site: a cross-site `Sec-Fetch-Site`, or "
+                    "an `Origin` that is neither this server's nor listed in "
+                    "`CSRF_TRUSTED_ORIGINS`. Clients that send neither header are "
+                    "unaffected."
                 ),
             ),
         },

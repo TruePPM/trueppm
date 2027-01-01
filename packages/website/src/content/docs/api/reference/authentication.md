@@ -51,6 +51,26 @@ uniqueness constraint on the email column:
   in whichever order the two identifiers were tried. Answering to two identifiers
   does not buy an attacker two guess budgets.
 
+### Requests from another site
+
+:::note[Ships in 0.5]
+The check described in this section ships in 0.5 for sign-in.
+:::
+
+Sign-in applies the same request checks as session refresh and sign-out. The server
+answers `403` with `{"detail": "Cross-site request refused."}`, before it reads the
+credentials, when either of these is true:
+
+- `Sec-Fetch-Site` is `cross-site`.
+- `Sec-Fetch-Site` is not `same-origin`, and `Origin` is present but is neither the
+  server's own origin nor listed in
+  [`CSRF_TRUSTED_ORIGINS`](/administration/configuration/storage-and-networking/#when-the-settings-above-still-matter).
+  `Origin: null` counts as another site.
+
+Browsers set both headers themselves. A script, a server, or a mobile app that sends
+neither is unaffected and needs no change. A refused request does not count toward the
+login rate limits. It is logged on `trueppm.auth` as `auth.login_cross_site_rejected`.
+
 Returns **only** the access token in the body:
 
 ```json

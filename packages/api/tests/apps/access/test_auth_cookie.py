@@ -746,6 +746,82 @@ def test_untrusted_origin_is_rejected_even_with_sec_fetch_site_same_site(user) -
     assert resp.status_code == 403
 
 
+_CREDENTIALS = {"username": "cookie_user", "password": "correct-horse-battery"}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"HTTP_SEC_FETCH_SITE": "cross-site"},
+        {"HTTP_ORIGIN": "https://other.example"},
+        {"HTTP_ORIGIN": "null"},
+        {"HTTP_SEC_FETCH_SITE": "same-site", "HTTP_ORIGIN": "https://other.example"},
+        {"HTTP_SEC_FETCH_SITE": "cross-site", "HTTP_ORIGIN": "http://testserver"},
+    ],
+)
+@pytest.mark.parametrize("body_format", ["json", "multipart"])
+def test_login_applies_the_cross_site_check(user, headers, body_format) -> None:
+    client = APIClient()
+
+    resp = client.post(_LOGIN_URL, _CREDENTIALS, format=body_format, **headers)
+
+    assert resp.status_code == 403
+    assert resp.json() == {"detail": "Cross-site request refused."}
+    assert _COOKIE not in resp.cookies
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"HTTP_ORIGIN": "http://testserver"},
+        {"HTTP_ORIGIN": "https://trusted.example.com"},
+        {"HTTP_SEC_FETCH_SITE": "same-site", "HTTP_ORIGIN": "https://trusted.example.com"},
+        {"HTTP_SEC_FETCH_SITE": "none"},
+    ],
+)
+def test_login_accepts_own_trusted_and_headerless_clients(user, settings, headers) -> None:
+    settings.CSRF_TRUSTED_ORIGINS = ["https://trusted.example.com"]
+    resp = APIClient().post(_LOGIN_URL, _CREDENTIALS, format="json", **headers)
+    assert resp.status_code == 200
+    assert resp.cookies[_COOKIE].value
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("origin", ["http://testserver:8080", "https://testserver"])
+def test_browser_reported_same_origin_settles_a_host_the_proxy_changed(user, origin) -> None:
+    """A proxy that drops the port or ends TLS makes ``Host`` and ``Origin`` disagree.
+
+    The browser compared the real origins, so its answer is used. Without it, the same
+    request falls back to comparing the two headers.
+    """
+    client = APIClient()
+    headers = {"HTTP_ORIGIN": origin}
+    same_origin = {**headers, "HTTP_SEC_FETCH_SITE": "same-origin"}
+
+    assert client.post(_LOGIN_URL, _CREDENTIALS, format="json", **headers).status_code == 403
+    assert client.post(_LOGIN_URL, _CREDENTIALS, format="json", **same_origin).status_code == 200
+    assert client.post(_REFRESH_URL, {}, format="json", **same_origin).status_code == 200
+
+
+@pytest.mark.django_db
+def test_refused_login_is_not_counted_or_recorded_as_a_failure(user, caplog) -> None:
+    """It must not use up the login allowance or look like a wrong password."""
+    client = APIClient()
+    wrong = {**_CREDENTIALS, "password": "wrong"}
+    with caplog.at_level("WARNING", logger="trueppm.auth"):
+        for _ in range(25):
+            resp = client.post(_LOGIN_URL, wrong, format="json", HTTP_SEC_FETCH_SITE="cross-site")
+            assert resp.status_code == 403
+
+    messages = [record.getMessage() for record in caplog.records]
+    assert sum("auth.login_cross_site_rejected" in m for m in messages) == 25
+    assert not any("auth.login_failed" in m for m in messages)
+    assert client.post(_LOGIN_URL, _CREDENTIALS, format="json").status_code == 200
+
+
 def test_refresh_cookie_path_reaches_the_logout_endpoint() -> None:
     """The cookie must be scoped so a *browser* sends it to logout (RFC 6265 §5.1.4).
 

@@ -126,6 +126,10 @@ auth.login_failed username_hash=<sha256> client_ip=<ip>
 auth.login_succeeded user_id=<id> method=password|sso:<provider> client_ip=<ip> remember=<bool>
 ```
 
+From 0.5, a password sign-in refused because a browser reported that it came from another
+site will be logged as `auth.login_cross_site_rejected client_ip=<ip>`. It is not an
+`auth.login_failed`, because the credentials were not read.
+
 The success line is emitted at **INFO**, so it requires `DJANGO_LOG_LEVEL=INFO` — which is
 the default. It carries the user **id**, never the email or username; the failure line
 hashes the submitted identifier for the same reason.

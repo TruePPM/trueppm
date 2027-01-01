@@ -257,7 +257,28 @@ settings remain useful for narrower cases on a single-origin deploy:
 
 | Setting | Still needed when |
 |---------|-------------------|
-| `CSRF_TRUSTED_ORIGINS` | A proxy in front of TruePPM rewrites the `Origin` or `Referer` header, so Django's CSRF check sees an origin that is not the one it served. Add the origin the browser actually sends. Also needed when people [use a port other than 80 or 443](/administration/configuration/#a-port-other-than-80-or-443-needs-csrf_trusted_origins). |
+| `CSRF_TRUSTED_ORIGINS` | A proxy in front of TruePPM rewrites the `Origin` or `Referer` header, so Django's CSRF check sees an origin that is not the one it served. Add the origin the browser actually sends. From 0.5, password sign-in will use this list too, as session refresh and sign-out do: see [If sign-in answers 403](#if-sign-in-answers-403-cross-site-request-refused). |
 | `CSP_CONNECT_SRC` | The page must open connections to something other than TruePPM — an analytics endpoint, or an object store you serve attachment downloads from directly. Add that origin; do not remove `'self'`. |
 | `TRUEPPM_WS_ALLOWED_ORIGINS` | A proxy in front of TruePPM rewrites the `Host` or `Origin` the API sees, so the WebSocket handshake Origin check fails and sockets close with `1006` (0.5 and later). Add the origin the browser actually sends. |
-| `TRUEPPM_AUTH_REFRESH_COOKIE_SAMESITE` | You embed TruePPM in an iframe on another site, where `SameSite=Strict` suppresses the refresh cookie. `None` requires `Secure`, which is already enforced, **and** the `TRUEPPM_AUTH_REFRESH_COOKIE_SAMESITE_NONE_ACK` sentinel (0.4) or it is refused at boot. Note the default CSP sets `frame-ancestors 'none'`, so framing needs that changed too. **Relaxing this setting does not relax the refresh/logout endpoints' independent `Sec-Fetch-Site` / `Origin` check (0.4)** — a cross-site `Sec-Fetch-Site`, or an `Origin` matching neither same-origin nor `CSRF_TRUSTED_ORIGINS`, is still rejected regardless of `SameSite`. A request with neither header (the mobile app, a non-browser API client) is unaffected either way. |
+| `TRUEPPM_AUTH_REFRESH_COOKIE_SAMESITE` | You embed TruePPM in an iframe on another site, where `SameSite=Strict` suppresses the refresh cookie. `None` requires `Secure`, which is already enforced, **and** the `TRUEPPM_AUTH_REFRESH_COOKIE_SAMESITE_NONE_ACK` sentinel (0.4) or it is refused at boot. Note the default CSP sets `frame-ancestors 'none'`, so framing needs that changed too. **Relaxing this setting does not relax the independent `Sec-Fetch-Site` / `Origin` check on the refresh and logout endpoints (0.4) and on login (0.5)** — a cross-site `Sec-Fetch-Site`, or an `Origin` matching neither same-origin nor `CSRF_TRUSTED_ORIGINS`, is still rejected regardless of `SameSite`. A request with neither header (the mobile app, a non-browser API client) is unaffected either way. |
+
+### If sign-in answers 403 `Cross-site request refused`
+
+:::note[Ships in 0.5]
+This check ships in 0.5 for password sign-in.
+:::
+
+The server compares the page's origin with its own. Current browsers report the answer
+themselves (`Sec-Fetch-Site: same-origin`) over HTTPS and on `localhost`, so the shipped
+topologies need no setting: the Helm Ingress, the Compose stacks, a port-forward to
+`localhost`, and the development server.
+
+The server falls back to comparing the `Origin` and `Host` headers when a browser does not
+send that report. This happens on **plain HTTP to any address other than `localhost`**. The
+shipped nginx configuration forwards `Host` without its port, so the two differ when you
+open TruePPM on a port other than 80, for example `http://10.0.0.5:8080`. Use HTTPS, or
+set the exact origin from the address bar, port included:
+
+```bash
+CSRF_TRUSTED_ORIGINS=http://10.0.0.5:8080
+```
