@@ -484,6 +484,8 @@ def test_undo_recalculates_and_broadcasts_after_commit(
     from trueppm_api.apps.scheduling.models import ScheduleRequest
 
     op_id = _edit(admin, project, tasks, {"duration": 12})["bulk_edit_operation_id"]
+    # The engine runs once for three rows edited together, and once for their undo.
+    assert ScheduleRequest.objects.filter(project=project).count() == 1
     ScheduleRequest.objects.all().delete()
     sent: list[tuple[str, dict[str, Any]]] = []
     monkeypatch.setattr(
@@ -497,7 +499,7 @@ def test_undo_recalculates_and_broadcasts_after_commit(
         callback()
     bulk = [p for e, p in sent if e == "tasks_bulk_mutated"]
     assert len(bulk) == 1 and set(bulk[0]["task_ids"]) == {str(t.pk) for t in tasks}
-    assert ScheduleRequest.objects.filter(project=project).exists()
+    assert ScheduleRequest.objects.filter(project=project).count() == 1
 
 
 def test_undo_puts_back_a_declared_structure_role(
