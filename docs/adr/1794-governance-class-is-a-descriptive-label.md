@@ -11,7 +11,9 @@ It is stored, cascaded over a subtree (ADR-0790), imported, exported and returne
 API and the MCP server. Exactly one branch reads its value: the template gate count in
 `apps/projects/project_templates.py` (a gated milestone). No scheduling, rollup, forecast,
 board or workflow code branches on it. The third value, `hybrid`, behaves like `flow`
-everywhere and appears in no seeded task.
+everywhere and appears in no seed fixture. The built-in "Regulated release" template does set
+it, on its Preparation task (`bundled_templates.py` and `backfill_bundled_templates.py`), so a
+project created from that template holds the value. This ADR does not change the template.
 
 Three options were weighed: give it behavior, remove it from the UI, or remove the axis.
 Giving it behavior is a feature that needs its own design. Removing the field risks

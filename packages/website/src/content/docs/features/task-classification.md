@@ -101,7 +101,8 @@ Governance class is a label that records *which* governance model you mean to ap
 :::note[Ships in 0.5]
 **Hybrid** will no longer be offered when you create or edit a task. A task that already
 holds it will keep showing **Hybrid** until you choose another value, and the API,
-imports and exports will keep accepting it.
+imports and exports will keep accepting it. A built-in template can still set it: the
+Preparation task in **Regulated release** is **Hybrid**.
 :::
 
 ## Delivery mode — how the work executes and rolls up
