@@ -2982,6 +2982,25 @@ describe('GanttEngineImpl — baseline ghost bars (#3821)', () => {
   });
 });
 
+describe('GanttEngineImpl — link stubs on a summary row (#5134)', () => {
+  it('hands the slip label the room the stubs take', () => {
+    const { engine, flushFrame } = setup();
+    const slip = vi.mocked(drawBaselineSummarySlip);
+    engine.setBaselineDates(new Map([['s', { start: '2026-04-01', finish: '2026-04-20' }]]));
+    engine.setChartOptions({
+      taskNamePlacement: 'next',
+      showProgressPills: true,
+      showSprintBands: true,
+      showBaselineBars: true,
+    });
+    engine.setTasks([{ ...makeTask('s', '2026-04-01', '2026-04-30'), isSummary: true }]);
+    slip.mockClear();
+    engine.setLinkStubs({ linkIds: new Set(), leadByTask: new Map([['s', 180]]) });
+    flushFrame();
+    expect(slip.mock.lastCall?.[7]).toBe(180);
+  });
+});
+
 describe('GanttEngineImpl — touch tap (#481)', () => {
   function tapSetup() {
     const { engine } = setup();

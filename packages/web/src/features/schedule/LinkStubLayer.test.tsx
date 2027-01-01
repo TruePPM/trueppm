@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Task, TaskLink } from '@/types';
-import { buildScaleDataFromPxPerDay, dateToLeft, dateToRight, type GanttEngine } from './engine';
+import {
+  buildScaleDataFromPxPerDay,
+  dateToLeft,
+  dateToRight,
+  milestoneX,
+  type GanttEngine,
+} from './engine';
 import { LinkStubLayer } from './LinkStubLayer';
 import { planLinkStubs, STUB_LABELED_PX } from './linkStubs';
 
@@ -105,6 +111,31 @@ describe('planLinkStubs by link type', () => {
       else expect(g.left).toBeGreaterThanOrEqual(bar.right);
       expect(leadByTask.has(g.near.id)).toBe(edge === 'finish');
     }
+  });
+
+  it.each([
+    ['earlier, ghost right of the diamond', 'out', '2026-03-06', '1', '2'],
+    ['later, ghost left of the diamond', 'in', '2026-03-03', '2', '1'],
+  ] as const)('keeps stubs off the baseline diamond of a milestone moved %s', (...row) => {
+    const [, side, was, sourceId, targetId] = row;
+    const ms = task('1', '2026-03-05', '2026-03-05', { isMilestone: true });
+    // Far enough into the chart that neither side runs out of room.
+    const far = task('2', '2027-01-04', '2027-01-08');
+    const ghost = milestoneX(was, ms.milestoneAtDayEnd, scales);
+    const group = (baselineDates: Map<string, { start: string; finish: string }> | null) =>
+      planLinkStubs({
+        tasks: [ms, far],
+        links: [link('l', sourceId, targetId)],
+        scales,
+        viewportPx: 900,
+        drawn: all,
+        baselineDates,
+      }).groups.find((g) => g.side === side && g.near.id === '1')!;
+    const covers = (g: { left: number; width: number }) =>
+      g.left < ghost + 9 && g.left + g.width > ghost - 9;
+
+    expect(covers(group(null))).toBe(true);
+    expect(covers(group(new Map([['1', { start: was, finish: was }]])))).toBe(false);
   });
 
   it('measures the span between the edges the link meets', () => {

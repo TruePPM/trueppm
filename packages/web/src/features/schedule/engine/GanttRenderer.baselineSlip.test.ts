@@ -97,6 +97,19 @@ describe('drawBaselineSummarySlip (#5065)', () => {
     expect(ctx.fill).not.toHaveBeenCalled();
   });
 
+  it('starts the label past the link stubs at the end of the bar (#5134)', () => {
+    const labelX = (baseline: string, lead: number) => {
+      const ctx = fakeCtx();
+      const b = { start: '2026-04-06', finish: baseline };
+      drawBaselineSummarySlip(ctx, summary('2026-04-15'), b, 0, scales, 0, 5, lead);
+      return (ctx.fillText as ReturnType<typeof vi.fn>).mock.calls[0][1] as number;
+    };
+    const live = dateToRight('2026-04-15', scales);
+    expect(labelX('2026-04-10', 180)).toBe(live + 180 + 4);
+    // A baseline end beyond the stubs still places the label itself.
+    expect(labelX('2026-05-29', 20)).toBe(dateToRight('2026-05-29', scales) + 10);
+  });
+
   it('draws nothing for an on-plan summary', () => {
     const ctx = fakeCtx();
     drawBaselineSummarySlip(

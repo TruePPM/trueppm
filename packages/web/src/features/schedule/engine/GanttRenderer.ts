@@ -2715,6 +2715,8 @@ export function drawBaselineSummarySlip(
   scales: GanttScaleData,
   scrollLeft: number,
   days: number | null = baselineSlipDays(task, baseline),
+  /** Width already taken at the end of the bar by link stubs. */
+  lead = 0,
 ): void {
   if (days === null || !task.finish) return;
   const baseX = dateToRight(baseline.finish, scales) - scrollLeft;
@@ -2735,7 +2737,10 @@ export function drawBaselineSummarySlip(
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   const label = formatSlipLabel(days);
-  const x = Math.max(baseX, liveX) + MILESTONE_SIZE / 2 + 4;
+  const x = Math.max(
+    Math.max(baseX, liveX) + MILESTONE_SIZE / 2 + 4,
+    liveX + lead + SLIP_LABEL_GAP,
+  );
   strokeLabelHalo(ctx, label, x, y);
   ctx.fillStyle = _palette.textSecondary;
   ctx.fillText(label, x, y);

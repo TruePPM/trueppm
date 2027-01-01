@@ -1821,6 +1821,7 @@ export class GanttEngineImpl implements GanttEngine {
           this._scales,
           this._scrollLeft,
           mark.days,
+          this._linkStubs?.leadByTask.get(task.id) ?? 0,
         );
       }
     } else {

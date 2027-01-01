@@ -1,6 +1,6 @@
 import type { Task, TaskLink } from '@/types';
 import { dateToLeft, dateToRight, milestoneX, type GanttScaleData } from './engine';
-import { canAnchorLink } from './engine/GanttRenderer';
+import { canAnchorLink, type BaselineDates } from './engine/GanttRenderer';
 import { isStubSpan, MILESTONE_ANCHOR_PX, STUB_BUNDLE_MAX } from './engine/ganttLayers';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 
@@ -91,6 +91,7 @@ export function planLinkStubs({
   drawn,
   stubPx = STUB_PX,
   open = NONE_OPEN,
+  baselineDates = null,
 }: {
   tasks: readonly Task[];
   links: readonly TaskLink[];
@@ -101,6 +102,8 @@ export function planLinkStubs({
   stubPx?: number;
   /** Keys of the counts the reader has opened into their stubs. */
   open?: ReadonlySet<string>;
+  /** The drawn baseline's dates, or null with no baseline on the chart. */
+  baselineDates?: ReadonlyMap<string, BaselineDates> | null;
 }): StubPlan {
   const linkIds = new Set<string>();
   const leadByTask = new Map<string, number>();
@@ -182,6 +185,16 @@ export function planLinkStubs({
     }
     const room = roomOf();
     let left = edge === 'start' ? Math.max(0, x - room) : x + STUB_GAP_PX;
+    // A moved milestone's hollow baseline diamond sits beside it: go past it, not over it.
+    const baseline = near.isMilestone ? baselineDates?.get(near.id) : undefined;
+    if (baseline) {
+      const ghost = milestoneX(baseline.start, near.milestoneAtDayEnd, scales);
+      const from = ghost - MILESTONE_ANCHOR_PX;
+      const to = ghost + MILESTONE_ANCHOR_PX;
+      if (left < to && left + room - STUB_GAP_PX > from) {
+        left = edge === 'start' ? Math.max(0, from - room) : to + STUB_GAP_PX;
+      }
+    }
     for (const g of row) {
       g.left = left;
       left += g.width + STUB_GAP_PX;

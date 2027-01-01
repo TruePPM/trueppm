@@ -1,1 +1,0 @@
-- The project header's forecast now refreshes after a schedule recalculation, and a team forecast carries the same "forecast horizon" help as the other places that show that date.

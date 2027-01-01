@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import type { Task, TaskLink } from '@/types';
+import type { BaselineDates } from './engine/GanttRenderer';
 import type { GanttEngine, GanttScaleData } from './engine';
 import { planLinkStubs, STUB_COARSE_PX, STUB_PX, type LinkStub, type StubGroup } from './linkStubs';
 import { useIsCoarsePointer } from '@/hooks/useIsCoarsePointer';
@@ -13,16 +14,18 @@ export interface LinkStubHost {
   engine: GanttEngine | null;
   outline: OutlineSelection;
   showAll: boolean;
+  /** The drawn baseline's dates while its marks are on, so stubs stay off them. */
+  baselineDates?: ReadonlyMap<string, BaselineDates> | null;
   /** Scrolls to the task, at `date` if given, and moves focus to its row. */
   onGoTo: (task: Task, date?: string) => void;
 }
 
 /** The host's inputs, or null on shell v1, which has none of these. */
 export function useLinkStubHost(host: LinkStubHost & { shellV2: boolean }): LinkStubHost | null {
-  const { shellV2, engine, outline, showAll, onGoTo, linksVisible } = host;
+  const { shellV2, engine, outline, showAll, onGoTo, linksVisible, baselineDates } = host;
   return useMemo(
-    () => (shellV2 ? { engine, outline, showAll, onGoTo, linksVisible } : null),
-    [shellV2, engine, outline, showAll, onGoTo, linksVisible],
+    () => (shellV2 ? { engine, outline, showAll, onGoTo, linksVisible, baselineDates } : null),
+    [shellV2, engine, outline, showAll, onGoTo, linksVisible, baselineDates],
   );
 }
 
@@ -60,6 +63,7 @@ export function LinkStubLayer({
   outline,
   showAll,
   onGoTo,
+  baselineDates,
   tasks,
   links,
   scales,
@@ -80,8 +84,9 @@ export function LinkStubLayer({
         drawn: linkDrawnAt({ tasks, links, scales, selected, showAll }),
         stubPx,
         open,
+        baselineDates,
       }),
-    [tasks, links, scales, viewport.width, selected, showAll, stubPx, open],
+    [tasks, links, scales, viewport.width, selected, showAll, stubPx, open, baselineDates],
   );
   useEffect(() => {
     engine?.setLinkStubs(plan);
