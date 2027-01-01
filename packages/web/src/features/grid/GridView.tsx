@@ -264,7 +264,13 @@ export function GridView() {
   const [expandAllCounter, setExpandAllCounter] = useState(0);
   const [collapseAllCounter, setCollapseAllCounter] = useState(0);
 
-  // Bulk delete — Flat / Grouped only (Outline keeps single-row select via wbsStore).
+  // Outline deletes the focused row; its select is single-row, via wbsStore.
+  const handleDeleteRow = useCallback(
+    (task: Task) => deleteTasks([{ id: task.id, name: task.name }]),
+    [deleteTasks],
+  );
+
+  // Bulk delete — Flat / Grouped only.
   // It happens at once and is one change with one Undo; nothing asks first.
   const selectAllRef = useRef<HTMLInputElement>(null);
   // A filter leaves the selection alone, so count and delete only the rows it shows.
@@ -288,7 +294,8 @@ export function GridView() {
     deleteTasks(targets, { onRefused: (ids) => selectAll([...hidden, ...ids]) });
   }, [selectedInView, selectedIds, isDeleting, tasks, deleteTasks, selectAll]);
 
-  const deleteKeyArmed = canEdit && mode !== 'outline' && selectedInView.length > 0;
+  // The mode on screen, not the saved one: a count's drill-down shows a flat list.
+  const deleteKeyArmed = canEdit && effectiveMode !== 'outline' && selectedInView.length > 0;
   useEffect(() => {
     if (!deleteKeyArmed) return;
     const onKey = (e: KeyboardEvent) => {
@@ -440,6 +447,7 @@ export function GridView() {
           filteredEmptyState={filteredEmptyState}
           onOpenDetail={handleOpenDetail}
           canEdit={canEdit}
+          onDeleteRow={handleDeleteRow}
           expandAllCounter={expandAllCounter}
           collapseAllCounter={collapseAllCounter}
         />

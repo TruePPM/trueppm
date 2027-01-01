@@ -228,11 +228,11 @@ export function appShortcutGroups(): ShortcutGroup[] {
       ],
     },
     {
-      // Delete works on checked rows (flat and grouped modes); the arrows on the tree.
+      // Delete takes the checked rows, or the focused row on the tree; the arrows are the tree's.
       heading: 'Grid',
       shortcuts: [
         { keys: ['F2'], label: 'Rename the focused row' },
-        { keys: ['⌫', 'Del'], label: 'Delete selected rows' },
+        { keys: ['⌫', 'Del'], label: 'Delete selected rows, or the focused outline row' },
         { keys: [`${mod}Z`], label: 'Undo the last row delete' },
         { keys: ['↑', '↓'], label: 'Move between rows (outline)' },
         { keys: [alt, '←', '→'], label: 'Outdent or indent the selected row (outline)' },

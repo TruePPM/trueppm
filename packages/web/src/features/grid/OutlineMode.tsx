@@ -41,6 +41,8 @@ interface OutlineModeProps {
   expandAllCounter: number;
   /** Imperative trigger for "Collapse all". */
   collapseAllCounter: number;
+  /** Delete one row and everything under it. Absent when the viewer may not author. */
+  onDelete?: (task: Task) => void;
 }
 
 /**
@@ -67,7 +69,7 @@ function compareTasksByWbs(a: Task, b: Task): number {
  * descendant. Ancestors of matches stay visible to preserve tree integrity.
  */
 export function OutlineMode({
-  match, onClearFilters, expandAllCounter, collapseAllCounter, filteredEmptyState,
+  match, onClearFilters, expandAllCounter, collapseAllCounter, filteredEmptyState, onDelete,
 }: OutlineModeProps) {
   const projectId = useProjectId() ?? null;
   const { tasks, links, linksStatus, retryLinks, isSlim } = useScheduleTasks(undefined, { bootstrap: true });
@@ -335,6 +337,27 @@ export function OutlineMode({
     [setSelectedTaskId],
   );
 
+  const handleDeleteKey = useCallback(
+    (e: ReactKeyboardEvent<HTMLDivElement>, visible: ReturnType<typeof flattenVisible>) => {
+      // The row that holds focus, which Tab can reach before anything is selected.
+      const row = (e.target as HTMLElement).closest('[data-task-id]');
+      const idx = visible.findIndex((n) => n.task.id === row?.getAttribute('data-task-id'));
+      if (idx === -1) return;
+      e.preventDefault();
+      // A held key would go on to delete the rows focus lands on next.
+      if (e.repeat || refuseWhileSlim() || !onDelete) return;
+      const { task, depth } = visible[idx];
+      // Its subtree goes too, so focus moves past it, or back to the row above. Left on a
+      // row that is about to unmount, focus would fall to the page (rule 368).
+      const after = visible.findIndex((n, i) => i > idx && n.depth <= depth);
+      const next = visible[after === -1 ? idx - 1 : after]?.task.id ?? null;
+      setSelectedTaskId(next);
+      if (next) document.querySelector<HTMLElement>(`[data-task-id="${next}"]`)?.focus();
+      onDelete(task);
+    },
+    [onDelete, refuseWhileSlim, setSelectedTaskId],
+  );
+
   const handleTreeKeyDown = useCallback(
     (e: ReactKeyboardEvent<HTMLDivElement>) => {
       if (!tasks || renamingId) return;
@@ -358,10 +381,13 @@ export function OutlineMode({
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
         handleNavigate(e.key, visible, currentIdx);
+        return;
       }
+
+      if (e.key === 'Delete' || e.key === 'Backspace') handleDeleteKey(e, visible);
     },
     [tasks, visibleTasks, renamingId, expandedIds, selectedTaskId,
-      handleIndentOutdent, handleSiblingMove, handleNavigate, refuseWhileSlim],
+      handleIndentOutdent, handleSiblingMove, handleNavigate, handleDeleteKey, refuseWhileSlim],
   );
 
   if (visibleTasks.length === 0 && match !== null) {
@@ -412,6 +438,7 @@ export function OutlineMode({
         Use up and down arrows to move between tasks. Hold Alt with the arrow keys to
         reorganize the selected task: Alt plus Right indents it, Alt plus Left outdents it,
         Alt plus Up or Down moves it among its siblings.
+        {onDelete ? ' Delete removes the task and everything under it, and can be undone.' : ''}
       </p>
       {/* `DndContext` renders its own `role="status"` live region as a literal DOM
           child alongside whatever it wraps (dnd-kit's `Accessibility` component,
