@@ -171,6 +171,9 @@ only_mutate = [
     "*/cli.py",
     "*/engine/calendar_math.py",
     "*/engine/digraph.py",
+    # Report-only until CI has measured them (#5377); see scripts/mutation_shards.py.
+    "*/engine/forward.py",
+    "*/engine/backward.py",
 ]
 # The full deterministic behavioral suite runs against every mutant (mutmut's
 # stats pass maps tests to the mutants they cover, then runs only the covering

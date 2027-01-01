@@ -121,10 +121,11 @@ Mutation testing runs against the `trueppm-scheduler` package. It is scoped (via
 `[tool.mutmut]` in `packages/scheduler/pyproject.toml`) to the pure-logic
 modules — `models.py`, `derive.py`, `cli.py` — where a weak assertion is most
 dangerous, plus the first two `engine/` modules, `engine/calendar_math.py` and
-`engine/digraph.py`. The rest of the CPM/Monte-Carlo `engine/` package is the
-tracked next expansion (#2468); add a module by its package path
-(`*/engine/forward.py`), since a bare `*/forward.py` also matches
-`engine/montecarlo/forward.py`.
+`engine/digraph.py`. `engine/forward.py` and `engine/backward.py` will also be mutated
+in 0.5, report-only, with no floor until CI has measured them. The rest of the
+CPM/Monte-Carlo `engine/` package is the tracked next expansion (#2468); add a module by
+its package path (`*/engine/cpm.py`), since a bare `*/cpm.py` can also match a module of
+the same name in a sub-package.
 
 ```bash
 cd packages/scheduler
@@ -146,9 +147,11 @@ not part of the nightly. The cadence is weekly (Saturday 02:00 America/New_York,
 `0 2 * * 6`). The first sharded weekly run (2026-12-26, pipeline 3249080457) failed: the
 non-engine score was 94.6% against the 95.0% floor, and the engine score passed at 92.5%
 against 90.0% ([#5377](https://gitlab.com/trueppm/trueppm/-/issues/5377)).
-`scheduler:mutation:shard` splits it into five parallel jobs (one for
-`models.py`, `derive.py` and `cli.py`, four for the mutated `engine/` modules, dealt
-round-robin), and **`scheduler:mutation`** merges them and applies the floors.
+`scheduler:mutation:shard` splits it into twelve parallel jobs (two for
+`models.py`, `derive.py` and `cli.py`, four for `calendar_math.py` and `digraph.py`, six
+for the report-only forward and backward passes, dealt round-robin), and
+**`scheduler:mutation`** merges them and applies the floors. The report-only set is
+scored into `mutmut-passes-stats.json` and never changes the job's result.
 `scripts/mutation_shards.py` owns the shard count. A score below a floor goes red and
 stays red until the survivor is killed. `scheduler:mutation` also exits `2`, not
 measured, on a missing, duplicate or inconsistent shard, or on any in-scope mutant with
@@ -158,13 +161,13 @@ no verdict, so a partial run cannot pass on the mutants it did reach.
 instrument (`packages/scheduler/pyproject.toml`, `scripts/check_mutation_score.py`,
 `scripts/mutation_shards.py`, `scripts/mutmut_workers.py`), the mutated code
 (`models.py`, `derive.py`, `cli.py`), anything under `engine/`, or the engine kill tests
-gets the same jobs as **manual, non-blocking** jobs. Play all five shards, then
+gets the same jobs as **manual, non-blocking** jobs. Play all twelve shards, then
 `scheduler:mutation`. The weekly run is the gate, so a score drop can merge and surface
 up to a week later. The driver and score self-tests run on every MR in
 `lint:repo-static`.
 
 `MUTATION_MIN` is `0.95`, one point under the lowest score in the nightly record under
-the pinned mutmut 3.8.0 (96.1-97.2%, 2026-11-14 to 2026-11-25). Raise a floor from a new
+mutmut 3.8.0 (96.1-97.2%, 2026-11-14 to 2026-11-25). The pin is now 3.10.0. Raise a floor from a new
 multi-run record as the score improves; never lower it to quiet a red.
 
 A mutant that does not terminate is stopped at (its covering tests' time + 3 s) x 5
@@ -213,8 +216,9 @@ broke the run with no change on our side. Bump the pin in its own merge request:
 play the manual scheduler mutation jobs on that
 merge request, so you see the new score before it merges. Two consequences of
 mutmut's sandbox are worth knowing when you write a test: mutated methods gain
-sibling attributes such as `xǁTaskǁto_dict__mutmut_orig` on their class, so a test
-that walks `vars(cls)` must skip them, and the stats pass stops at the first failing
+sibling attributes such as `xǁTaskǁto_dict__mutmut_orig` on their class and
+`mutants_x...__mutmut` dicts on their module, so a test that walks `vars(cls)` must skip
+them with `mutmut.is_mutmut_generated_name()`, and the stats pass stops at the first failing
 test — one such failure means no mutant runs at all. A test that reads a mutated
 module's source text sees mutmut's copy, which carries every mutant as its own
 function (`engine/digraph.py` reads about 6,000 lines there), so a size or text

@@ -3870,32 +3870,32 @@ scheduler:mutation:shard:
   # MUTATION_TEST=true. A schedule on main picks up every main job (#5362), so the
   # nightly (`0 2 * * 1-5`) skips Saturday.
   #
-  # SHARDS. scripts/mutation_shards.py SCOPES owns the count: 1 beachhead job
-  # (models.py, derive.py, cli.py) + 4 engine jobs, and `parallel:` below must
+  # SHARDS. scripts/mutation_shards.py SCOPES owns the count: 2 beachhead jobs
+  # (models.py, derive.py, cli.py) + 4 engine + 6 `passes` jobs, and `parallel:` must
   # equal the sum (its self-test, in lint:repo-static, fails otherwise). Each job
   # repeats the serial stats pass. scheduler:mutation merges them and gates.
   #
-  # MEASURED, first sharded run (2026-12-26, pipeline 3249080457): beachhead job
-  # 87 min, engine shards 22-74 min, so both limits below hold (#5377).
+  # MEASURED, first sharded run (2026-12-26, pipeline 3249080457): the one beachhead
+  # job 87 min, engine shards 22, 61, 71 and 74 min, all within both limits below. The
+  # beachhead has since grown 12%, so it is now two jobs (#5377).
   # Its verdict FAILED, though: beachhead 94.6% against the 95.0 floor (engine passed,
   # 92.5%; job 19321719288). Until a weekly run is green, a scheduler-v* tag gets no
   # conformance report: the fetch skips a failed job, and no earlier run has
   # mutmut-engine-stats.json. Tracked in #5377.
-  # engine/forward.py and backward.py stay out of scope: they add 1,467 mutants
-  # (765 engine mutants today, 2,232 with them, mutmut 3.8.0), which at that run's
-  # pace does not fit 4 shards, and no run has measured their score against the floor.
+  # PASSES (#5377): engine/forward.py and backward.py, about 1,460 mutants (mutmut
+  # 3.8.0), are report-only until a CI run has measured them: scheduler:mutation
+  # prints their score and writes mutmut-passes-*, and neither a score nor a missing
+  # shard there changes its verdict. Their shard time is an estimate.
   #
-  # TIMEOUT ARITHMETIC (estimates from 6 unsharded runs on 6 workers). Engine, per shard: setup 9-12 min, a quarter of the
-  # 74-169 min mutant phase (19-43 min), and a worst stall of about 28 min (the
-  # 82 min seen at timeout_multiplier 15, scaled to 5; see pyproject.toml):
-  # about 83 min at worst. Beachhead: about 12 + 58 = 70 min, up to 80 with a
-  # slow setup. MUTMUT_RUN_BUDGET (100 min, around all of `mutmut run`) is the
-  # graceful stop, and `timeout: 2h` leaves 20 min for the image, generation and
-  # results. A shard that hits the budget leaves mutants unchecked and the report
-  # job fails; add an engine shard rather than raise the budget.
+  # TIMEOUT ARITHMETIC. Worst engine shard so far 74 min; a worst stall of about 28
+  # min (the 82 min seen at timeout_multiplier 15, scaled to 5; see pyproject.toml)
+  # is on top of a normal one. MUTMUT_RUN_BUDGET (100 min, around all of `mutmut
+  # run`) is the graceful stop, and `timeout: 2h` leaves 20 min for the image,
+  # generation and results. A gated shard that hits the budget leaves mutants
+  # unchecked and the report job fails; add a shard rather than raise the budget.
   extends: .scheduler
   stage: test
-  parallel: 5
+  parallel: 12
   timeout: 2h
   needs:
     - job: ci:build-scheduler-image
@@ -4004,6 +4004,8 @@ scheduler:mutation:
       - packages/scheduler/mutants/mutmut-cicd-stats.json
       - packages/scheduler/mutants/mutmut-engine-stats.json
       - packages/scheduler/mutants/mutmut-results.txt
+      - packages/scheduler/mutants/mutmut-passes-stats.json
+      - packages/scheduler/mutants/mutmut-passes-results.txt
     expire_in: 30 days
     when: always
 

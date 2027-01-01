@@ -20,10 +20,14 @@ of the shard counts (``--self-test`` checks it).
     or inconsistent shard, or on any in-scope mutant with no verdict. A partial
     run can therefore never pass the floor on the mutants it did reach.
 
+    A scope with ``gated=False`` has no measured floor yet. It is reported in its
+    own files and never changes the exit code, so it can neither dilute a gated
+    score nor fail the verdict.
+
 Exit codes follow check_mutation_score.py: 0 ok, 1 below a floor or over a cap,
 2 not measured.
 
-mutmut 3.8.0 has no per-mutant hook, and mutant names exist only once mutants
+mutmut 3.10.0 has no per-mutant hook, and mutant names exist only once mutants
 are generated, so :func:`generate_names` calls the generation steps of
 ``mutmut run`` in-process. ``mutmut run`` then finds the files unmodified and
 does not generate them again. Those are mutmut internals: the exact pin in
@@ -44,6 +48,7 @@ import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 
 
 @dataclass(frozen=True)
@@ -53,7 +58,15 @@ class Scope:
     name: str
     patterns: tuple[str, ...]  # fnmatch globs over mutant names
     shards: int
+    excludes: tuple[str, ...] = ()
+    gated: bool = True  # False: reported, but no floor and never fails the verdict
 
+
+# The CPM passes, measured for the first time in CI (#5377).
+_PASSES = (
+    "trueppm_scheduler.engine.forward.*",
+    "trueppm_scheduler.engine.backward.*",
+)
 
 SCOPES: tuple[Scope, ...] = (
     Scope(
@@ -63,11 +76,17 @@ SCOPES: tuple[Scope, ...] = (
             "trueppm_scheduler.derive.*",
             "trueppm_scheduler.cli.*",
         ),
-        1,
+        # Two: one job took 87 min at 3,827 mutants, and the scope has since grown
+        # to 4,278, which leaves too little of the 100 min budget.
+        2,
     ),
     # Four: 722 mutants took 74-169 min of mutant phase unsharded (6 runs, 6
     # workers), so about 19-43 min per shard. The arithmetic is beside the job.
-    Scope("engine", ("trueppm_scheduler.engine.*",), 4),
+    # A new engine module lands here, so it is never silently unrun.
+    Scope("engine", ("trueppm_scheduler.engine.*",), 4, excludes=_PASSES),
+    # Six: 1,460 mutants (mutmut 3.8.0) at the engine's slowest observed pace is
+    # about 57 min per shard. An estimate until the first weekly run.
+    Scope("passes", _PASSES, 6, gated=False),
 )
 
 SHARD_JOB = "scheduler:mutation:shard"
@@ -114,7 +133,12 @@ def slot(index: int, total: int) -> tuple[Scope, int]:
 
 def scope_names(scope: Scope, names: Sequence[str]) -> list[str]:
     """Return the sorted names that belong to ``scope``."""
-    return sorted(n for n in names if any(fnmatch.fnmatchcase(n, p) for p in scope.patterns))
+    return sorted(
+        n
+        for n in names
+        if any(fnmatch.fnmatchcase(n, p) for p in scope.patterns)
+        and not any(fnmatch.fnmatchcase(n, p) for p in scope.excludes)
+    )
 
 
 def deal(names: Sequence[str], shard: int, shards: int) -> list[str]:
@@ -208,8 +232,15 @@ def run_shard(index: int, total: int, workers: int, budget: int) -> int:
     return 0 if checked else 2
 
 
-def merge_shards(paths: Sequence[Path]) -> tuple[dict[str, dict[str, str]], list[str]]:
+def merge_shards(
+    paths: Sequence[Path], notes: list[str] | None = None
+) -> tuple[dict[str, dict[str, str]], list[str]]:
     """Merge shard files into ``{scope: {name: status}}``, plus every reason not to trust them.
+
+    Args:
+        paths: The shard files.
+        notes: Receives the same kinds of reason for a scope that is not gated;
+            they are dropped when it is None.
 
     Returns:
         The merged verdicts and a list of problems. A non-empty list means "not
@@ -217,6 +248,7 @@ def merge_shards(paths: Sequence[Path]) -> tuple[dict[str, dict[str, str]], list
         mutant with no verdict.
     """
     problems: list[str] = []
+    notes = [] if notes is None else notes
     seen: dict[tuple[str, int], Path] = {}
     universes: dict[str, list[str]] = {}
     merged: dict[str, dict[str, str]] = {s.name: {} for s in SCOPES}
@@ -232,27 +264,29 @@ def merge_shards(paths: Sequence[Path]) -> tuple[dict[str, dict[str, str]], list
             problems.append(f"{path.name}: unreadable shard file ({type(exc).__name__}: {exc})")
             continue
         label = f"{scope.name} shard {shard + 1}/{shards}"
+        sink = problems if scope.gated else notes
         if shards != scope.shards or not 0 <= shard < scope.shards:
-            problems.append(f"{path.name}: {label}, but SCOPES says {scope.shards} shards")
+            sink.append(f"{path.name}: {label}, but SCOPES says {scope.shards} shards")
             continue
         if (scope.name, shard) in seen:
-            problems.append(f"{path.name}: duplicate of {label} ({seen[(scope.name, shard)].name})")
+            sink.append(f"{path.name}: duplicate of {label} ({seen[(scope.name, shard)].name})")
             continue
         seen[(scope.name, shard)] = path
         if universes.setdefault(scope.name, universe) != universe:
-            problems.append(f"{path.name}: {label} saw a different {scope.name} mutant set")
+            sink.append(f"{path.name}: {label} saw a different {scope.name} mutant set")
             continue
         if sorted(results) != deal(universe, shard, shards):
-            problems.append(f"{path.name}: {label} did not run its own slice")
+            sink.append(f"{path.name}: {label} did not run its own slice")
             continue
         merged[scope.name].update(results)
     for scope in SCOPES:
+        sink = problems if scope.gated else notes
         for shard in range(scope.shards):
             if (scope.name, shard) not in seen:
-                problems.append(f"missing {scope.name} shard {shard + 1}/{scope.shards}")
+                sink.append(f"missing {scope.name} shard {shard + 1}/{scope.shards}")
         unchecked = sorted(n for n, s in merged[scope.name].items() if s not in CHECKED)
         if unchecked:
-            problems.append(
+            sink.append(
                 f"{len(unchecked)} {scope.name} mutants have no verdict, "
                 f"e.g. {', '.join(unchecked[:5])}"
             )
@@ -267,9 +301,50 @@ def _stats(verdicts: dict[str, str]) -> dict[str, int]:
     return counts
 
 
+def _result_lines(verdicts: dict[str, str]) -> str:
+    return "".join(f"    {n}: {s}\n" for n, s in sorted(verdicts.items()))
+
+
+def _load_check() -> ModuleType:
+    """Import check_mutation_score.py from beside this file."""
+    spec = importlib.util.spec_from_file_location(
+        "check_mutation_score", Path(__file__).with_name("check_mutation_score.py")
+    )
+    assert spec is not None and spec.loader is not None
+    check = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(check)
+    return check
+
+
+def report_ungated(
+    shard_dir: Path, scope: Scope, verdicts: dict[str, str], notes: Sequence[str]
+) -> None:
+    """Print a report-only scope's score and write its files.
+
+    ``mutmut-<scope>-results.txt`` is written for whatever was reached, for triage.
+    ``mutmut-<scope>-stats.json`` is written only for a complete run, so a partial
+    score is never read as the measurement a floor is set from.
+    """
+    (shard_dir / f"mutmut-{scope.name}-results.txt").write_text(_result_lines(verdicts), "utf-8")
+    mine = [n for n in notes if f"{scope.name} " in n]
+    if mine:
+        for note in mine:
+            print(f"{scope.name} (report only) NOT MEASURED: {note}", file=sys.stderr)
+        return
+    stats = _stats(verdicts)
+    (shard_dir / f"mutmut-{scope.name}-stats.json").write_text(json.dumps(stats), "utf-8")
+    score = _load_check().compute_score(stats)
+    shown = "n/a" if score is None else f"{score:.1%}"
+    print(f"{scope.name} (report only, no floor): {shown} of {len(verdicts)} mutants")
+
+
 def report(shard_dir: Path, score_args: Sequence[str]) -> int:
     """Merge the shards in ``shard_dir``, write the merged artifacts and gate them."""
-    merged, problems = merge_shards(sorted(shard_dir.glob("shard-*.json")))
+    notes: list[str] = []
+    merged, problems = merge_shards(sorted(shard_dir.glob("shard-*.json")), notes)
+    for scope in SCOPES:
+        if not scope.gated:
+            report_ungated(shard_dir, scope, merged[scope.name], notes)
     if problems:
         for problem in problems:
             print(f"NOT MEASURED: {problem}", file=sys.stderr)
@@ -277,10 +352,9 @@ def report(shard_dir: Path, score_args: Sequence[str]) -> int:
         # publish a score from a partial run.
         return 2
     results = shard_dir / "mutmut-results.txt"
-    results.write_text(
-        "".join(f"    {n}: {s}\n" for v in merged.values() for n, s in sorted(v.items())),
-        "utf-8",
-    )
+    # Gated scopes only: check_mutation_score.py counts every engine line here
+    # against the engine floor.
+    results.write_text("".join(_result_lines(merged[s.name]) for s in SCOPES if s.gated), "utf-8")
     # Beachhead counts only: what this artifact has always meant to its readers
     # (scripts/gen-scheduler-conformance-report.py).
     stats = shard_dir / "mutmut-cicd-stats.json"
@@ -289,12 +363,7 @@ def report(shard_dir: Path, score_args: Sequence[str]) -> int:
     (shard_dir / "mutmut-engine-stats.json").write_text(
         json.dumps(_stats(merged["engine"])), "utf-8"
     )
-    spec = importlib.util.spec_from_file_location(
-        "check_mutation_score", Path(__file__).with_name("check_mutation_score.py")
-    )
-    assert spec is not None and spec.loader is not None
-    check = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(check)
+    check = _load_check()
     args = [str(stats), "--results", str(results), "--require-engine-measured", *score_args]
     return int(check.main(args))
 
@@ -336,11 +405,15 @@ def _self_test(ci_file: Path | None) -> int:
                 "results": dict.fromkeys(deal(names, shard, scope.shards), "killed"),
             }
         )
+    gated_names = {s.name for s in SCOPES if s.gated}
+    ungated = [d for d in good if d["scope"] not in gated_names]
+    good = [d for d in good if d["scope"] in gated_names]
     last = good[-1]
     assert isinstance(last["results"], dict)
     unchecked = {**last, "results": dict.fromkeys(last["results"], "not checked")}
     cases = {
-        "a complete set": (good, False),
+        "a complete set": (good + ungated, False),
+        "a missing report-only scope": (good, False),
         "a missing shard": (good[:-1], True),
         "a duplicate shard": ([*good, good[-1]], True),
         "an unchecked mutant": ([*good[:-1], unchecked], True),

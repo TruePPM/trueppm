@@ -52,10 +52,22 @@ equivalent.
 | `_runs_within_scan_budget` (14) | `ends[r] - starts[r]` to `+` | The short-run shortcut is never taken, so the exact gap check decides, with the same answer. |
 | `_runs_within_scan_budget` (15) | `< _LONG_RUN_DAYS` to `<=` | A run of exactly that length cannot leave a gap past the budget at the current `MAX_CALENDAR_SCAN_DAYS` (36600). Recheck if the constant changes. |
 
-## Not in the mutated set
+## The forward and backward passes
 
-`engine/forward.py` and `engine/backward.py` are not in `only_mutate`. With them added,
-mutmut 3.8.0 generates 586 and 874 more mutants (2026-12-26), against 751 engine
-mutants today, so the four engine shards would need to grow before they could run
-inside their time budget. No score has been measured for them. Milestones, validation,
-CPM and Monte Carlo are not in the set either.
+`engine/forward.py` and `engine/backward.py` are in `only_mutate` as the `passes` scope
+of `scripts/mutation_shards.py`, split across six shards. The scope is report-only: its
+mutants are in neither gated score, and a missing or unfinished `passes` shard does not
+change the verdict of `scheduler:mutation`.
+
+No score has been measured for them. To set a floor, CI must provide from a weekly run:
+
+1. `mutmut-passes-stats.json`, which is written only when all six shards finished, from
+   two runs that agree. The floor is that score minus jitter, as for the engine floor.
+2. The duration of each `passes` shard, to check the shard count and the 2h limit. Six
+   is an estimate from the engine shards' pace (1,460 mutants, mutmut 3.8.0).
+3. The timeout count, for a cap.
+
+Then gate the scope (`gated=True`, a floor in `check_mutation_score.py`) and update
+`report_only_engine_files()` in `scripts/gen-scheduler-conformance-report.py`.
+
+Milestones, validation, CPM assembly and Monte Carlo are not in the mutated set.
