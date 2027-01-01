@@ -1324,25 +1324,71 @@ TruePPM ships tested backup and restore scripts (`scripts/backup.sh` / `scripts/
 
 ## Database migrations & rollback
 
-Schema migrations run automatically on container start (`manage.py migrate`). The
-migration graph is linear and every schema change is reversible **except two
-intentional one-way data migrations** — reverting past them is a no-op, not a
-restore:
+Schema migrations run automatically on container start (`manage.py migrate`).
+Every migration has a reverse, but a reverse is not a restore. It undoes the schema
+change and drops what the upgrade added. The migrations below also changed values that
+existed before the upgrade, and reversing them leaves the changed values in place.
 
-- `notifications.0004_clean_unknown_matrix_keys` — strips invalid keys from
-  notification-preference matrices. The dropped keys carried no meaning, so there
-  is nothing to restore on reverse.
-- `projects.0019_backfill_wbs_paths` — backfills WBS `ltree` paths. The
-  pre-backfill state was empty paths; reverse accepts that data loss.
+To get those values back, restore the PostgreSQL backup taken before the upgrade rather
+than relying on `migrate <app> <prior>`. `helm rollback` and starting an older image
+reverse no migration at all: read
+[Migration reversibility](/getting-started/upgrade/#migration-reversibility--read-this-first)
+first.
 
-- `projects.0148_task_unique_task_wbs_path_per_project_live` — repairs duplicate
-  WBS paths before adding the constraint that forbids them (see below). Reverse
-  drops the constraint, which makes the old state legal again, but does not put
-  the repaired rows back.
+**0.5 migrations** (planned for 0.5; a rollback from 0.5 to 0.4 will cross these):
 
-To roll back across any of these, restore the PostgreSQL backup taken before
-the upgrade rather than relying on `migrate <app> <prior>`. All other migrations
-reverse cleanly.
+| Migration | What reversing will not restore |
+|---|---|
+| `projects.0175` | Finish-to-Finish and Start-to-Finish links into summary tasks that it retired. They stay deleted. The migration log names each one. |
+| `projects.0182` | The visibility of every project and program. All of them stay Private, including any an Admin had set to Workspace. 0.4 does not enforce the setting. |
+| `projects.0191` | The stored status of a phase, which now follows its subtasks. A phase that became Backlog also loses its calculated dates and float. |
+| `projects.0216` | The single-duration version of an unedited starter template. It keeps its three-point estimates, or the newer version that carries them. |
+| `resources.0021` | The unlinked state of a resource that was linked to the one account with the same email. It stays linked. |
+| `webhooks.0018` | The active state and blank secret of a webhook that had no signing secret. It stays inactive with a placeholder secret. |
+| `sync.0008` | The project and program sync counters, and the plan version of forecasts that were current. Each stays one higher, which 0.4 reads correctly. |
+| `projects.0169` | A blank estimate status. It stays empty (`NULL`), which means the same. |
+| `projects.0197` | A label position below 0. It stays 0. |
+| `access.0020`, `projects.0159`, `workspace.0028` | A role number outside the valid range, in memberships, project defaults and group access. It stays at the nearest role the field allows. The API never writes such a number. |
+
+**0.4 migrations** (a rollback from 0.4 to 0.3 crosses these):
+
+| Migration | What reversing does not restore |
+|---|---|
+| `projects.0148` | Duplicate WBS paths it repaired ([see below](#upgrading-to-04-duplicate-wbs-paths-are-repaired-automatically)). The reverse drops the constraint but does not move the rows back. |
+| `projects.0149` | The Board Workshop Mode tables and their rows. |
+| `projects.0154` | Project and program codes that were blank or duplicated. They keep the derived or suffixed code. |
+| `projects.0150` | Calculated dates and float on tasks the scheduler does not schedule. |
+| `projects.0121` | Three-point estimates that were out of order. They stay cleared. |
+| `projects.0137` | The redundant `mcp:read` scope on tokens that also hold `legacy:full`. |
+| `projects.0123`, `profiles.0008` | The values of the dropped `agile_features` and `schedule_in_deliver` columns. Both come back at their default. |
+| `sso.0002` | The OIDC provider settings and account links in the old tables, which come back empty. |
+| `sync.0004` | The project sync counters. They stay raised, so offline clients on 0.3 miss changes. |
+| `webhooks.0009` | A signing secret, if the encryption key has changed since. It comes back blank. |
+
+**0.3 and earlier:** `notifications.0004` (invalid notification matrix keys),
+`projects.0019` (blank WBS paths), `projects.0020` (On hold tasks, which come back as Not
+started), `projects.0029` and `projects.0030` (percent complete of Complete and Review
+tasks), `projects.0075` (hex risk IDs) and `workspace.0002` (the fiscal year text as
+typed).
+
+No other migration changes a value that existed before it ran without putting it back. A
+few leave rows they added, such as a default team or a user profile.
+
+### Reversals the database will refuse
+
+Reversing a migration that loosened a rule puts the old rule back. PostgreSQL will refuse
+that while a row breaks it, and `migrate` will stop there. From 0.5, these will be refused:
+
+| Migration | Refused when |
+|---|---|
+| `integrations.0019` | A user has both a task-link and an external-source credential for one provider. |
+| `projects.0162` | A deleted label and another label in the same project have the same name. |
+| `projects.0188` | A deleted link and another link have the same predecessor, successor and type. |
+| `timetracking.0008` | A time entry has no task. |
+
+In 0.4, `projects.0108` is refused once a personal API token exists, and
+`notifications.0011` once a notification with no project exists. Restore the backup
+instead of deleting rows to get past one.
 
 ### Upgrading to 0.4: duplicate WBS paths are repaired automatically
 

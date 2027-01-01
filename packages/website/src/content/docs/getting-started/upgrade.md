@@ -605,7 +605,7 @@ direct database write) can be affected, and every delivery from it already fails
 The migration will give each such webhook a random secret that is never shown and
 deactivate it, with the reason on the webhook. Set a new secret, then re-enable it.
 
-### Project and program visibility defaults to Private (`projects.0181`)
+### Project and program visibility defaults to Private (`projects.0182`)
 
 From 0.5, the Visibility setting on projects and programs is enforced, and its default
 changes from **Workspace** to **Private**. The upgrade migration sets **every** existing
@@ -1791,6 +1791,9 @@ runs, but the reverse step is a no-op or cannot rebuild what the forward step
 removed. They are deliberate (restoring the old state would recreate a bug or needs
 data that no longer exists), so the only way back across them is the pre-upgrade
 backup described above.
+
+The rows below are examples. [Database migrations & rollback](/administration/deployment/#database-migrations--rollback)
+has the full list, by release, and the reversals the database refuses.
 
 | Migration | What the forward step does | What reversing does not restore |
 |---|---|---|

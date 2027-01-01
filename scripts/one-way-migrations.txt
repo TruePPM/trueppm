@@ -1,0 +1,59 @@
+# Migrations whose reverse restores nothing, read and classified (#5671).
+# Checked by scripts/check-one-way-migrations.py (make one-way-migrations-check).
+#
+#   <app>.<NNNN_name>  harmless  <why no value that existed before it ran is changed>
+#   <app>.<NNNN_name>  listed    <what reversing does not restore>
+#
+# A "listed" migration must be named in the rollback section of
+# packages/website/src/content/docs/administration/deployment.md.
+# Read the migration and the function it calls: the name does not tell you.
+
+access.0020_role_in_band_checks  listed  Out-of-band membership roles stay clamped to Viewer or Owner.
+access.0022_tombstone_deleted_at  harmless  Fills only the deleted_at column it adds.
+integrations.0017_tombstone_deleted_at  harmless  Fills only the deleted_at column it adds.
+integrations.0018_sync_project  harmless  Fills only the sync_project column it adds.
+integrations.0019_integrationcredential_kind  harmless  Fills only the kind column it adds. Its reverse can be refused (see the rollback section).
+notifications.0004_clean_unknown_matrix_keys  listed  Unknown matrix keys and non-boolean cells stay removed.
+profiles.0008_remove_userprofile_schedule_in_deliver  listed  The dropped column comes back at its default.
+profiles.0012_project_view_state  harmless  Fills only the table it creates; hidden_views is left alone.
+profiles.0017_raise_shell_change_notice  harmless  Sets only the column 0016 adds. Creates missing profile rows of defaults, which mean the same as no row.
+projects.0019_backfill_wbs_paths  listed  Backfilled WBS paths stay; the earlier blanks are not restored.
+projects.0020_task_status_5col  listed  The reverse is not empty, but On hold tasks come back as Not started.
+projects.0029_complete_implies_full_progress  listed  The earlier percent complete of Complete tasks.
+projects.0030_review_implies_full_progress  listed  The earlier percent complete of Review tasks.
+projects.0075_risk_decimal_short_id  listed  The hex risk ids.
+projects.0082_project_last_sync_version  harmless  Fills only the last_sync_version column it adds.
+projects.0099_apitoken_scopes  harmless  Fills only the scopes column it adds.
+projects.0100_task_dep_serverver_idx_concurrent  harmless  Builds indexes; the migrations that first created them own the drop.
+projects.0121_task_three_point_estimate_ordered  listed  Mis-ordered three-point estimates stay cleared.
+projects.0123_remove_historicalproject_agile_features_and_more  listed  The dropped column comes back at its default.
+projects.0137_collapse_dual_scope_api_tokens  listed  The redundant mcp:read scope stays stripped.
+projects.0148_task_unique_task_wbs_path_per_project_live  listed  Repaired duplicate WBS paths stay moved.
+projects.0149_drop_workshops_tables  listed  The workshop tables and their rows.
+projects.0150_clear_uncommitted_cpm_output  listed  Cleared dates and float on unscheduled tasks.
+projects.0154_object_keys  listed  Derived and suffixed project and program codes stay.
+projects.0159_role_in_band_checks  listed  Out-of-band default member roles stay clamped to Viewer or Admin.
+projects.0169_repair_blank_estimate_status  listed  Blank estimate statuses stay NULL.
+projects.0175_retire_ff_sf_links_into_summaries  listed  Retired links stay deleted.
+projects.0180_tombstone_deleted_at  harmless  Fills only the deleted_at columns it adds.
+projects.0182_visibility_default_private  listed  The earlier visibility value of every project and program.
+projects.0191_rollup_existing_phase_status  listed  The earlier stored phase status, and the dates of a phase that became Backlog.
+projects.0197_label_clamp_negative_position  listed  Negative label positions stay 0.
+projects.0198_sync_project  harmless  Fills only the sync_project columns it adds.
+projects.0209_methodology_stamp  harmless  Fills only the columns it adds.
+projects.0216_bundled_template_estimates  listed  Refreshed starter templates keep their new document or version.
+projects.0223_dependency_previously_accepted  harmless  Fills only the previously_accepted column it adds.
+resources.0021_link_resources_to_users_by_email  listed  Resources stay linked to the account that shares their email.
+sso.0002_remove_oidcprovider_workspace_ssoproviderpolicy_and_more  listed  The OIDC provider settings and account links of the dropped tables.
+sync.0004_seed_sync_seq  listed  The reverse is not empty, but the project sync counters stay raised.
+sync.0006_boardevent_per_project_seq  harmless  Fills only the table it creates.
+sync.0008_backfill_tombstone_floor  listed  Sync counters and forecast plan versions stay one higher.
+teams.0002_default_teams  harmless  Adds missing default-team rows and changes none that exist.
+teams.0004_backfill_default_teams_on_upgrade  harmless  Adds missing default-team rows and changes none that exist.
+timetracking.0006_timesheet_review  harmless  Fills only the entries_digest column it adds.
+timetracking.0007_sync_project  harmless  Fills only the sync_project column it adds.
+webhooks.0009_encrypt_webhook_secret_and_failure_counters  listed  The reverse decrypts secrets, and leaves one blank if the encryption key has changed.
+webhooks.0018_webhook_secret_present  listed  Webhooks it deactivated stay inactive with a placeholder secret.
+workspace.0002_remove_workspace_fiscal_year_start_and_more  listed  The typed fiscal year text; the reverse writes it from the parsed month and day.
+workspace.0028_role_in_band_checks  listed  Out-of-band group roles stay clamped to Viewer or Admin.
+workspace.0034_onboarding_state  harmless  Fills only the columns it adds. May create the singleton workspace row of defaults.
