@@ -11,7 +11,11 @@
  *   cache (already domain-shaped `Task[]`), rolling back on error and
  *   reconciling with the server (and the WS `task_updated` refetch) on settle.
  */
-import { beginOptimisticWrite, type OptimisticWrite } from '@/lib/optimisticWrites';
+import {
+  beginOptimisticWrite,
+  refetchAfterRefusal,
+  type OptimisticWrite,
+} from '@/lib/optimisticWrites';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { fetchAllPages } from '@/api/pagination';
@@ -240,7 +244,12 @@ export function useAttachLabel(projectId: string | undefined) {
       ctx?.write.commit();
       return qc.invalidateQueries({ queryKey: tasksKey(projectId) });
     },
-    onError: (_err, _vars, ctx) => ctx?.write.rollback(),
+    onError: (_err, _vars, ctx) => {
+      // Asked before the rollback, so that the two share one refetch; the rollback alone
+      // asks for none when the entry was not loaded.
+      refetchAfterRefusal(qc, tasksKey(projectId));
+      ctx?.write.rollback();
+    },
   });
 }
 
@@ -259,6 +268,11 @@ export function useDetachLabel(projectId: string | undefined) {
       ctx?.write.commit();
       return qc.invalidateQueries({ queryKey: tasksKey(projectId) });
     },
-    onError: (_err, _vars, ctx) => ctx?.write.rollback(),
+    onError: (_err, _vars, ctx) => {
+      // Asked before the rollback, so that the two share one refetch; the rollback alone
+      // asks for none when the entry was not loaded.
+      refetchAfterRefusal(qc, tasksKey(projectId));
+      ctx?.write.rollback();
+    },
   });
 }

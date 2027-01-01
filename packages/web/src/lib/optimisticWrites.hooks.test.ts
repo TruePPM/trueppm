@@ -244,3 +244,24 @@ describe('a refusal after an accepted write and a newer server value', () => {
     expect(reads).toHaveLength(1);
   });
 });
+
+describe('a refusal when the entry was not loaded', () => {
+  const reconciling = [
+    'useAttachLabel',
+    'useDetachLabel',
+    'useMyWorkStatusUpdate',
+    'useReorderBacklog',
+    'useReparentStory',
+  ];
+  it.each(CASES.filter((c) => reconciling.includes(c.name)))('$name: refetches', async (c) => {
+    const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client: qc }, children);
+    const invalidate = vi.spyOn(qc, 'invalidateQueries');
+    const { result } = renderHook(c.useWrites, { wrapper });
+    act(() => result.current[1]());
+    await waitFor(() => expect(requests).toHaveLength(1));
+    act(() => requests[0].reject());
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: c.key }));
+  });
+});

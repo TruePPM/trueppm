@@ -15,8 +15,10 @@ A field shows the newest write still in flight, otherwise the last confirmed val
 value the server put in the cache meanwhile is left alone. If any write on the entry was
 refused, the helper refetches it once the last one has settled, whether that last one was
 accepted or refused: an accepted write can have been built on the refused value. That
-refetch is a backstop, not the correction. It is the only refetch a refusal needs, so the
-hook invalidates the entry itself from `onSuccess`, not `onSettled`. A removal does not
+refetch is a backstop, not the correction. A hook invalidates the entry itself
+from `onSuccess`, not `onSettled`, and if it must also refetch after a refusal when the
+entry was not loaded, it calls `refetchAfterRefusal` just before `rollback()`, so the two
+share one refetch. A removal does not
 refetch itself; its caller refreshes in `onSettled`, with `refetchAfterRefusal` when refused.
 
 **Accepted dates wait for the recalculation.** After an accepted drag or resize the server

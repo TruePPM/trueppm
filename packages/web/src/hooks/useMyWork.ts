@@ -9,7 +9,7 @@
  * ``X-Source: my_work`` (see ``useMyWorkStatusUpdate`` below). Updates
  * are optimistic; rollback on failure with a toast.
  */
-import { beginOptimisticWrite } from '@/lib/optimisticWrites';
+import { beginOptimisticWrite, refetchAfterRefusal } from '@/lib/optimisticWrites';
 import {
   useMutation,
   useQueryClient,
@@ -433,10 +433,13 @@ export function useMyWorkStatusUpdate() {
       // active_sprints in sync (the patch may have closed a sprint task etc.).
       invalidateMyWork(queryClient);
     },
-    // A toast layer surfaces the failure to the user. The rollback refetches My Work; the
-    // timesheet's copy of the feed is its own entry.
+    // A toast layer surfaces the failure to the user.
     onError: (_err, _vars, ctx) => {
+      // Asked before the rollback, so that the two share one refetch; the rollback alone
+      // asks for none when the entry was not loaded.
+      refetchAfterRefusal(queryClient, ['me', 'work']);
       ctx?.write.rollback();
+      // The timesheet's copy of the feed is its own entry.
       void queryClient.invalidateQueries({ queryKey: TIMESHEET_ASSIGNMENTS_KEY });
     },
   });
