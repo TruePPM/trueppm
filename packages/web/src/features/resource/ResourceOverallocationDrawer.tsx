@@ -118,7 +118,7 @@ function DrawerBody({
             <p className="text-xs text-semantic-critical mt-0.5">
               {capacity > 0
                 ? `${Math.round(pct)}% load — ${amount(overHours)} over ${amount(capacity)}${isNonHuman ? ' at once' : ' capacity'}`
-                : `No capacity this day — ${amount(overHours)} booked`}
+                : `No capacity this day — ${amount(overHours)} assigned`}
             </p>
           )}
         </div>

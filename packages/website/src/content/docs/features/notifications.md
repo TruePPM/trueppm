@@ -477,7 +477,7 @@ always sends. Operators can tune or disable the window with
 
 **A preset or view change reaches further than a board change.** A Product Owner
 authors and prioritizes the backlog and is frequently assigned none of it; a
-Scrum Master facilitates and is neither an assignee nor a booked resource; a
+Scrum Master facilitates and is neither an assignee nor an assigned resource; a
 project manager who owns the plan routinely assigns none of it to themselves.
 Those are the three people a preset flip re-shapes hardest, and the ones everyone
 else asks to explain it. So the preset and view notices also reach the project's
@@ -508,7 +508,7 @@ Three things this deliberately does **not** do:
   anyone's work, and none of them notify. A notice on every write is noise, and
   noise gets muted.
 - **It does not go to the whole membership.** A board change goes to everyone
-  with work on that board — assigned as the task's owner *or* booked on it as a
+  with work on that board — assigned as the task's owner *or* assigned to it as a
   resource. A lane going away moves *cards*, so holding a card is what makes it
   your business. A preset or view change adds the Scrum Master, the Product Owner
   and everyone at Resource Manager or above, as above. A Team Member or Viewer who holds

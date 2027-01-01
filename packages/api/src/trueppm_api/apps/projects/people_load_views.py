@@ -64,7 +64,7 @@ class _PeopleLoadCellSerializer(serializers.Serializer[dict[str, Any]]):
         allow_null=True, help_text="Whole-number percent; null when `reason` is set."
     )
     overallocated = serializers.BooleanField(
-        help_text="`load_pct` is over 100, or work is booked in a week with no capacity."
+        help_text="`load_pct` is over 100, or there is load in a week with no capacity."
     )
     includes_estimate = serializers.BooleanField(
         help_text=(

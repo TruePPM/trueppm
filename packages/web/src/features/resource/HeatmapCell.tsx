@@ -3,7 +3,7 @@ import { cellColor } from './cellColor';
 
 interface Props {
   util: number;
-  /** The server's verdict. True at 0% when work is booked in a week with no capacity. */
+  /** The server's verdict. True at 0% when work is assigned in a week with no capacity. */
   overallocated: boolean;
   resourceName: string;
   weekLabel: string; // e.g. "2026-W18"

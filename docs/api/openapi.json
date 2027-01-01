@@ -106405,7 +106405,7 @@
                     },
                     "overallocated": {
                         "type": "boolean",
-                        "description": "`load_pct` is over 100, or work is booked in a week with no capacity."
+                        "description": "`load_pct` is over 100, or there is load in a week with no capacity."
                     },
                     "includes_estimate": {
                         "type": "boolean",
@@ -116147,7 +116147,7 @@
                             "type": "boolean"
                         },
                         "readOnly": true,
-                        "description": "One per entry of `util`: over 100%, or any hours booked in a week with no capacity, whose `util` reads 0."
+                        "description": "One per entry of `util`: over 100%, or any hours assigned in a week with no capacity, whose `util` reads 0."
                     },
                     "util_includes_estimate": {
                         "type": "array",
@@ -116235,7 +116235,7 @@
                     "over_allocated_count": {
                         "type": "integer",
                         "readOnly": true,
-                        "description": "Resources (people, and any AI agent, machine or crew) whose load on this project is over 100% in at least one week of the 8 weeks from this Monday, as the resource heat map computes it: booked hours divided by hours per day times the project roster's units override (default units when none) times the working days of the person's calendar (the project calendar when they have none). A lower workspace availability baseline replaces those units on the days it covers, and a week with hours booked and no capacity counts as over. A task with only an assignee counts as a full-time estimate. It can differ from the project Overview's over_allocated_count, which divides by default units on each person's own calendar (Monday to Friday when none) and reads 0 rather than 409 when no schedule has been computed."
+                        "description": "Resources (people, and any AI agent, machine or crew) whose load on this project is over 100% in at least one week of the 8 weeks from this Monday, as the resource heat map computes it: assigned task hours divided by hours per day times the project roster's units override (default units when none) times the working days of the person's calendar (the project calendar when they have none). A lower workspace availability baseline replaces those units on the days it covers, and a week with hours assigned and no capacity counts as over. A task with only an assignee counts as a full-time estimate. Bookings made on the Team tab are not counted. It can differ from the project Overview's over_allocated_count, which counts those bookings, divides by default units on each person's own calendar (Monday to Friday when none) and reads 0 rather than 409 when no schedule has been computed."
                     },
                     "over_allocated_weeks": {
                         "type": "string",
@@ -118558,7 +118558,7 @@
                     "overallocated": {
                         "type": "boolean",
                         "readOnly": true,
-                        "description": "Over 100% load, or any hours booked on a day with no capacity."
+                        "description": "Over 100% load, or any hours assigned on a day with no capacity."
                     },
                     "includes_estimate": {
                         "type": "boolean",
@@ -140443,11 +140443,11 @@
                                 "$ref": "#/components/schemas/PeopleLoadVisibilityEnum"
                             }
                         ],
-                        "description": "`full` for a Scheduler or above whose team shares the `capacity` signal with them (scope: every project they may read load on). `count_only` otherwise: the count covers this project's bookings and `items` is empty. For an agent token, load on projects closed to agent reads is not counted. When that leaves out a project where the caller is Scheduler or above, and the moved tasks have people booked, the move comes back as `review` with `people_load_unchecked`.\n\n* `full` - full\n* `count_only` - count_only"
+                        "description": "`full` for a Scheduler or above whose team shares the `capacity` signal with them (scope: every project they may read load on). `count_only` otherwise: the count covers this project's bookings and `items` is empty. For an agent token, load on projects closed to agent reads is not counted. When that leaves out a project where the caller is Scheduler or above, and the moved tasks have people assigned, the move comes back as `review` with `people_load_unchecked`.\n\n* `full` - full\n* `count_only` - count_only"
                     },
                     "over_allocated_count": {
                         "type": "integer",
-                        "description": "Moved tasks' people over 100% in at least one affected week. For an agent token, load on projects closed to agent reads is not counted. When that leaves out a project where the caller is Scheduler or above, and the moved tasks have people booked, the move comes back as `review` with `people_load_unchecked`."
+                        "description": "Moved tasks' people over 100% in at least one affected week. For an agent token, load on projects closed to agent reads is not counted. When that leaves out a project where the caller is Scheduler or above, and the moved tasks have people assigned, the move comes back as `review` with `people_load_unchecked`."
                     },
                     "items": {
                         "type": "array",
@@ -140560,7 +140560,7 @@
                         "items": {
                             "$ref": "#/components/schemas/ReviewReasonsEnum"
                         },
-                        "description": "Why the drop needs review; empty means it applies on release. `people_load_unchecked`: some load was not checked, because the caller sees a count over this project's bookings only, or because the moves reach past the 26-week people-load horizon. For an agent token, load on projects closed to agent reads is not counted. When that leaves out a project where the caller is Scheduler or above, and the moved tasks have people booked, the move comes back as `review` with `people_load_unchecked`."
+                        "description": "Why the drop needs review; empty means it applies on release. `people_load_unchecked`: some load was not checked, because the caller sees a count over this project's bookings only, or because the moves reach past the 26-week people-load horizon. For an agent token, load on projects closed to agent reads is not counted. When that leaves out a project where the caller is Scheduler or above, and the moved tasks have people assigned, the move comes back as `review` with `people_load_unchecked`."
                     },
                     "people_load": {
                         "$ref": "#/components/schemas/WhatIfPeopleLoad"

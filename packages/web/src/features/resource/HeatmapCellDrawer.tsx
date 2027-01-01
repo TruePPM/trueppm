@@ -39,7 +39,7 @@ interface Props {
   weekStart: string; // YYYY-MM-DD Monday
   weekEnd: string; // YYYY-MM-DD Sunday
   utilPct: number;
-  /** The server's verdict; true at 0% when work is booked in a week with no capacity. */
+  /** The server's verdict; true at 0% when work is assigned in a week with no capacity. */
   overallocated: boolean;
   onClose: () => void;
 }

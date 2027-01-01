@@ -260,7 +260,7 @@ describe('ResourcesHeatmap', () => {
   });
 });
 
-describe('ResourcesHeatmap — booked in a week with no capacity (#5113)', () => {
+describe('ResourcesHeatmap — assigned in a week with no capacity (#5113)', () => {
   it('reads as over-allocated on desktop and mobile, though util is 0', () => {
     renderHeatmap({
       resources: [resource({ util: [0, 40], util_overallocated: [true, false] })],

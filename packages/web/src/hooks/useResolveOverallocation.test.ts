@@ -80,7 +80,7 @@ describe('useResolveOverallocation', () => {
     expect(result.current.ariaMessage).toMatch(/1 task over capacity/);
   });
 
-  it('announces no capacity, not 0%, for hours booked on a day with none (#5113)', () => {
+  it('announces no capacity, not 0%, for hours assigned on a day with none (#5113)', () => {
     const { result } = renderHook(() => useResolveOverallocation());
     const target = makeTarget({
       entry: {
@@ -96,7 +96,7 @@ describe('useResolveOverallocation', () => {
     act(() => { result.current.openDrawer(target); });
 
     expect(result.current.ariaMessage).toBe(
-      'Overallocation: Alice has no capacity on 2026-04-14 — 9.0h booked. Drawer open.',
+      'Overallocation: Alice has no capacity on 2026-04-14 — 9.0h assigned. Drawer open.',
     );
   });
 

@@ -479,7 +479,7 @@ A verdict about one person will also carry the figures it was computed from:
 
 `peak_date` is `null` when the load comes only from tasks with no schedule dates. A day or
 week with a capacity of `0` still reads 0 percent, because there is nothing to divide by.
-With any hours booked it will be over-allocated all the same: read `overallocated` or
+With any hours assigned it will be over-allocated all the same: read `overallocated` or
 `util_overallocated` for the verdict, not the percentage. Totals over several people (`/resources/summary/`, the Overview's
 `team_utilization_pct`) carry no source, because the people in them can differ.
 

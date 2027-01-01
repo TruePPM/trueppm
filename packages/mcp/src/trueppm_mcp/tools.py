@@ -2343,7 +2343,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         a token, so a slip you cause becomes a request. Nothing is saved.
         For an agent token, load on projects closed to agent reads is not counted.
         When that leaves out a project where you are Scheduler or above, and the moved
-        tasks have people booked, the move comes back as ``review`` with
+        tasks have people assigned, the move comes back as ``review`` with
         ``people_load_unchecked``.
 
         Args:

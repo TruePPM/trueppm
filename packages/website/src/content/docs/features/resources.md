@@ -491,7 +491,7 @@ example 80% from July to September. That baseline will **cap** the person's capa
   A task before the baseline starts is measured against the usual capacity. Where a view
   shows one percentage for a whole window, it is the lowest in that window.
 - **100% means "not set".** It never lowers a max units value above `1.0`. `0%` is a real
-  value: the person has no capacity on those days, and any work booked on them is over capacity.
+  value: the person has no capacity on those days, and any work assigned on them is over capacity.
 - **It needs a linked person.** A resource with no user account has no baseline.
 - **Not everyone sees it.** On a project, the **Scheduler** role and above will see the capped
   capacity and what it changes. A Viewer or Member will see the usual capacity, with nothing

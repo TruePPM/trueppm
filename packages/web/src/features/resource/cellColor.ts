@@ -20,7 +20,7 @@ export interface CellColor {
  *  101–110%  → red ramp begins, semantic-critical border, primary text
  *  >110%     → deep red, white text, semantic-critical border
  *
- * Over-allocated at 100% or less means work booked with no capacity: deep red.
+ * Over-allocated at 100% or less means work assigned with no capacity: deep red.
  */
 export function cellColor(util: number, overallocated = util > 100): CellColor {
   if (overallocated && util <= 100) {
