@@ -330,8 +330,8 @@ baseline; Monte Carlo forecasts will still not carry it.
 
 ## Findability and filtering
 
-Today no view except the Board can save a filter by name. In 0.5 the Grid, Schedule and
-Product backlog will [save one too](/features/filtering/#save-a-filter-by-name). My Work will not. The
+Today no view except the Board can save a filter by name. The Grid, Schedule and Product
+backlog will [save one too](/features/filtering/#save-a-filter-by-name) in 0.5. My Work will not. The
 [shared task filter](/features/filtering/) will reach the Grid, Board and Schedule in 0.5.
 
 | Issue | Symptom | Fix planned for |

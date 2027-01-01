@@ -254,8 +254,8 @@ name if you would rather not read URLs.
 | Capability | Sample · persona | Look here | Expect |
 |---|---|---|---|
 | Sprint lifecycle & burndown | Aurora · `aurora-priya` | **Deliver → Sprints** (`/projects/:id/sprints`) → switch to a closed sprint (1 or 2) | A real downward curve with day-by-day points, not a single number |
-| Velocity trend with a range | Aurora · `aurora-priya` | Same page — right column of the metrics row, bottom half | A 20 → 27 ramp across the closed sprints, with a forecast spread |
-| Sprint goal verdict | Aurora · `aurora-priya` | Same page — header of a closed sprint | Sprint 1 reads **Partially met** (20 of 26), Sprint 2 **Met** |
+| Velocity trend with a range | Aurora · `aurora-mei` | Same page — right column of the metrics row, bottom half | 21, 25, 11 and 18 points across closed Sprints 1–4, with a forecast range. Velocity is team-private: `aurora-priya` sees it as hidden |
+| Sprint goal verdict | Aurora · `aurora-priya` | Same page — select a closed sprint under **Sprint cadence**, then read its goal outcome | Sprint 1 reads **Partial** (21 of 26 points), Sprint 2 **Met** |
 | Active sprint brackets "today" | Aurora · `aurora-priya` / Helios · `helios-jordan` | **Deliver → Board** (`/projects/:id/board`) | The in-flight sprint straddles the current date, with work mid-column |
 | Mid-sprint scope audit (accepted) | Aurora · `aurora-priya` | Board → open **"Widget gallery"** → sprint scope chip in the drawer | A goal-impacting injection accepted mid-sprint, recorded in the audit |
 | Mid-sprint scope audit (rejected) | Helios · `helios-ivan` / `helios-jordan` | Board or ⌘K → open **"Search & filters"** | An injection rejected and deferred — the task drops out of the sprint |
@@ -266,7 +266,7 @@ name if you would rather not read URLs.
 |---|---|---|---|
 | Reassignment trail | every sample | ⌘K the task name → drawer → **Activity** tab | Dated "reassigned to …" rows by name (e.g. Aurora "Biometric login": Diego → Mei) |
 | Non-linear "hero" task | every sample | ⌘K the hero task → drawer → **Activity** tab | A Review → In Progress bounce, then Review → Done (Aurora "Onboarding flow"; Atlas "SSO login"; Bayside "Rebar & formwork") |
-| Persona comments | every sample | Same tab → filter the event list to **Comments** | Standup, blocker, handoff, and review-rework notes by named people, dated |
+| Persona comments | every sample | Same tab → expand **Comments** | Standup, blocker, handoff, and review-rework notes by named people, dated |
 | Backdated, attributed history | every sample | Any Done card on the Board → drawer → **Activity** | "Moved to Done by … N days ago", not everything stamped "today" |
 
 ### Collaboration layer
@@ -274,13 +274,13 @@ name if you would rather not read URLs.
 | Capability | Sample · persona | Look here | Expect |
 |---|---|---|---|
 | Program backlog | Atlas · `atlas-alex` / Aurora · `aurora-priya` / Helios · `helios-jordan` | Program **Deliver** tab (`/programs/:id/backlog`) | Proposed intake with tags and ranks, items already pulled into the task they became (Helios "Search & filters"), and archived rejects with the reason written down |
-| Threaded review | every sample | ⌘K the hero task (Atlas "SSO login", Aurora "Onboarding flow", Bayside "Rebar & formwork", Helios "Lead pipeline") → drawer **Comments** | A reviewer's comment with the fix and the approval as replies under it, a 👍 reaction, and an "I saw this" acknowledgement |
-| @mentions that resolve | every sample | Same drawer **Comments** — e.g. Atlas "Digest scheduler", Aurora "Settings sync" | Mentions that link to real project members, not plain text |
+| Threaded review | every sample | ⌘K the hero task (Atlas "SSO login", Aurora "Onboarding flow", Bayside "Rebar & formwork", Helios "Lead pipeline") → drawer **Activity** tab → **Comments** | A reviewer's comment with the fix and the approval as replies under it, a 👍 reaction, and an "I saw this" acknowledgement |
+| @mentions that resolve | every sample | Same drawer, **Activity** tab → **Comments** — e.g. Atlas "Digest scheduler", Aurora "Settings sync" | Mentions that link to real project members, not plain text |
 | Acceptance criteria | Aurora · `aurora-priya` / Atlas · `atlas-jordan` | Board → "Crash reporting" (Aurora) or "Dunning flow" (Atlas) → drawer | Criteria on in-sprint stories, some ticked with who ticked them and when, some still open |
 | Decisions log | Atlas · `atlas-priya` | **More → Reports** on Platform Core → **Decisions** | Several dated decisions by name — the SSO callback rule, multi-jurisdiction tax leaving 1.0, the backfill injection — and at least one in every other sample |
 | Logged time and submitted weeks | Atlas · `atlas-mei` / Aurora · `aurora-tom` | Open `/me/timesheet` → step back a week | A populated grid on completed and in-flight work, marked submitted for fully elapsed weeks |
 | Agent oversight | Atlas · `atlas-alex` | Program **More → Agents** (`/programs/:id/agents`) | Reads, one computed answer that shows its derivation (what drives the cutover date), and one **refused** write — every row labeled `[Sample data]` |
-| Share link | Aurora · `aurora-priya` | Project **More → Settings → Sharing** | One live, revocable board link (**Ships in 0.5:** the link is created only when Public sharing is on for the workspace; it is off by default, and in 0.4 the link is created either way). Its token is generated at load and never shown; mint an openable link with `create_demo_share_link` |
+| Share link | Aurora · `aurora-priya` | Project **More → Settings → Advanced → Sharing** | One live, revocable board link (**Ships in 0.5:** the link is created only when Public sharing is on for the workspace; it is off by default, and in 0.4 the link is created either way). Its token is generated at load and never shown; mint an openable link with `create_demo_share_link` |
 | Program ceremonies | Atlas · `atlas-alex` | Program **More → Settings → Cadence** (`/programs/:id/settings/cadence`) | Program Sync, Cross-team Dependency Review, Steering Committee and an on-milestone Launch Readiness Review — program-level ceremonies, not sprint events |
 | Continuous-flow lane | Aurora · `aurora-priya` | **Deliver → Board** → the arrow beside the sprint name → **All tasks (project)** → **In Progress** → **Support** lane | A lane limited to two cards, flagged over its WIP limit with `▲` in its heading. It holds the three kanban support cards, the older ones past the column's five-day age threshold, and the sprint stories in progress, because it is the column's only lane |
 | Bug, spike and tech-debt work | Aurora · `aurora-priya` / Atlas · `atlas-jordan` | Board card type chips, or ⌘K the task | Aurora's support bugs; Atlas "Anomaly detection spike" and the tech-debt "Tenant data cutover hook" |
@@ -313,7 +313,7 @@ name if you would rather not read URLs.
 |---|---|---|---|
 | Populated register | Bayside (13) · Atlas (20) | **Risks** tab (`/projects/:id/risk`) | A full register with a probability × impact matrix |
 | Risk status lifecycle | every sample | Risks → open a risk → its activity trail | Dated Open → Mitigating → Resolved/Closed (e.g. Bayside "unsuitable bearing material"; Atlas "SSO security finding") |
-| Triggers and contingencies | Bayside · `bayside-sam` | Risks → open a risk → **Details** | The condition that fires the risk and the plan if it does — not just a probability and an impact |
+| Triggers and contingencies | Bayside · `bayside-sam` | Risks → open a risk; its panel shows **Trigger** and **Contingency** | The condition that fires the risk and the plan if it does — not just a probability and an impact |
 | A **realized** risk | Bayside · `bayside-sam` | Risks → "Unsuitable bearing material at excavation" → activity trail, then Schedule → task 2.1 | A mitigation that was tried and did **not** hold: the contingency fires, and "Excavate footings" carries the overrun as variance against the Contract baseline |
 | `TRANSFER` response | Bayside · `bayside-sam` | Risks → "MEP subcontractor financial risk" | The only transfer in any sample, with the instrument named — and a note on what the bond does *not* cover, which is why it stays open |
 | Risk register vs forecast | Atlas · `atlas-alex` | **Risks** tab, then project header → **Forecast** | Several high probability × impact risks in the register; the forecast comes from three-point estimates and does not include them |
@@ -349,13 +349,15 @@ sample it names.
 
 ### Scrum Master / agile delivery — ~10 min (Aurora)
 
-1. Sign in as **`aurora-priya`** and open the **Aurora Mobile App** project from
-   **Work** in the left rail.
-2. Open **Deliver → Sprints**. Switch the sprint selector to the
-   closed **Sprint 1** — read its **Partially met** verdict in the header and its
-   burndown curve.
-3. On the same page, look at the right column of the metrics row: the **velocity**
-   chart is in its bottom half. Note the 20 → 27 ramp and the forecast range.
+1. Sign in as **`aurora-priya`** and open the **Aurora App** project, listed under
+   the **Aurora Mobile App** program on **Work** in the left rail.
+2. Open **Deliver → Sprints**. Under **Sprint cadence**, select the closed
+   **Sprint 1** and read its **Partial** goal outcome and its burndown curve.
+3. Velocity is team-private, so the Product Owner sees it as hidden. Sign in as
+   **`aurora-mei`**, a team member, and open the same page: the **velocity** chart
+   is in the bottom half of the metrics row's right column, with 21, 25, 11 and 18
+   points over Sprints 1–4 and a forecast range. Then sign back in as
+   `aurora-priya`.
 4. Open **Deliver → Board**. Click **"Onboarding flow"** and open the drawer's
    **Activity** tab: it went to Review, bounced back on a real defect, was
    reworked, and shipped — with Tom's review comments inline.
@@ -377,13 +379,14 @@ sample it names.
    **Run forecast** to fill the distribution and **What's holding the date**, the
    ranking of tasks that move the finish. Then, back on the Schedule, open an
    unfinished task and select **What drives the P80 date?**.
-5. Open the **Risks** tab, find **soil conditions**, and read its trail: Open →
-   Mitigating → Closed as the geotech survey cleared it.
+5. Open the **Risks** tab, open **Unsuitable bearing material at excavation**, and
+   read its trail: Open → Mitigating → Closed, after the geotech survey confirmed
+   the problem and the contingency fired.
 
 ### Product Owner / hybrid lead — ~10 min (Helios, then Atlas)
 
-1. Sign in as **`helios-jordan`** and open the **Helios CRM Replacement** project
-   from **Work**.
+1. Sign in as **`helios-jordan`** and open the **Helios CRM** project, under the
+   **Helios CRM Replacement** program, from **Work**.
 2. Open **Plan → Schedule** to see the finished waterfall **Planning** phase, then
    **Deliver → Sprints** to see the live **Build** sprints it hands off to across
    the cross-phase dependency.
@@ -401,7 +404,8 @@ sample it names.
    (see [Sample projects](/getting-started/sample-projects/)), not a contributor.
    Open your account menu, choose **My Work** (`/me/work`), and find your in-flight
    cards.
-2. Open **Deliver → Board** and drag a card to the next column. Go back to
+2. Open **Deliver → Board**. If it opens filtered to **Owner: Me** with no cards,
+   select **Clear all**. Drag a card to the next column. Go back to
    **Deliver → Sprints**: the active sprint's **burndown** has already redrawn, and
    you didn't touch anything else.
 3. Open a "hero" task and read its **Activity** tab — your reassignments and a
@@ -470,7 +474,7 @@ Your evaluation is about autonomy, so check the artifacts that prove the sprint
 belongs to the team:
 
 1. Sign in as **`aurora-priya`** and open **Deliver → Sprints** in **Aurora**.
-   Select **Sprint 3** — one of the two closed sprints (with Sprint 1) whose
+   Select **Sprint 3** — one of the closed sprints (with 1 and 4) whose
    retro the sample seeds — and scroll to the **retrospective** panel below the
    timeline. Confirm a promoted action item carried into the project backlog
    as a real task, reachable from the task chip on the item — the pipeline is real,
@@ -481,7 +485,7 @@ belongs to the team:
    the injection that was **rejected** and deferred. The team's boundary held,
    with a record either way.
 4. Note that **velocity stays team-private** unless the team opens the audience
-   (**More → Settings → Signal privacy**) — it is not auto-published to a management
+   (**More → Settings → Advanced → Signal privacy**) — it is not auto-published to a management
    view.
 
 The full autonomy-vs-control contrast test (sign in as the team, then as

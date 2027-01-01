@@ -115,8 +115,8 @@ settings and shows its own read-only page.
 
 ## Save a filter by name
 
-In 0.5 the **Filter** panel on the Grid and Schedule, and a **Saved views** button on the
-[Product backlog](/features/product-backlog/), will list the project's saved views. Set a
+The **Filter** panel on the Grid and Schedule, and a **Saved views** button on the
+[Product backlog](/features/product-backlog/), will list the project's saved views in 0.5. Set a
 filter, choose **Save as a view** and name it. Everyone on the project will see it.
 
 - A view saved on one of these pages will open on the others, and so will one saved on the
