@@ -229,6 +229,11 @@ for name, s in sorted(stats.items(), key=lambda kv: -kv[1]['ran']):
 An `incomplete` line (a gate stopped at its budget) is not a run: it counts under `inc` and
 never as a zero-finding run.
 
+`regression-check` is the full read, run only where
+`.claude/skills/regression-check/SKILL.md` § When the full read runs says; the
+`regression-check/stale-mocks` row is the mechanical check on the other branches. Judge them
+apart, and do not read the full gate's lower run count as skipping.
+
 Rows named `audit/<agent>` are `/pre-release` agents, read from `.claude/audit-yield.md`. The
 thresholds below do not apply to them; report them against the prune rule in
 `.claude/skills/pre-release/SKILL.md` § Step 3.5 (four complete runs, maintainer decides).

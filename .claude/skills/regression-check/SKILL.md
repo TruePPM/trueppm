@@ -2,10 +2,10 @@
 name: regression-check
 model: sonnet
 description: >
-  Regression audit for TruePPM before opening an MR on any branch that changes source
-  code. Verifies that existing behavior is not broken: no stale mocks, no permission
-  regressions, no broken test suites. Run before /mr on any branch touching models,
-  serializers, views, API clients, hooks, or components.
+  Regression audit for TruePPM: no stale mocks, no permission regressions, no broken
+  test suites. The full-agent read runs when rbac-check or security-review also fires for
+  the branch, on a rigor-floor MR, and in /pre-release cross-MR runs; every other
+  source-touching branch runs the mechanical stale-mock check this skill names instead.
 ---
 
 # Regression Check Skill
@@ -24,6 +24,27 @@ This check applies to any branch that modifies:
 - The `trueppm-scheduler` engine
 
 It does NOT apply to: docs-only, test-only, CI config, or dependency-bump branches.
+
+## When the full read runs
+
+This section is the one statement of the rule. The full read had a 5% yield on single-MR
+branches (2 of 37), and most of its scope is already enforced by the test suites, so it is
+scoped to where a second read pays.
+
+| Branch in scope above | Run | `## Gates` line |
+|---|---|---|
+| `rbac-check` or `security-review` also fires | this skill, in full | `- gate: regression-check — <N> findings` |
+| Rigor-floor MR (`python3 scripts/check-rigor-floor.py --list` names a path) | this skill, in full: `lint:rigor-floor` still requires it (`docs/harness/rigor.md`) | `- gate: regression-check — <N> findings` |
+| `/pre-release` cross-MR run | this skill, scoped to what merged since the last tag | `/pre-release`'s own `audit/` lines |
+| Any other, web or mobile TypeScript changed | `node packages/web/scripts/check-stale-mocks.mjs` only | `- gate: regression-check/stale-mocks — <N> findings` |
+| Any other, no web or mobile TypeScript changed | nothing: the check reads only `vi.mock`/`jest.mock` | `- gate: regression-check/stale-mocks — n/a (no TypeScript change)` |
+
+The mechanical run goes on the ledger under `regression-check/stale-mocks`, never under the
+bare name, so the gate-yield parse does not count it as a full run. Do not also write a
+`regression-check — n/a` line. `<N>` follows the ledger's finding rule (`/mr` § The Gates
+section): leads that changed the branch or were consciously accepted, not raw output lines.
+Exit 2 means the check did not run; write `incomplete`, never 0. The mechanical check does
+not replace the scoped tests, `tsc`, or the e2e grep that every branch still owes.
 
 ## Execution pattern — orchestrate, do not scan
 
@@ -45,7 +66,7 @@ Run these as `Bash` calls; they are pure pattern matching:
 
 If any tier-1 check fails, stop here and report. Do not delegate.
 
-**Stale-mock aid (web and mobile branches).** Also run
+**Stale-mock aid (web and mobile branches).** In a full read, also run
 `node packages/web/scripts/check-stale-mocks.mjs`. It compares `vi.mock`/`jest.mock`
 factories with the exports the branch changed. Its findings are leads to triage, not a
 tier-1 failure: a new export a test never reaches is harmless. It cannot see a changed

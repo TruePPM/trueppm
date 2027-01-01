@@ -53,6 +53,9 @@ rigor: strict (floor: <path>)
 
 - `completeness-check`, `regression-check` and `security-review` must have run. `n/a` and
   `incomplete` do not count, and a round-2 line does not stand in for round 1.
+- Off the floor, the full `regression-check` is conditional and other branches record
+  `regression-check/stale-mocks` (`.claude/skills/regression-check/SKILL.md` § When the full
+  read runs). That line does not satisfy this requirement: a floor MR still runs the full read.
 - Every `completeness-check` and `/fix-diff` run is on Opus. The check cannot infer a model, so
   the line must say it, and it reads the model from the first field of the parenthetical (a
   leading `round N` is skipped): `gate: completeness-check/fix-diff — <N> findings (opus)`. A bare
