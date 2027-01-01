@@ -218,6 +218,12 @@ export function summaryVerb(entry: TaskActivityEntry): string {
       return 'linked a risk';
     case 'risk_unlinked':
       return 'unlinked a risk';
+    case 'assignee_added':
+      return 'assigned a resource';
+    case 'assignee_removed':
+      return 'removed a resource';
+    case 'assignee_units_changed':
+      return 'changed an allocation';
     default:
       return et.replaceAll('_', ' ');
   }

@@ -20,6 +20,7 @@ from trueppm_api.apps.projects.models import (
     CalendarException,
     Project,
     ProjectLifecycle,
+    Sprint,
     Task,
     TaskActivityEvent,
 )
@@ -388,6 +389,35 @@ def test_an_assignment_inside_the_booking_adds_nothing(world: dict[str, Any]) ->
     (week,) = check(world, units="0.50").json()["verdict"]["weeks"]
     assert (week["current_load_pct"], week["load_pct"]) == (120.0, 120.0)
     assert (week["over"], week["breaks"]) == (True, False)
+
+
+def test_the_check_adds_up_projects_sprint_work_and_bookings(world: dict[str, Any]) -> None:
+    """Three kinds of commitment on two projects, each counted once (#330)."""
+    sprint = Sprint.objects.create(
+        project=world["mine"], name="S1", start_date=date(7), finish_date=date(18)
+    )
+    for project, units, in_sprint in (("mine", "0.15", sprint), ("home", "0.25", None)):
+        other = Task.objects.create(
+            project=world[project],
+            name="Other",
+            duration=5,
+            status="NOT_STARTED",
+            sprint=in_sprint,
+            early_start=date(7),
+            early_finish=date(11),
+        )
+        TaskResource.objects.create(task=other, resource=world["person"], units=Decimal(units))
+    book(world["home"], world["person"], 35)  # Covers the 25% task there; not added to it.
+
+    verdict = check(world, units="0.60").json()["verdict"]
+    assert verdict["fits"] is False
+    week = verdict["first_breaking_week"]
+    assert (week["load_pct"], week["current_load_pct"]) == (110.0, 50.0)
+    assert shares(week["contributions"]) == [
+        ("this_change", "Mine", 60.0),
+        ("this_project", "Mine", 15.0),
+        ("other_project", "Home", 35.0),
+    ]
 
 
 def test_hidden_load_decides_the_answer_and_is_withheld(world: dict[str, Any]) -> None:

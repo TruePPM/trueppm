@@ -313,6 +313,34 @@ function riskDetailLine(detail: Record<string, unknown>): string | null {
   return [shortId, title].filter(Boolean).join(' · ') || null;
 }
 
+/** `"0.60"` → `60%`; null for anything that is not a number. */
+function unitsText(value: unknown): string | null {
+  const units = typeof value === 'string' ? Number.parseFloat(value) : Number.NaN;
+  return Number.isFinite(units) ? `${Math.round(units * 100)}%` : null;
+}
+
+/**
+ * Detail line for an assignment row: who, at what allocation, and why it was saved over
+ * their ceiling. The server sends `overage` only to readers who may see it (ADR-1500 §12).
+ */
+function assignmentDetailLine(detail: Record<string, unknown>): string | null {
+  const { units, overage } = detail;
+  const parts: (string | null)[] = [str(detail, 'resource_name')];
+  if (units && typeof units === 'object' && 'from' in units && 'to' in units) {
+    const from = unitsText(units.from);
+    const to = unitsText(units.to);
+    parts.push(from && to ? `${from} to ${to}` : (to ?? from));
+  } else {
+    parts.push(unitsText(units));
+  }
+  if (overage && typeof overage === 'object') {
+    const { week, reason } = overage as Record<string, unknown>;
+    if (typeof week === 'string') parts.push(`over the ceiling from the week of ${fmtUtcShort(week)}`);
+    if (typeof reason === 'string' && reason) parts.push(`reason: ${reason}`);
+  }
+  return parts.filter(Boolean).join(' · ') || null;
+}
+
 function detailLine(entry: TaskActivityEntry): string | null {
   const { event_type: et, detail } = entry;
   switch (et) {
@@ -334,6 +362,10 @@ function detailLine(entry: TaskActivityEntry): string | null {
     case 'risk_linked':
     case 'risk_unlinked':
       return riskDetailLine(detail);
+    case 'assignee_added':
+    case 'assignee_removed':
+    case 'assignee_units_changed':
+      return assignmentDetailLine(detail);
     default:
       return null;
   }
