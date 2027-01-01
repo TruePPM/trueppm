@@ -3,7 +3,6 @@ import { CellWriteStatus, fieldWriteClass } from '@/components/FieldWrite';
 import { commitTaskName, sendFieldWrite } from '@/lib/fieldWrites';
 import { fieldWriteKey, useFieldWrite, useFieldWriteStore } from '@/stores/fieldWriteStore';
 import type { RowFilterState } from './scheduleRowFilter';
-import { renameRowLabel } from './rowVocabulary';
 import type { DependencyDirection } from './deps/linkTypes';
 import { isStatusComputed } from '@/features/grid/ui';
 import { memo, useState, useRef, useCallback, useContext, useEffect } from 'react';
@@ -143,6 +142,7 @@ import {
   insertBelowRowLabel,
   addFirstRowToLabel,
   ADD_FIRST_ROW_TO_PHASE,
+  renameRowLabel,
 } from './rowVocabulary';
 
 interface Props {
