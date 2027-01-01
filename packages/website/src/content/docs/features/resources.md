@@ -128,7 +128,8 @@ A workspace Admin will add one from the Directory: **+ Add resource**, then pick
 The form will show only the fields that kind has, and a **How it appears** card with the
 numbers entered so far. The card will also give the server's verdict on them, before you save:
 the effective rate, whether review limits it, or which number is missing. While you type, the
-earlier verdict will stay up, marked as from the earlier numbers. If the server cannot be
+earlier verdict will stay up, marked as from the earlier numbers. A kind of task will join the
+card once it has a name and at least one of its two figures. If the server cannot be
 reached, the card will say so and show no rate.
 
 For the **Calendar**, pick an existing one, keep the workspace default, or pick **Always on**:

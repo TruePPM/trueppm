@@ -209,7 +209,7 @@ forecast: every task that is on the schedule, whatever its status.
 - A parent whose children are all in the backlog is written as an ordinary task with its own
   duration, which is how it is scheduled.
 
-The **Actions** menu always exports the schedule. To include the backlog,
+**More** → **Export MS Project (.xml)** always exports the schedule. To include the backlog,
 [use the API](#export-a-project-1).
 
 ## Project history

@@ -846,16 +846,49 @@ describe('ResourceDetailPanel — create mode', () => {
       await user.click(screen.getByRole('radio', { name: 'AI agent' }));
       await user.click(screen.getByRole('button', { name: '+ Add a kind of task' }));
       await user.keyboard('Review');
+      await user.type(row(1).getByRole('spinbutton', { name: 'Units per working day' }), '5');
       expect(await screen.findByText(/effective rate 5.00 units a day/)).toBeVisible();
       await waitFor(() =>
         expect(postMock).toHaveBeenLastCalledWith(
           '/resources/preview/',
           expect.objectContaining({
-            task_kinds: [{ name: 'Review', throughput: null, review_minutes_per_unit: null }],
+            task_kinds: [{ name: 'Review', throughput: '5', review_minutes_per_unit: null }],
           }),
           expect.anything(),
         ),
       );
+    });
+
+    it('keeps the resource’s verdict while a row has a name and no figure', async () => {
+      const user = userEvent.setup();
+      // As the server answers: a row with neither figure is a 400 for the whole body.
+      postMock.mockImplementation((_url: string, sent: { task_kinds?: unknown[] }) =>
+        sent.task_kinds
+          ? Promise.reject(
+              new AxiosError('bad', '400', undefined, undefined, {
+                status: 400,
+                data: {
+                  task_kinds: { '0': { throughput: ['Give this kind of task a throughput.'] } },
+                  code: 'task_kind_empty',
+                },
+              } as never),
+            )
+          : Promise.resolve({
+              data: { resource_kind: 'ai_agent', review: verdict('20.00'), task_kinds: [] },
+            }),
+      );
+      renderCreate();
+      await user.click(screen.getByRole('radio', { name: 'AI agent' }));
+      await user.click(screen.getByRole('button', { name: '+ Add a kind of task' }));
+      await user.keyboard('Review');
+      await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Bot');
+      expect(await screen.findByText(/effective rate 20.00 units a day/)).toBeVisible();
+      // Past the preview's debounce, so a request for the named row would have gone.
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      expect(screen.queryByText(/No review limit yet/)).not.toBeInTheDocument();
+      for (const [, sent] of postMock.mock.calls) {
+        expect(sent).not.toHaveProperty('task_kinds');
+      }
     });
   });
 

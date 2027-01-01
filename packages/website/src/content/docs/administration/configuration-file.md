@@ -63,7 +63,8 @@ install's server. Change it under **Settings → Email**.
   single sign-on client secrets, API tokens, integration credentials, share links, invite
   tokens, and `SECRET_KEY` and the other signing and encryption keys.
 - **The feedback link, if it has a user name, a query or a fragment**, because those can carry a
-  credential. It is then listed under `withheld`.
+  credential. It is then listed under `withheld`. **A token in the path of the link is not
+  detected**, so such a link is written to the file as it is.
 - **People**: members, roles, groups and invites.
 - **Single sign-on providers.** Each install registers its own client with the provider.
 - **The workspace logo**, and the working calendars themselves.
@@ -107,7 +108,8 @@ settings.workspace.near_critical_threshold_days: 10 -> 5
   an [audit log](/administration/audit-log/) entry naming the actor.
 - **It never removes anything.** A setting the file leaves out is not touched, so you can keep a
   file with only the settings you care about. A retention window you changed on this install, but
-  that is not in the file, stays changed.
+  that is not in the file, stays changed. If the file has a `retention.policies` section, the
+  command prints a note for each such window.
 - **Unknown keys are refused**, and so is a file with another `schema_version`. A newer release
   may write a key that an older one does not know.
 

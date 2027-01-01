@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
-import type { ResourcePreviewResult, ReviewLimit, TaskKindReview } from '@/api/types';
+import type {
+  ResourcePreviewResult,
+  ResourceTaskKind,
+  ReviewLimit,
+  TaskKindReview,
+} from '@/api/types';
 import { createBody, type CreateResourcePayload } from './useResources';
 import { useOnlineStatus } from './useOnlineStatus';
 
@@ -21,6 +26,24 @@ export interface ResourcePreviewState {
 }
 
 /**
+ * The create body without the kinds of task still being filled in (no name, or neither
+ * figure). The server refuses those, which would put a refusal in place of the whole
+ * verdict while the row is typed; the create still sends them and answers on the row.
+ */
+function previewBody(payload: CreateResourcePayload): Record<string, unknown> {
+  // The name and job role change nothing here, so typing them must not ask again.
+  const body = createBody({ ...payload, name: '', jobRole: '' });
+  const rows = body.task_kinds as Omit<ResourceTaskKind, 'review'>[] | undefined;
+  if (rows) {
+    const complete = rows.filter(
+      (row) => row.name && (row.throughput ?? row.review_minutes_per_unit) != null,
+    );
+    body.task_kinds = complete.length > 0 ? complete : undefined;
+  }
+  return body;
+}
+
+/**
  * The review verdict for a resource that is not saved (`POST /resources/preview/`, which
  * writes nothing), asked for once the form stops changing.
  *
@@ -30,8 +53,7 @@ export interface ResourcePreviewState {
  */
 export function useResourcePreview(payload: CreateResourcePayload): ResourcePreviewState {
   const kind = payload.kind ?? 'person';
-  // The name and job role change nothing here, so typing them must not ask again.
-  const body = JSON.stringify(createBody({ ...payload, name: '', jobRole: '' }));
+  const body = JSON.stringify(previewBody(payload));
   const [settled, setSettled] = useState(body);
   useEffect(() => {
     const timer = setTimeout(() => setSettled(body), PREVIEW_DELAY_MS);

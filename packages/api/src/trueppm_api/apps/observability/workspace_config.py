@@ -516,6 +516,16 @@ def _notes(document: dict[str, Any]) -> list[str]:
         notes.append(f"{EMAIL_NOTE}. Different here: {', '.join(differs)}.")
     for name, reason in sorted((document.get("withheld") or {}).items()):
         notes.append(f"{name} was left out of the file ({reason}), so it was not compared.")
+    retention = (document.get("settings") or {}).get("retention") or {}
+    if "policies" in retention:
+        # The file lists overrides only, so one missing from it is a difference the
+        # comparison of the file's own keys cannot find.
+        stored = RetentionPolicy.objects.filter(key__in=RETENTION_KEYS)
+        for key in sorted(set(stored.values_list("key", flat=True)) - set(retention["policies"])):
+            notes.append(
+                f"settings.retention.policies.{key} is set here and not in the file. "
+                "It stays as it is."
+            )
     return notes
 
 

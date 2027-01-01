@@ -380,6 +380,22 @@ def test_a_setting_the_file_leaves_out_is_not_touched(operator: Any, load: Any) 
     assert RetentionPolicy.objects.get().value == 10
 
 
+def test_an_override_the_file_does_not_list_is_named_and_kept(operator: Any, load: Any) -> None:
+    document = _dump()
+    key = "TASK_RUN_RETENTION_DAYS"
+    RetentionPolicy.objects.create(key=key, value=3, enabled=True)
+    out, err = load(document)
+    assert f"settings.retention.policies.{key} is set here and not in the file" in err
+    assert "No differences" in out
+    load(document, "--apply")
+    assert RetentionPolicy.objects.get(key=key).value == 3
+
+    for without_policies in (_document(), _retention(schedule={})):
+        assert "not in the file" not in load(without_policies)[1]
+    listed = _retention(policies={key: {"enabled": True, "value": 3}})
+    assert "not in the file" not in load(listed)[1]
+
+
 def test_one_bad_value_rolls_back_every_section(operator: Any, load: Any) -> None:
     Workspace.load()
     document = _document(name="Half")

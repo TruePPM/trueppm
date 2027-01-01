@@ -14,8 +14,9 @@ class Command(BaseCommand):
 
     help = (
         "Print the workspace settings stored in the database as JSON, to compare two "
-        "installs or to keep beside the Helm values. It holds no passwords, tokens or "
-        "client secrets, and values set by the deployment are marked read-only."
+        "installs or to keep beside the Helm values. It leaves out stored passwords, tokens "
+        "and client secrets, but does not detect a token in the path of the feedback link. "
+        "Values set by the deployment are marked read-only."
     )
 
     def handle(self, *args: Any, **options: Any) -> None:

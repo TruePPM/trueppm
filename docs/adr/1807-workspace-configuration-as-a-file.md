@@ -37,7 +37,8 @@ field missing from a deny list may be a credential in a git repository. Formats 
 not repeated: each value is rendered and validated by its serializer field.
 
 A value can also be unsafe in a safe field. A feedback link with user info, a query or a fragment
-is left out and named under `withheld`, and refused on load without being printed.
+is left out and named under `withheld`, and refused on load without being printed. A token in the
+link's path is not detected: it cannot be told from an ordinary path.
 
 ### 3. Values the deployment owns are shown, never applied
 
@@ -67,7 +68,8 @@ through `apply_retention_update`, and the load adds an audit row, which the endp
   contract is already that they commit or roll back with the switch.
 - **Only differences are sent.** Loading a file twice writes nothing the second time. It also keeps
   a re-sent, unchanged methodology from being recorded as a choice (ADR-1721).
-- **Nothing is removed.** A retention override that the file does not list stays.
+- **Nothing is removed.** A retention override that the file does not list stays. When the file
+  has a `retention.policies` section, a note names each one.
 - **Turning off an area that holds data** needs `--confirm-workspace NAME`, for any area and not
   only Agile. This is the command's form of ADR-1460's typed name and counts echo; the file can
   hold neither. The counts are printed in the refusal, or as a note when the name came with the
@@ -102,3 +104,5 @@ org-level governance and Enterprise.
 - The refactor means a change to how settings are saved reaches the API and the command together.
 - Comparing overrides across projects, and copying settings between projects (ADR-0242), are
   separate features and are not built here.
+- A table of which projects override each inheritable setting is not built here either
+  (Refs #5692).

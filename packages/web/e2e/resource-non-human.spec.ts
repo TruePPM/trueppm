@@ -118,6 +118,18 @@ async function setup(page: Page) {
         await route.fulfill({ json: { resource_kind: 'ai_agent', review, task_kinds: [] } });
         return;
       }
+      // As the server answers: one kind of task listed twice refuses the whole body.
+      const sent = (body.task_kinds ?? []) as { name: string }[];
+      if (new Set(sent.map((row) => row.name.toLowerCase())).size < sent.length) {
+        await route.fulfill({
+          status: 400,
+          json: {
+            task_kinds: { '1': { name: ['This kind of task is listed twice.'] } },
+            code: 'task_kind_duplicate',
+          },
+        });
+        return;
+      }
       const { name, review } = REVIEWING;
       const task_kinds = body.task_kinds ? [{ name, review }] : [];
       await route.fulfill({
