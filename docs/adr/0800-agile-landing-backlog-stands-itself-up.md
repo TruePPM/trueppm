@@ -193,3 +193,21 @@ Alternative D's stated cost — one extra request and a polling lifecycle — is
 is the same request the failure banner needs anyway (shared query key). Durable
 Execution item 8 above is therefore no longer accurate for the *worker-side* failure:
 that case is surfaced on the landing surface itself, not only by the sheet's toast.
+
+## Amendment 2026-12-31 — the landing is the Board (#5650)
+
+Decision 2 sent an agile project made from a template to its product backlog. That page
+lists stories and epics only. The bundled agile starter writes plain tasks, and so can any
+published template, so the landing read "No stories yet" over a project full of rows.
+
+`createdProjectDestination` now sends an agile template application to
+`/board?templateApplication=<id>`. The Board draws a row whatever its type, and `BoardSeed`
+makes the same three statements the other two landings make: still being written, what was
+written, or the failure and its reason. The product backlog still follows the parameter, so a
+link made before this change works. An agile project with no application to follow (a blank
+one, or one whose dispatch was refused) still opens on the product backlog.
+
+The preview of a template with three-point durations promises a P80, so applying one to a
+project with no forecast now leads to a stored run: `apply_template` records
+`result_summary.first_forecast`, and the recalculation that follows queues the simulation
+(`scheduling/owed_forecast.py`) in the name of the person who applied it.

@@ -3277,6 +3277,20 @@ describe('useProjectWebSocket — recalculating badge lifecycle (#1976)', () => 
     expect(useSchedulerStore.getState().isRecalculating).toBe(true);
   });
 
+  it('refetches the forecast when a simulation nobody here started completes (#5650)', () => {
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    dispatch('task_run_started', {
+      task_run_id: 'mc-1',
+      task_name: 'scheduling.monte_carlo',
+      project_id: 'proj-1',
+    });
+    expect(spy).not.toHaveBeenCalledWith({ queryKey: ['monte-carlo-latest', 'proj-1'] });
+    dispatch('task_run_completed', { task_run_id: 'mc-1', result_summary: null });
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['monte-carlo-latest', 'proj-1'] });
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['monte-carlo-history', 'proj-1'] });
+  });
+
   describe('getting-started checklist refetch', () => {
     const CHECKLIST = { queryKey: ['getting-started'] };
 

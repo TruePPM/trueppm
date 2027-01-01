@@ -57,8 +57,9 @@ describe('createdProjectDestination', () => {
     );
   });
 
-  it('lands an AGILE template application on the backlog with the application id (#3422)', () => {
-    // The id is what lets the backlog read the apply's REAL terminal status. The
+  it('lands an AGILE template application on the board with the application id (#3422, #5650)', () => {
+    // The board, because the backlog lists only stories and a template writes tasks.
+    // The id is what lets the landing read the apply's REAL terminal status. The
     // `?seeding=1` flag this replaced was fixed at navigation time and could not
     // carry a failure the server wrote later, so a failed apply went silent.
     expect(
@@ -67,7 +68,7 @@ describe('createdProjectDestination', () => {
         methodology: 'AGILE',
         templateApplicationId: 'app-agile',
       }),
-    ).toBe('/projects/p1/product-backlog?templateApplication=app-agile');
+    ).toBe('/projects/p1/board?templateApplication=app-agile');
   });
 
   it('lands an AGILE template whose dispatch failed on the plain backlog, not a seeding one', () => {
@@ -120,7 +121,7 @@ describe('createdProjectDestination', () => {
     ).toBe('/projects/p1/overview');
   });
 
-  it('keeps an AGILE template on the backlog even when an application id is present', () => {
+  it('keeps an AGILE template off the Schedule even when an application id is present', () => {
     // The two seeded landings are gated on methodology, not on which field is set —
     // an agile template must not be routed to the schedule seed banner.
     expect(
@@ -129,7 +130,7 @@ describe('createdProjectDestination', () => {
         methodology: 'AGILE',
         templateApplicationId: 'app-3',
       }),
-    ).toBe('/projects/p1/product-backlog?templateApplication=app-3');
+    ).toBe('/projects/p1/board?templateApplication=app-3');
   });
 
   it('does not route to the backlog when methodology is AGILE but no template was applied', () => {

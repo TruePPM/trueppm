@@ -1,7 +1,8 @@
 /**
  * E2E for the agile landing (#2734, ADR-0800) — after an AGILE template applies
- * from the Start sheet (#2728/#2729), the project lands directly on its product
- * backlog instead of an empty Overview or a "No stories yet" welcome card.
+ * from the Start sheet (#2728/#2729), the project lands on its board, which draws
+ * every row a template can write (#5650). It was the product backlog until then, and
+ * that page still follows an application id, which the later cases cover.
  *
  * The `?templateApplication=` cases (#3422) sit alongside the golden path. The
  * backlog used to read a `?seeding=1` flag fixed at navigation time, so it could
@@ -173,7 +174,20 @@ async function mockApplication(
   });
 }
 
-async function setup(page: import('@playwright/test').Page) {
+/** What the bundled starters write: a plain task, which the product backlog never lists. */
+const TEMPLATE_TASK = apiStory({
+  id: 'T1',
+  name: 'Agree the product goal',
+  wbs_path: '1',
+  type: 'task',
+  status: 'NOT_STARTED',
+  planned_start: '2026-08-05',
+  early_start: '2026-08-05',
+  early_finish: '2026-08-06',
+  duration: 2,
+});
+
+async function setup(page: import('@playwright/test').Page, tasks: Record<string, unknown>[] = []) {
   await setupAuth(page);
   await setupCatchAll(page);
   // Registers GET /projects/{NEW_PID}/ + the other project-scoped defaults
@@ -191,6 +205,7 @@ async function setup(page: import('@playwright/test').Page) {
       },
     ],
     projectId: NEW_PID,
+    tasks,
   });
 
   // Registered after setupApiMocks so these win (Playwright matches last-registered
@@ -265,46 +280,38 @@ async function openStartSheet(page: import('@playwright/test').Page) {
   return dialog;
 }
 
-test.describe('Agile landing — the backlog stands itself up (#2734)', () => {
-  test('applying an AGILE template lands directly on the populated backlog', async ({ page }) => {
-    await setup(page);
+test.describe('Agile landing (#2734, #5650)', () => {
+  test('applying an AGILE template lands on the board with its rows', async ({ page }) => {
+    await setup(page, [TEMPLATE_TASK]);
     const dialog = await openStartSheet(page);
     await dialog.getByRole('radio', { name: /^template/i }).click();
     await dialog.getByRole('radio', { name: /Agile delivery skeleton/i }).click();
     await dialog.getByRole('button', { name: /create project/i }).click();
 
-    // Lands on the backlog, not Overview or a bare welcome card.
-    await expect(page).toHaveURL(new RegExp(`/projects/${NEW_PID}/product-backlog`));
-    await expect(page.getByRole('heading', { name: 'Product backlog' })).toBeVisible({
+    // The application id rode in on `?templateApplication=` (#3422) and was consumed
+    // one-shot: a refresh must not reopen a state for an apply that already finished.
+    await expect(page).toHaveURL(new RegExp(`/projects/${NEW_PID}/board$`));
+    await expect(page.getByText('Agree the product goal').first()).toBeVisible({
       timeout: 10_000,
     });
-    // The application id rode in on `?templateApplication=` (#3422) and was
-    // consumed one-shot — a refresh must not reopen a state for an apply that
-    // already finished.
-    await expect(page).toHaveURL(new RegExp(`/projects/${NEW_PID}/product-backlog$`));
+    await expect(page.getByTestId('seed-banner')).toContainText('Agile delivery skeleton');
     await expect(page.getByTestId('seed-failure-banner')).toBeHidden();
-
-    // Epics, stories, and points are standing — not a "No stories yet" CTA. Both
-    // stories carry no `sprint` in the fixture, so each also appears a second time
-    // in the not-in-a-sprint strip (#2734) — `.first()` targets the epic-grouped
-    // row, the strip's own rendering is asserted separately below.
-    await expect(page.getByText('Onboarding')).toBeVisible();
-    await expect(page.getByText('Invite a teammate').first()).toBeVisible();
-    await expect(page.getByText('First-run checklist').first()).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'No stories yet' })).not.toBeVisible();
-
-    // The not-in-a-sprint strip (#2734, ADR-0800) — both fixture stories carry no
-    // sprint, so it reports 2.
-    const strip = page.getByRole('region', { name: 'Not sprint-assigned' });
-    await expect(strip).toBeVisible();
-    await expect(strip.getByText('(2)')).toBeVisible();
-
-    // Waterfall creation vocabulary from the Start sheet does not leak onto the
-    // landing itself.
-    await expect(page.getByText('Planning model')).not.toBeVisible();
+    await expect(page.getByText('No stories yet')).toBeHidden();
   });
 
-  // #5579. An agile project never sees the Schedule's banner, so the backlog says it.
+  test('a failed apply is stated above the board', async ({ page }) => {
+    await setup(page);
+    await mockApplication(page, { status: 'failed' });
+    await page.goto(`/projects/${NEW_PID}/board?templateApplication=${APPLICATION_ID}`);
+    await expect(page.getByTestId('seed-failure-banner')).toContainText('Nothing was written', {
+      timeout: 10_000,
+    });
+    await expect(page.getByTestId('seed-failure-banner-reason')).toHaveText(
+      'Reason: Template structure is no longer valid.',
+    );
+  });
+
+  // #5579. The backlog makes the same statement for a link that opens there.
   test('a partial apply says what was left out on the backlog', async ({ page }) => {
     await setup(page);
     await mockApplication(page, { excludedPhases: [{ wbs_path: '3', name: 'Hardening' }] });

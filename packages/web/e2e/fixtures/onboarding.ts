@@ -19,6 +19,22 @@ const pj = (data: unknown, status = 200) => ({
   body: JSON.stringify(data),
 });
 
+const SAMPLE_TASK_DEFAULTS = {
+  early_start: '2027-01-04',
+  early_finish: '2027-01-08',
+  planned_start: '2027-01-04',
+  duration: 5,
+  percent_complete: 0,
+  is_critical: false,
+  is_milestone: false,
+  is_summary: false,
+  total_float: 12,
+  predecessor_count: 0,
+  is_blocked: false,
+  linked_risks_count: 0,
+  linked_risks_max_severity: null,
+};
+
 export const WORKSPACE = {
   name: 'TrueScope Aerospace',
   subdomain: 'truescope',
@@ -59,6 +75,27 @@ const TEMPLATE = {
   program: null,
   published_at: ISO,
 };
+
+/** The bundled agile starter: durations with a range, and rows that are all plain tasks. */
+const AGILE_TEMPLATE = {
+  ...TEMPLATE,
+  name: 'Scrum product team',
+  description: 'Discovery to a first release.',
+  methodology: 'AGILE',
+  counts: { ...TEMPLATE.counts, three_point_count: 2, methodology: 'AGILE' },
+};
+
+const AGILE_TASKS = [
+  { id: 'a1', wbs_path: '1', name: 'Discovery', is_summary: true },
+  { id: 'a2', wbs_path: '1.1', name: 'Agree the product goal' },
+  { id: 'a3', wbs_path: '1.2', name: 'Write the first stories' },
+].map((t) => ({
+  ...SAMPLE_TASK_DEFAULTS,
+  type: 'task',
+  status: 'NOT_STARTED',
+  parent_id: t.id === 'a1' ? null : 'a1',
+  ...t,
+}));
 
 const row = (id: number, patch: Record<string, unknown>) => ({
   id: `44444444-5555-4666-8777-88888888888${id}`,
@@ -156,20 +193,9 @@ const SAMPLE_TASKS = [
   },
   { id: 's4', wbs_path: '1.3', name: 'Review the rollout plan', status: 'REVIEW' },
 ].map((t) => ({
-  early_start: '2027-01-04',
-  early_finish: '2027-01-08',
-  planned_start: '2027-01-04',
-  duration: 5,
-  percent_complete: 0,
-  is_critical: false,
-  is_milestone: false,
-  is_summary: false,
+  ...SAMPLE_TASK_DEFAULTS,
   parent_id: t.id === 's1' ? null : 's1',
   total_float: t.is_critical ? 0 : 12,
-  predecessor_count: 0,
-  is_blocked: false,
-  linked_risks_count: 0,
-  linked_risks_max_severity: null,
   ...t,
 }));
 
@@ -185,7 +211,12 @@ export interface FirstRunCaptures {
 
 export async function setupFirstRun(
   page: Page,
-  opts: { stage?: 'workspace' | 'first_project' | 'invite'; applyFails?: boolean; ranged?: boolean } = {},
+  opts: {
+    stage?: 'workspace' | 'first_project' | 'invite';
+    applyFails?: boolean;
+    ranged?: boolean;
+    agile?: boolean;
+  } = {},
 ): Promise<FirstRunCaptures> {
   const server = { stage: opts.stage ?? 'first_project', state: 'pending' };
   const workspace: Record<string, unknown> = { ...WORKSPACE };
@@ -211,7 +242,7 @@ export async function setupFirstRun(
       },
     ],
     projectId: PID,
-    tasks: SAMPLE_TASKS,
+    tasks: opts.agile ? AGILE_TASKS : SAMPLE_TASKS,
   });
   await page.route('**/api/v1/auth/me/', (route) =>
     route.fulfill(
@@ -296,7 +327,14 @@ export async function setupFirstRun(
     );
   }
   await page.route('**/api/v1/project-templates/', (route) =>
-    route.fulfill(pj({ count: 1, next: null, previous: null, results: [TEMPLATE] })),
+    route.fulfill(
+      pj({
+        count: 1,
+        next: null,
+        previous: null,
+        results: [opts.agile ? AGILE_TEMPLATE : TEMPLATE],
+      }),
+    ),
   );
   await page.route(`**/api/v1/project-templates/${TPL}/preview/`, async (route) => {
     const body = route.request().postDataJSON() as { start: string };
@@ -332,16 +370,19 @@ export async function setupFirstRun(
       pj({
         id: APP,
         template: TPL,
-        template_name: TEMPLATE.name,
+        template_name: opts.agile ? AGILE_TEMPLATE.name : TEMPLATE.name,
         template_version: 1,
         project: PID,
         status: opts.applyFails ? 'failed' : 'success',
         is_undoable: !opts.applyFails,
         undo_blocked_reason: opts.applyFails ? 'not_completed' : '',
-        result_summary: opts.applyFails ? {} : { tasks_created: 3 },
+        result_summary: opts.applyFails
+          ? {}
+          : { tasks_created: 3, ...(opts.agile && { first_forecast: true }) },
         error_detail: opts.applyFails ? 'boom' : '',
         created_at: ISO,
-        completed_at: ISO,
+        // Now, because the page stops waiting for a forecast some time after the apply.
+        completed_at: new Date().toISOString(),
         undone_at: null,
       }),
     ),

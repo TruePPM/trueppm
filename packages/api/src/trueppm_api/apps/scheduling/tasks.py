@@ -160,6 +160,11 @@ def recalculate_schedule(
         from trueppm_api.apps.projects.commitment_risk import detect_commitment_at_risk
 
         detect_commitment_at_risk(project_id)
+
+        # Last: the run it queues is measured against the dates and stamp saved above.
+        from trueppm_api.apps.scheduling.owed_forecast import queue_owed_forecasts
+
+        queue_owed_forecasts([project_id])
     except TaskRunProjectGone:
         # The project was deleted while this message was queued (or held in the
         # lock-retry loop). Return normally: raising would dead-letter a task
@@ -2992,6 +2997,18 @@ def recalculate_program_schedule(self: object, program_id: str) -> None:
         if _failure_is_final(self, exc):
             _mark_program_members_failed(program_id, run_started)
         raise
+
+    from trueppm_api.apps.projects.lifecycle import visible_projects
+    from trueppm_api.apps.projects.models import Project
+    from trueppm_api.apps.scheduling.owed_forecast import queue_owed_forecasts
+
+    # Here rather than inside the pass: a caller that runs the pass inline (the demo
+    # landing overlay) records its own forecast and must not have a second one queued.
+    queue_owed_forecasts(
+        visible_projects(
+            Project.objects.filter(program_id=program_id, is_deleted=False)
+        ).values_list("pk", flat=True)
+    )
 
 
 @dataclass

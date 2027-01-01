@@ -129,7 +129,9 @@ You will choose whole phases only. To trim inside a phase, apply it and edit the
 For a waterfall or hybrid template, applying it lands you straight on the
 **Schedule** with the skeleton already scheduled, not on an empty Overview you
 have to leave to find it. An agile template lands on the **Product Backlog** the
-same way, with its epics and stories standing.
+same way, with its epics and stories standing. From 0.5 it will land on the
+**Board** instead: the Product Backlog lists only stories, so a template made of
+plain tasks opened on an empty one, and the Board shows every row.
 
 Because seeding runs in the background, the Schedule can be genuinely empty for a
 moment after you land on it. While the rows are still being written it shows a
@@ -138,7 +140,8 @@ state — so a project whose template is still applying never reads as one that
 failed to apply, and never invites you to type a first row into a plan that is
 about to be overwritten. The skeleton clears itself the moment the first rows
 arrive. The product backlog shows the matching **"Setting up your backlog…"**
-state for an agile template, and clears it the same way. An apply that genuinely
+state for an agile template, and clears it the same way; from 0.5 the Board will
+say **"Setting up your board…"**. An apply that genuinely
 *does* fail says so in as many words, on whichever surface you landed — see
 [When an apply doesn't finish](#when-an-apply-doesnt-finish) below.
 
@@ -147,6 +150,10 @@ gives you the fastest way to disagree with it:
 
 - **What was written** — the template's name, and how many rows, milestones and
   dependencies it created, plus which calendar they were scheduled against.
+- **The first forecast** — from 0.5, when the template has three-point durations
+  and you applied it to a project with no forecast, TruePPM will run one for you.
+  The banner will say **"Computing the first forecast…"** and then show the P80
+  finish. It needs Scheduler or above, like any stored forecast.
 - **Delete untouched rows (N)** — a one-click sweep that removes every row the
   template wrote that nobody has looked at since. It only ever touches rows a
   machine wrote and a person hasn't edited; the moment you rename, reschedule, or
@@ -171,7 +178,7 @@ after a row is seeded, whether or not you ever open the banner again.
 Sometimes an apply fails — the template was no longer available while the job sat in the
 queue, the project was archived after you asked for it, or the server hit an
 error part way through. The surface you landed on tells you — the Schedule for a
-waterfall or hybrid template, the Product Backlog for an agile one — instead of
+waterfall or hybrid template, the Product Backlog (from 0.5, the Board) for an agile one — instead of
 leaving you on an empty project wondering whether anything happened at all:
 
 > **Couldn't apply "House shape".** Nothing was written. This project is exactly
@@ -199,13 +206,12 @@ You have three ways forward:
   project: see
   [Apply a template to an empty project](#apply-a-template-to-an-empty-project).
 
-From 0.5 an agile template will show the same banner above the **Product Backlog**,
-including what you left out. The **Delete untouched rows** sweep will not be offered
-there.
+From 0.5 an agile template will show the same banner above the **Board**, including
+what you left out and the **Delete untouched rows** sweep.
 
 Dismiss the banner with **×** once you have decided. It appears on phones too,
 above the "No items yet" card on the Schedule and the empty-backlog card on the
-Product Backlog.
+Product Backlog (from 0.5, the empty Board).
 
 ### Apply a template to an empty project
 
@@ -331,7 +337,8 @@ invisible ways, and two templates with the same name that bring different things
 destroy the comparability templates exist for.
 
 The methodology also decides where an adopting project lands: an **Agile**
-template opens on a seeded Product Backlog, not on a Schedule of dateless bars.
+template opens on a seeded Product Backlog (from 0.5, on the Board), not on a
+Schedule of dateless bars.
 
 Below the inventory sits **the card itself** — the same card a delivery lead will
 meet in the gallery, rendered live from what you have typed. The choice your

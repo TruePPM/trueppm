@@ -492,6 +492,13 @@ function registerTaskRunHandlers(on: OnFn, deps: WsHandlerDeps): void {
     if (completedName === undefined || completedName.startsWith('import.')) {
       invalidateGettingStarted(queryClient);
     }
+    // A forecast this client did not ask for (the one a new project is owed, or a
+    // teammate's run) has no mutation here to refresh what shows it.
+    if (completedName === 'scheduling.monte_carlo') {
+      for (const key of ['monte-carlo-latest', 'monte-carlo-history', 'shellStats']) {
+        void queryClient.invalidateQueries({ queryKey: [key, projectIdRef.current] });
+      }
+    }
     // cpm_complete is still also broadcast for compatibility; this handles the task_run path.
     if (wasScheduling) {
       // With or without a finish date in the summary. A recalc can complete without

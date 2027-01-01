@@ -156,6 +156,8 @@ export interface TemplateApplication {
     undo?: { deleted: number; kept: number };
     /** Edges or rows the apply skipped (e.g. a Start-to-Start link out of a summary). */
     warnings?: string[];
+    /** The server will run the project's first forecast once the new rows have dates. */
+    first_forecast?: boolean;
   };
   error_detail: string;
   created_at: string;
