@@ -15,6 +15,8 @@
     // is byte-identical with and without the carve-out. Do not re-add it
     // without re-measuring (rule 382a: an unjustified root is still a hole).
     "e2e/**/*.spec.ts",
+    // playwright.visual.config.ts matches these by its own testMatch.
+    "e2e/visual/*.visual.ts",
     "e2e/fixtures/**/*.ts",
     "vite.config.ts",
     "vitest.config.ts",
