@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Task, TaskLink } from '@/types';
-import { buildScaleDataFromPxPerDay, type GanttEngine } from './engine';
+import { buildScaleDataFromPxPerDay, dateToLeft, dateToRight, type GanttEngine } from './engine';
 import { LinkStubLayer } from './LinkStubLayer';
 import { planLinkStubs, STUB_LABELED_PX } from './linkStubs';
 
@@ -20,8 +20,12 @@ const task = (id: string, start: string, finish: string, over: Partial<Task> = {
     parentId: null,
     ...over,
   }) as Task;
-const link = (id: string, sourceId: string, targetId: string) =>
-  ({ id, sourceId, targetId, type: 'FS', lag: 0 }) as TaskLink;
+const link = (
+  id: string,
+  sourceId: string,
+  targetId: string,
+  type: TaskLink['type'] = 'FS',
+): TaskLink => ({ id, sourceId, targetId, type, lag: 0 }) as TaskLink;
 
 // 10 px per day: 200 days between the two bars is 2,000 px.
 const scales = buildScaleDataFromPxPerDay(10, '2026-01-01', '2027-06-30');
@@ -66,6 +70,69 @@ describe('planLinkStubs', () => {
     };
     expect(plan(6).bundled).toBe(false);
     expect(plan(7).bundled).toBe(true);
+  });
+});
+
+describe('planLinkStubs by link type', () => {
+  const plan = (links: TaskLink[], viewportPx = 900, tasks = [NEAR, FAR]) =>
+    planLinkStubs({ tasks, links, scales, viewportPx, drawn: all });
+  const barOf = (t: Task) => ({
+    left: dateToLeft(t.start, scales),
+    right: dateToRight(t.finish, scales),
+  });
+
+  // The edges `GanttRenderer` draws each type's line between, and the dates at them.
+  it.each([
+    ['FS', 'finish', 'start', 'Jan 9', 'Jul 28'],
+    ['SS', 'start', 'start', 'Jan 5', 'Jul 28'],
+    ['FF', 'finish', 'finish', 'Jan 9', 'Aug 5'],
+    ['SF', 'start', 'finish', 'Jan 5', 'Aug 5'],
+  ] as const)('%s: from the %s to the %s', (type, srcEdge, tgtEdge, srcDate, tgtDate) => {
+    const { groups, leadByTask } = plan([link('l', '1', '2', type)]);
+    const out = groups.find((g) => g.side === 'out')!;
+    const into = groups.find((g) => g.side === 'in')!;
+    expect(out.stubs[0].label).toBe(`2 Task 2, ${tgtDate}`);
+    expect(into.stubs[0].label).toBe(`1 Task 1, ${srcDate}`);
+    expect(out.stubs[0].date).toBe(tgtEdge === 'start' ? FAR.start : FAR.finish);
+    for (const [g, edge] of [
+      [out, srcEdge],
+      [into, tgtEdge],
+    ] as const) {
+      expect(g.edge).toBe(edge);
+      const bar = barOf(g.near);
+      // Wholly outside the bar, on the side of the edge the link meets.
+      if (edge === 'start') expect(g.left + g.width).toBeLessThanOrEqual(bar.left);
+      else expect(g.left).toBeGreaterThanOrEqual(bar.right);
+      expect(leadByTask.has(g.near.id)).toBe(edge === 'finish');
+    }
+  });
+
+  it('measures the span between the edges the link meets', () => {
+    // Two bars 100 days long and 90 apart: 900 px finish to start, 2,900 start to finish.
+    const a = task('1', '2026-01-05', '2026-04-14');
+    const b = task('2', '2026-07-14', '2026-10-21');
+    const drawnAsStub = (type: TaskLink['type']) =>
+      plan([link('l', '1', '2', type)], 1200, [a, b]).linkIds.size === 1;
+    expect(['FS', 'SS', 'FF', 'SF'].map((t) => drawnAsStub(t as TaskLink['type']))).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
+  });
+
+  it('puts stubs into and out of the same edge side by side', () => {
+    const far = task('3', '2026-08-01', '2026-08-05');
+    const { groups, leadByTask } = plan([link('a', '2', '1', 'FF'), link('b', '1', '3')], 900, [
+      NEAR,
+      FAR,
+      far,
+    ]);
+    const [into, out] = groups.filter((g) => g.near.id === '1');
+    expect([into.side, out.side]).toEqual(['in', 'out']);
+    expect(out.left).toBeGreaterThanOrEqual(into.left + into.width);
+    // The bar's name starts after both.
+    expect(barOf(NEAR).right + leadByTask.get('1')!).toBeGreaterThanOrEqual(out.left + out.width);
   });
 });
 
@@ -137,6 +204,35 @@ describe('LinkStubLayer', () => {
     );
     expect(screen.getAllByRole('button', { name: /follows Task 1/ })).toHaveLength(7);
     expect(screen.getByRole('button', { name: /^f0 .*follows Task 1/ })).toHaveFocus();
+    // Opened, the seven take more room than the count did, and the bar's name makes way.
+    const { leadByTask } = engine.setLinkStubs.mock.lastCall![0] as {
+      leadByTask: Map<string, number>;
+    };
+    expect(leadByTask.get('1')).toBeGreaterThanOrEqual(7 * 24);
+  });
+
+  it('gives each of several stubs a 44px width under a finger, and the bar name the room', () => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((q: string) => ({
+      matches: q === '(pointer: coarse)',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+    try {
+      const far = Array.from({ length: 3 }, (_, i) => task(`f${i}`, '2026-07-28', '2026-08-05'));
+      mount(
+        [NEAR, ...far],
+        far.map((t) => link(`l${t.id}`, '1', t.id)),
+      );
+      const stubs = screen.getAllByRole('button', { name: /follows Task 1/ });
+      expect(stubs.map((b) => b.style.width)).toEqual(['44px', '44px', '44px']);
+      const { leadByTask } = engine.setLinkStubs.mock.lastCall![0] as {
+        leadByTask: Map<string, number>;
+      };
+      expect(leadByTask.get('1')).toBeGreaterThanOrEqual(3 * 44);
+    } finally {
+      window.matchMedia = matchMedia;
+    }
   });
 
   it('drops the stubs of rows scrolled under the time header', () => {

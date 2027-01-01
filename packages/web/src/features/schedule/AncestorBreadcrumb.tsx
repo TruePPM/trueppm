@@ -56,7 +56,7 @@ export function AncestorBreadcrumb({ tasks, engine, canvasScrollRef, onGoTo }: P
               <button
                 type="button"
                 onClick={() => onGoTo(t)}
-                className="min-h-6 truncate rounded-control px-1 hover:text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary [@media(pointer:coarse)]:min-h-11"
+                className="min-h-6 truncate rounded-control px-1 hover:text-neutral-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
               >
                 {t.wbs ? `${t.wbs} ${t.name}` : t.name}
               </button>

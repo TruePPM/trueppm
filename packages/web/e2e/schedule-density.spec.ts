@@ -281,4 +281,40 @@ test.describe('Schedule legend on a touch screen (#5134)', () => {
     const box = await entry(page).getByRole('button').boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(44);
   });
+
+  test('each of several link stubs at one bar is a 44px target', async ({ page }) => {
+    const far = {
+      early_start: '2027-03-01',
+      early_finish: '2027-03-10',
+      planned_start: '2027-03-01',
+    };
+    await setupAuth(page);
+    await setupCatchAll(page);
+    await setupApiMocks(page, {
+      projects: [
+        {
+          id: PROJECT_ID,
+          name: 'Atlas Platform Launch',
+          description: '',
+          start_date: '2026-04-01',
+          calendar: 'default',
+        },
+      ],
+      projectId: PROJECT_ID,
+      tasks: [row(1, true), { ...row(2, true), ...far }, { ...row(3, true), ...far }],
+      dependencies: [2, 3].map((n) => ({ ...DEPENDENCIES[0], id: `d${n}`, successor: `t${n}` })),
+    });
+    await page.goto(`/projects/${PROJECT_ID}/schedule`);
+    await expect(outlineRow(page, 'Task 1')).toBeVisible();
+    const zoomIn = page.getByRole('button', { name: 'Zoom in' });
+    for (let i = 0; i < 12 && (await zoomIn.isEnabled()); i++) await zoomIn.click();
+
+    const stubs = page.getByRole('button', { name: /follows Task 1\. Go there$/ });
+    await expect(stubs).toHaveCount(2);
+    for (const stub of await stubs.all()) {
+      const box = (await stub.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+  });
 });

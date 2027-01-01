@@ -6,7 +6,11 @@ import { fmtUtcShort } from '@/lib/formatUtcDate';
 
 /** Width of one stub, and of a labeled one. Fixed, so the bar's name can start after it. */
 export const STUB_PX = 24;
+/** One stub under a finger (rule 5). Its height is the row's, 44px on a coarse pointer. */
+export const STUB_COARSE_PX = 44;
 export const STUB_LABELED_PX = 160;
+/** A count of stubs; already wide enough for a finger. */
+const STUB_BUNDLE_PX = 48;
 const STUB_GAP_PX = 4;
 
 /** One end of a link whose other end is too far away to draw a line to. */
@@ -20,16 +24,32 @@ export interface LinkStub {
   label: string;
 }
 
-/** The stubs at one end of one bar. */
+type BarEdge = 'start' | 'finish';
+
+/**
+ * The edge of each bar a link of this type meets, as the line draws it: `collectFSGroup`
+ * for FS and `nonFSGeometry` for the rest (`GanttRenderer.ts`).
+ */
+const LINK_EDGES: Record<TaskLink['type'], { source: BarEdge; target: BarEdge }> = {
+  FS: { source: 'finish', target: 'start' },
+  SS: { source: 'start', target: 'start' },
+  FF: { source: 'finish', target: 'finish' },
+  SF: { source: 'start', target: 'finish' },
+};
+
+/** The stubs for the links into, or out of, one edge of one bar. */
 export interface StubGroup {
   key: string;
   near: Task;
   row: number;
+  /** Whether the near task is the link's successor or its predecessor. */
   side: 'in' | 'out';
+  /** The edge of the near bar the links meet; the group sits just outside it. */
+  edge: BarEdge;
   /** Content-space x of the group's left edge. */
   left: number;
   width: number;
-  /** More than {@link STUB_BUNDLE_MAX}: shown as one count until it is opened. */
+  /** Shown as one count: more than {@link STUB_BUNDLE_MAX}, and not opened. */
   bundled: boolean;
   stubs: LinkStub[];
 }
@@ -49,7 +69,13 @@ function anchors(t: Task, scales: GanttScaleData): { left: number; right: number
   return { left: x - MILESTONE_ANCHOR_PX, right: x + MILESTONE_ANCHOR_PX };
 }
 
+const NONE_OPEN: ReadonlySet<string> = new Set();
+
 const nameOf = (t: Task): string => (t.wbs ? `${t.wbs} ${t.name}` : t.name);
+
+const dateAt = (t: Task, edge: BarEdge): string => (edge === 'start' ? t.start : t.finish);
+const xAt = (at: { left: number; right: number }, edge: BarEdge): number =>
+  edge === 'start' ? at.left : at.right;
 
 /**
  * Which drawn links span more than two viewports, and where their two stubs go.
@@ -63,12 +89,18 @@ export function planLinkStubs({
   scales,
   viewportPx,
   drawn,
+  stubPx = STUB_PX,
+  open = NONE_OPEN,
 }: {
   tasks: readonly Task[];
   links: readonly TaskLink[];
   scales: GanttScaleData | null;
   viewportPx: number;
   drawn: (link: TaskLink) => boolean;
+  /** Width of one unlabeled stub: {@link STUB_COARSE_PX} on a coarse pointer. */
+  stubPx?: number;
+  /** Keys of the counts the reader has opened into their stubs. */
+  open?: ReadonlySet<string>;
 }): StubPlan {
   const linkIds = new Set<string>();
   const leadByTask = new Map<string, number>();
@@ -78,26 +110,32 @@ export function planLinkStubs({
   tasks.forEach((task, row) => {
     if (canAnchorLink(task)) rows.set(task.id, { task, row });
   });
-  const add = (side: 'in' | 'out', near: { task: Task; row: number }, far: Task, id: string) => {
-    const key = `${side}:${near.task.id}`;
+  const add = (
+    side: 'in' | 'out',
+    near: { task: Task; row: number },
+    edge: BarEdge,
+    far: Task,
+    date: string,
+    linkId: string,
+  ) => {
+    const key = `${side}:${edge}:${near.task.id}`;
     let group = byEnd.get(key);
     if (!group) {
-      const at = anchors(near.task, scales);
       group = {
         key,
         near: near.task,
         row: near.row,
         side,
-        left: side === 'out' ? at.right : at.left,
+        edge,
+        left: 0,
         width: 0,
         bundled: false,
         stubs: [],
       };
       byEnd.set(key, group);
     }
-    const date = side === 'out' ? far.start : far.finish;
     group.stubs.push({
-      linkId: id,
+      linkId,
       near: near.task,
       far,
       date,
@@ -108,26 +146,47 @@ export function planLinkStubs({
     const src = rows.get(link.sourceId);
     const tgt = rows.get(link.targetId);
     if (!src || !tgt) continue;
-    const span = anchors(tgt.task, scales).left - anchors(src.task, scales).right;
+    const edges = LINK_EDGES[link.type];
+    const span =
+      xAt(anchors(tgt.task, scales), edges.target) - xAt(anchors(src.task, scales), edges.source);
     if (!isStubSpan(span, viewportPx) || !drawn(link)) continue;
     linkIds.add(link.id);
-    add('out', src, tgt.task, link.id);
-    add('in', tgt, src.task, link.id);
+    add('out', src, edges.source, tgt.task, dateAt(tgt.task, edges.target), link.id);
+    add('in', tgt, edges.target, src.task, dateAt(src.task, edges.source), link.id);
   }
-  const groups = [...byEnd.values()].sort((a, b) => a.row - b.row || (a.side === 'in' ? -1 : 1));
+  const groups = [...byEnd.values()].sort(
+    (a, b) =>
+      a.row - b.row ||
+      (a.edge === b.edge ? 0 : a.edge === 'start' ? -1 : 1) ||
+      (a.side === b.side ? 0 : a.side === 'in' ? -1 : 1),
+  );
+  const atEdge = new Map<string, StubGroup[]>();
   for (const g of groups) {
-    g.stubs.sort((a, b) =>
-      g.side === 'out'
-        ? a.far.start.localeCompare(b.far.start)
-        : a.far.finish.localeCompare(b.far.finish),
-    );
-    g.bundled = g.stubs.length > STUB_BUNDLE_MAX;
-    g.width = g.stubs.length === 1 ? STUB_LABELED_PX : g.bundled ? 48 : g.stubs.length * STUB_PX;
-    if (g.side === 'in') g.left = Math.max(0, g.left - g.width - STUB_GAP_PX);
-    else {
-      g.left += STUB_GAP_PX;
-      leadByTask.set(g.near.id, g.width + STUB_GAP_PX);
+    g.stubs.sort((a, b) => a.date.localeCompare(b.date));
+    g.bundled = g.stubs.length > STUB_BUNDLE_MAX && !open.has(g.key);
+    g.width =
+      g.stubs.length === 1 ? STUB_LABELED_PX : g.bundled ? STUB_BUNDLE_PX : g.stubs.length * stubPx;
+    const edgeKey = `${g.edge}:${g.near.id}`;
+    atEdge.set(edgeKey, [...(atEdge.get(edgeKey) ?? []), g]);
+  }
+  // Links into and out of a bar can meet the same edge (an FS in and an SS out), so the
+  // groups at one edge sit side by side.
+  for (const row of atEdge.values()) {
+    const { edge, near } = row[0];
+    const roomOf = () => row.reduce((sum, g) => sum + g.width + STUB_GAP_PX, 0);
+    const x = xAt(anchors(near, scales), edge);
+    // Near the chart's left end a labeled stub gives up its label rather than lie on the bar.
+    for (const g of row) {
+      const short = edge === 'start' ? roomOf() - x : 0;
+      if (short > 0 && g.stubs.length === 1) g.width = Math.max(stubPx, g.width - short);
     }
+    const room = roomOf();
+    let left = edge === 'start' ? Math.max(0, x - room) : x + STUB_GAP_PX;
+    for (const g of row) {
+      g.left = left;
+      left += g.width + STUB_GAP_PX;
+    }
+    if (edge === 'finish') leadByTask.set(near.id, room);
   }
   return { linkIds, groups, leadByTask };
 }

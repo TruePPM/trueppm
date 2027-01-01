@@ -1,13 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import type { Task, TaskLink } from '@/types';
 import type { GanttEngine, GanttScaleData } from './engine';
-import {
-  planLinkStubs,
-  STUB_LABELED_PX,
-  STUB_PX,
-  type LinkStub,
-  type StubGroup,
-} from './linkStubs';
+import { planLinkStubs, STUB_COARSE_PX, STUB_PX, type LinkStub, type StubGroup } from './linkStubs';
+import { useIsCoarsePointer } from '@/hooks/useIsCoarsePointer';
 import { useRowViewport } from './useRowViewport';
 import { linkDrawnAt, useCountedSelection, type OutlineSelection } from './useScheduleDensity';
 
@@ -73,6 +68,8 @@ export function LinkStubLayer({
   const viewport = useRowViewport(canvasScrollRef, engine);
   const { rowHeight, headerHeight } = viewport;
   const selected = useCountedSelection(engine, outline);
+  const stubPx = useIsCoarsePointer() ? STUB_COARSE_PX : STUB_PX;
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const plan = useMemo(
     () =>
       planLinkStubs({
@@ -81,15 +78,16 @@ export function LinkStubLayer({
         scales,
         viewportPx: viewport.width,
         drawn: linkDrawnAt({ tasks, links, scales, selected, showAll }),
+        stubPx,
+        open,
       }),
-    [tasks, links, scales, viewport.width, selected, showAll],
+    [tasks, links, scales, viewport.width, selected, showAll, stubPx, open],
   );
   useEffect(() => {
     engine?.setLinkStubs(plan);
     return () => engine?.setLinkStubs(null);
   }, [engine, plan]);
 
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [stop, setStop] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   // The count button goes away when it opens, so focus moves to the first stub it held.
@@ -102,7 +100,7 @@ export function LinkStubLayer({
   const shown = plan.groups.filter((g) => g.row >= viewport.first && g.row <= viewport.last);
   if (shown.length === 0) return null;
   const ids = shown.flatMap((g) =>
-    g.bundled && !open.has(g.key) ? [g.key] : g.stubs.map((s) => `${g.side}:${s.linkId}`),
+    g.bundled ? [g.key] : g.stubs.map((s) => `${g.side}:${s.linkId}`),
   );
   const tabStop = stop !== null && ids.includes(stop) ? stop : ids[0];
 
@@ -131,7 +129,7 @@ export function LinkStubLayer({
           className="absolute flex items-center"
           style={{ top: headerHeight + g.row * rowHeight, left: g.left, height: rowHeight }}
         >
-          {g.bundled && !open.has(g.key) ? (
+          {g.bundled ? (
             <button
               type="button"
               className={STUB_CLASS}
@@ -157,7 +155,7 @@ export function LinkStubLayer({
                   data-stub={id}
                   type="button"
                   className={STUB_CLASS}
-                  style={{ width: labeled ? STUB_LABELED_PX : STUB_PX }}
+                  style={{ width: labeled ? g.width : stubPx }}
                   tabIndex={tabStop === id ? 0 : -1}
                   onFocus={() => setStop(id)}
                   title={s.label}
