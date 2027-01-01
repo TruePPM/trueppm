@@ -1020,6 +1020,8 @@ export interface ProjectForecast {
   sprints_to_complete_low: number | null;
   sprints_to_complete_high: number | null;
   milestones: ForecastSnapshot[];
+  /** Which forecast this project headlines for this reader (ADR-1485 D4). */
+  headline_forecast_kind?: 'cpm_monte_carlo' | 'team_velocity';
 }
 
 /**

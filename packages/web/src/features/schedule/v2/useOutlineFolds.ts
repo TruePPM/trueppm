@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWbsStore } from '@/stores/wbsStore';
 import type { Task } from '@/types';
 import { ancestorIdsOf } from '../unscheduledSelection';
-import { openingExpandedIds } from './scheduleV2Opening';
+import { openingPhaseIds } from './scheduleV2Opening';
 import { useScheduleV2OpeningStore } from './scheduleV2OpeningStore';
 
 /**
- * Applies the shell v2 opening state (today's phase open, the others folded) once per
- * project, then leaves the folds to the reader.
+ * Applies the shell v2 opening state once per project, then leaves the folds to the reader:
+ * today's phase open and the others folded or, above 1,000 tasks, only the branches that
+ * hold critical work open.
  *
  * Re-applying it whenever the row count moved folded every phase the reader had opened as
  * soon as anyone added or deleted a task, and took the row just added off the list.
@@ -41,8 +42,8 @@ export function useOpeningFolds(active: boolean, projectId: string | null, tasks
     // An empty plan opens afresh when its rows arrive (a template, an import).
     if (tasks.length > 0 && phases) {
       if (!sameProject || last.count === 0) {
-        const today = openingExpandedIds(tasks, new Date().toISOString().slice(0, 10));
-        expandAll([...today, ...tasks.filter((t) => !t.isSummary).map((t) => t.id)]);
+        const open = openingPhaseIds(tasks, new Date().toISOString().slice(0, 10));
+        expandAll([...open, ...tasks.filter((t) => !t.isSummary).map((t) => t.id)]);
       } else {
         expand([...ids].filter((id) => !last.ids.has(id)));
       }

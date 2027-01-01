@@ -4,7 +4,9 @@ import {
   capChildren,
   gridFooterText,
   gridWarnings,
+  criticalExpandedIds,
   openingExpandedIds,
+  openingPhaseIds,
   openingWindow,
   shiftIso,
   v2HiddenColumns,
@@ -49,6 +51,49 @@ describe('openingExpandedIds', () => {
   });
   it('returns nothing without phases', () => {
     expect(openingExpandedIds([t({ id: 'x' })], '2026-06-15')).toEqual([]);
+  });
+});
+
+describe('opening a large plan by its critical path (#5134)', () => {
+  // a > a1 > work (critical); b > b1 > work (not); c holds finished critical work.
+  const plan = [
+    t({ id: 'a', isSummary: true }),
+    t({ id: 'a1', isSummary: true, parentId: 'a' }),
+    t({ id: 'a1x', parentId: 'a1', isCritical: true }),
+    t({ id: 'b', isSummary: true, start: '2026-06-01', finish: '2026-07-01' }),
+    t({ id: 'b1', isSummary: true, parentId: 'b' }),
+    t({ id: 'b1x', parentId: 'b1' }),
+    t({ id: 'c', isSummary: true }),
+    t({ id: 'cx', parentId: 'c', isCritical: true, isComplete: true }),
+  ];
+  const filler = (n: number) =>
+    Array.from({ length: n }, (_, i) => t({ id: `f${i}`, parentId: 'b1' }));
+
+  it('opens every level above unfinished critical work and folds the rest', () => {
+    expect(criticalExpandedIds(plan)).toEqual(['a', 'a1']);
+  });
+  it('stops before the level that would pass the row limit, and opens it at the limit', () => {
+    // 3 roots, then a's 1 child, then a1's 1 child.
+    expect(criticalExpandedIds(plan, 5)).toEqual(['a', 'a1']);
+    expect(criticalExpandedIds(plan, 4)).toEqual(['a']);
+    expect(criticalExpandedIds(plan, 3)).toEqual([]);
+  });
+  it('counts a long phase as the ten rows its cap shows', () => {
+    const long = [
+      t({ id: 'p', isSummary: true }),
+      ...Array.from({ length: 50 }, (_, i) => t({ id: `x${i}`, parentId: 'p', isCritical: true })),
+    ];
+    expect(criticalExpandedIds(long, 11)).toEqual(['p']);
+    expect(criticalExpandedIds(long, 10)).toEqual([]);
+  });
+  it('applies above 1,000 loaded tasks only, and opens by date when nothing is critical', () => {
+    const today = '2026-06-15';
+    const at = [...plan, ...filler(1000 - plan.length)];
+    expect(openingPhaseIds(at, today)).toEqual(['b', 'b1']);
+    const over = [...at, t({ id: 'one-more', parentId: 'b1' })];
+    expect(openingPhaseIds(over, today)).toEqual(['a', 'a1']);
+    const calm = over.map((x) => ({ ...x, isCritical: false }));
+    expect(openingPhaseIds(calm, today)).toEqual(['b', 'b1']);
   });
 });
 

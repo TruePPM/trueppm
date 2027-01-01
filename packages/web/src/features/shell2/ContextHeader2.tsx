@@ -10,6 +10,7 @@ import { useProgram } from '@/hooks/useProgram';
 import { useProjectUnavailable } from '@/hooks/useProjectUnavailable';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useShellStats } from '@/hooks/useShellStats';
+import { useHeadlineForecast } from './useHeadlineForecast';
 import { useMonteCarloResult } from '@/hooks/useMonteCarloResult';
 import { useCapabilities } from '@/features/capabilities/useCapabilities';
 import { AREA_KEYS, AREA_LABEL, areaForProjectView } from '@/lib/capabilities';
@@ -82,9 +83,28 @@ function HealthSlot({ projectId, basePath }: { projectId: string; basePath: stri
   return <HealthBandChip band={stats.healthBand} data-testid="shell2-health" />;
 }
 
-/** The P80 stamp: the server's value, the server's definition on hover/focus, and its `as_of` (`last_run_at`). */
+const STAMP = 'hidden items-center gap-1.5 whitespace-nowrap text-xs text-p1-text-2 md:flex';
+const STAMP_DATE = 'font-mono font-semibold tabular-nums text-p1-text-1';
+
+/**
+ * The project's headline forecast. It always names its kind, "Schedule:" or "Team
+ * forecast:", because the two come from different models and can be weeks apart; the
+ * server picks which one leads. The schedule's P80 carries the server's definition on
+ * hover/focus and its `as_of` (`last_run_at`).
+ */
 export function ForecastStamp({ projectId }: { projectId: string }) {
   const { data: mc, error, refetch } = useMonteCarloResult(projectId);
+  const { settled, team } = useHeadlineForecast(projectId);
+  if (team) {
+    return (
+      <span className={STAMP} data-testid="shell2-forecast-stamp">
+        <span>Team forecast:</span>
+        <span>P80</span>
+        <span className={STAMP_DATE}>{fmtUtcShort(team.p80)}</span>
+        {team.orLater && <span className="text-p1-text-3">or later</span>}
+      </span>
+    );
+  }
   if (error) {
     return (
       <QueryErrorState
@@ -97,17 +117,16 @@ export function ForecastStamp({ projectId }: { projectId: string }) {
   }
   // No saved forecast yet → no stamp. A dash here would be the "P80 —" placeholder
   // tile the Pass 1 audit filed as gap #2; the stamp states a date or nothing.
-  if (!mc?.p80) return null;
+  if (!settled || !mc?.p80) return null;
   const definition = mc.definitions?.p80;
   return (
-    <span className="hidden items-center gap-1.5 text-xs text-p1-text-2 md:flex">
+    <span className={STAMP} data-testid="shell2-forecast-stamp">
+      <span>Schedule:</span>
       {/* The definition is the SERVER's sentence (ADR-1314) — a client-written one
           described the number in words the server never used. Without one (a payload
           from before it shipped) the label is plain text, not an empty tooltip. */}
       <DefinitionTip term="P80" definition={definition} />
-      <span className="font-mono font-semibold tabular-nums text-p1-text-1">
-        {fmtUtcShort(mc.p80)}
-      </span>
+      <span className={STAMP_DATE}>{fmtUtcShort(mc.p80)}</span>
       {mc.lastRunAt && (
         <span className="text-p1-text-3">· as of {formatRelative(new Date(mc.lastRunAt))}</span>
       )}

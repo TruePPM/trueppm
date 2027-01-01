@@ -47,6 +47,18 @@ const outlineRow = (page: Page, name: string) =>
     .filter({ hasText: new RegExp(`^${name}$`) })
     .first();
 
+/** Twenty phases of 60; only Phase 15, far from the top, holds critical work. */
+const LARGE_PLAN = Array.from({ length: 20 }, (_, p) => [
+  { ...row(p + 1), id: `p${p + 1}`, name: `Phase ${p + 1}`, is_summary: true },
+  ...Array.from({ length: 60 }, (_, c) => ({
+    ...row(c + 1, p === 14 && c === 0),
+    id: `p${p + 1}-t${c + 1}`,
+    wbs_path: `${p + 1}.${c + 1}`,
+    name: `Work ${p + 1}.${c + 1}`,
+    parent_id: `p${p + 1}`,
+  })),
+]).flat();
+
 async function open(page: Page, rows: number, zoom: 'Day' | 'Week') {
   await setupAuth(page);
   await setupCatchAll(page);
@@ -126,7 +138,7 @@ test.describe('Schedule density rules (#5134)', () => {
 
   test('the legend still says it when it has moved into the timeline header', async ({ page }) => {
     await open(page, 8, 'Week');
-    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.setViewportSize({ width: 860, height: 900 });
     await expect(page.getByTestId('schedule-legend-v2')).toHaveAttribute(
       'data-placement',
       'timeline-header',
@@ -155,5 +167,32 @@ test.describe('Schedule legend on a touch screen (#5134)', () => {
     await open(page, 8, 'Week');
     const box = await entry(page).getByRole('button').boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(44);
+  });
+
+  test('a plan of more than 1,000 tasks opens folded around its critical path', async ({
+    page,
+  }) => {
+    await setupAuth(page);
+    await setupCatchAll(page);
+    await setupApiMocks(page, {
+      projects: [
+        {
+          id: PROJECT_ID,
+          name: 'Atlas Platform Launch',
+          description: '',
+          start_date: '2026-04-01',
+          calendar: 'default',
+        },
+      ],
+      projectId: PROJECT_ID,
+      tasks: LARGE_PLAN,
+      dependencies: [],
+    });
+    await page.goto(`/projects/${PROJECT_ID}/schedule`);
+    await expect(outlineRow(page, 'Phase 15')).toBeVisible();
+    await expect(outlineRow(page, 'Work 15.1')).toBeVisible();
+    // Phase 1 contains today's dates as much as any other; on a small plan it would open.
+    await expect(outlineRow(page, 'Phase 1')).toBeVisible();
+    await expect(outlineRow(page, 'Work 1.1')).toHaveCount(0);
   });
 });
