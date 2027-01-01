@@ -129,7 +129,11 @@ test.describe('command palette: find by key', () => {
     await expect(dialog).toBeVisible();
 
     await paletteSearch(page).fill('PLAT');
-    await expect(dialog.getByRole('option', { name: 'PLAT Project', exact: true })).toBeVisible();
+    // The plain project row folds into the reference row, which names the project (#3888).
+    await expect(
+      dialog.getByRole('option', { name: 'PLAT Platform Core Project', exact: true }),
+    ).toBeVisible();
+    await expect(dialog.getByRole('option', { name: /Platform Core Project$/ })).toHaveCount(1);
     await expect(dialog.getByText('Reference', { exact: true })).toBeVisible();
     expect(refs).toContain('PLAT');
   });
