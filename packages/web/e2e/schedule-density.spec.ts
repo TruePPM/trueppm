@@ -112,6 +112,28 @@ test.describe('Schedule density rules (#5134)', () => {
     await expect(entry(page)).toHaveText('1 link not drawn');
   });
 
+  test('selecting a row in the outline counts too, and only the start is announced', async ({
+    page,
+  }) => {
+    await open(page, 8, 'Week');
+    const status = page.getByTestId('schedule-density-status');
+    const words = 'The chart now draws only critical links and the links of the selected task.';
+    await expect(status).toHaveText(words);
+    await outlineRow(page, 'Task 4').click();
+    await expect(entry(page)).toHaveText('1 link not drawn');
+    await expect(status).toHaveText(words);
+  });
+
+  test('the legend still says it when it has moved into the timeline header', async ({ page }) => {
+    await open(page, 8, 'Week');
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await expect(page.getByTestId('schedule-legend-v2')).toHaveAttribute(
+      'data-placement',
+      'timeline-header',
+    );
+    await expect(entry(page)).toHaveText('4 links not drawn');
+  });
+
   test('a small chart at Day zoom draws everything and the legend says nothing', async ({
     page,
   }) => {
@@ -123,5 +145,15 @@ test.describe('Schedule density rules (#5134)', () => {
   test('above 400 rows the legend also says the bar labels are off', async ({ page }) => {
     await open(page, 401, 'Day');
     await expect(entry(page)).toHaveText('4 links not drawn · Bar labels off');
+  });
+});
+
+test.describe('Schedule legend on a touch screen (#5134)', () => {
+  test.use({ viewport: { width: 1600, height: 900 }, hasTouch: true, isMobile: true });
+
+  test('the entry that explains the missing links is 44px tall', async ({ page }) => {
+    await open(page, 8, 'Week');
+    const box = await entry(page).getByRole('button').boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
   });
 });

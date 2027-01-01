@@ -1,7 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Task, TaskLink } from '@/types';
 import { buildScaleDataFromPxPerDay } from './engine';
-import { densityDisclosure, densityPhrase } from './useScheduleDensity';
+import { renderHook } from '@testing-library/react';
+import type { GanttEngine } from './engine';
+import {
+  densityAnnouncement,
+  densityDisclosure,
+  densityPhrase,
+  useScheduleDensity,
+} from './useScheduleDensity';
 
 const task = (id: string, over: Partial<Task> = {}): Task =>
   ({
@@ -83,5 +90,47 @@ describe('densityPhrase', () => {
     expect(densityPhrase({ hiddenLinks: 4812, labelsOff: true })).toBe(
       '4,812 links not drawn · Bar labels off',
     );
+  });
+});
+
+describe('densityAnnouncement', () => {
+  it('keeps its words while only the count moves, and is empty when nothing is left out', () => {
+    const one = densityAnnouncement({ hiddenLinks: 1, labelsOff: false });
+    expect(one).toMatch(/only critical links/);
+    expect(densityAnnouncement({ hiddenLinks: 90, labelsOff: false })).toBe(one);
+    expect(densityAnnouncement({ hiddenLinks: 90, labelsOff: true })).toBe(
+      `${one} Bar labels are off.`,
+    );
+    expect(densityAnnouncement(null)).toBe('');
+  });
+});
+
+describe('useScheduleDensity', () => {
+  it("counts the outline's selection as well as the chart's, and hands it to the engine", () => {
+    const setOutlineSelection = vi.fn();
+    const engine = {
+      selectedTaskIds: new Set<string>(),
+      on: () => () => {},
+      setOutlineSelection,
+    } as unknown as GanttEngine;
+    const scaleData = scales(12);
+    const { result, rerender } = renderHook(
+      (rowId: string | null) =>
+        useScheduleDensity({
+          enabled: true,
+          engine,
+          tasks: TASKS,
+          links: LINKS,
+          scales: scaleData,
+          showAll: false,
+          chart: base.chart,
+          outline: { rowId, selectedIds: null },
+        }),
+      { initialProps: null as string | null },
+    );
+    expect(result.current?.hiddenLinks).toBe(2);
+    rerender('d');
+    expect(result.current).toBeNull();
+    expect(setOutlineSelection).toHaveBeenLastCalledWith(new Set(['d']));
   });
 });

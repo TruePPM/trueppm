@@ -271,6 +271,12 @@ export interface GanttEngine {
   /** Current selection. Immutable — do not mutate the returned set. */
   readonly selectedTaskIds: ReadonlySet<string>;
 
+  /**
+   * Rows selected in the outline beside the chart. Their links count as the selected
+   * chain when links are thinned out; the bars draw no selection ring for them.
+   */
+  setOutlineSelection(taskIds: ReadonlySet<string>): void;
+
   // ── Hover chain (#475) ───────────────────────────────────────────────────
 
   /**

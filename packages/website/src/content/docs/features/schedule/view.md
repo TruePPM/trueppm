@@ -182,10 +182,10 @@ The legend will always be on screen on the desktop chart. It names only the mark
 
 On a crowded or zoomed-out chart, the redesigned page will leave some marks out:
 
-- With more than 150 rows listed, or zoomed out from **Day**, only these links will be drawn: links between two critical tasks, and the links of the task you select or point at on the chart. A selected task keeps its links two steps back and one step ahead.
+- With more than 150 rows listed, or zoomed out from **Day**, only these links will be drawn: links between two critical tasks, and the links of the task you select or point at, in the outline or on the chart. A selected task keeps its links two steps back and one step ahead.
 - With more than 400 rows listed, task names and progress labels beside the bars will be off. The names stay in the list.
 
-The legend will say what is missing, for example **24 links not drawn · Bar labels off**. To draw everything, turn on **All links and labels** in the **More** menu. Your browser will remember the choice for every project. The links themselves do not change, and each task's drawer still lists them.
+The legend will say what is missing, for example **24 links not drawn · Bar labels off**. To draw everything, turn on **All links and labels** in the **More** menu. Your browser will remember the choice for every project. A screen reader will hear when the chart starts leaving marks out. The links themselves do not change, and each task's drawer still lists them.
 
 The near-critical threshold is the one set in project settings (10 working days unless changed). Near-critical outlines will appear once the project's settings have loaded, never from a guessed threshold. A selected bar will get a dotted ring, so you can still tell it apart from a critical one.
 

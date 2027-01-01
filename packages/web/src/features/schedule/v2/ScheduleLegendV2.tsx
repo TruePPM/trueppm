@@ -91,9 +91,9 @@ export interface ScheduleLegendV2Props {
   baselineSlipShown?: boolean;
   /** The project's word for a sprint ("Sprint"), while its windows are painted behind the bars. */
   sprintWindowWord?: string | null;
-  /** What a blank Mode cell stands for, and the other modes this plan contains. */
   /** What the chart is not drawing because it is crowded or zoomed out; null when nothing. */
   density?: DensityDisclosure | null;
+  /** What a blank Mode cell stands for, and the other modes this plan contains. */
   modes?: {
     defaultMode: DeliveryMode;
     present: RowMode[];
@@ -109,7 +109,7 @@ const DENSITY_HELP =
   'To draw everything, turn on All links and labels in the More menu.';
 
 const MODE_ENTRY_CLASS =
-  'min-h-6 shrink-0 whitespace-nowrap rounded-chip focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1';
+  'min-h-6 [@media(pointer:coarse)]:min-h-11 shrink-0 whitespace-nowrap rounded-chip focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-1';
 
 /**
  * The mode entries: what a blank cell means, then only the modes on screen. Buttons, so

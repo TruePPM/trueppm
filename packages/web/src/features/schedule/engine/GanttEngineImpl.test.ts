@@ -3048,6 +3048,7 @@ describe('GanttEngineImpl — density rules (ADR-1485)', () => {
     zoom: 'day' | 'week';
     density?: { showAll: boolean } | null;
     select?: string;
+    outline?: string;
   }) {
     const { engine, flushFrame, barsCtx } = setup({ initialZoom: opts.zoom });
     engine.setChartOptions({ ...OPTS, density: opts.density });
@@ -3066,6 +3067,7 @@ describe('GanttEngineImpl — density rules (ADR-1485)', () => {
       link('t4', 't5'),
     ]);
     if (opts.select) engine.selectTask(opts.select);
+    if (opts.outline) engine.setOutlineSelection(new Set([opts.outline]));
     // The arrow cull reads the canvas size, which jsdom leaves at 0.
     barsCtx.canvas.width = 1400;
     barsCtx.canvas.height = 800;
@@ -3089,6 +3091,7 @@ describe('GanttEngineImpl — density rules (ADR-1485)', () => {
   it("adds the selected item's chain: two links up, one down", () => {
     // t4's chain is t2>t3, t3>t4 and t4>t5; t0>t1 is the critical link.
     expect(paint({ rows: 151, zoom: 'day', density: on, select: 't4' }).links).toBe(4);
+    expect(paint({ rows: 151, zoom: 'day', density: on, outline: 't4' }).links).toBe(4);
   });
 
   it('drops on-bar names and progress labels at 401 rows, not at 400', () => {

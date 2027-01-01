@@ -63,7 +63,7 @@ import { ancestorIdsOf } from './unscheduledSelection';
 import type { GanttEngine, GanttScaleData } from './engine';
 import { dateToLeft, leftToDate, milestoneX, ZOOM_CONFIGS, ZOOM_STEP_FACTOR } from './engine';
 import { computeInitialFraming, type RowBar } from './scheduleUtils';
-import { densityPhrase, useScheduleDensity } from './useScheduleDensity';
+import { densityAnnouncement, densityPhrase, useScheduleDensity } from './useScheduleDensity';
 import {
   resolveOutlineInsertReserve,
   resolveOutlineLeftReserve,
@@ -2216,15 +2216,6 @@ export function ScheduleView() {
   // Reactive scales — updated via scales-change so totalCanvasWidth stays in sync
   // when setTasks rebuilds the scale after a project switch or task edit (issue #96).
   const [scheduleScales, setScheduleScales] = useState<GanttScaleData | null>(null);
-  const density = useScheduleDensity({
-    enabled: shellV2,
-    engine,
-    tasks: visibleTasks,
-    links,
-    scales: scheduleScales,
-    showAll: chartPrefs.showAllAtAnyDensity,
-    chart: chartOptions,
-  });
   // Fetched HERE, ahead of `useColumnWidths` and of the two preview hooks far
   // below, because three things need it and the earliest wins: the float
   // columns' default visibility is methodology-dependent (#3344) and a hook
@@ -2999,6 +2990,16 @@ export function ScheduleView() {
   // and the section stays reachable by direct URL.
   const surfaces = useSurfaceVisibility(projectIdUndef);
   const focus = useScheduleFocus();
+  const density = useScheduleDensity({
+    enabled: shellV2,
+    engine,
+    tasks: visibleTasks,
+    links,
+    scales: scheduleScales,
+    showAll: chartPrefs.showAllAtAnyDensity,
+    chart: chartOptions,
+    outline: focus.state,
+  });
   const revealRow = useRevealRow({
     active: shellV2,
     rowId: focus.state.rowId,
@@ -5836,6 +5837,7 @@ export function ScheduleView() {
           ) : null
         }
         shellV2LegendPlacement={shellV2 ? legendV2Placement : null}
+        density={density}
         mobileV2={
           shellV2 && isMobile
             ? {
@@ -8023,6 +8025,7 @@ interface ScheduleMainAreaProps {
   rowModes: Map<string, RowMode>;
   defaultMode: DeliveryMode | undefined;
   legendModes: ScheduleLegendV2Props['modes'];
+  density: ScheduleLegendV2Props['density'];
   sprintWindowWord: ScheduleLegendV2Props['sprintWindowWord'];
   /** Opens the classification popover on a row (#2736); omitted when read-only. */
   onClassifyRequest?: (taskId: string) => void;
@@ -8628,6 +8631,10 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
         )}
 
         <SprintBlastChip count={hoverSprintDownstream} />
+        {/* Always mounted, so the region exists before it speaks. */}
+        <div role="status" className="sr-only" data-testid="schedule-density-status">
+          {densityAnnouncement(props.density ?? null)}
+        </div>
 
         {/* Timeline row menu (#2978) — the same portal the Grid opens, reached by
             hit-testing the pointer's row rather than by a DOM row that does not
@@ -8675,6 +8682,7 @@ function ScheduleMainArea(props: ScheduleMainAreaProps) {
                 baselineLabel={props.baselineLabel}
                 baselineSlipShown={props.baselineSlipShown}
                 sprintWindowWord={props.sprintWindowWord}
+                density={props.density}
                 modes={props.legendModes}
               />
             </div>

@@ -180,9 +180,11 @@ export class GanttEngineImpl implements GanttEngine {
   private _viewportWidth = 0;
   private _viewportHeight = 0;
   private _selectedTaskIds: Set<string> = new Set();
+  private _outlineSelection: ReadonlySet<string> = new Set();
   private _chainCache: {
     links: readonly TaskLink[];
     selected: ReadonlySet<string>;
+    outline: ReadonlySet<string>;
     ids: ReadonlySet<string>;
   } | null = null;
   // Hover chain — set from the React side (#475). When non-null, the canvas
@@ -743,6 +745,13 @@ export class GanttEngineImpl implements GanttEngine {
 
   get selectedTaskIds(): ReadonlySet<string> {
     return this._selectedTaskIds;
+  }
+
+  setOutlineSelection(taskIds: ReadonlySet<string>): void {
+    if (this._outlineSelection === taskIds) return;
+    this._outlineSelection = taskIds;
+    this._fullRepaintPending = true;
+    this._requestRepaint();
   }
 
   // ---------------------------------------------------------------------------
@@ -1488,11 +1497,23 @@ export class GanttEngineImpl implements GanttEngine {
   /** The chain links drawn while L4 is thinned, cached until the links or selection change. */
   private _chainLinkIds(): ReadonlySet<string> {
     const cached = this._chainCache;
-    if (cached?.links === this._links && cached.selected === this._selectedTaskIds) {
+    if (
+      cached?.links === this._links &&
+      cached.selected === this._selectedTaskIds &&
+      cached.outline === this._outlineSelection
+    ) {
       return cached.ids;
     }
-    const ids = selectionChainLinkIds(this._links, this._selectedTaskIds);
-    this._chainCache = { links: this._links, selected: this._selectedTaskIds, ids };
+    const ids = selectionChainLinkIds(
+      this._links,
+      new Set([...this._selectedTaskIds, ...this._outlineSelection]),
+    );
+    this._chainCache = {
+      links: this._links,
+      selected: this._selectedTaskIds,
+      outline: this._outlineSelection,
+      ids,
+    };
     return ids;
   }
 

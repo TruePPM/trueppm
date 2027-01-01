@@ -64,20 +64,35 @@ export function densityDisclosure({
   return hiddenLinks > 0 || labelsOff ? { hiddenLinks, labelsOff } : null;
 }
 
+/** The outline cursor's row, or the rows of its multi-row selection. */
+export interface OutlineSelection {
+  rowId: string | null;
+  selectedIds: ReadonlySet<string> | null;
+}
+
 /**
  * {@link densityDisclosure} for the live chart; null on shell v1, which has no density
  * rules.
  *
- * The selection is read from the engine, not from the store's `selectedTaskId`: that is
- * the task open in the drawer, and the engine draws the chain of its own selection.
+ * Two selections count, the chart's own (read from the engine) and the outline's (handed
+ * to it here). The store's `selectedTaskId` does not: it is the task open in the drawer.
  */
 export function useScheduleDensity(
   input: Omit<ScheduleDensityInput, 'selected'> & {
     enabled: boolean;
     engine: GanttEngine | null;
+    outline: OutlineSelection;
   },
 ): DensityDisclosure | null {
-  const { enabled, engine, tasks, links, scales, showAll, chart } = input;
+  const { enabled, engine, tasks, links, scales, showAll, chart, outline } = input;
+  const { rowId, selectedIds } = outline;
+  const outlineIds = useMemo(
+    () => selectedIds ?? (rowId ? new Set([rowId]) : NO_SELECTION),
+    [rowId, selectedIds],
+  );
+  useEffect(() => {
+    if (enabled) engine?.setOutlineSelection(outlineIds);
+  }, [enabled, engine, outlineIds]);
   const [selected, setSelected] = useState<ReadonlySet<string>>(NO_SELECTION);
   useEffect(() => {
     if (!engine) return undefined;
@@ -85,8 +100,18 @@ export function useScheduleDensity(
     return engine.on('selection-change', ({ taskIds }) => setSelected(new Set(taskIds)));
   }, [engine]);
   return useMemo(
-    () => (enabled ? densityDisclosure({ tasks, links, scales, selected, showAll, chart }) : null),
-    [enabled, tasks, links, scales, selected, showAll, chart],
+    () =>
+      enabled
+        ? densityDisclosure({
+            tasks,
+            links,
+            scales,
+            selected: new Set([...selected, ...outlineIds]),
+            showAll,
+            chart,
+          })
+        : null,
+    [enabled, tasks, links, scales, selected, outlineIds, showAll, chart],
   );
 }
 
@@ -99,4 +124,19 @@ export function densityPhrase(disclosure: DensityDisclosure | null): string {
       ? `${hiddenLinks.toLocaleString('en-US')} ${hiddenLinks === 1 ? 'link' : 'links'} not drawn`
       : null;
   return [links, labelsOff ? 'Bar labels off' : null].filter(Boolean).join(' · ');
+}
+
+/**
+ * What a screen reader hears when suppression starts. No count, so that selecting a task,
+ * which moves the count, is not read out as news.
+ */
+export function densityAnnouncement(disclosure: DensityDisclosure | null): string {
+  if (!disclosure) return '';
+  return [
+    disclosure.hiddenLinks > 0 &&
+      'The chart now draws only critical links and the links of the selected task.',
+    disclosure.labelsOff && 'Bar labels are off.',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
