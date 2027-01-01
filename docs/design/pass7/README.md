@@ -45,7 +45,7 @@ ADR-1050, except the status-order rule in 7B · A, which is still to be added to
   - `frames/`: one static page per artboard.
   - `css/`: `p4-shared.css`, `p5.css` and `p6.css` are byte-identical to `../pass6/css/`. `p7.css` is that canvas's own supplement, with no new color tokens.
   - `source/`: the canvas's own files (`canvas.json` and `*.dc.html`). They reference the canvas runtime and stylesheets by canvas asset paths (`/_blob/…`), so they don't open on their own.
-- `render-dc.js` re-renders a canvas with `node render-dc.js 7a/source 7a`. It is Pass 6's renderer with the extra `p7.css` link.
+- `render-dc.js` re-renders a canvas with `node render-dc.js 7a/source 7a`. It is Pass 6's renderer with the extra `p7.css` link, and it points links between frames at the rendered pages.
 
 ## What wins
 
@@ -53,5 +53,5 @@ ADR-1050, except the status-order rule in 7B · A, which is still to be added to
 - Where the shipped code differs, re-check before building: the code and its ADR win.
 - This folder is the record of what was designed, not a specification that tracks later changes.
 
-Notes that mention a "simulated persona review" mean modeled voice-of-customer personas, not user
+The overview frames mention a "simulated persona review". That means modeled voice-of-customer personas, not user
 research.

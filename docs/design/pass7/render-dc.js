@@ -106,7 +106,7 @@ for (const file of Object.keys(boards)) {
 ${r.helmet.trim()}
 </head>
 <body>
-${r.body.trim()}
+${r.body.trim().replace(/(href="[^":]*)\.dc\.html/g, '$1.html')}
 </body>
 </html>
 `;
