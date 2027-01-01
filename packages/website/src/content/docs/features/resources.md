@@ -830,7 +830,8 @@ projects cannot be checked. It cannot save a booking or accept an overage.
 7. View project utilization across the team, on the resource heatmap and as a
    this-week percentage on the project Overview.
 8. See, from a resource's card, every task they are assigned to across all
-   projects — grouped by project, read-only (shipped in 0.4).
+   projects — grouped by project (shipped in 0.4, read-only there). Changing
+   [several allocations at once](#change-several-allocations-at-once) from it ships in 0.5.
 9. Deactivate and restore resources — deactivation takes the person off every
    roster and out of every capacity figure while keeping their assignment history,
    and restore reverses both (shipped in 0.4). Remove them from a roster (cascading

@@ -65298,17 +65298,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/BulkAssignmentUnitsRequestRequest"
+                                "$ref": "#/components/schemas/BulkAssignmentUnitsRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/BulkAssignmentUnitsRequestRequest"
+                                "$ref": "#/components/schemas/BulkAssignmentUnitsRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/BulkAssignmentUnitsRequestRequest"
+                                "$ref": "#/components/schemas/BulkAssignmentUnitsRequest"
                             }
                         }
                     },
@@ -89847,7 +89847,7 @@
                     "name"
                 ]
             },
-            "BulkAssignmentUnitsRequestRequest": {
+            "BulkAssignmentUnitsRequest": {
                 "type": "object",
                 "description": "Body of a bulk allocation change.",
                 "properties": {
@@ -90168,7 +90168,8 @@
                 "description": "409 body: a project's part breaks the ceiling and no reason was given for it.",
                 "properties": {
                     "code": {
-                        "$ref": "#/components/schemas/BulkUnitsRefusalCodeEnum"
+                        "type": "string",
+                        "description": "`allocation_over_ceiling`"
                     },
                     "detail": {
                         "type": "string"
@@ -90185,14 +90186,6 @@
                     "detail",
                     "projects"
                 ]
-            },
-            "BulkUnitsRefusalCodeEnum": {
-                "enum": [
-                    "allocation_over_ceiling"
-                ],
-                "type": "string",
-                "description": "* `allocation_over_ceiling` - allocation_over_ceiling",
-                "x-trueppm-enum": "open"
             },
             "BulkUnitsResult": {
                 "type": "object",

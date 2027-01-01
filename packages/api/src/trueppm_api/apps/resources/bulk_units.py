@@ -13,7 +13,7 @@ from decimal import Decimal
 from typing import Any, NamedTuple
 
 from django.db import transaction
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_serializer
 from rest_framework import serializers, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -23,6 +23,9 @@ from rest_framework.views import APIView
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.access.permissions import (
+    CanAssignResource,
+    IsProjectMember,
+    IsProjectNotArchived,
     TokenReadOnlyMethods,
     _membership_role,
     assert_project_not_archived,
@@ -76,6 +79,7 @@ class AcceptedOverageSerializer(serializers.Serializer[dict[str, Any]]):
     reason = serializers.CharField(max_length=500)
 
 
+@extend_schema_serializer(component_name="BulkAssignmentUnits")
 class BulkAssignmentUnitsRequestSerializer(serializers.Serializer[dict[str, Any]]):
     """Body of a bulk allocation change."""
 
@@ -145,7 +149,7 @@ class BulkUnitsResultSerializer(serializers.Serializer[dict[str, Any]]):
 class BulkUnitsRefusalSerializer(serializers.Serializer[dict[str, Any]]):
     """409 body: a project's part breaks the ceiling and no reason was given for it."""
 
-    code = serializers.ChoiceField(choices=["allocation_over_ceiling"])
+    code = serializers.CharField(help_text="`allocation_over_ceiling`")
     detail = serializers.CharField()
     projects = BulkUnitsProjectSerializer(many=True)
 
@@ -186,37 +190,6 @@ def _load_rows(request: Request, resource_id: Any, ids: set[Any]) -> list[TaskRe
             }
         )
     return rows
-
-
-def _authorize(request: Request, rows: list[TaskResource]) -> dict[str, Any]:
-    """Every selected project, each one cleared for the write a single edit would need."""
-    projects = {str(row.task.project_id): row.task.project for row in rows}
-    for project_id in projects:
-        role = _membership_role(request, project_id)
-        if role is None or role < Role.SCHEDULER:
-            raise PermissionDenied(
-                "You need at least Resource Manager role on every selected project."
-            )
-        assert_project_not_archived(project_id)
-    return projects
-
-
-def _select(request: Request, resource_id: Any, data: dict[str, Any], *, lock: bool) -> _Selection:
-    """Load and authorize the selection, and for a save lock it in the single edit's order."""
-    ids = set(data["assignments"])
-    rows = _load_rows(request, resource_id, ids)
-    projects = _authorize(request, rows)
-    resources = Resource.objects.select_related("calendar").prefetch_related("calendar__exceptions")
-    if lock:
-        # Tasks, then the person: the order every other assignment write takes them in.
-        # Then read the rows again, since the wait may have been for an edit to them.
-        lock_assignment_tasks([row.task_id for row in rows])
-        resources = resources.select_for_update(of=("self",))
-    resource = resources.get(pk=resource_id)
-    if lock:
-        rows = _load_rows(request, resource_id, ids)
-        projects = _authorize(request, rows)
-    return _Selection(resource, [row for row in rows if row.units != data["units"]], projects)
 
 
 def _judge(request: Request, selection: _Selection, units: Decimal) -> list[dict[str, Any]]:
@@ -365,7 +338,17 @@ class BulkAssignmentUnitsView(IdempotencyMixin, APIView):
     none of it. Agent (read-only MCP) tokens are refused, dry run included.
     """
 
-    permission_classes = (IsAuthenticated, TokenReadOnlyMethods)
+    permission_classes = (
+        IsAuthenticated,
+        TokenReadOnlyMethods,
+        IsProjectMember,
+        CanAssignResource,
+        IsProjectNotArchived,
+    )
+    resolves_scope_in_body = (
+        "Flat route: the assignments in the body name the projects. `_authorize` applies "
+        "the Scheduler+ floor and the archived check to every one before reading any load."
+    )
 
     @extend_schema(
         operation_id="resource_assignment_units",
@@ -405,6 +388,39 @@ class BulkAssignmentUnitsView(IdempotencyMixin, APIView):
         with _failure_is_unavailable():
             return self._check_and_save(request, pk, data, dry_run=dry_run)
 
+    def _authorize(self, request: Request, rows: list[TaskResource]) -> dict[str, Any]:
+        """Every selected project, each one cleared for the write a single edit would need."""
+        projects = {str(row.task.project_id): row.task.project for row in rows}
+        for project_id in projects:
+            role = _membership_role(request, project_id)
+            if role is None or role < Role.SCHEDULER:
+                raise PermissionDenied(
+                    "You need at least Resource Manager role on every selected project."
+                )
+            assert_project_not_archived(project_id)
+        return projects
+
+    def _select(
+        self, request: Request, resource_id: Any, data: dict[str, Any], *, lock: bool
+    ) -> _Selection:
+        """Load and authorize the selection, and for a save lock it in the single edit's order."""
+        ids = set(data["assignments"])
+        rows = _load_rows(request, resource_id, ids)
+        projects = self._authorize(request, rows)
+        resources = Resource.objects.select_related("calendar").prefetch_related(
+            "calendar__exceptions"
+        )
+        if lock:
+            # Tasks, then the person: the order every other assignment write takes them in.
+            # Then read the rows again, since the wait may have been for an edit to them.
+            lock_assignment_tasks([row.task_id for row in rows])
+            resources = resources.select_for_update(of=("self",))
+        resource = resources.get(pk=resource_id)
+        if lock:
+            rows = _load_rows(request, resource_id, ids)
+            projects = self._authorize(request, rows)
+        return _Selection(resource, [row for row in rows if row.units != data["units"]], projects)
+
     def _check_and_save(
         self, request: Request, pk: str, data: dict[str, Any], *, dry_run: bool
     ) -> Response:
@@ -414,7 +430,7 @@ class BulkAssignmentUnitsView(IdempotencyMixin, APIView):
             str(entry["project"]): entry["reason"] for entry in data.get("accept_overages", [])
         }
         with transaction.atomic():
-            selection = _select(request, pk, data, lock=not dry_run)
+            selection = self._select(request, pk, data, lock=not dry_run)
             projects = _judge(request, selection, units)
             result = {"dry_run": dry_run, "saved": False, "changed": 0, "projects": projects}
             if dry_run:

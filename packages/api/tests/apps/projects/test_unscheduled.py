@@ -25,7 +25,7 @@ from trueppm_api.apps.projects.models import (
     Task,
     TaskStatus,
 )
-from trueppm_api.apps.resources.models import Resource, TaskResource
+from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
 from trueppm_api.apps.scheduling.models import ScheduleRequest, ScheduleRequestStatus
 from trueppm_api.apps.scheduling.tasks import recalculate_schedule
 from trueppm_api.apps.webhooks.models import Webhook, WebhookDelivery
@@ -467,6 +467,35 @@ def test_dry_run_names_who_goes_over_capacity(project: Project) -> None:
     # A Member may know that someone goes over, not who.
     hidden = _dry_run(_client(project, Role.MEMBER), project, **body).json()
     assert (hidden["over_allocated_count"], hidden["over_allocated"]) == (1, [])
+
+
+def test_dry_run_counts_bookings(project: Project) -> None:
+    """A booking is load here too: tasks use up their own project's, and add to another's."""
+    pred = _task(project, "1", planned_start=START, duration=5)
+    placed = _task(project, "2", duration=5)
+    wei = Resource.objects.create(name="Wei L.", max_units=Decimal("1.0"))
+    TaskResource.objects.create(task=placed, resource=wei, units=Decimal("1.0"))
+    _recalc(project)
+    week = {"share_start": date(2027, 1, 11), "share_end": date(2027, 1, 15)}
+    other = Project.objects.create(name="Other", start_date=START, calendar=project.calendar)
+    body = {"predecessor_id": str(pred.pk), "successor_ids": [str(placed.pk)]}
+    scheduler = _client(project, Role.SCHEDULER)
+
+    ProjectResource.objects.create(project=project, resource=wei, share_pct=40, **week)
+    assert _dry_run(scheduler, project, **body).json()["over_allocated_count"] == 0
+
+    ProjectResource.objects.create(project=other, resource=wei, share_pct=50, **week)
+    # Not on the other project: its booking is neither counted nor hinted at.
+    assert _dry_run(scheduler, project, **body).json()["over_allocated_count"] == 0
+
+    user = User.objects.get(username=f"u{Role.SCHEDULER}")
+    ProjectMembership.objects.create(project=other, user=user, role=Role.SCHEDULER)
+    (person,) = _dry_run(scheduler, project, **body).json()["over_allocated"]
+    assert (person["resource"], person["week"], person["load_pct"]) == (
+        str(wei.pk),
+        "2027-01-11",
+        150,
+    )
 
 
 def test_dry_run_after_a_phase_follows_its_children(project: Project, admin: APIClient) -> None:

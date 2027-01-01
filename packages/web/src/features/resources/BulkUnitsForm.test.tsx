@@ -112,7 +112,7 @@ describe('BulkUnitsForm (#3463)', () => {
     [99, false],
     [100, false],
     [130, true],
-  ])('at %i%% of a 100%% ceiling, warns: %s', async (load, warns) => {
+  ])('at a load of %i against a ceiling of 100, warns: %s', async (load, warns) => {
     serve([at('Atlas', load)]);
     await open('70', BOTH.slice(0, 1));
     if (warns) {

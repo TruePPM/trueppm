@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import secrets
 import uuid
 from decimal import Decimal
 from typing import Any
@@ -15,7 +16,14 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
-from trueppm_api.apps.projects.models import Calendar, Project, Task, TaskActivityEvent
+from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
+from trueppm_api.apps.projects.models import (
+    ApiToken,
+    Calendar,
+    Project,
+    Task,
+    TaskActivityEvent,
+)
 from trueppm_api.apps.resources import bulk_units
 from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
 from trueppm_api.apps.scheduling.models import ScheduleRequest
@@ -324,6 +332,32 @@ def test_an_archived_project_refuses_the_whole_selection(world: dict[str, Any]) 
     assert bulk_units.editable_projects(
         type("R", (), {"user": world["user"]})()  # type: ignore[arg-type]
     ) == {world["Atlas"].pk}
+
+
+@pytest.mark.parametrize(("scope", "allowed"), [("legacy:full", True), ("mcp:read", False)])
+def test_a_personal_token_writes_as_its_owner_and_an_agent_token_never(
+    world: dict[str, Any], scope: str, allowed: bool
+) -> None:
+    mine, secret = assigned(world, "Atlas", "0.20"), assigned(world, "Secret", "0.20")
+    raw = TOKEN_PREFIX + secrets.token_hex(32)
+    ApiToken.objects.create(
+        owner=world["user"],
+        name="t",
+        token_prefix=raw[len(TOKEN_PREFIX) : len(TOKEN_PREFIX) + 8],
+        token_hash=sha256_hex(raw),
+        scopes=[scope],
+    )
+    world["client"] = APIClient()
+    world["client"].credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+    if not allowed:
+        for dry in (True, False):
+            assert send(world, [mine], "0.30", dry=dry).status_code == 401
+        assert units_of(mine) == ["0.20"]
+        return
+    assert send(world, [mine, secret], "0.30").status_code == 400
+    assert units_of(mine, secret) == ["0.20", "0.20"]
+    assert send(world, [mine], "0.30").status_code == 200
+    assert units_of(mine) == ["0.30"]
 
 
 def test_an_anonymous_caller_is_refused(world: dict[str, Any]) -> None:
