@@ -272,7 +272,8 @@ return `429` with the same `Retry-After` envelope shown above.
 | `readyz` | 2000/min (`TRUEPPM_THROTTLE_READYZ_RATE`) | `/api/v1/readyz` — its own scope, not the shared `anon` bucket, since its traffic comes from kubelet hitting the pod IP directly rather than through the Ingress |
 | `login` | 10/min | Login, per client IP |
 | `login_account` | 5/min (`TRUEPPM_THROTTLE_LOGIN_ACCOUNT_RATE`) | Login, per submitted username — stacks with `login` |
-| `password_reset` | 5/min | Password-reset request + confirm |
+| `password_reset` | 5/min | Password-reset request + confirm, per client IP |
+| `password_reset_account` | 3 per link lifetime (30 min by default) | Reset emails sent to one account, from any number of addresses. Over the cap the response is the same `200` and no email is sent. Ships in 0.5 |
 | `digest_unsubscribe` | 30/min | Stopping a program's weekly email from its link (ships in 0.5) |
 | `refresh` | 60/min | JWT refresh |
 | `user_search` | 60/min | Member-invite user typeahead |

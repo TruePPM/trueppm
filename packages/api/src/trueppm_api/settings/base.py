@@ -1959,6 +1959,12 @@ REST_FRAMEWORK = {
         # ADR-0209). 5/min still leaves ample room for a human who mistypes, resends,
         # and retries a confirm a couple of times.
         "password_reset": _STRICTEST_RATE,
+        # Reset emails sent to ONE account, from any number of client addresses. The
+        # scope above bounds a sender; this bounds a recipient, whom a rotating IP pool
+        # could otherwise mail without limit. The window is the link lifetime, so when a
+        # request is held back the links already in the inbox are the ones to use. Read
+        # by PasswordResetAccountRateThrottle, which parses the "<seconds>s" period.
+        "password_reset_account": f"3/{PASSWORD_RESET_TIMEOUT}s",
         # The signed-out opt-out from a program digest email (ADR-1738). Anonymous, so it
         # is bounded per IP; loose enough for several people behind one office address.
         "digest_unsubscribe": "30/min",

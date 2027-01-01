@@ -299,6 +299,51 @@ class LoginAccountRateThrottle(ConsumableRateThrottle):
         return cls.consume_key(cls.cache_key_for(identifier))
 
 
+class PasswordResetAccountRateThrottle(ConsumableRateThrottle):
+    """Per-recipient cap on self-service password-reset emails.
+
+    The ``password_reset`` scope counts requests per client address, so it limits how
+    fast one client can ask but not how much mail one person receives: every fresh
+    address brings a fresh allowance. This counts per account instead.
+
+    It is charged by the view after the account is resolved rather than listed in
+    ``throttle_classes``, because a ``429`` that appeared only for some addresses would
+    tell the caller which addresses have accounts. Keyed on the account pk, so no email
+    address is written to the cache.
+    """
+
+    scope = "password_reset_account"
+
+    def parse_rate(self, rate: str | None) -> tuple[int | None, int | None]:
+        """Parse ``"<count>/<seconds>s"``; DRF's own periods stop at s/m/h/d."""
+        if rate is None:
+            return (None, None)
+        count, _, period = rate.partition("/")
+        return int(count), int(period.removesuffix("s"))
+
+    @classmethod
+    def consume(cls, user_pk: object) -> float | None:
+        """Charge one email to ``user_pk``; seconds to wait when the cap is reached."""
+        return cls.consume_key(cls._key(user_pk))
+
+    @classmethod
+    def refund(cls, user_pk: object) -> None:
+        """Take back the latest charge, for an email that was never delivered.
+
+        Without this a mail outage would use up the allowance, and somebody with no link
+        at all would still be refused one after the relay came back.
+        """
+        history = cls.cache.get(cls._key(user_pk))
+        if history:
+            # ``duration`` is set from ``parse_rate`` and not declared, as in consume_key.
+            duration = cast("int", getattr(cls(), "duration", 0))
+            cls.cache.set(cls._key(user_pk), history[1:], duration)
+
+    @classmethod
+    def _key(cls, user_pk: object) -> str:
+        return cls.cache_format % {"scope": cls.scope, "ident": user_pk}
+
+
 class ProbeExemptUserRateThrottle(UserRateThrottle):
     """Authenticated default throttle that never counts the k8s probe endpoints.
 

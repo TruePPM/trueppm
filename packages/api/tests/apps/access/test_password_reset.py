@@ -7,13 +7,16 @@ Covers the two endpoints and the security properties they must hold:
     session (all refresh tokens blacklisted);
   - invalid, unknown, and expired tokens all return the same ``invalid_token``;
   - the password policy is enforced server-side (length, number/symbol, reuse);
-  - both endpoints are throttled under the shared ``password_reset`` scope.
+  - both endpoints are throttled under the shared ``password_reset`` scope, and the
+    mail one account receives is capped whatever address the requests come from.
 """
 
 from __future__ import annotations
 
 import html
 import secrets
+import time
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -30,6 +33,7 @@ from rest_framework.test import APIClient
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
 from trueppm_api.core.password_reset import enforce_reset_password_policy
+from trueppm_api.core.throttling import PasswordResetAccountRateThrottle
 
 User = get_user_model()
 
@@ -604,3 +608,63 @@ def test_request_endpoint_is_throttled() -> None:
     ]
     assert statuses[:5] == [200, 200, 200, 200, 200]
     assert statuses[5] == 429
+
+
+def _request_from(ip: str, email: str) -> Any:
+    return APIClient(REMOTE_ADDR=ip).post(_REQUEST_URL, {"email": email}, format="json")
+
+
+@override_settings(EMAIL_BACKEND=_LOCMEM, FRONTEND_BASE_URL="https://ppm.example.com")
+@pytest.mark.django_db
+def test_one_account_is_not_mailed_without_limit_from_many_addresses(
+    user, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rotating the client address resets the per-IP scope, not the recipient's cap."""
+    User.objects.create_user(username="other", email="other@example.com", password=_OLD_PASSWORD)
+    mail.outbox.clear()
+    responses = [_request_from(f"10.0.0.{n}", "reset@example.com") for n in range(1, 9)]
+
+    assert [m.to for m in mail.outbox] == [["reset@example.com"]] * 3
+    # Held-back requests are indistinguishable from served ones and from unknown addresses.
+    unknown = _request_from("10.0.1.1", "nobody@example.com")
+    assert {r.status_code for r in responses} == {200}
+    assert {r.content for r in responses} == {unknown.content}
+
+    # The cap is the recipient's own: another account still gets its link.
+    _request_from("10.0.1.2", "other@example.com")
+    assert mail.outbox[-1].to == ["other@example.com"]
+
+    # It lifts once the links already sent have expired.
+    now = time.time()
+    monkeypatch.setattr(
+        PasswordResetAccountRateThrottle,
+        "timer",
+        staticmethod(lambda: now + settings.PASSWORD_RESET_TIMEOUT + 1),
+    )
+    _request_from("10.0.1.3", "reset@example.com")
+    assert len(mail.outbox) == 5
+
+
+@override_settings(EMAIL_BACKEND=_LOCMEM, FRONTEND_BASE_URL="https://ppm.example.com")
+@pytest.mark.django_db
+def test_mail_cap_honors_the_rate_limit_kill_switch(user, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``apply_rate_limit_disable`` nulls every rate; the cap must read that as off."""
+    monkeypatch.setitem(
+        PasswordResetAccountRateThrottle.THROTTLE_RATES, "password_reset_account", None
+    )
+    mail.outbox.clear()
+    for n in range(1, 6):
+        _request_from(f"10.0.2.{n}", "reset@example.com")
+    assert len(mail.outbox) == 5
+
+
+@override_settings(EMAIL_BACKEND=_LOCMEM, FRONTEND_BASE_URL="https://ppm.example.com")
+@pytest.mark.django_db
+def test_an_undelivered_email_does_not_use_up_the_cap(user) -> None:
+    """After a mail outage the account can still be sent a link."""
+    with patch("trueppm_api.core.password_reset.send_password_reset_email", return_value=False):
+        for n in range(1, 6):
+            _request_from(f"10.0.3.{n}", "reset@example.com")
+    mail.outbox.clear()
+    _request_from("10.0.3.9", "reset@example.com")
+    assert len(mail.outbox) == 1

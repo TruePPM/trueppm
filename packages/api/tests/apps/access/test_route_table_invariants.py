@@ -27,13 +27,16 @@ from typing import Any
 
 import pytest
 from django.urls import URLPattern, URLResolver, get_resolver
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory
+from rest_framework.views import APIView
 from rest_framework.viewsets import ViewSetMixin
 
 from trueppm_api.apps.access import permissions as permissions_module
 from trueppm_api.apps.access.permissions import DEFAULT_PROJECT_URL_KWARG
 from trueppm_api.apps.projects.authentication import OwnerScopedApiTokenAuthentication
+from trueppm_api.core.throttling import _PROBE_EXEMPT_PATHS
 
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
@@ -2266,3 +2269,112 @@ def test_only_the_liveness_probe_is_anonymous_under_health() -> None:
             anonymous.add(path)
     assert seen > 1  # the operator routes were walked, not skipped
     assert anonymous == {"api/v1/health/"}
+
+
+# ---------------------------------------------------------------------------
+# Every anonymous route is classified
+# ---------------------------------------------------------------------------
+
+ANONYMOUS_SURFACE_FILE = Path(__file__).parents[5] / "docs/maintainers/anonymous-surface.md"
+
+_ANONYMOUS_KINDS = {"read", "write", "email"}
+
+# Throttles with no ``scope`` of their own to name in the table.
+_THROTTLE_LABELS = {
+    "GitWebhookThrottle": "git webhook per project",
+    "GitWebhookIpThrottle": "git webhook per IP",
+}
+
+# Charged inside the view body, so the view's ``throttle_classes`` cannot show it.
+_IN_BODY_THROTTLES = {
+    "PasswordResetRequestView": ["password_reset_account"],
+}
+
+
+def _throttle_label(cls: type, path: str) -> str:
+    """The view's throttles as the classification table writes them.
+
+    ``ScopedRateThrottle`` takes its scope from the view. The ``user`` half of the default
+    pair never counts an anonymous caller, so it is left out.
+    """
+    labels = []
+    for throttle in cls.throttle_classes:
+        scope = getattr(throttle, "scope", None) or getattr(cls, "throttle_scope", None)
+        label = _THROTTLE_LABELS.get(throttle.__name__, scope)
+        if label == "user":
+            continue
+        if label == "anon" and f"/{path}".rstrip("/") in _PROBE_EXEMPT_PATHS:
+            label = "anon (exempt)"
+        labels.append(label)
+    return ", ".join([*labels, *_IN_BODY_THROTTLES.get(cls.__name__, [])])
+
+
+def _anonymous_surface(monkeypatch: pytest.MonkeyPatch) -> dict[tuple[str, str], str]:
+    """``{(method, route): throttles}`` for each DRF route whose chain is all ``AllowAny``.
+
+    The dev settings make ``AllowAny`` the default permission, which would report every
+    view that declares nothing. Production's default is ``IsAuthenticated``, so that is
+    put back on ``APIView`` for the walk. Permissions are resolved per action through
+    ``get_permissions``, because several views open only one method.
+    """
+    monkeypatch.setattr(APIView, "permission_classes", [IsAuthenticated])
+    factory = APIRequestFactory()
+    found: dict[tuple[str, str], str] = {}
+    for path, entry in _walk():
+        cls = _view_class(entry)
+        if _FORMAT_SUFFIX.search(path) or cls is None or not issubclass(cls, APIView):
+            continue
+        actions = getattr(entry.callback, "actions", None) or {
+            m: None for m in ("get", "post", "put", "patch", "delete") if hasattr(cls, m)
+        }
+        for method, action in actions.items():
+            view = cls(**getattr(entry.callback, "initkwargs", {}))
+            view.action_map, view.action = actions, action
+            view.args, view.kwargs, view.format_kwarg = (), {}, None
+            view.request = getattr(factory, method)(f"/{path}")
+            view.request = view.initialize_request(view.request)
+            if all(isinstance(p, AllowAny) for p in view.get_permissions()):
+                found[(method.upper(), path)] = _throttle_label(cls, path)
+    return found
+
+
+def _classified_surface() -> dict[tuple[str, str], tuple[str, str]]:
+    rows: dict[tuple[str, str], tuple[str, str]] = {}
+    for line in ANONYMOUS_SURFACE_FILE.read_text().splitlines():
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) == 5 and cells[0] in {"GET", *UNSAFE_METHODS}:
+            method, route, kind, throttle, _notes = cells
+            rows[(method, route.strip("`"))] = (kind, throttle)
+    return rows
+
+
+def test_every_anonymous_route_is_classified(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A route open to signed-out callers needs a row saying what it lets them do.
+
+    The role matrix already reports that a route became anonymous. It cannot say whether
+    the route reads, writes or sends mail, which is what decides how it must be limited.
+    """
+    served = _anonymous_surface(monkeypatch)
+    classified = _classified_surface()
+    where = f"Edit {ANONYMOUS_SURFACE_FILE.name} in docs/maintainers/."
+
+    assert len(served) > 15, "the walk found too few anonymous routes to be believed"
+    assert not served.keys() - classified.keys(), (
+        f"unclassified anonymous route(s): {sorted(served.keys() - classified.keys())}. {where}"
+    )
+    assert not classified.keys() - served.keys(), (
+        f"row(s) for a route that is gone or no longer anonymous: "
+        f"{sorted(classified.keys() - served.keys())}. {where}"
+    )
+    assert {key: row[1] for key, row in classified.items()} == served, where
+    assert {row[0] for row in classified.values()} <= _ANONYMOUS_KINDS
+    reads_by_unsafe_method = [
+        key for key, row in classified.items() if row[0] == "read" and key[0] in UNSAFE_METHODS
+    ]
+    assert not reads_by_unsafe_method, f"{reads_by_unsafe_method} cannot be a plain read. {where}"
+
+
+def test_allauth_urls_are_not_mounted() -> None:
+    """allauth's signup and reset forms are anonymous, and nothing above would see them."""
+    mounted = [p for p, e in _walk() if (e.callback.__module__ or "").startswith("allauth.")]
+    assert mounted == []

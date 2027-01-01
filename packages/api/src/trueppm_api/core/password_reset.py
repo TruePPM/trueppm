@@ -18,8 +18,9 @@ the password hash changes), and expires after ``settings.PASSWORD_RESET_TIMEOUT`
 (30 minutes). We deliberately do not invent a bespoke token store.
 
 Both endpoints carry a dedicated ``password_reset`` throttle scope (5/min per IP),
-which is the primary defense against enumeration-by-probing and against looping the
-request endpoint to email-bomb a victim (ADR-0209).
+which is the primary defense against enumeration-by-probing (ADR-0209). The request
+endpoint also caps the mail one account receives, from any number of addresses
+(``PasswordResetAccountRateThrottle``), so rotating addresses cannot email-bomb a victim.
 """
 
 from __future__ import annotations
@@ -45,7 +46,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from trueppm_api.core.throttling import resolve_client_ip
+from trueppm_api.core.throttling import PasswordResetAccountRateThrottle, resolve_client_ip
 
 logger = logging.getLogger("trueppm.auth")
 
@@ -308,8 +309,8 @@ def send_password_reset_email(user: Any, *, issued_by: Any = None) -> bool:
     stateless and fully re-requestable, so there is no persisted state to reconcile
     if the send fails — the user simply clicks "Resend". A failed SMTP send is logged
     and swallowed so it never turns into a 500 (which would itself leak that the
-    address exists). Returns True on a successful send, False otherwise; callers on
-    the request endpoint ignore the result to keep the response identical either way.
+    address exists). Returns True on a successful send, False otherwise; the request
+    endpoint uses the result only to refund the per-account cap, never in its response.
     """
     uid = urlsafe_base64_encode(force_bytes(user.pk))
     token = default_token_generator.make_token(user)
@@ -396,7 +397,9 @@ class PasswordResetRequestView(APIView):
             "Sends a one-time password reset link to the address if — and only if — "
             "it belongs to an account. The response is identical whether or not the "
             "address exists, so it never reveals which emails have accounts. Rate "
-            "limited (5/min per IP)."
+            "limited (5/min per IP). One account is sent at most three links within a "
+            "link's lifetime (30 minutes by default); further requests get the same "
+            "response and send nothing."
         ),
         request=PasswordResetRequestSerializer,
         responses={
@@ -432,7 +435,15 @@ class PasswordResetRequestView(APIView):
             .first()
         )
         if user is not None and user.has_usable_password():
-            send_password_reset_email(user)
+            # Over the cap the response stays the same 200: a 429 here would appear only
+            # for addresses that have an account.
+            if PasswordResetAccountRateThrottle.consume(user.pk) is None:
+                if not send_password_reset_email(user):
+                    PasswordResetAccountRateThrottle.refund(user.pk)
+            else:
+                # Only user.pk is interpolated; no credential is logged.
+                # nosemgrep: python-logger-credential-disclosure
+                logger.warning("password reset email held back: cap reached for user %s", user.pk)
 
         return Response({"detail": _REQUEST_OK_DETAIL}, status=status.HTTP_200_OK)
 

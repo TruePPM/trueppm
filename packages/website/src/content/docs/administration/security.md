@@ -57,6 +57,19 @@ TruePPM uses JWT (JSON Web Tokens) via `djangorestframework-simplejwt`:
 Token lifetimes and the cookie attributes are configurable — see
 [Configuration](/administration/configuration/) for `AUTH_REFRESH_COOKIE_*`.
 
+### Password-reset rate limits
+
+The reset request is open to signed-out callers, so it is limited in two ways. One client
+IP can make five requests a minute. It mails only active accounts that have a password,
+and it answers the same way whether or not the address has an account.
+
+:::note[Ships in 0.5]
+One account will be sent at most three reset emails within the lifetime of a link (30
+minutes by default, `TRUEPPM_PASSWORD_RESET_TIMEOUT`), whatever addresses the requests come
+from. Further requests will get the same answer and send nothing, and the links already
+sent will keep working. The API will log a `password reset email held back` warning.
+:::
+
 ### Blacklist tables and cleanup
 
 With the `token_blacklist` app installed, every issued refresh token is recorded
