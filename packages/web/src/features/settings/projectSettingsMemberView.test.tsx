@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { canAuthorPlan } from '@/lib/roles';
@@ -36,10 +37,13 @@ vi.mock('./project/ProjectGeneralPage', () => ({
 }));
 
 function renderPage() {
+  // The shell's empty scope tab holds a mutation hook, which needs a client.
   return render(
-    <MemoryRouter initialEntries={['/projects/p1/settings']}>
-      <ProjectSettingsPage />
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/projects/p1/settings']}>
+        <ProjectSettingsPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
