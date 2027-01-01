@@ -13,8 +13,8 @@
 # are dated decision records and stay as written. `SFMono-Regular` in a CSS system
 # fallback stack is not the retired "SF Mono" data face and does not match.
 #
-# NOT scanned: anything outside .claude, docs, packages/web and packages/website,
-# including the root CLAUDE.md. A green run says nothing about that file.
+# NOT scanned: anything outside .claude, docs, packages/web, packages/website and
+# the root CLAUDE.md. A green run says nothing about the rest of the tree.
 #
 # Usage:
 #   scripts/check-retired-ds-v1.sh              # scan the repo
@@ -46,6 +46,7 @@ if [ "${1:-}" = "--self-test" ]; then
   }
   probe "v1 primary hex in a skill" 1 .claude/skills/x/SKILL.md 'Primary is #185FA5.'
   probe "v1 info hex, lowercase, in web source" 1 packages/web/src/a.ts "const c = '#378add';"
+  probe "v1 version name in the root CLAUDE.md" 1 CLAUDE.md 'Design System v1.0 tokens'
   probe "v1 data face in docs" 1 docs/x.md 'Monospace: SF Mono'
   probe "Fira Code in website" 1 packages/website/src/x.css "font-family: 'Fira Code';"
   probe "Inter-only claim" 1 docs/x.md 'Typography is Inter-only.'
@@ -67,8 +68,8 @@ fi
 cd "${1:-$(dirname "$0")/..}"
 
 roots=()
-for d in .claude docs packages/web packages/website; do
-  if [ -d "$d" ]; then roots+=("$d"); fi
+for d in .claude docs packages/web packages/website CLAUDE.md; do
+  if [ -e "$d" ]; then roots+=("$d"); fi
 done
 if [ "${#roots[@]}" = 0 ]; then
   echo "retired-ds-v1: nothing to scan under $(pwd)" >&2
