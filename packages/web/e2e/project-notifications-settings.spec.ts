@@ -149,52 +149,61 @@ async function setup(page: Page, captures: Captures) {
     r.fulfill({ status: 200, contentType: 'application/json', body: pj([MEMBER_MEMBERSHIP]) }),
   );
 
-  await page.route(
-    `**/api/v1/projects/${PROJECT_ID}/notification-preferences/`,
-    async (route) => {
-      if (route.request().method() === 'PATCH') {
-        const body = (await route.request().postDataJSON()) as Record<string, unknown>;
-        captures.patches.push(body);
-        // Merge so subsequent GETs (e.g. after reload) see the latest state
-        // — required for the pause-persist test (#589).
-        // The server re-injects both delivery maps on the echo (views.py), so spread
-        // the write UNDER them — a PATCH body can never overwrite a server fact.
-        // Read from `captures.current`, not the fixture constant, so a test that
-        // seeds a different server is echoed as that server.
-        const before = captures.current ?? FIXTURE_PREFERENCES;
-        captures.current = {
-          ...before,
-          ...body,
-          event_delivery: before.event_delivery,
-          channel_delivery: before.channel_delivery,
-        };
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: pj(captures.current),
-        });
-        return;
-      }
+  await page.route(`**/api/v1/projects/${PROJECT_ID}/notification-preferences/`, async (route) => {
+    if (route.request().method() === 'PATCH') {
+      const body = (await route.request().postDataJSON()) as Record<string, unknown>;
+      captures.patches.push(body);
+      // Merge so subsequent GETs (e.g. after reload) see the latest state
+      // — required for the pause-persist test (#589).
+      // The server re-injects both delivery maps on the echo (views.py), so spread
+      // the write UNDER them — a PATCH body can never overwrite a server fact.
+      // Read from `captures.current`, not the fixture constant, so a test that
+      // seeds a different server is echoed as that server.
+      const before = captures.current ?? FIXTURE_PREFERENCES;
+      captures.current = {
+        ...before,
+        ...body,
+        event_delivery: before.event_delivery,
+        channel_delivery: before.channel_delivery,
+      };
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: pj(captures.current ?? FIXTURE_PREFERENCES),
+        body: pj(captures.current),
       });
-    },
-  );
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: pj(captures.current ?? FIXTURE_PREFERENCES),
+    });
+  });
+}
+
+/**
+ * Open the page and wait for the matrix to load. The consolidated settings page
+ * mounts every section at once, so on a contended runner (the soak's 8 workers)
+ * the first read can outlast the default assertion timeout.
+ */
+async function openNotifications(page: Page) {
+  await page.goto(`/projects/${PROJECT_ID}/settings/notifications`);
+  await expect(page.getByRole('switch', { name: 'Quiet hours' })).toBeVisible({ timeout: 15_000 });
 }
 
 test.describe('Project Settings → Notifications (#522)', () => {
   test('renders the API-backed matrix and PATCHes a single cell on toggle', async ({ page }) => {
     const captures: Captures = { patches: [] };
     await setup(page, captures);
-    await page.goto(`/projects/${PROJECT_ID}/settings/notifications`);
+    await openNotifications(page);
 
     // Scope to the Notifications section: the consolidated page (ADR-0146) mounts
     // every section at once, so other (unmocked) sections render their own stub
     // banners — the wired-ness check must be scoped to this section.
     const section = page.locator('[data-settings-section="notifications"]');
-    await expect(section.getByRole('heading', { name: 'Notifications', exact: true })).toBeVisible();
+    await expect(
+      section.getByRole('heading', { name: 'Notifications', exact: true }),
+    ).toBeVisible();
 
     // Initial state: "Task moves to another column" via email is OFF.
     const statusEmail = section.getByRole('switch', {
@@ -216,7 +225,7 @@ test.describe('Project Settings → Notifications (#522)', () => {
   test('labels rows with no dispatcher, and keeps them interactive (#2904)', async ({ page }) => {
     const captures: Captures = { patches: [] };
     await setup(page, captures);
-    await page.goto(`/projects/${PROJECT_ID}/settings/notifications`);
+    await openNotifications(page);
 
     // Scope to this section: the consolidated page (ADR-0146) mounts every section
     // at once, so an unscoped query would reach into the others.
@@ -249,7 +258,7 @@ test.describe('Project Settings → Notifications (#522)', () => {
   }) => {
     const captures: Captures = { patches: [] };
     await setup(page, captures);
-    await page.goto(`/projects/${PROJECT_ID}/settings/notifications`);
+    await openNotifications(page);
 
     const section = page.locator('[data-settings-section="notifications"]');
     for (const row of ['Risk created or escalated', 'Sprint started', 'Sprint closed']) {
@@ -268,7 +277,7 @@ test.describe('Project Settings → Notifications (#522)', () => {
   test('labels the two columns with no delivery path (#3249)', async ({ page }) => {
     const captures: Captures = { patches: [] };
     await setup(page, captures);
-    await page.goto(`/projects/${PROJECT_ID}/settings/notifications`);
+    await openNotifications(page);
 
     const section = page.locator('[data-settings-section="notifications"]');
     await expect(
@@ -296,7 +305,7 @@ test.describe('Project Settings → Notifications (#522)', () => {
       ...FIXTURE_PREFERENCES,
       channel_delivery: { in_app: true, email: true, slack: true, mobile_push: false },
     };
-    await page.goto(`/projects/${PROJECT_ID}/settings/notifications`);
+    await openNotifications(page);
 
     const section = page.locator('[data-settings-section="notifications"]');
     await expect(
@@ -316,10 +325,12 @@ test.describe('Project Settings → Notifications (#522)', () => {
     await expect(section.getByTitle(/does not deliver on this channel yet/i)).toHaveCount(1);
   });
 
-  test('pauses all notifications and persists the kill-switch across reload (#589)', async ({ page }) => {
+  test('pauses all notifications and persists the kill-switch across reload (#589)', async ({
+    page,
+  }) => {
     const captures: Captures = { patches: [] };
     await setup(page, captures);
-    await page.goto(`/projects/${PROJECT_ID}/settings/notifications`);
+    await openNotifications(page);
 
     const pause = page.getByRole('switch', { name: 'Pause all project notifications' });
     await expect(pause).toHaveAttribute('aria-checked', 'false');
@@ -340,7 +351,7 @@ test.describe('Project Settings → Notifications (#522)', () => {
   test('toggles quiet hours and persists a new start time', async ({ page }) => {
     const captures: Captures = { patches: [] };
     await setup(page, captures);
-    await page.goto(`/projects/${PROJECT_ID}/settings/notifications`);
+    await openNotifications(page);
 
     const quiet = page.getByRole('switch', { name: 'Quiet hours' });
     await expect(quiet).toHaveAttribute('aria-checked', 'true');
@@ -363,7 +374,7 @@ test.describe('Project Settings → Notifications (#522)', () => {
   test('says which timezone the quiet-hours window is read in (#3397)', async ({ page }) => {
     const captures: Captures = { patches: [] };
     await setup(page, captures);
-    await page.goto(`/projects/${PROJECT_ID}/settings/notifications`);
+    await openNotifications(page);
 
     const section = page.locator('[data-settings-section="notifications"]');
     // Gate on the quiet-hours control before asserting its caption, so a slow
@@ -399,7 +410,7 @@ test.describe('Project Settings → Notifications (#522)', () => {
       quiet_hours_timezone: 'UTC',
       quiet_hours_timezone_source: 'server',
     };
-    await page.goto(`/projects/${PROJECT_ID}/settings/notifications`);
+    await openNotifications(page);
 
     const section = page.locator('[data-settings-section="notifications"]');
     await expect(section.getByRole('switch', { name: 'Quiet hours' })).toBeVisible();
