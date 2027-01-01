@@ -11,9 +11,9 @@
  * single surface, matching what renders on a real phone / desktop.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import type { ReactNode } from 'react';
 import { RosterPage } from './RosterPage';
 import { expectNoAxeViolations } from '@/test/a11y';
@@ -120,5 +120,37 @@ describe('RosterPage — desktop add popover dismissal (#2164)', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(trigger);
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  });
+});
+
+function SearchProbe() {
+  return <output data-testid="search">{useLocation().search}</output>;
+}
+
+describe('RosterPage — the search travels in ?q= (#3886)', () => {
+  beforeEach(() => setViewport('lg'));
+
+  it('fills the box from the link and writes typing back to it', async () => {
+    vi.useFakeTimers();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <MemoryRouter initialEntries={['/?q=ada']}>
+        <QueryClientProvider client={qc}>
+          <RosterPage />
+          <SearchProbe />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+    const boxes = screen.getAllByRole('searchbox', { name: 'Filter team members' });
+    expect(boxes[0]).toHaveValue('ada');
+
+    fireEvent.change(boxes[0], { target: { value: 'grace' } });
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(screen.getByTestId('search')).toHaveTextContent('?q=grace');
+
+    fireEvent.change(boxes[0], { target: { value: '' } });
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(screen.getByTestId('search')).toBeEmptyDOMElement();
+    vi.useRealTimers();
   });
 });

@@ -133,6 +133,7 @@ describe('CalmToolbar', () => {
       id,
       name,
       config: {},
+      saved: { home_view: 'board' },
       schemaVersion: 3,
       createdBy,
       serverVersion: 1,

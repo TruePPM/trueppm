@@ -91,6 +91,16 @@ choice, recorded in the Board documentation, to be revisited only if users ask. 
 not ask for it, so `?view=` still does nothing there. The **classic Board** keeps its menu and
 its links, and lists only views saved on a Board, because it cannot apply the shared filter.
 
+The control has these states. Loading says so; a failed read says so and offers Retry; an
+empty list says how to make a view, and only to a reader who may save one. "Save as a view"
+is offered when a filter is on. A refused name (names are unique in a project) stays in the
+form with the server's sentence. Deleting asks first, in place, because the view is everyone's.
+On a phone the list is in the filter sheet, or in its own sheet on the Product backlog. There
+is no offline mode of its own: a list that cannot be fetched is the failed read above.
+
+The new control does not rename a view or save over one. The API does both, and the classic
+Board offers neither. A reader changes a view by saving a new one and deleting the old one.
+
 ### 5. Who may do what
 
 Unchanged: every member reads; Member and above creates; the creator or a Scheduler and
@@ -123,7 +133,17 @@ Work needs its own store, owned by the user, and its own filters. That is separa
 ## Implementation notes
 
 - Packages: api, web. OSS. No migration, Celery task, or outbox row.
-- Durable execution: no new dispatch. The existing `board_view_*` broadcasts stay in
-  `transaction.on_commit`; they carry an id only.
 - AI readiness: a saved view is readable through the API with every criterion as a named
-  key, and the shared ones are the arguments `list_tasks` takes.
+  key, and the shared ones, except `filter_leaf`, are arguments `list_tasks` takes.
+
+### Durable Execution
+
+1. Broker down: N/A. No task is queued; the writes are synchronous.
+2. Drain task: none.
+3. Orphan window: N/A.
+4. Service layer: none new; the existing viewset and serializer.
+5. API response: synchronous.
+6. Outbox cleanup: N/A.
+7. Idempotency: unchanged; a repeated save of one name is refused by the unique constraint.
+8. Failure handling: N/A. The existing `board_view_*` broadcasts stay in
+   `transaction.on_commit` and carry an id only; a lost one leaves a list stale until reread.

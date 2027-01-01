@@ -54,9 +54,17 @@ function ViewRow({
 
   if (confirming) {
     return (
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
       <li
         role="group"
         aria-label={`Delete ${view.name}`}
+        // Escape leaves the question first, and the panel on a second press (web rule 489).
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') return;
+          e.preventDefault();
+          e.stopPropagation();
+          cancel();
+        }}
         className="flex flex-wrap items-center gap-2 px-2 py-2 text-sm text-p1-text-1"
       >
         <span className="min-w-0 flex-1 basis-40">Delete “{view.name}” for everyone?</span>
@@ -126,10 +134,13 @@ function ViewRow({
 export function SavedViewsSection({
   views,
   onOpened,
+  takeFocus = false,
 }: {
   views: SavedViews;
   /** A view was opened; the surface around the list closes. */
   onOpened: () => void;
+  /** Focus the heading on mount, for a popover that holds nothing else. */
+  takeFocus?: boolean;
 }) {
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -140,6 +151,10 @@ export function SavedViewsSection({
   const [error, setError] = useState('');
   const { request, status } = views;
   useEffect(() => request(), [request]);
+  // The popover is portaled to the end of the page, so Tab would not reach it from its button.
+  useEffect(() => {
+    if (takeFocus) headingRef.current?.focus({ preventScroll: true });
+  }, [takeFocus]);
   useEffect(() => {
     if (naming) nameRef.current?.focus();
   }, [naming]);
@@ -192,7 +207,8 @@ export function SavedViewsSection({
       )}
       {status === 'ready' && views.views.length === 0 && (
         <p className="m-0 px-2 py-1 text-sm text-p1-text-2">
-          No saved views yet. Set a filter, then save it here to come back to it.
+          No saved views yet.
+          {views.canCreate && ' Set a filter, then save it here to come back to it.'}
         </p>
       )}
       {views.views.length > 0 && (
@@ -285,7 +301,7 @@ export function SavedViewsButton({ views }: { views: SavedViews }) {
       <h2 id={titleId} className="sr-only">
         Saved views
       </h2>
-      <SavedViewsSection views={views} onOpened={close} />
+      <SavedViewsSection views={views} onOpened={close} takeFocus={!phone} />
     </div>
   );
   return (

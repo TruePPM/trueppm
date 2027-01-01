@@ -202,6 +202,40 @@ describe('BoardViewDropdown', () => {
     expect(screen.getByText('Sprint 7').closest('button')).toHaveClass('flex-1', 'min-w-0');
   });
 
+  it('lists only views saved on a Board, including ones saved before homes (ADR-1795)', () => {
+    const view = (id: string, name: string, saved: object) => ({
+      id,
+      name,
+      config: DEFAULT_CONFIG,
+      saved: saved as savedViewsHook.ApiViewConfig,
+      schemaVersion: 4,
+      createdBy: 7,
+      serverVersion: 1,
+      createdAt: '',
+      updatedAt: '',
+    });
+    const noop = { mutate: vi.fn(), isPending: false };
+    vi.spyOn(savedViewsHook, 'useBoardSavedViews').mockReturnValue({
+      views: [
+        view('a', 'Old board view', {}),
+        view('b', 'Board view', { home_view: 'board' }),
+        view('c', 'Grid view', { home_view: 'grid' }),
+      ],
+      isLoaded: true,
+      isError: false,
+      refetch: vi.fn(),
+      isLoading: false,
+      create: noop,
+      update: noop,
+      remove: noop,
+    } as unknown as ReturnType<typeof savedViewsHook.useBoardSavedViews>);
+    renderDropdown({ currentUserId: '7' });
+    fireEvent.click(screen.getByRole('button', { name: /board view/i }));
+    expect(screen.getByText('Old board view')).toBeInTheDocument();
+    expect(screen.getByText('Board view')).toBeInTheDocument();
+    expect(screen.queryByText('Grid view')).not.toBeInTheDocument();
+  });
+
   it('reveals the saved-view delete button on keyboard focus, not only on hover (rule 417, #3619)', () => {
     // `opacity-0 group-hover:opacity-100` alone leaves the delete "×" button
     // invisible to a keyboard user who Tabs onto it without hovering — a

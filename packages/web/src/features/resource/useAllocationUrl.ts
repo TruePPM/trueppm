@@ -41,7 +41,8 @@ function linkedStatuses(raw: string | null): string[] {
 }
 
 const isDefaultStatuses = (statuses: string[]) =>
-  statuses.length === DEFAULT_STATUSES.length && DEFAULT_STATUSES.every((s) => statuses.includes(s));
+  statuses.length === DEFAULT_STATUSES.length &&
+  DEFAULT_STATUSES.every((s) => statuses.includes(s));
 
 /**
  * The Allocation tab's date window and filters, kept only in the address bar (#3886).
