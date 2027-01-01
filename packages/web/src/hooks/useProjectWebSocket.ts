@@ -153,6 +153,7 @@ import {
   type WsHandlerTable,
 } from './wsHandlerRegistry';
 import { invalidateCost } from '../lib/invalidateCost';
+import { invalidateForecast } from '../lib/invalidateForecast';
 
 interface WsEnvelope {
   event_type: string;
@@ -491,6 +492,13 @@ function registerTaskRunHandlers(on: OnFn, deps: WsHandlerDeps): void {
     // after navigating to a project made from a file), so treat it as possibly one.
     if (completedName === undefined || completedName.startsWith('import.')) {
       invalidateGettingStarted(queryClient);
+    }
+    // A forecast this client did not ask for (the one a new project is owed, or a
+    // teammate's run) has no mutation here to refresh what shows it. The event names its
+    // task too, for a run that began before this socket connected: the first forecast of
+    // a new project is queued while the client is still navigating to it.
+    if ((completedName ?? payload.task_name) === 'scheduling.monte_carlo') {
+      invalidateForecast(queryClient, projectIdRef.current);
     }
     // cpm_complete is still also broadcast for compatibility; this handles the task_run path.
     if (wasScheduling) {

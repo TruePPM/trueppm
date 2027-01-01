@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { isFeatureFlagEnabled, useFeatureFlag } from '@/lib/featureFlags';
 import { lazyWithPreload as lazy } from '@/lib/preloadableLazy';
 import { SHELL_V2_FLAG } from '@/features/shell2/ShellGate';
+import { BoardSeed } from '../BoardSeed';
 import { CriticalDownstreamProvider } from '../CriticalDownstreamProvider';
 
 const BoardView = lazy(() => import('../BoardView').then((m) => ({ default: m.BoardView })), {
@@ -18,7 +19,9 @@ export function BoardRoute() {
   const v2 = useFeatureFlag(SHELL_V2_FLAG);
   return (
     <CriticalDownstreamProvider>
-      <Suspense fallback={null}>{v2 ? <Board2Lazy /> : <BoardView />}</Suspense>
+      <BoardSeed fill={!v2}>
+        <Suspense fallback={null}>{v2 ? <Board2Lazy /> : <BoardView />}</Suspense>
+      </BoardSeed>
     </CriticalDownstreamProvider>
   );
 }

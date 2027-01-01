@@ -41,6 +41,10 @@ connection a moment after creation; while they're still arriving, the page shows
 brief "Setting up your backlog…" skeleton instead of the ordinary empty state, so a
 genuinely empty backlog and a not-yet-arrived one never read the same.
 
+From 0.5 a template will open the **[Board](/features/board/)** instead. This page lists
+only stories, and a template can be made of plain tasks, which the Board shows and this
+page does not. A blank agile project will still open here.
+
 A **Not [iteration]-assigned** strip (the label follows the project's configured
 iteration term — Sprint by default) summarizes stories with no sprint commitment yet
 and how many of those are still unestimated. It is the same "committed vs. not"

@@ -133,6 +133,8 @@ describe('useBacklogSeed (#3422)', () => {
     rerender();
     rerender();
     expect(backlogCalls()).toBe(1);
+    // The board reads the same landing through the task list (#5650).
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['tasks', 'proj-1'] });
   });
 
   it('does not invalidate on a non-terminal or failed status', () => {

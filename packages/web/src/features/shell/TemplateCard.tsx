@@ -145,7 +145,7 @@ export function TemplateCardBody({
         {methodology && (
           // The methodology chip does double duty: it groups the list, and it
           // predicts the landing surface (an AGILE template opens on a seeded
-          // Product Backlog, not an empty Schedule).
+          // Board, not an empty Schedule).
           <span className="inline-flex items-center rounded-chip border border-neutral-border px-1.5 py-0.5 text-xs font-medium text-neutral-text-secondary">
             {methodology}
           </span>

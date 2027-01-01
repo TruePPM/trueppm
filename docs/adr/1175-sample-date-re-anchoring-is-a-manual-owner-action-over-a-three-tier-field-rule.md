@@ -274,3 +274,15 @@ program can hold only sample projects — bounds the blast radius to disposable 
 - [x] Open issues naming this ADR re-read against the settled decision:
       `python3 scripts/adr-accepted-issue-sweep.py --adr 1175` — **0 issues** (the ADR is
       authored in the same branch as its only implementing issue, #3481).
+
+## Amendment 2026-12-31 — a stored distribution is dropped, not offset (#5651)
+
+A `MonteCarloRun.distribution` holds dates inside JSON, which a field offset cannot reach. A
+shift now clears it on every run of the sample and drops the cached latest forecast. The
+recalculation that follows queues a fresh run for each project that has runs but none with a
+distribution, so the forecast on screen belongs to the moved plan.
+
+`MonteCarloRun.taken_at` and `ProjectForecastSnapshot.captured_at` now stop at the moment of
+the shift. The whole-week rounding can carry a recent row up to three days ahead of today, and
+both tables are read newest-first, so such a row stayed "latest" over everything written after
+the shift. The trend keeps its shape up to that point; its last days may share one timestamp.

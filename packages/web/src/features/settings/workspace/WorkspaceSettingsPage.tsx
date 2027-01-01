@@ -60,12 +60,14 @@ export function WorkspaceSettingsPage() {
           label: 'Program',
           to: firstProgramId ? `/programs/${firstProgramId}/settings` : null,
           disabledReason: 'Scoped settings appear once you create a program',
+          onboard: programs?.length === 0 ? 'program' : undefined,
         },
         {
           scope: 'project',
           label: 'Project',
           to: firstProjectId ? `/projects/${firstProjectId}/settings` : null,
           disabledReason: 'Scoped settings appear once you create a project',
+          onboard: projects?.length === 0 ? 'project' : undefined,
         },
       ]}
       contextName={ws?.name ?? 'Workspace'}

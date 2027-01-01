@@ -15,6 +15,7 @@ import {
 } from '@/hooks/useProjectTemplates';
 import { ROLE_ADMIN } from '@/lib/roles';
 import type { Task } from '@/types';
+import { SeedForecastLine } from './SeedForecastLine';
 import { isActUndoClaimed, isUndoShortcutClaimed } from '@/hooks/useGlobalShortcut';
 
 interface SeedBannerProps {
@@ -25,6 +26,11 @@ interface SeedBannerProps {
   /** The caller's role on this project; `null` while loading. */
   currentRole: number | null;
   onDismiss: () => void;
+  /**
+   * Whether ⌘Z / Ctrl+Z undoes the apply from anywhere on the page. A host turns it
+   * off when the key belongs to its own edits; the banner button stays.
+   */
+  undoShortcut?: boolean;
 }
 
 /**
@@ -47,7 +53,7 @@ function describeLeftOut(application: TemplateApplication): string | null {
 /**
  * The seed banner (#2731, ADR-0799 §1) — the plan and the fastest way to disagree
  * with it, mounted the moment a template apply lands on the Schedule or, for an agile
- * template, on the Product Backlog (#5579). The backlog passes no `tasks`, so the
+ * template, on the board (#5650) or the Product Backlog (#5579). The backlog passes no `tasks`, so the
  * delete-untouched sweep is not offered there: its story pages are not the whole plan.
  *
  * Disposability is the design (issue #2731): every affordance here is an offer,
@@ -65,6 +71,7 @@ export function SeedBanner({
   tasks,
   currentRole,
   onDismiss,
+  undoShortcut = true,
 }: SeedBannerProps) {
   const { data: application } = useTemplateApplication(applicationId);
   const { data: projectDetail } = useProject(projectId);
@@ -101,9 +108,12 @@ export function SeedBanner({
   // steals the shortcut from a text field: a person mid-edit pressing Cmd+Z
   // means "undo my typing", not "undo the template".
   useEffect(() => {
-    if (!canManage || application?.status !== 'success') return;
+    if (!undoShortcut || !canManage || application?.status !== 'success') return;
     function handleKeyDown(e: KeyboardEvent) {
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z' || e.shiftKey) return;
+      // A held key repeats: once the first press has undone a newer act, its repeats
+      // must not go on to undo the template.
+      if (e.repeat) return;
       // Yield to a nearer surface that owns ⌘Z (#2892). The CSV import wizard is a
       // *sibling* of this banner on ScheduleView, and both undos are destructive:
       // before the claim registry, one keypress reverted the CSV import and the
@@ -124,7 +134,7 @@ export function SeedBanner({
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [canManage, application?.status, handleUndo]);
+  }, [undoShortcut, canManage, application?.status, handleUndo]);
 
   const handleDeleteUntouched = useCallback(() => {
     if (!confirmingDelete) {
@@ -197,6 +207,9 @@ export function SeedBanner({
           >
             {countParts.join(' · ')}
           </p>
+          {summary.first_forecast && (
+            <SeedForecastLine projectId={projectId} completedAt={application.completed_at} />
+          )}
           {leftOut && (
             <p
               data-testid="seed-banner-left-out"
@@ -259,7 +272,13 @@ export function SeedBanner({
             onClick={handleUndo}
             disabled={undoMutation.isPending}
           >
-            Undo apply <span className="text-neutral-text-secondary">{formatChord('mod+z')}</span>
+            Undo apply
+            {undoShortcut && (
+              <>
+                {' '}
+                <span className="text-neutral-text-secondary">{formatChord('mod+z')}</span>
+              </>
+            )}
           </Button>
         </div>
       )}

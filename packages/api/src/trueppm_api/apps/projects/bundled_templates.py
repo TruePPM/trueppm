@@ -6,7 +6,7 @@ the publish action, and no publish UI existed. A way-in that is empty on first
 contact is worse than no way-in, because the user has already chosen it.
 
 They also carry the product's own argument. `createdProjectDestination` sends an
-**AGILE + template** project straight to a seeding Product Backlog rather than to
+**AGILE + template** project straight to a seeding Board rather than to
 an empty Schedule, which is the "this is a sprint tool, not a Gantt with a board
 bolted on" signal a delivery lead is looking for — and until now that path could
 not be walked, because it needed a template that did not exist.

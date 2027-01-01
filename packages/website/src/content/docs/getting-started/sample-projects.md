@@ -65,6 +65,11 @@ know you are in demo data. **Remove sample data** (program owner only) tears the
 whole demo down when you are ready to start your own work — it also removes any
 changes you made to the demo, but never touches your own projects.
 
+Ships in 0.5: before your first program or project exists, you can also load the
+demo data from Settings. Select the empty **Program** or **Project** tab in the
+scope switcher and choose **Use demo data**. The same menu offers **Create** and
+**Import a project**.
+
 ### Keeping a demo current
 
 A sample's dates are anchored on the day you load it, so it looks live
@@ -95,6 +100,10 @@ Three things worth knowing:
 
 Schedules recalculate in the background afterwards, so the Schedule view shows
 its *Recalculating…* badge for a few seconds.
+
+From 0.5, loading a sample or shifting its dates will also run a forecast for each
+project that has one, as soon as the schedule is calculated. Until that run lands, the
+forecast chart on the Overview will say there is no curve to draw.
 
 A demo loaded before this feature shipped has no recorded anchor and cannot be
 shifted; the banner says so and points you at remove-and-reload instead. Every

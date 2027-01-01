@@ -106,7 +106,9 @@ describe('useRunMonteCarlo', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true), SETTLE);
 
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['monte-carlo-latest', 'proj-1'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['monte-carlo-history', 'proj-1'] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['project-cost', 'proj-1'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['program-rollup'] });
     // The legacy `mc-latest` key must NOT be invalidated — it no longer
     // exists, and an unnecessary invalidation would silently mask future
     // regressions where someone re-introduces a parallel hook.

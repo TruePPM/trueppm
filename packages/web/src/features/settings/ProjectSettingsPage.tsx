@@ -202,6 +202,7 @@ export function ProjectSettingsPage() {
           scope: 'program',
           label: 'Program',
           to: programTarget ? `/programs/${programTarget}/settings` : null,
+          onboard: !programClosedToMe && programs?.length === 0 ? 'program' : undefined,
           disabledReason: programClosedToMe
             ? 'Requires program membership'
             : 'Scoped settings appear once you create a program',

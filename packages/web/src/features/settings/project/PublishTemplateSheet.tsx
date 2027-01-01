@@ -199,8 +199,8 @@ export function PublishTemplateSheet({
                   opens on…". Described, not named. */}
               <p id="publish-methodology-help" className="mt-1 text-xs text-neutral-text-secondary">
                 From this project, and changeable. It also decides where an adopting project lands:
-                an <strong>Agile</strong> template opens on a seeded Product Backlog, not on a
-                Schedule of dateless bars.
+                an <strong>Agile</strong> template opens on its Board, not on a Schedule of dateless
+                bars.
               </p>
             </div>
 

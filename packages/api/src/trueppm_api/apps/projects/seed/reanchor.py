@@ -38,8 +38,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import F, QuerySet
+from django.db.models.functions import Least
 from django.utils import timezone
 
 from trueppm_api.apps.projects.models import Program, Project
@@ -75,11 +77,28 @@ class DateShift:
     ``scope`` narrows the model to rows belonging to one sample program. It is a
     callable rather than a dict of filter kwargs because several of these reach
     the program through a subquery rather than a join path.
+
+    ``not_after_now`` names the members of ``fields`` that stop at the present. The
+    whole-week rounding can carry a recent timestamp up to three days past today
+    (``whole_week_delta``), and a table read newest-first by that column would keep
+    answering with the shifted row, hiding every row written after the shift until the
+    clock caught up. Non-null columns only: ``LEAST`` ignores NULL, so an unset value
+    would come back as now.
     """
 
     label: str
     fields: tuple[str, ...]
     scope: Callable[[Program], QuerySet[Any]]
+    not_after_now: tuple[str, ...] = ()
+
+    def assignments(self, offset: dt.timedelta, now: dt.datetime) -> dict[str, Any]:
+        """The ``update()`` values that move every field by ``offset``."""
+        return {
+            field: Least(F(field) + offset, now)
+            if field in self.not_after_now
+            else F(field) + offset
+            for field in self.fields
+        }
 
 
 def _tasks(program: Program) -> QuerySet[Any]:
@@ -289,18 +308,22 @@ def _shift_specs() -> tuple[DateShift, ...]:
             lambda p: TimeEntry.objects.filter(task__project__program=p),
         ),
         DateShift(
-            # Synthesized by seed/forecast_backfill.py, never produced by a real
-            # engine run. Offsetting the capture timestamp and the percentile dates
-            # by one delta preserves the trend's SHAPE exactly, which is what the
-            # forecast chart renders and what the banner promises.
+            # Synthesized by seed/forecast_backfill.py, apart from the newest, which is
+            # a real run over the loaded plan. Offsetting the capture timestamp and the
+            # percentile dates by one delta preserves the trend's SHAPE exactly, which is
+            # what the forecast chart renders and what the banner promises. A stored
+            # distribution has dates inside its JSON and is dropped instead
+            # (`_drop_stored_distributions`).
             "scheduling.MonteCarloRun",
             ("taken_at", "status_date", "cpm_finish", "p50", "p80", "p95"),
             lambda p: MonteCarloRun.objects.filter(project__program=p),
+            not_after_now=("taken_at",),
         ),
         DateShift(
             "scheduling.ProjectForecastSnapshot",
             ("captured_at", "cpm_finish", "mc_p50_finish", "mc_p80_finish", "mc_p95_finish"),
             lambda p: ProjectForecastSnapshot.objects.filter(project__program=p),
+            not_after_now=("captured_at",),
         ),
         DateShift(
             "projects.Program",
@@ -347,6 +370,25 @@ def _history_specs() -> tuple[DateShift, ...]:
             lambda p: _Program.history.filter(id=p.pk),
         ),
     )
+
+
+def _drop_stored_distributions(project_ids: list[str]) -> None:
+    """Forget the simulated curve behind every shifted run, and the cached latest run.
+
+    The curve, histogram and per-target dates live inside ``distribution``, where an
+    offset cannot reach them, so a kept one would draw the old dates under the new
+    percentiles. With none stored, the recalculation that follows queues a fresh run
+    (``scheduling.owed_forecast``) against the moved plan.
+    """
+    from trueppm_api.apps.scheduling.models import MonteCarloRun
+    from trueppm_api.apps.scheduling.views import mc_latest_cache_key
+
+    MonteCarloRun.objects.filter(project_id__in=project_ids, distribution__isnull=False).update(
+        distribution=None
+    )
+    keys = [mc_latest_cache_key(pk) for pk in project_ids]
+    # on-commit-ok: drops cache entries, dispatches nothing
+    transaction.on_commit(lambda: cache.delete_many(keys))
 
 
 # ---------------------------------------------------------------------------
@@ -614,6 +656,7 @@ def shift_sample_dates(program: Program, *, actor: Any = None) -> ShiftReport:
             )
 
         offset = dt.timedelta(days=days)
+        now = timezone.now()
         # Read before the entries move: only a digest that is still true may be redone.
         submissions = _restampable_submissions(locked)
         for spec in (*_shift_specs(), *_history_specs()):
@@ -626,7 +669,8 @@ def shift_sample_dates(program: Program, *, actor: Any = None) -> ShiftReport:
             # A NULL column stays NULL (NULL + interval is NULL), so unset dates
             # need no filtering — which is also why the report counts ROWS rather
             # than columns.
-            rows += spec.scope(locked).update(**{field: F(field) + offset for field in spec.fields})
+            rows += spec.scope(locked).update(**spec.assignments(offset, now))
+        _drop_stored_distributions(project_ids)
 
         for submission in submissions:
             submission.entries_digest = week_digest(submission.user_id, submission.week_start)

@@ -59,11 +59,12 @@ export function resolveBacklogSeeding(
 }
 
 /**
- * Owns the `?templateApplication=` landing for the product backlog (#3422,
- * amending ADR-0800 §4).
+ * Owns the `?templateApplication=` landing for the board and the product backlog
+ * (#3422, amending ADR-0800 §4).
  *
  * `createdProjectDestination` routes an AGILE project whose template apply just
- * fired to `/product-backlog?templateApplication=<id>`. Until #3422 it carried
+ * fired to `/board?templateApplication=<id>` (the product backlog until #5650, and
+ * still the landing of a link made before it). Until #3422 it carried
  * `?seeding=1` instead — a boolean fixed at navigation time, which by construction
  * cannot carry a status the server writes LATER. A failed apply therefore showed
  * "Setting up your backlog…" for 10s and then fell through to the ordinary empty
@@ -73,7 +74,7 @@ export function resolveBacklogSeeding(
  *
  * - The id is consumed ONE-SHOT into state and stripped from the URL, so a reload
  *   does not reopen a banner for an apply the user already dismissed (rule 374(b)).
- * - On terminal `success` the backlog query is invalidated once. The rows ride
+ * - On terminal `success` the backlog and task queries are invalidated once. The rows ride
  *   `task_*` WS events into `['product-backlog', projectId]` (`useProjectWebSocket`),
  *   but a degraded socket would clear the skeleton on the fallback poll and hand the user
  *   an empty CTA with the rows still in flight — rule 374's corollary.
@@ -125,6 +126,7 @@ export function useBacklogSeed(projectId: string | undefined): BacklogSeedState 
     if (status !== 'success') return;
     terminalHandledRef.current = true;
     void queryClient.invalidateQueries({ queryKey: productBacklogKeys.root(projectId) });
+    void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
   }, [status, projectId, queryClient]);
 
   const [failureDismissed, setFailureDismissed] = useState(false);

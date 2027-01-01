@@ -31,7 +31,7 @@ from trueppm_api.apps.projects.seed.demo_landing_overlay import (
     MAX_UNSCHEDULED,
     DemoOverlayFixtureMismatch,
     DemoOverlayRefused,
-    _commitment_finish,
+    _run_monte_carlo_last,
     apply_demo_landing_overlay,
     landing_project_for_demo_visitor,
 )
@@ -168,6 +168,13 @@ def test_the_forecast_lands_ahead_of_the_commitment(demo_mode: None, program: An
     assert run.p80 is not None
     assert run.p95 is not None
     assert run.p50 <= run.p80 <= run.p95
+    # A real simulation of the plan on screen: P80 never precedes the computed finish,
+    # and the chart over it has a curve (#5651). The commitment is the authored part.
+    assert run.cpm_finish is not None
+    assert run.cpm_finish <= run.p80
+    assert run.distribution is not None
+    assert run.distribution["confidence_curve"]
+    assert _landing(program).commitment_date == result.commitment_finish
 
 
 def test_exactly_one_task_is_left_behind_plan(demo_mode: None, program: Any) -> None:
@@ -375,4 +382,5 @@ def test_a_renamed_task_raises_a_mismatch_naming_it(
 
 def test_a_project_with_no_scheduled_finish_raises_a_mismatch(program: Any) -> None:
     with pytest.raises(DemoOverlayFixtureMismatch, match="no scheduled task finish"):
-        _commitment_finish(_landing(program), [])
+        # Loaded and never scheduled: no row carries a computed finish yet.
+        _run_monte_carlo_last(_landing(program))

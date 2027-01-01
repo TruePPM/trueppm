@@ -340,6 +340,11 @@ export async function setupCatchAll(page: Page): Promise<void> {
       ),
     );
   });
+  // The sign-in page polls the public liveness probe and says so when nothing answers.
+  // Default it to answering, so a spec that lands on /login shows the ordinary form.
+  await page.route('**/api/v1/health/', (route) =>
+    route.fulfill(jsonResponse({ status: 'ok' }, 200)),
+  );
   // ADR-0401/#1941: the My Work "my projects" health summary (a bare array) is
   // fetched on every /me/work render. Default it to empty here — registered AFTER
   // the catch-all so it wins — so specs that render My Work don't 404 into a flaky

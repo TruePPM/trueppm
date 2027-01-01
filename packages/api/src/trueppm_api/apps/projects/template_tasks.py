@@ -152,6 +152,9 @@ def apply_template(self: Any, application_id: str) -> dict[str, Any]:
             if result.warnings:
                 # Edges the document carried but this apply did not write (#4830).
                 application.result_summary["warnings"] = result.warnings
+            if _owes_first_forecast(application, created):
+                # The recalculation queued below settles this (``owed_forecast``).
+                application.result_summary["first_forecast"] = True
             application.save(
                 update_fields=[
                     "created_task_ids",
@@ -193,6 +196,30 @@ def apply_template(self: Any, application_id: str) -> dict[str, Any]:
         )
 
     return {"tasks_created": len(created)}
+
+
+def _owes_first_forecast(application: Any, created: list[Any]) -> bool:
+    """Whether this apply should be followed by a forecast nobody asked for.
+
+    The preview a person applies from shows a P80, so the project has to show one too.
+    Only when it can: a task needs a three-point range for the simulation to have
+    anything to sample, and the run is stored in the name of whoever applied the
+    template, which takes Scheduler or above. A project that already has a forecast
+    keeps it, and its staleness notice says the plan changed.
+    """
+    from trueppm_api.apps.projects.models import Task
+    from trueppm_api.apps.scheduling.models import MonteCarloRun
+    from trueppm_api.apps.scheduling.owed_forecast import may_record_forecast
+
+    return (
+        Task.objects.filter(
+            pk__in=created,
+            optimistic_duration__isnull=False,
+            pessimistic_duration__isnull=False,
+        ).exists()
+        and not MonteCarloRun.objects.filter(project_id=application.project_id).exists()
+        and may_record_forecast(application.project_id, application.applied_by_id)
+    )
 
 
 def _mark_failed(application_id: str, detail: str) -> None:

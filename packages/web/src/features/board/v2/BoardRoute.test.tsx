@@ -9,6 +9,10 @@ import { BoardRoute } from './BoardRoute';
 vi.mock('../CriticalDownstreamProvider', () => ({
   CriticalDownstreamProvider: ({ children }: { children: ReactNode }) => children,
 }));
+// Polls a template application; it has its own suite.
+vi.mock('../BoardSeed', () => ({
+  BoardSeed: ({ children }: { children: ReactNode }) => children,
+}));
 vi.mock('../BoardView', () => ({ BoardView: () => <div>v1 board</div> }));
 vi.mock('./Board2Page', () => ({ Board2Page: () => <div>v2 board</div> }));
 

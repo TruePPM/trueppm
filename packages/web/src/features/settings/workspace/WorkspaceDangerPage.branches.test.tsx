@@ -89,6 +89,8 @@ vi.mock('../hooks/useWorkspaceLifecycle', () => ({
   downloadWorkspaceExport: (job: WorkspaceExportJob) => downloadMock(job),
 }));
 vi.mock('@/stores/authStore', () => ({
+  // SettingsShell reaches api/client, whose queryClient registers this at import.
+  registerSessionBridge: vi.fn(),
   useAuthStore: (selector: (s: { clearTokens: () => void }) => unknown) =>
     selector({ clearTokens }),
 }));

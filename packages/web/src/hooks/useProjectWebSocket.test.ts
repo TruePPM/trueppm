@@ -3277,6 +3277,50 @@ describe('useProjectWebSocket — recalculating badge lifecycle (#1976)', () => 
     expect(useSchedulerStore.getState().isRecalculating).toBe(true);
   });
 
+  // Everything a finished simulation moves: the date, the bands that read it, the cost.
+  const forecastKeys = (projectId: string) => [
+    ['monte-carlo-latest', projectId],
+    ['monte-carlo-history', projectId],
+    ['shellStats', projectId],
+    ['projectsHealthSummary'],
+    ['project-cost', projectId],
+    ['program-rollup'],
+  ];
+
+  it('refetches the forecast when a simulation nobody here started completes (#5650)', () => {
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    dispatch('task_run_started', {
+      task_run_id: 'mc-1',
+      task_name: 'scheduling.monte_carlo',
+      project_id: 'proj-1',
+    });
+    expect(spy).not.toHaveBeenCalledWith({ queryKey: ['monte-carlo-latest', 'proj-1'] });
+    dispatch('task_run_completed', { task_run_id: 'mc-1', result_summary: null });
+    for (const queryKey of forecastKeys('proj-1')) {
+      expect(spy).toHaveBeenCalledWith({ queryKey });
+    }
+  });
+
+  it('refetches the forecast for a simulation that started before the socket connected', () => {
+    renderHook(() => useProjectWebSocket('proj-1'), { wrapper: makeWrapper(qc) });
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    dispatch('task_run_completed', {
+      task_run_id: 'unseen-export',
+      task_name: 'export.pdf',
+      result_summary: null,
+    });
+    expect(spy).not.toHaveBeenCalledWith({ queryKey: ['monte-carlo-latest', 'proj-1'] });
+    dispatch('task_run_completed', {
+      task_run_id: 'unseen-mc',
+      task_name: 'scheduling.monte_carlo',
+      result_summary: null,
+    });
+    for (const queryKey of forecastKeys('proj-1')) {
+      expect(spy).toHaveBeenCalledWith({ queryKey });
+    }
+  });
+
   describe('getting-started checklist refetch', () => {
     const CHECKLIST = { queryKey: ['getting-started'] };
 

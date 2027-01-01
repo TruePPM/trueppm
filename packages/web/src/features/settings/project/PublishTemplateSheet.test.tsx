@@ -232,6 +232,13 @@ describe('PublishTemplateSheet — the gallery card preview (#2970)', () => {
     expect(screen.getByTestId('template-card-preview')).toHaveTextContent('WATERFALL');
   });
 
+  it('says an Agile template opens on the Board, where it does open (#5650)', () => {
+    open();
+    expect(screen.getByLabelText('Methodology')).toHaveAccessibleDescription(
+      /Agile template opens on its Board/,
+    );
+  });
+
   it('shows the description once written — it is the only line that argues for it', async () => {
     const user = userEvent.setup();
     open();
