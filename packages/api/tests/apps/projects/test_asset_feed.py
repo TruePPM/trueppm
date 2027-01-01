@@ -408,7 +408,7 @@ def test_workspace_feed_aggregates_across_readable_projects_in_different_program
     by_id = {r["id"]: r for r in rows}
     assert by_id[str(link_1.pk)]["project"] == {"id": str(proj_1.pk), "name": "One", "code": ""}
     assert by_id[str(link_1.pk)]["program"] == {"id": str(prog_1.pk), "name": "P1"}
-    assert by_id[str(file_2.pk)]["project"] == {"id": str(proj_2.pk), "name": "Two"}
+    assert by_id[str(file_2.pk)]["project"] == {"id": str(proj_2.pk), "name": "Two", "code": ""}
     assert by_id[str(file_2.pk)]["program"] == {"id": str(prog_2.pk), "name": "P2"}
 
 
