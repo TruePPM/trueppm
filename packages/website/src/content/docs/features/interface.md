@@ -386,7 +386,7 @@ The list will be grouped by where each key works: everywhere, the command palett
 Board, filters, Sprints, Schedule, Schedule build mode, Product backlog, Program backlog and
 Grid. It will also list keys it leaves out today, such as <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>
 to export the Schedule, <kbd>/</kbd> and <kbd>P</kbd> to search and pull in a program
-backlog, and <kbd>Cmd</kbd>+<kbd>Z</kbd> to undo a delete on the Grid. **?** will also do
+backlog, and, on the Grid, <kbd>Delete</kbd> to delete and <kbd>Cmd</kbd>+<kbd>Z</kbd> to undo it. **?** will also do
 nothing while a dialog is open; an open task panel beside the page does not count as one.
 :::
 

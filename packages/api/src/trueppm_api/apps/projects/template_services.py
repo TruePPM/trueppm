@@ -285,7 +285,9 @@ def enqueue_template_apply(
     return application
 
 
-def undo_template_application(application: TemplateApplication) -> dict[str, int]:
+def undo_template_application(
+    application: TemplateApplication, *, undone_by: Any = None
+) -> dict[str, int]:
     """Reverse one application — a single step from the user's side.
 
     Soft-deletes the rows this application wrote, and **only** those: the undo set
@@ -308,8 +310,12 @@ def undo_template_application(application: TemplateApplication) -> dict[str, int
     does not falsely protect every row and turn undo into a no-op.
     """
     from trueppm_api.apps.access.permissions import assert_project_not_archived
+    from trueppm_api.apps.projects import amend
+    from trueppm_api.apps.projects.batch_ledgers import BatchOperationKind
+    from trueppm_api.apps.projects.change_undone import announce_change_undone
     from trueppm_api.apps.projects.models import (
         Task,
+        TemplateApplication,
         TemplateApplicationStatus,
         bulk_soft_delete_tasks,
         rows_whose_delete_spares_all_others,
@@ -319,59 +325,79 @@ def undo_template_application(application: TemplateApplication) -> dict[str, int
         NOTHING_LEFT_TO_DELETE,
         nothing_to_undo,
     )
+    from trueppm_api.apps.projects.task_delete import announce_deletes, watch_deletes
 
     # Lifecycle floor, mirroring `enqueue_template_apply` above and the two
     # `task_batch_services` undos: an undo soft-deletes rows, which is a write, and
     # an archived plan takes no writes from any caller (#3354).
     assert_project_not_archived(application.project_id)
 
-    ids = list(application.created_task_ids or [])
-    if not ids:
+    with transaction.atomic():
+        # Two undos of one application can both pass the view's status check. The second
+        # waits here and gets the first one's answer, so nothing is announced twice.
+        status, recorded = (
+            TemplateApplication.objects.select_for_update()
+            .values_list("status", "result_summary")
+            .get(pk=application.pk)
+        )
+        if status == TemplateApplicationStatus.UNDONE:
+            return dict((recorded or {}).get("undo") or {"deleted": 0, "kept": 0})
+
+        ids = list(application.created_task_ids or [])
+        if not ids:
+            application.status = TemplateApplicationStatus.UNDONE
+            application.undone_at = timezone.now()
+            application.save(update_fields=["status", "undone_at"])
+            return {"deleted": 0, "kept": 0}
+
+        rows = list(Task.objects.filter(pk__in=ids, is_deleted=False))
+        safe = rows_whose_delete_spares_all_others(
+            row.pk for row in rows if not _has_been_touched(row)
+        )
+        to_delete = [row for row in rows if row.pk in safe]
+        # Counted against everything the template wrote, so a row deleted since is "kept" as
+        # it is in the two sibling undos, and as the project's batch list counts it.
+        kept = len(ids) - len(to_delete)
+        if not to_delete:
+            raise nothing_to_undo(NOTHING_LEFT_TO_DELETE)
+        # One set-based cascade for the whole undo set rather than a `soft_delete()` per
+        # row (#2765): same edge + WBS-subtree reach, same version/cursor/tombstone
+        # stamping, but O(1) queries in the number of rows. Every descendant of a row in
+        # `to_delete` is itself in it, so `deleted` counts everything the cascade takes.
+        # #5046: a seeded row can be the only child of a parent the template did not
+        # write. Refused whole, before any write, when the recalculation could not
+        # survive the removal; the application stays undoable.
+        refuse_unschedulable_set_delete(application.project_id, [row.pk for row in to_delete])
+        finish_before = amend.current_finish(application.project_id)
+        snapshot = watch_deletes(application.project_id, to_delete)
+        bulk_soft_delete_tasks(to_delete)
+        deleted = len(to_delete)
+        # ADR-1477 §3: undoing a template apply retracts an `add`.
+        amend.retract(application.project_id, [t.pk for t in to_delete], kind="add")
+
         application.status = TemplateApplicationStatus.UNDONE
         application.undone_at = timezone.now()
-        application.save(update_fields=["status", "undone_at"])
-        return {"deleted": 0, "kept": 0}
+        summary = {"deleted": deleted, "kept": kept}
+        application.result_summary = {**(application.result_summary or {}), "undo": summary}
+        application.save(update_fields=["status", "undone_at", "result_summary"])
 
-    rows = list(Task.objects.filter(pk__in=ids, is_deleted=False))
-    safe = rows_whose_delete_spares_all_others(row.pk for row in rows if not _has_been_touched(row))
-    to_delete = [row for row in rows if row.pk in safe]
-    # Counted against everything the template wrote, so a row deleted since is "kept" as
-    # it is in the two sibling undos, and as the project's batch list counts it.
-    kept = len(ids) - len(to_delete)
-    if not to_delete:
-        raise nothing_to_undo(NOTHING_LEFT_TO_DELETE)
-    # One set-based cascade for the whole undo set rather than a `soft_delete()` per
-    # row (#2765): same edge + WBS-subtree reach, same version/cursor/tombstone
-    # stamping, but O(1) queries in the number of rows. Every descendant of a row in
-    # `to_delete` is itself in it, so `deleted` counts everything the cascade takes.
-    # #5046: a seeded row can be the only child of a parent the template did not
-    # write. Refused whole, before any write, when the recalculation could not
-    # survive the removal; the application stays undoable.
-    refuse_unschedulable_set_delete(application.project_id, [row.pk for row in to_delete])
-    bulk_soft_delete_tasks(to_delete)
-    deleted = len(to_delete)
-    # ADR-1477 §3: undoing a template apply retracts an `add`.
-    from trueppm_api.apps.projects import amend
-
-    amend.retract(application.project_id, [t.pk for t in to_delete], kind="add")
-
-    application.status = TemplateApplicationStatus.UNDONE
-    application.undone_at = timezone.now()
-    application.result_summary = {
-        **(application.result_summary or {}),
-        "undo": {"deleted": deleted, "kept": kept},
-    }
-    application.save(update_fields=["status", "undone_at", "result_summary"])
-
-    # The forward path (`template_tasks.apply_template`) emits `tasks_restructured` and
-    # enqueues a recalculation; an undo removes those same rows, so it owes collaborators
-    # the same event — without it the rows appear live and never disappear, and the
-    # seeded dates never move back (#3415). Deferred to commit inside the helper, and
-    # reached only on the success path — a broadcast scheduled on a refusal path is
-    # discarded anyway, because DRF's exception handler rolls back under ATOMIC_REQUESTS.
-    broadcast_tasks_restructured_and_recalc(application.project_id)
-
-    return {"deleted": deleted, "kept": kept}
+        # The forward path (`template_tasks.apply_template`) emits `tasks_restructured` and
+        # enqueues a recalculation; an undo removes those same rows, so it owes collaborators
+        # the same event — without it the rows appear live and never disappear, and the
+        # seeded dates never move back (#3415). Deferred to commit inside the helper, and
+        # reached only on the success path — a broadcast scheduled on a refusal path is
+        # discarded anyway, because DRF's exception handler rolls back under ATOMIC_REQUESTS.
+        broadcast_tasks_restructured_and_recalc(application.project_id)
+        announce_deletes(snapshot, undone_by)
+        announce_change_undone(
+            application,
+            kind=BatchOperationKind.TEMPLATE.value,
+            undone_by=undone_by,
+            applied_by_id=application.applied_by_id,
+            summary=summary,
+            finish_before=finish_before,
+        )
+        return summary
 
 
 def _has_been_touched(task: Any) -> bool:

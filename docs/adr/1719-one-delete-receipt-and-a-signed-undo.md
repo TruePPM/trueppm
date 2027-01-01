@@ -44,6 +44,12 @@ is reopened, was guessed from a 15-second clock.
 - A token for 500 tasks is about 20 KB, and it grows with the subtree and the links, which a request body carries without trouble.
 - A cascaded row is counted on its root's `task.deleted` and gets no event of its own.
 - A row restored with its parent gets no history record of its own, as before (ADR-0494).
+  **Superseded 2027-01-01 (#1779):** every row and link a cascade deletes or restores now gets its
+  own history record, written in bulk so the query count does not grow with the subtree. The
+  exception is deleting a whole project or program, which still records none per task.
+- `task.deleted` and `task.restored` are also sent, once per root, by an undo that deletes or
+  brings back rows (paste, import, template, group and ungroup), by Ungroup itself, and by the
+  template clean-up (added 2027-01-01, #1779). Their delivery rows are written with the change.
 
 ## Alternatives
 

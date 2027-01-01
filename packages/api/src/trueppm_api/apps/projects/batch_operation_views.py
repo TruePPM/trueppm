@@ -198,7 +198,7 @@ class PasteManyOperationViewSet(
         _require_admin(request, operation.project_id)
         if operation.status == SyncBatchOperationStatus.UNDONE:
             raise ValidationError({"detail": "This batch has already been undone."})
-        summary = undo_paste_many_operation(operation)
+        summary = undo_paste_many_operation(operation, undone_by=request.user)
         operation.refresh_from_db()
         data: dict[str, Any] = self.get_serializer(operation).data
         data["undo"] = summary
@@ -293,7 +293,7 @@ class CascadeClassificationOperationViewSet(
         _require_admin(request, operation.project_id)
         if operation.status == SyncBatchOperationStatus.UNDONE:
             raise ValidationError({"detail": "This cascade has already been undone."})
-        summary = undo_cascade_classification_operation(operation)
+        summary = undo_cascade_classification_operation(operation, undone_by=request.user)
         operation.refresh_from_db()
         data: dict[str, Any] = self.get_serializer(operation).data
         data["undo"] = summary

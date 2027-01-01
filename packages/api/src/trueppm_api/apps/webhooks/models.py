@@ -509,8 +509,10 @@ def deactivate_webhooks_set_by_token(api_token_id: uuid.UUID) -> int:
     )
 
 
-def _next_delivery_sequence(webhook_id: uuid.UUID | str) -> int:
+def _next_delivery_sequence(webhook_id: uuid.UUID | str, *, count: int = 1) -> int:
     """Atomically allocate the next per-subscription delivery sequence number.
+
+    ``count`` reserves that many consecutive numbers for one batch and returns the last.
 
     One ``UPDATE ... SET delivery_sequence = delivery_sequence + 1 RETURNING`` (via
     :func:`trueppm_api.core.db.increment_returning`) — a single statement, so there
@@ -539,7 +541,7 @@ def _next_delivery_sequence(webhook_id: uuid.UUID | str) -> int:
     """
     from trueppm_api.core.db import increment_returning
 
-    seq = increment_returning(Webhook, "delivery_sequence", webhook_id)
+    seq = increment_returning(Webhook, "delivery_sequence", webhook_id, by=count)
     if seq is None:
         raise Webhook.DoesNotExist(f"Webhook {webhook_id} does not exist")
     return seq

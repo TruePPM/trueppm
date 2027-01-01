@@ -258,6 +258,32 @@ def dispatch_webhooks(
     ``project_id=None`` with ``program_id``: only that program's webhooks match,
     and only the program-role gate applies.
     """
+    webhooks = _live_subscribers(project_id, program_id, event_type)
+    _create_and_enqueue(
+        webhooks, event_type, [payload], project_id, enqueue_on_commit=enqueue_on_commit
+    )
+
+
+def dispatch_webhook_batch(
+    project_id: str, event_type: str, payloads: list[dict[str, Any]]
+) -> None:
+    """Dispatch one event per payload for one act that touched many objects.
+
+    Call it inside the transaction that made the change: the delivery rows commit or roll
+    back with it, and the delivery tasks are enqueued on commit. The subscribers are
+    resolved once and each one's rows are written together, so the query count depends on
+    how many webhooks listen and not on how many objects the act touched.
+    """
+    if not payloads:
+        return
+    webhooks = _live_subscribers(project_id, None, event_type)
+    _create_and_enqueue(webhooks, event_type, payloads, project_id, enqueue_on_commit=True)
+
+
+def _live_subscribers(
+    project_id: str | None, program_id: UUID | None, event_type: str
+) -> list[Any]:
+    """The active webhooks ``event_type`` may be sent to, after the live-owner gates."""
     from django.db.models import Q
 
     from trueppm_api.apps.projects.models import Project
@@ -286,11 +312,7 @@ def dispatch_webhooks(
     )
     if project_id is not None:
         webhooks = _drop_webhooks_without_live_member_owner(webhooks, project_id)
-    webhooks = _drop_program_webhooks_without_live_program_admin_owner(webhooks, program_id)
-
-    _create_and_enqueue(
-        webhooks, event_type, payload, project_id, enqueue_on_commit=enqueue_on_commit
-    )
+    return _drop_program_webhooks_without_live_program_admin_owner(webhooks, program_id)
 
 
 def dispatch_workspace_webhooks(event_type: str, payload: dict[str, Any]) -> None:
@@ -319,13 +341,13 @@ def dispatch_workspace_webhooks(event_type: str, payload: dict[str, Any]) -> Non
             live += _drop_webhooks_without_live_member_owner(group, project_id)
         else:
             live += _drop_program_webhooks_without_live_program_admin_owner(group, program_id)
-    _create_and_enqueue(live, event_type, payload, None, enqueue_on_commit=True)
+    _create_and_enqueue(live, event_type, [payload], None, enqueue_on_commit=True)
 
 
 def _create_and_enqueue(
     webhooks: list[Any],
     event_type: str,
-    payload: dict[str, Any],
+    payloads: list[dict[str, Any]],
     project_id: str | None,
     *,
     enqueue_on_commit: bool,
@@ -335,7 +357,7 @@ def _create_and_enqueue(
     # Allocate in pk order: when this runs inside a caller's transaction the row
     # locks are held to commit, and two dispatches over overlapping webhook sets
     # taking them in opposite orders would deadlock. Each allocation is a single
-    # UPDATE ... RETURNING (#1545).
+    # UPDATE ... RETURNING (#1545), which reserves the whole batch's numbers at once.
     deliveries: list[Any] = []
     for webhook in sorted(webhooks, key=lambda w: str(w.id)):
         # Render per-webhook: each subscription may have a different format
@@ -348,10 +370,16 @@ def _create_and_enqueue(
         # number (#664) and write it as both the body value and ``sequence_number``
         # (ADR-0083 audit invariant: the stored row equals the wire body).
         try:
-            sequence = _next_delivery_sequence(webhook.id)
-            body = build_delivery_body(
-                webhook, event_type, payload, sequence, project_id and str(project_id)
-            )
+            last = _next_delivery_sequence(webhook.id, count=len(payloads))
+            bodies = [
+                (
+                    sequence,
+                    build_delivery_body(
+                        webhook, event_type, payload, sequence, project_id and str(project_id)
+                    ),
+                )
+                for sequence, payload in enumerate(payloads, start=last - len(payloads) + 1)
+            ]
         except SoftTimeLimitExceeded:
             # dispatch_webhooks runs inside Celery tasks: the soft limit must stop
             # the whole dispatch, not be logged as one bad webhook and skipped.
@@ -364,13 +392,14 @@ def _create_and_enqueue(
                 "dispatch_webhooks: skipping webhook %s for %s", webhook.pk, event_type
             )
             continue
-        deliveries.append(
+        deliveries.extend(
             WebhookDelivery(
                 webhook=webhook,
                 event_type=event_type,
                 payload=body,
                 sequence_number=sequence,
             )
+            for sequence, body in bodies
         )
     # One INSERT for every subscription. bulk_create skips WebhookDelivery.save(),
     # which only lazily allocates a sequence — already set above. Rows are inserted

@@ -25,6 +25,7 @@ from django.db.models.functions import Lower, Upper
 from django.utils import timezone
 from simple_history.manager import HistoryManager
 from simple_history.models import HistoricalRecords
+from simple_history.utils import get_history_manager_for_model
 
 from trueppm_api.apps.projects.wbs_paths import WbsSortKey
 from trueppm_api.apps.scheduling.models import MCAttributionAudience
@@ -2710,6 +2711,25 @@ def restore_task_synced_children_by_id(
         model.objects.filter(pk__in=live_pks).update(**values)
 
 
+#: History rows written per statement when a set-based cascade records many at once.
+_HISTORY_BATCH = 500
+
+
+def _record_bulk_history(model: type[Task] | type[Dependency], pks: Collection[Any]) -> None:
+    """Write the history row ``save()`` would have for each row an ``update()`` changed.
+
+    Call it after the update, in its transaction: the rows are read back, so history
+    holds exactly what was written. The actor is the request's user, as it is for a
+    per-row save. ``history_record_created`` does not fire (see ``history.signals``).
+    """
+    if not pks:
+        return
+    rows = list(model._base_manager.filter(pk__in=pks))
+    get_history_manager_for_model(model).bulk_history_create(
+        rows, update=True, batch_size=_HISTORY_BATCH
+    )
+
+
 def bulk_soft_delete_tasks(tasks: Iterable[Task]) -> int:
     """Tombstone many tasks with the cascade :meth:`Task.soft_delete` performs, in O(1) queries.
 
@@ -2743,13 +2763,13 @@ def bulk_soft_delete_tasks(tasks: Iterable[Task]) -> int:
       a bumped ``server_version`` and a fresh ``sync_seq``, through the same helper
       the receiver uses (:func:`~.retro_services.clear_promoted_task_links`), and a
       ``BacklogItem`` still ``PULLED`` from a victim goes back to ``PROPOSED``
-      (ADR-0069). Both cost one query when nothing matches.
+      (ADR-0069). Both cost one query when nothing matches;
+    * one ``django-simple-history`` row per task and per edge, with the request's user
+      as its actor.
 
-    Not preserved: ``django-simple-history`` rows (same trade-off as
-    :func:`cascade_project_children_soft_delete`; sync and the reap key off
-    ``deleted_version``), and so no Enterprise ``history_record_created`` audit events
-    are emitted for these rows; no ``task_status_changed`` fires — a delete never changes
-    status, so ``Task.soft_delete`` does not fire it either.
+    Not preserved: the Enterprise ``history_record_created`` signal, which no bulk
+    history write fires. No ``task_status_changed`` fires either — a delete never changes
+    status, so ``Task.soft_delete`` does not fire it.
 
     Rows already tombstoned are skipped, so unlike a per-row loop over stale instances a
     child swept by its parent's cascade is not bumped a second time.
@@ -2812,6 +2832,9 @@ def bulk_soft_delete_tasks(tasks: Iterable[Task]) -> int:
             deleted_at=now,
         )
         cascade_task_synced_children_soft_delete(ids, project_id, now=now)
+
+    _record_bulk_history(Dependency, [edge_id for edge_id, _ in edges])
+    _record_bulk_history(Task, victim_ids)
 
     # The Task post_save soft-delete receivers never fire for ``update()``; run their
     # effects set-wise. Retro action items go through the receiver's own helper, so
@@ -3194,6 +3217,20 @@ def rows_whose_deletes_spare_all_others(id_sets: Iterable[Iterable[Any]]) -> lis
     return result
 
 
+def outermost_tasks(tasks: Iterable[Task]) -> list[Task]:
+    """The rows of ``tasks`` that sit under no other row of it, in outline order.
+
+    :meth:`Task.soft_delete` takes the whole subtree, so a caller deleting a set row by
+    row must call it on these only. Calling it on a row its parent's delete already took
+    would delete that row twice: a second version, and a second history entry.
+    """
+    rows = sorted(tasks, key=lambda t: str(t.wbs_path or ""))
+    held = {(t.project_id, str(t.wbs_path)) for t in rows if t.wbs_path}
+    return [
+        t for t in rows if held.isdisjoint(_strict_ancestors(t.project_id, str(t.wbs_path or "")))
+    ]
+
+
 def _strict_ancestors(project_id: Any, path: str) -> list[tuple[Any, str]]:
     labels = path.split(".")
     return [(project_id, ".".join(labels[:depth])) for depth in range(1, len(labels))]
@@ -3290,13 +3327,16 @@ def cascade_task_children_restore(task: Task, *, only: DeletedRows | None = None
         if only is not None:
             descendants = descendants.filter(pk__in=only.task_ids)
         _repath_occupied_descendants(descendants, seq)
-        descendants.update(
+        # Named before the update, which empties ``descendants``.
+        descendant_ids = list(descendants.values_list("pk", flat=True))
+        Task.objects.filter(pk__in=descendant_ids, is_deleted=True).update(
             is_deleted=False,
             server_version=F("server_version") + 1,
             sync_seq=seq,
             deleted_version=None,
             deleted_at=None,
         )
+        _record_bulk_history(Task, descendant_ids)
 
     # Edges touching the restored subtree (the task itself or any wbs descendant), gated
     # on both endpoints live, one revival per key — mirrors the project cascade's edge pass.
@@ -3313,7 +3353,11 @@ def cascade_task_children_restore(task: Task, *, only: DeletedRows | None = None
     )
     if only is not None:
         links = links.filter(pk__in=only.link_ids)
+    deleted_link_ids = list(links.filter(is_deleted=True).values_list("pk", flat=True))
     revive_dependency_tombstones(links, seq)
+    if deleted_link_ids:
+        revived_links = Dependency.objects.filter(pk__in=deleted_link_ids, is_deleted=False)
+        _record_bulk_history(Dependency, list(revived_links.values_list("pk", flat=True)))
     # ADR-0370 (#4830): a revived SS/SF link whose predecessor became a summary while
     # this subtree sat in the trash would fail every recalculation. Retire it again.
     from trueppm_api.apps.projects.summary_link_guard import retire_revived_summary_start_links

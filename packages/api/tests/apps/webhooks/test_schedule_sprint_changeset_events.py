@@ -733,9 +733,11 @@ def test_undo_fires_change_undone_with_the_reversed_event_id(
         "undone_by",
         "applied_by",
         "undone_at",
+        "project_finish_before",
         "summary",
     }
     assert payload["event_id"] == str(op.pk)
+    assert payload["project_finish_before"] == "2026-03-20"
     assert payload["undone_by"] == str(owner.pk)
 
 
@@ -1094,19 +1096,24 @@ def test_change_undone_row_exists_without_the_on_commit_callback(
 ) -> None:
     from types import SimpleNamespace
 
-    from trueppm_api.apps.projects.structural_operation_services import _announce_undone
+    from trueppm_api.apps.projects.change_undone import announce_change_undone
 
     _subscribe(committed, owner, "schedule.change_undone")
     op = SimpleNamespace(
         project_id=committed.pk,
         pk=uuid.uuid4(),
         kind="indent",
-        undone_by_id=owner.pk,
-        applied_by_id=owner.pk,
         undone_at=None,
     )
     with django_capture_on_commit_callbacks(execute=False):
-        _announce_undone(op, {"tasks": 1})  # type: ignore[arg-type]
+        announce_change_undone(
+            op,
+            kind=op.kind,
+            undone_by=owner,
+            applied_by_id=owner.pk,
+            summary={"tasks": 1},
+            finish_before=None,
+        )
     assert WebhookDelivery.objects.filter(event_type="schedule.change_undone").count() == 1
 
 
