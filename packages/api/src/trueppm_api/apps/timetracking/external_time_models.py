@@ -81,6 +81,10 @@ class ExternalTimeState(models.Model):
     # How the last read ended, an open list. Blank before the first read.
     status = models.CharField(max_length=32, blank=True, default="")
     skipped_issues = models.PositiveIntegerField(default=0)
+    # Issue key to the ids of the projects it was last matched to. Outlives the live copy and
+    # the switch: once a purge has taken the link, nothing else can say that time on the issue
+    # belongs to a project closed to agents. Never shown to anyone.
+    matched_projects = models.JSONField(default=dict, blank=True, editable=False)
 
     class Meta:
         db_table = "timetracking_external_time_state"

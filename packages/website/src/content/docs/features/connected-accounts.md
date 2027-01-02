@@ -310,7 +310,9 @@ administrator can lift that with the Jira setting `jira.safeguards.indexing.issu
 **Turning it off** or disconnecting Jira will delete the time read so far. Hours in a week
 you have already submitted will stay as you submitted them. The timesheet page lists
 [what happens to each week](/features/timesheet/#time-you-log-in-jira), also when Jira changes
-later.
+later. TruePPM will keep a private list of the issue keys that matched a task and the projects
+they matched, without hours or titles. If you turn reading on again, that list keeps time on a
+project closed to AI agents away from them, even if the task has been deleted since.
 
 The connection API behind the flow is documented under
 [Inbound Task Sync](/features/inbound-task-sync/) and ADR-0097. Once a source is

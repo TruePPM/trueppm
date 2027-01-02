@@ -174,8 +174,16 @@ that someone else wrote. Rows on a project closed to agents are left out, as ent
 A row loses its match when the person leaves the project or is made a Viewer, and when the task
 or the project is deleted. It must not reach an agent that way, so an unmatched row is left out
 when any project that links its issue is closed to agents, whatever the person's role there, or
-the project it was last matched to is. Both copies keep that project as a plain id,
-`matched_project_id`, which a purge cannot blank, and a project that is gone counts as closed.
+a project it was last matched to for this person is. Both copies keep that project as a plain
+id, `matched_project_id`, which a purge cannot blank. The filter looks at every row of the issue
+in both copies, whatever the week, because worklogs read after the match was lost never had one.
+`ExternalTimeState.matched_projects` keeps the same fact by issue key and is not cleared when
+reading is turned off or the account changes, so the hours stay withheld when they are read
+again. A project that is gone counts as closed.
+
+**Limit.** An issue that was never matched for this person (they were a Viewer, or it led to more
+than one task) is known only by its links. If the task or project that held them is permanently
+deleted, an agent can read the key and hours.
 
 **Freshness.** Opening My Work, the timesheet or the phone's day list asks for a refresh when the
 copy is more than 5 minutes old, through the existing `POST /me/connections/jira/sync/`. Reading
@@ -210,7 +218,9 @@ connected.
 | Approved | Keeps the submitted copy | The same |
 
 The live copy is deleted in the same transaction as the switch, the disconnect, or a change of
-Jira address or account.
+Jira address or account. What stays is the state row, with the issue keys that were matched to a
+task and the ids of their projects (§4). It holds no hours, days or titles, is shown to no one,
+and goes with the account.
 
 ### 7. The issue search moves too
 
@@ -252,7 +262,7 @@ worker: keep own rows, clean text ──▶ ExternalTimeEntry (the person only)
 reaching an agent. No new host is contacted, so the address checks of ADR-0097 still hold.
 
 **SOC 2:** CC6.1 (who may read), CC6.7 (data from outside), CC7.2 (status and failures), PI1.3
-(approved hours stay as submitted), P4.3 (deletion when turned off).
+(approved hours stay as submitted), P4.3 (deletion when turned off, except the matched keys in §6).
 
 **AI review:** the hours, their source, age and status are server facts an agent can read. Agents
 cannot change them. Titles are withheld. No finding is left open.
@@ -284,7 +294,7 @@ cannot change them. Titles are withheld. No finding is left open.
 
 - **Layer and packages:** Operations; `api` (`timetracking`, `integrations`, `jiraimport`,
   `msproject`), `web`, `mcp`.
-- **Migration:** `timetracking`, after 0009: three tables, and `external_as_of` and
+- **Migration:** `timetracking`, after 0009: three tables, the matched projects, and `external_as_of` and
   `external_change_notified_at` on `TimesheetSubmission`. Additive.
 - **API:** the fields in §4, `read_time` on the connection, Jira figures in `/me/reports/` and its
   exports, and the code `entry_read_only`. Old clients see rows with a `source` they do not know,

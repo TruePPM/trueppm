@@ -700,6 +700,86 @@ def test_agent_is_not_given_time_once_the_match_is_lost(
     assert _read(_client(me))["totals"]["week_minutes"] == 150
 
 
+NEXT_MONDAY = MONDAY + timedelta(days=7)
+NEXT_WEEK = {
+    "start": NEXT_MONDAY.isoformat(),
+    "end": (NEXT_MONDAY + timedelta(days=6)).isoformat(),
+}
+
+
+@pytest.mark.parametrize("closed", [False, True])
+@pytest.mark.parametrize("switched", [False, True])
+@pytest.mark.parametrize("how", ["task", "project", "kept"])
+def test_agent_is_not_given_a_later_week_once_the_link_is_gone(
+    me: Any, task: Task, how: str, switched: bool, closed: bool
+) -> None:
+    """Worklogs read after the match was lost never had one of their own."""
+    link = InboundTaskLink.objects.create(
+        project=task.project, task=task, source="jira", external_id="MT-1"
+    )
+    _pull_linked(me)
+    Project.objects.update(mcp_enabled=not closed)
+    if how == "task":
+        Task.objects.filter(pk=task.pk).delete()
+    elif how == "project":
+        hard_delete_projects([task.project_id])
+    assert InboundTaskLink.objects.filter(pk=link.pk).exists() is (how == "kept")
+    if switched:
+        _switch(me, on=False)
+        assert not ExternalTimeEntry.objects.exists()
+        _switch(me, on=True)
+    _pull(
+        me,
+        _log(1, 60, key="MT-1"),
+        _log(2, 90),
+        _log(3, 45, day=NEXT_MONDAY, key="MT-1"),
+        end=NEXT_MONDAY + timedelta(days=6),
+    )
+
+    # A purged project counts as closed: nothing is left to say that it was open.
+    withheld = closed or how == "project"
+    agent = _agent(me)
+    assert _read(agent)["totals"]["week_minutes"] == (90 if withheld else 150)
+    assert _read(agent, **NEXT_WEEK)["totals"]["week_minutes"] == (0 if withheld else 45)
+    assert _read(_client(me), **NEXT_WEEK)["totals"]["week_minutes"] == 45
+
+
+def test_a_submitted_week_keeps_a_later_one_from_an_agent(me: Any, task: Task) -> None:
+    """The submitted copy alone is enough to know the project of an issue."""
+    InboundTaskLink.objects.create(
+        project=task.project, task=task, source="jira", external_id="MT-1"
+    )
+    _pull_linked(me)
+    _submit(me)
+    Project.objects.update(mcp_enabled=False)
+    Task.objects.filter(pk=task.pk).delete()
+    _switch(me, on=False)
+    ExternalTimeState.objects.update(matched_projects={})
+    _switch(me, on=True)
+    sunday = NEXT_MONDAY + timedelta(days=6)
+    _pull(me, _log(3, 45, day=NEXT_MONDAY, key="MT-1"), start=NEXT_MONDAY, end=sunday)
+    assert _read(_agent(me), **NEXT_WEEK)["totals"]["week_minutes"] == 0
+
+
+def test_a_new_match_replaces_the_remembered_project(me: Any, task: Task) -> None:
+    link = InboundTaskLink.objects.create(
+        project=task.project, task=task, source="jira", external_id="MT-1"
+    )
+    _pull_linked(me)
+    other = Project.objects.create(name="Elsewhere", start_date=date(2026, 1, 1))
+    ProjectMembership.objects.create(project=other, user=me, role=Role.MEMBER)
+    link.delete()
+    InboundTaskLink.objects.create(
+        project=other,
+        task=Task.objects.create(project=other, name="Pour", duration=1),
+        source="jira",
+        external_id="MT-1",
+    )
+    _pull_linked(me)
+    state = ExternalTimeState.objects.get(user=me)
+    assert state.matched_projects == {"MT-1": [str(other.pk)]}
+
+
 @pytest.mark.parametrize("closed", [False, True])
 def test_agent_and_an_issue_linked_by_a_project_the_person_is_not_in(me: Any, closed: bool) -> None:
     """Never matched, so only the link says which project the issue belongs to."""

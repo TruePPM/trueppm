@@ -255,7 +255,11 @@ def _locked_state(user_id: int, source: str) -> ExternalTimeState | None:
 
 
 def _clear(state: ExternalTimeState) -> None:
-    """Delete the live copy and everything said about its freshness. Does not save ``state``."""
+    """Delete the live copy and everything said about its freshness. Does not save ``state``.
+
+    ``matched_projects`` stays, so that the same worklogs read again later are still kept
+    from agents (:func:`_agent_filter`).
+    """
     ExternalTimeEntry.objects.filter(user_id=state.user_id, source=state.source).delete()
     state.as_of = None
     state.status = ""
@@ -287,6 +291,28 @@ def _rematch(state: ExternalTimeState) -> None:
         ExternalTimeEntry.objects.bulk_update(
             changed, ["task", "matched_project_id"], batch_size=500
         )
+    _remember_projects(state, rows)
+
+
+def _remember_projects(state: ExternalTimeState, rows: Iterable[ExternalTimeEntry]) -> None:
+    """Note on ``state`` which project each issue was last matched to.
+
+    A match replaces what was known. Without one the issue keeps every project known for it,
+    those of its rows included: a worklog moved to another issue brings its project along.
+    """
+    matched: dict[str, set[str]] = defaultdict(set)
+    unmatched: dict[str, set[str]] = defaultdict(set)
+    for row in rows:
+        if row.matched_project_id is not None:
+            into = matched if row.task_id is not None else unmatched
+            into[row.issue_key].add(str(row.matched_project_id))
+    known = dict(state.matched_projects)
+    for key, projects in unmatched.items():
+        known[key] = sorted(projects.union(known.get(key, [])))
+    known.update({key: sorted(projects) for key, projects in matched.items()})
+    if known != state.matched_projects:
+        state.matched_projects = known
+        state.save(update_fields=["matched_projects"])
 
 
 def _weeks(start: date, end: date) -> list[date]:
@@ -637,22 +663,51 @@ def _projects_now(row: ExternalTimeEntry | SubmittedExternalTime) -> list[UUID]:
     return [project for project in (on_task, submitted_on) if project is not None]
 
 
+def _last_matched(state: ExternalTimeState, keys: Collection[str]) -> list[tuple[str, UUID]]:
+    """The projects these issues were last matched to for this person. One query.
+
+    From both copies in any week, because a row read after the match was lost never had one,
+    and from ``state``, which still knows after the live copy was cleared.
+    """
+    live = ExternalTimeEntry.objects.filter(
+        user_id=state.user_id,
+        source=state.source,
+        issue_key__in=keys,
+        matched_project_id__isnull=False,
+    ).values_list("issue_key", "matched_project_id")
+    fixed = SubmittedExternalTime.objects.filter(
+        submission__user_id=state.user_id,
+        source=state.source,
+        issue_key__in=keys,
+        matched_project_id__isnull=False,
+    ).values_list("issue_key", "matched_project_id")
+    remembered = [
+        (key, UUID(project)) for key in keys for project in state.matched_projects.get(key, [])
+    ]
+    in_rows = [(key, project) for key, project in live.union(fixed) if project is not None]
+    return in_rows + remembered
+
+
 def _agent_filter(
-    source: str,
+    state: ExternalTimeState,
     rows: Sequence[ExternalTimeEntry | SubmittedExternalTime],
     visible_projects: Collection[UUID] | None,
 ) -> Callable[[ExternalTimeEntry | SubmittedExternalTime], bool]:
-    """Which of ``rows`` an agent token may read. Two queries, whatever their number.
+    """Which of ``rows`` an agent token may read. Three queries, whatever their number.
 
     Time on a project closed to agents must stay out after its row has lost the match, which
     happens when the person leaves the project or is made a Viewer, or when the task or the
     project is deleted. An unmatched row is therefore judged by its issue: by every project
-    that links it, whatever the person's role there, and by every project a row of it was
-    last matched to. A project that no longer exists counts as closed, because nothing is
+    that links it, whatever the person's role there, and by every project it was last matched
+    to for this person (:func:`_last_matched`), in any week and also before reading was
+    turned off and on. A project that no longer exists counts as closed, because nothing is
     left to say that it was open.
+
+    The limit: an issue that was never matched for this person is known only by its links. If
+    the task or project that held them is permanently deleted, its time becomes readable.
     """
-    known = linked_projects(source=source, keys={row.issue_key for row in rows})
-    known += [(row.issue_key, row.matched_project_id) for row in rows if row.matched_project_id]
+    keys = {row.issue_key for row in rows}
+    known = linked_projects(source=state.source, keys=keys) + _last_matched(state, keys)
     named = {project for _, project in known}
     named.update(project for row in rows for project in _projects_now(row))
     open_projects = set(Project.objects.filter(pk__in=named).values_list("pk", flat=True))
@@ -724,9 +779,7 @@ def read_week(
     def everything(row: ExternalTimeEntry | SubmittedExternalTime) -> bool:
         return True
 
-    readable = (
-        _agent_filter(state.source, [*live, *fixed], visible_projects) if for_agent else everything
-    )
+    readable = _agent_filter(state, [*live, *fixed], visible_projects) if for_agent else everything
 
     def shown(task: Task | None) -> Task | None:
         if task is None or task.is_deleted or task.project_id not in openable:
