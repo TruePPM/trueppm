@@ -1,13 +1,16 @@
 /**
- * People › Timesheets — the manager's approval queue (#4812, ADR-1495).
+ * People › Timesheets — the manager's approval queue (#4812, ADR-1495, ADR-1810 §8).
  *
- * Your direct reports for one week as 48px rows (logged, non-project, check, state chip) and
- * a detail for the selected row with day totals, then Approve or Return with a required
- * reason. There is deliberately no bulk approve: the API approves one week per call, and a
- * week with a day over 10h carries a check flag that wants a person's eyes on it first.
- * On a phone the rows are cards and the detail follows the list.
+ * Your direct reports for one week, each row showing logged beside planned hours, the part
+ * logged in Jira apart, and what wants a look: a day over 10h, the same work possibly counted
+ * twice, a change after submitting. A draft row shows no figures. The selected row opens to
+ * day totals, the split by project, the Jira time and the changes, then Approve or Return
+ * with a required reason. Two CSV exports: up to 13 weeks for everyone, or one week.
+ * There is deliberately no bulk approve: the API approves one week per call, and a week with
+ * a day over 10h carries a check flag that wants a person's eyes on it first.
+ * On a phone the detail follows the list.
  */
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/Button';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
@@ -23,15 +26,20 @@ import {
   reportsKey,
   reportWeekKey,
   useMyReports,
+  useReportExport,
   useReportWeeks,
   useReviewWeek,
 } from '@/hooks/useTimesheetReview';
 import type { TimesheetPerson, TimesheetReportRow, TimesheetReportWeek } from '@/api/types';
+import { ExportReportsDialog } from './ExportReportsDialog';
+import { ChangesAfterSubmit, JiraTime, ProjectSplit } from './ReportWeekSections';
 import { TimesheetStatusChip } from './TimesheetStateTrack';
-import { flaggedDays, nonProjectMinutes, reportDayTotals } from './reviewModel';
+import { flaggedDays, nonProjectMinutes, reportDayTotals, timeAgainstPlan } from './reviewModel';
 import { addDaysIso, formatWeekRange, localTodayIso, mondayOf } from './weekModel';
 
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+const SECONDARY = `inline-flex min-h-[44px] items-center justify-center rounded-lg border border-p1-hairline-strong px-4 text-sm font-medium text-p1-text-1 hover:bg-p1-surface-2 max-md:min-h-[52px] ${FOCUS_RING}`;
 
 function personName(p: TimesheetPerson): string {
   return p.name || p.username;
@@ -48,6 +56,7 @@ function reviewErrorMessage(err: unknown): string {
 export function TimesheetApprovalQueue() {
   const [week, setWeek] = useState(() => mondayOf(localTodayIso()));
   const [selected, setSelected] = useState<number | null>(null);
+  const [exporting, setExporting] = useState(false);
   const reports = useMyReports(week);
   const weeks = useReportWeeks(reports.data, week);
 
@@ -83,17 +92,32 @@ export function TimesheetApprovalQueue() {
             ›
           </button>
         </div>
-        <p className="m-0 text-xs text-p1-text-2">
-          Your direct reports. A draft week is the person&rsquo;s own until they submit it.
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="m-0 text-xs text-p1-text-2">
+            Your direct reports. A draft week is the person&rsquo;s own until they submit it.
+          </p>
+          {rows.length > 0 && (
+            <button type="button" onClick={() => setExporting(true)} className={SECONDARY}>
+              Export CSV
+            </button>
+          )}
+        </div>
       </div>
+      {exporting && <ExportReportsDialog week={week} onClose={() => setExporting(false)} />}
 
       {reports.isLoading ? (
         <LoadingSkeleton label="Loading timesheets…" variant="rows" rows={4} />
       ) : reports.isError ? (
-        <div role="alert" className="rounded-lg border border-p1-hairline bg-p1-surface-1 p-4 text-sm text-p1-text-1">
+        <div
+          role="alert"
+          className="rounded-lg border border-p1-hairline bg-p1-surface-1 p-4 text-sm text-p1-text-1"
+        >
           <p className="mb-2">Couldn&rsquo;t load your reports&rsquo; timesheets.</p>
-          <Button variant="secondary" className={PAGE_BUTTON} onClick={() => void reports.refetch()}>
+          <Button
+            variant="secondary"
+            className={PAGE_BUTTON}
+            onClick={() => void reports.refetch()}
+          >
             Retry
           </Button>
         </div>
@@ -136,6 +160,16 @@ export function TimesheetApprovalQueue() {
   );
 }
 
+/** A glyph and its words; the color only repeats them. */
+function Flag({ glyph, tone, children }: { glyph: string; tone: string; children: ReactNode }) {
+  return (
+    <span className={`inline-flex items-center gap-1 ${tone}`}>
+      <span aria-hidden="true">{glyph}</span>
+      {children}
+    </span>
+  );
+}
+
 function QueueRow({
   row,
   detail,
@@ -147,8 +181,13 @@ function QueueRow({
   selected: boolean;
   onSelect: () => void;
 }) {
-  const flagged = detail ? flaggedDays(reportDayTotals(detail.entries, row.week_start)).length > 0 : false;
-  const nonProject = detail ? nonProjectMinutes(detail.entries) : null;
+  const flagged = detail
+    ? flaggedDays(reportDayTotals([...detail.entries, ...detail.external_time], row.week_start))
+        .length > 0
+    : false;
+  const nonProject = detail ? nonProjectMinutes(detail.entries) : 0;
+  const time = timeAgainstPlan(row);
+  const name = personName(row.user);
   return (
     <li>
       <button
@@ -156,38 +195,43 @@ function QueueRow({
         aria-pressed={selected}
         onClick={onSelect}
         data-testid={`queue-row-${row.user.id}`}
-        className={`grid min-h-[48px] w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-lg border px-3 py-2 text-left text-sm md:grid-cols-[minmax(0,1fr)_5rem_6rem_4.5rem_9rem] ${
-          selected ? 'border-p1-brand bg-p1-surface-2' : 'border-p1-hairline bg-p1-surface-1 hover:bg-p1-surface-2'
+        className={`grid min-h-[48px] w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-lg border px-3 py-2 text-left text-sm ${
+          selected
+            ? 'border-p1-brand bg-p1-surface-2'
+            : 'border-p1-hairline bg-p1-surface-1 hover:bg-p1-surface-2'
         } ${FOCUS_RING}`}
       >
-        <span className="truncate font-medium text-p1-text-1">{personName(row.user)}</span>
-        <span className="order-last justify-self-end md:order-none md:contents">
-          <span className="hidden tabular-nums text-p1-text-1 md:inline md:text-right">
-            <span className="sr-only">Logged </span>
-            {row.week_minutes === null ? '—' : formatMinutesAsHm(row.week_minutes)}
-          </span>
-          <span className="hidden tabular-nums text-p1-text-2 md:inline md:text-right">
-            <span className="sr-only">Non-project </span>
-            {nonProject === null ? '—' : nonProject > 0 ? formatMinutesAsHm(nonProject) : '—'}
-          </span>
-          <span className="hidden md:inline md:text-center">
-            {flagged ? (
-              <span className="inline-flex items-center gap-1 text-p1-risk-text">
-                <span aria-hidden="true">◆</span>Check
-              </span>
-            ) : (
-              <span className="sr-only">No check</span>
-            )}
-          </span>
+        <span title={name} className="truncate font-medium text-p1-text-1">
+          {name}
         </span>
-        <span className="flex items-center gap-2 justify-self-end">
+        <span className="justify-self-end">
           <TimesheetStatusChip status={row.status} />
         </span>
-        <span className="col-span-2 text-xs text-p1-text-2 md:hidden">
-          Logged {row.week_minutes === null ? '—' : formatMinutesAsHm(row.week_minutes)}
-          {nonProject ? ` · Non-project ${formatMinutesAsHm(nonProject)}` : ''}
-          {flagged ? ' · ◆ Check' : ''}
-        </span>
+        {time !== null && (
+          <span className="col-span-2 text-xs tabular-nums text-p1-text-2">
+            {time}
+            {nonProject > 0 ? ` · Non-project ${formatMinutesAsHm(nonProject)}` : ''}
+          </span>
+        )}
+        {(flagged || row.may_double_count || row.changed_after_submit) && (
+          <span className="col-span-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+            {flagged && (
+              <Flag glyph="◆" tone="text-p1-risk-text">
+                Check
+              </Flag>
+            )}
+            {row.may_double_count && (
+              <Flag glyph="◆" tone="text-p1-risk-text">
+                May count the same work twice
+              </Flag>
+            )}
+            {row.changed_after_submit && (
+              <Flag glyph="●" tone="text-p1-text-2">
+                Changed after submit
+              </Flag>
+            )}
+          </span>
+        )}
       </button>
     </li>
   );
@@ -208,6 +252,7 @@ function ReviewDetail({
 }) {
   const qc = useQueryClient();
   const review = useReviewWeek(week);
+  const exporter = useReportExport();
   const { formatInstantDate } = useUserDateFormat();
   const [returning, setReturning] = useState(false);
   const [reason, setReason] = useState('');
@@ -234,7 +279,10 @@ function ReviewDetail({
     // A 404 (the week was withdrawn, or the reporting line changed, since the list loaded)
     // or a 5xx: say so and let the manager re-read, rather than a skeleton that never ends.
     return (
-      <div role="alert" className="rounded-lg border border-p1-hairline bg-p1-surface-1 p-4 text-sm text-p1-text-1">
+      <div
+        role="alert"
+        className="rounded-lg border border-p1-hairline bg-p1-surface-1 p-4 text-sm text-p1-text-1"
+      >
         <p className="mb-2">
           Couldn&rsquo;t load {name}&rsquo;s week. It may have been withdrawn or changed.
         </p>
@@ -255,8 +303,14 @@ function ReviewDetail({
     return <LoadingSkeleton label="Loading week…" variant="rows" rows={3} />;
   }
 
-  const totals = reportDayTotals(detail.entries, week);
+  // Every day total is all the time there is for it, logged here or in Jira.
+  const totals = reportDayTotals([...detail.entries, ...detail.external_time], week);
   const flagged = new Set(flaggedDays(totals));
+  const jira = detail.external_minutes;
+  const logged =
+    jira > 0
+      ? `${formatMinutesAsHm(detail.week_minutes)} in all: ${formatMinutesAsHm(detail.logged_minutes)} logged here and ${formatMinutesAsHm(jira)} in Jira`
+      : `${formatMinutesAsHm(detail.logged_minutes)} logged`;
   const status = detail.status;
   const canReview = status === 'submitted';
   const trimmed = reason.trim();
@@ -293,11 +347,25 @@ function ReviewDetail({
       },
     );
   };
+  const exportWeek = () => {
+    if (exporter.isPending) return;
+    const who = row.user.username.replace(/[^A-Za-z0-9._-]+/g, '-') || String(row.user.id);
+    exporter.mutate(
+      {
+        path: `/me/reports/${row.user.id}/timesheets/${week}/export/`,
+        filename: `timesheet-${who}-${week}.csv`,
+      },
+      { onSuccess: () => toast.info('CSV downloaded.') },
+    );
+  };
   // not a placeholder (rule 122 scope): disabled while the request is pending or without a reason
   const action = `inline-flex min-h-[44px] items-center justify-center rounded-lg px-4 text-sm font-medium max-md:min-h-[52px] disabled:opacity-60 ${FOCUS_RING}`;
 
   return (
-    <div data-testid="review-detail" className="flex flex-col gap-3 rounded-lg border border-p1-hairline bg-p1-surface-1 p-4">
+    <div
+      data-testid="review-detail"
+      className="flex flex-col gap-3 rounded-lg border border-p1-hairline bg-p1-surface-1 p-4"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3
           ref={headingRef}
@@ -309,10 +377,13 @@ function ReviewDetail({
         <TimesheetStatusChip status={status} />
       </div>
       <p className="m-0 text-xs text-p1-text-2">
-        Week of {formatWeekRange(week)}. {formatMinutesAsHm(detail.week_minutes)} logged, as of submission on{' '}
+        Week of {formatWeekRange(week)}. {logged}, as of submission on{' '}
         {formatInstantDate(detail.submitted_at)}.
       </p>
-      <table aria-label={`${name} day totals`} className="w-full table-fixed border-collapse text-center text-xs">
+      <table
+        aria-label={`${name} day totals`}
+        className="w-full table-fixed border-collapse text-center text-xs"
+      >
         <thead>
           <tr>
             {Object.keys(totals).map((d, i) => (
@@ -328,7 +399,9 @@ function ReviewDetail({
               <td
                 key={d}
                 data-flagged={flagged.has(d) ? 'true' : undefined}
-                aria-label={flagged.has(d) ? `${d}: ${formatMinutesAsHm(m)}, over 10 hours: check` : undefined}
+                aria-label={
+                  flagged.has(d) ? `${d}: ${formatMinutesAsHm(m)}, over 10 hours: check` : undefined
+                }
                 className={`rounded-sm py-1.5 tabular-nums text-p1-text-1 ${
                   flagged.has(d) ? 'outline outline-2 -outline-offset-2 outline-p1-risk-text' : ''
                 }`}
@@ -340,14 +413,23 @@ function ReviewDetail({
           </tr>
         </tbody>
       </table>
+      {jira > 0 && (
+        <p className="m-0 text-xs text-p1-text-2">Day totals include the time logged in Jira.</p>
+      )}
       {flagged.size > 0 && (
         <p className="m-0 flex items-center gap-1.5 text-xs text-p1-risk-text">
           <StatusChip tone="risk" label="Check" />A day is over 10 hours.
         </p>
       )}
+      {row.projects.length > 0 && <ProjectSplit name={name} lines={row.projects} />}
+      {detail.external_time.length > 0 && <JiraTime items={detail.external_time} />}
+      {detail.changes_after_submit.length > 0 && (
+        <ChangesAfterSubmit changes={detail.changes_after_submit} />
+      )}
       {status === 'returned' && detail.return_reason && (
         <p className="m-0 text-sm text-p1-text-1">
-          <span className="text-p1-text-2">You returned it: </span>&ldquo;{detail.return_reason}&rdquo;
+          <span className="text-p1-text-2">You returned it: </span>&ldquo;{detail.return_reason}
+          &rdquo;
         </p>
       )}
       {error && (
@@ -356,32 +438,49 @@ function ReviewDetail({
           {error}
         </p>
       )}
-      {canReview ? (
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={review.isPending}
-            onClick={approve}
-            className={`${action} bg-p1-brand text-p1-on-brand`}
-          >
-            Approve
-          </button>
-          <button
-            type="button"
-            disabled={review.isPending}
-            onClick={() => setReturning(true)}
-            className={`${action} border border-p1-hairline-strong text-p1-text-1 hover:bg-p1-surface-2`}
-          >
-            Return with reason
-          </button>
-        </div>
-      ) : (
+      {exporter.isError && (
+        <p role="alert" className="m-0 text-sm text-p1-risk-text">
+          <span aria-hidden="true">◆ </span>
+          Couldn&rsquo;t export this week. It may have changed; reload and try again.
+        </p>
+      )}
+      {!canReview && (
         <p className="m-0 text-xs text-p1-text-2">
           {status === 'approved'
             ? 'Approved. The week is read-only.'
             : 'Returned. It comes back to you when the person resubmits.'}
         </p>
       )}
+      <div className="flex flex-wrap gap-2">
+        {canReview && (
+          <>
+            <button
+              type="button"
+              disabled={review.isPending}
+              onClick={approve}
+              className={`${action} bg-p1-brand text-p1-on-brand`}
+            >
+              Approve
+            </button>
+            <button
+              type="button"
+              disabled={review.isPending}
+              onClick={() => setReturning(true)}
+              className={`${action} border border-p1-hairline-strong text-p1-text-1 hover:bg-p1-surface-2`}
+            >
+              Return with reason
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          aria-disabled={exporter.isPending || undefined}
+          onClick={exportWeek}
+          className={SECONDARY}
+        >
+          {exporter.isPending ? 'Exporting…' : 'Export week (CSV)'}
+        </button>
+      </div>
 
       <ModalDialog
         open={returning}

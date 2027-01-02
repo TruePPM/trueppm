@@ -273,6 +273,8 @@ def test_return_and_resubmit_write_inbox_items(world: dict[str, Any]) -> None:
         recipient=r, event_type=NotificationEventType.TIMESHEET_RETURNED
     )
     assert returned.body == "Fix Tuesday"
+    # The web opens the week named here (`NotificationRow.tsx`).
+    assert re.search(r"week of \d{4}-\d{2}-\d{2}$", returned.subject)
     _submit(r)
     assert Notification.objects.filter(
         recipient=m, event_type=NotificationEventType.TIMESHEET_RESUBMITTED
@@ -346,7 +348,7 @@ def test_approved_week_refuses_every_write_path(world: dict[str, Any]) -> None:
     )
     deleted = c.delete(f"/api/v1/me/time-entries/{entry.pk}/")
     assert deleted.status_code == 409
-    assert deleted.json()["code"] == "timesheet_week_approved"
+    assert deleted.json()["code"] == "time_week_locked"
     # Moving an entry out of the approved week is refused too.
     with pytest.raises(TimesheetWeekLocked):
         entry.entry_date = MONDAY - timedelta(days=7)
@@ -356,7 +358,7 @@ def test_approved_week_refuses_every_write_path(world: dict[str, Any]) -> None:
     stopped = c.post("/api/v1/me/timer/stop")
     assert stopped.status_code == 409
     # Honest: not "no active timer", but why the running time was not logged.
-    assert stopped.json()["code"] == "timesheet_week_approved"
+    assert stopped.json()["code"] == "time_week_locked"
     assert "No active timer" not in stopped.json()["detail"]
     assert not ActiveTimer.objects.filter(user=r).exists()
     assert TimeEntry.objects.filter(user=r, is_deleted=False).count() == 1
@@ -573,6 +575,13 @@ def test_draft_week_is_invisible_to_the_manager(world: dict[str, Any], history: 
         "status": "draft",
         "submitted_at": None,
         "week_minutes": None,
+        "logged_minutes": None,
+        "external_minutes": None,
+        "may_double_count": None,
+        "planned_minutes": None,
+        "planned_includes_estimate": None,
+        "changed_after_submit": None,
+        "projects": [],
     }
     draft = _detail(m, r.pk)
     stranger = _detail(m, world["peer"].pk)

@@ -1,0 +1,1 @@
+- **Notes on time off stay private**: a note written on paid time off, admin or training stays hidden after you change that entry to task work. Your AI assistant, your reviewer and a project or program export bundle do not get it.

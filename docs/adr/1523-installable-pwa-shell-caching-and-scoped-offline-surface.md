@@ -228,8 +228,13 @@ with the two kinds the PWA needs; ADR-1465 adds the schedule kinds to the same s
   *Amended 2027-01-01 (#3358):* the limit becomes **7 days**, matching how long the device
   keeps its data. The device gives each entry its own id when it is typed and the server
   accepts that id once, for good, so a late replay cannot log twice and safety no longer
-  rests on the 24 h key. Anything older still asks. This needs an API change. Not built yet:
-  24 h is what ships today.
+  rests on the 24 h key. Anything older still asks. The web side is built
+  for 0.5; the alphas up to `alpha.3` keep 24 h.
+  *Settled 2027-01-01 in ADR-1810 (#3358):* the 7 days apply to queue rows that carry an entry
+  id. A row queued by an older app version has none and keeps 24 h. Two kinds join the queue,
+  `edit_time` and `delete_time`, so a timesheet cell typed offline is kept like any other
+  entry, and `/me/timesheet` joins the offline routes of Decision 5, with the last weeks it
+  loaded saved on the device for up to 7 days.
 - **`set_status`** → `PATCH /tasks/{id}/ {status}` with `X-Source: my_work` and
   **`X-Base-Version`** = the task's `server_version` when queued (ADR-0217). A 409
   `MergeConflict` marks the entry **Conflict** and is not retried; the server's value

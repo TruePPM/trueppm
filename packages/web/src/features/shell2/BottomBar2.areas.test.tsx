@@ -23,7 +23,7 @@ vi.mock('@/hooks/useNotifications', () => ({
   useUnreadNotificationCount: () => ({ count: 0, isLoading: false }),
 }));
 vi.mock('@/hooks/useIntentPrefetch', () => ({ useIntentPrefetch: () => () => ({}) }));
-vi.mock('./QuickLogSheet', () => ({ QuickLogSheet: () => null }));
+vi.mock('@/features/timeentry/DayLogSheet', () => ({ DayLogSheet: () => null }));
 
 describe('BottomBar2 with Time & cost off (ADR-1460)', () => {
   it('drops the Log time button, and keeps it while the area is on', () => {

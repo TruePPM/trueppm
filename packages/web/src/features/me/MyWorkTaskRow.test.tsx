@@ -58,8 +58,10 @@ vi.mock('@/hooks/useTimeEntry', async (importActual) => ({
     weekMinutes: timeState.loggedTodayMinutes,
     loggedTodayForTask: () => timeState.loggedTodayMinutes,
   }),
-  useCreateTimeEntry: () => ({ mutate: createMutate, isPending: false }),
   useDeleteTimeEntry: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock('@/hooks/useCreateTimeEntry', () => ({
+  useCreateTimeEntry: () => ({ mutate: createMutate, isPending: false }),
 }));
 
 function wrap(ui: ReactNode) {
@@ -180,7 +182,11 @@ describe('MyWorkTaskRow quick-log time (#1234)', () => {
     const trigger = screen.getByRole('button', { name: 'Log time on Build login' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     fireEvent.click(trigger);
-    expect(screen.getByRole('dialog', { name: /Log time · PRJ-T-1/ })).toBeInTheDocument();
+    const form = screen.getByRole('dialog', { name: 'Log time' });
+    // Opened from a task: it is named, and there is no picker (AC4.2).
+    expect(form).toHaveTextContent('Build login');
+    expect(form).toHaveTextContent('PRJ-T-1');
+    expect(screen.queryByRole('combobox', { name: 'Task' })).not.toBeInTheDocument();
   });
 
   it('renders the logged-today chip only when time is logged', () => {

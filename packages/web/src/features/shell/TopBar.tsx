@@ -11,8 +11,8 @@ import { HealthCluster } from './HealthCluster';
 import { MethodologyIndicator } from './MethodologyIndicator';
 import { CreateMenu } from './CreateMenu';
 import { TaskRunIndicator } from './TaskRunIndicator';
-import { TimerChip } from '@/features/timer/TimerChip';
-import { QuickLogTime } from '@/features/timeentry/QuickLogTime';
+import { TimerChip } from '@/features/timeentry/TimerChip';
+import { LogTimeButton } from '@/features/timeentry/LogTimeButton';
 import { PresenceAvatarStack } from './PresenceAvatarStack';
 import { SyncStatusBadge } from './SyncStatusBadge';
 import { NotificationBell } from './NotificationBell';
@@ -256,22 +256,20 @@ export function TopBar({ onHamburgerClick }: Props) {
         {/* Pinned chrome — actions and app-wide anchors. Never scrolls and never
             shrinks: a "+ New" or an account chip that can scroll out of reach is a
             worse defect than a pushed breadcrumb. This is also why the split lands
-            exactly here: `QuickLogTime` and `CreateMenu` open **in-flow**
-            `absolute` panels (they predate rules 253/260), and an `overflow-x-auto`
-            ancestor clips an in-flow popover — z-index does not defeat it. The
+            exactly here: `CreateMenu` opens an **in-flow** `absolute` panel (it
+            predates rules 253/260), and an `overflow-x-auto` ancestor clips an
+            in-flow popover — z-index does not defeat it. The
             scrolling half therefore holds only the three read-only status segments,
             whose overlays already escape: the health popover portals to
             `document.body` (rule 253), `MCResultPanel` is `position: fixed`, and
             `MethodologyIndicator`'s tooltip portals. Anything added to the scroller
             later must clear that same bar. */}
         <div className="flex shrink-0 items-center gap-1 sm:gap-1.5 md:gap-3">
-          {/* Global quick-log time popover (issue 1416, ADR-0185 §C) — log effort
-              from anywhere: task picker + duration presets, no timer needed. Anchored
-              popover from md up; below md the same form opens in a bottom sheet
-              (#1770), so the 15-second capture path exists on phones too. */}
+          {/* "Log time" from anywhere (#1416): the shared log time form with its task
+              picker (ADR-1810 §1). A popover from md up, a bottom sheet below it. */}
           {!isPathOff('/me/timesheet') && (
             <span className={demoCompact}>
-              <QuickLogTime />
+              <LogTimeButton />
             </span>
           )}
 

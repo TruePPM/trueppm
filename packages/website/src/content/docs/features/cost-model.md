@@ -146,6 +146,7 @@ What counts as actual cost:
 
 - **Only time logged on this project's tasks.** Time a person logs on another project belongs to that project.
 - **Only task work is cost.** Holidays are calendar exceptions, not time entries. PTO, admin, and training time can be logged as time entries with that category, and is recorded but never costed; only entries in the default task-work category count.
+- **Time read from Jira is not cost.** From 0.5 a person can have [their own Jira worklogs](/features/connected-accounts/#read-the-time-you-log-in-jira) read into their timesheet. Those hours will not count here, so a project whose team logs time only in Jira will show an actual cost that is too low.
 - **A running timer is not cost** until it is stopped and becomes a time entry.
 - **Deleted time entries do not count.** Time logged on a task that was later deleted still counts, because the money was spent.
 - **A deactivated resource still prices its past hours.** Off-boarding someone does not erase what their work cost.

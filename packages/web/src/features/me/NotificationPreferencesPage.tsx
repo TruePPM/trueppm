@@ -130,6 +130,11 @@ const EVENT_LABELS: Record<string, { title: string; example: string }> = {
     title: 'When a returned week is resubmitted',
     example: '“Alex Kim resubmitted the week of 2026-11-23”',
   },
+  // ADR-1813 (#5673): the approved hours stay as they were submitted.
+  'timesheet.external_changed': {
+    title: 'When Jira no longer matches your approved week',
+    example: '“Jira no longer matches your approved week of 2026-11-23”',
+  },
   // #1668: read off the schedule recalculation, sent to the task's assignees.
   'task.dependency_slipped': {
     title: 'When work your task depends on slips and moves your task',

@@ -809,12 +809,14 @@ cross-contributor rollup in the community edition.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/api/v1/tasks/{task_pk}/time-entries/` | Log time against a task (`minutes` 1–1440, optional `entry_date`, `note`); Member+ |
+| POST | `/api/v1/tasks/{task_pk}/time-entries/` | Log time against a task (`minutes` 1–1440, optional `entry_date`, `note`); Member+. From 0.5 it also takes an optional [`id`](#sending-a-time-entry-once) |
 | GET | `/api/v1/tasks/{task_pk}/time-entries/` | The caller's own entries on the task plus `total_logged_minutes`; Viewer+ (theirs may be empty) |
-| PATCH | `/api/v1/me/time-entries/{id}/` | Edit `minutes` / `entry_date` / `note` — author only (others get `404`) |
+| PATCH | `/api/v1/me/time-entries/{id}/` | Edit `minutes` / `entry_date` / `note` — author only (others get `404`). From 0.5 an optional `X-Base-Version` header refuses the edit with `409 entry_changed` if the entry changed since that `server_version` |
 | DELETE | `/api/v1/me/time-entries/{id}/` | Soft-delete an entry — author only |
 | GET | `/api/v1/me/time-entries/?start=&end=` | Weekly cross-project rollup (`results` + `totals.by_day` / `by_cell` / `today_minutes` / `week_minutes`); defaults to the current week. From 0.5 the range parameters are `start` and `end`; `from` and `to` will keep working with `Deprecation` and `Sunset` headers (no `Link`, there is no other route) until the sunset date. From 0.5 an `mcp:read` token will also be able to read it; see [Reading your time as an agent](#reading-your-time-as-an-agent) |
-| POST | `/api/v1/me/time-entries/` | From 0.5: record the caller's own non-project time with no task. `category` is required and must be `pto`, `admin` or `training` (otherwise `400` with a field error on `category`); `minutes`, optional `entry_date`, `note`. Any authenticated user. The entry has `task: null`, belongs to no project, and is in no project's cost, export or sync; on the weekly read its task and project labels are `null` and its `by_cell` key is `"|<date>"` |
+| POST | `/api/v1/me/time-entries/` | From 0.5: record the caller's own non-project time with no task. `category` is required and must be `pto`, `admin` or `training` (otherwise `400` with a field error on `category`); `minutes`, optional `entry_date`, `note` and [`id`](#sending-a-time-entry-once). Any authenticated user. The entry has `task: null`, belongs to no project, and is in no project's cost, export or sync; on the weekly read its task and project labels are `null` and its `by_cell` key is `"|<date>"` |
+| GET | `/api/v1/me/time-entries/recent-tasks/?limit=` | From 0.5: the tasks the caller logged to in the last 60 days and can still log to, latest first, with the minutes and date of the last entry on each. `limit` is 1 to 50, default 5. Agent tokens (`mcp:read`) are refused with `401` |
+| GET | `/api/v1/me/time-entry-changes/?start=&end=` or `?entry=` | From 0.5: the history of the caller's own entries; see [Edit history](#edit-history) |
 | GET | `/api/v1/me/timer/` | The caller's running timer with server-computed `elapsed_seconds` / `stale`, or `{active: false}` |
 | POST | `/api/v1/me/timer/start/` | Start a timer (`{task, note?}`); Member+ on the task's project, `403` if it's archived. A second start atomically stops and logs the running timer first, returning it as `finalized_entry` — unless *that* timer's own project is archived or your access there has lapsed, in which case it's discarded (`finalized_entry: null`) rather than logged |
 | POST | `/api/v1/me/timer/stop/` | Stop the running timer and log it as a `TimeEntry` (`source: "timer"`); `409` if no timer is running, or if the timer's project is archived or your access there has lapsed — the timer is discarded, never finalized, and never answers `403` (there's no other way to clear a stuck timer) |
@@ -823,6 +825,94 @@ A manual `entry_date` cannot be in the future, nor older than the backdate windo
 (`TRUEPPM_TIMETRACKING_BACKDATE_DAYS`, default 60 days). A timer left running past the stale
 ceiling (`TRUEPPM_TIMETRACKING_TIMER_MAX_MINUTES`, default 600) is flagged `stale: true`, and
 on stop its logged minutes are capped at the ceiling rather than the raw elapsed time. Both settings ship under the `TRUEPPM_` prefix in 0.5; 0.4 reads them without the prefix (`TIMETRACKING_BACKDATE_DAYS`, `TIMETRACKING_TIMER_MAX_MINUTES`).
+
+In 0.5 `GET /api/v1/me/time-entries/` will send that ceiling as `timer_max_minutes` (at most
+1440). A `timer` entry this long or longer was cut, so its start cannot be worked out from
+`created_at` and `minutes`.
+
+### Sending a time entry once
+
+:::note[Ships in 0.5]
+The current release ignores an `id` in the body and returns none of the fields below.
+:::
+
+A client that logs time offline cannot tell a lost request from a lost answer. From 0.5 it can make
+the entry's `id` (a UUID) itself and send the same request again, at any later time, without logging
+the time twice:
+
+| The `id` belongs to | Answer |
+|---|---|
+| No entry | `201` and the new entry |
+| Your entry, first saved with the same body | `200` and the entry as it is now, including later edits |
+| Your entry, first saved with another body, or someone else's entry | `422` `entry_id_conflict` |
+| An entry you deleted | `410` `entry_deleted` |
+
+"The same body" means the same task, `minutes`, `entry_date`, `note` and `category`. A body with no
+`entry_date` matches whatever day was saved. The `id` is looked up before the date window, your role
+and the approved week, so a late repeat of a saved entry is answered even if you could no longer log
+it today. `Idempotency-Key` works as before, and forgets a request after 24 hours.
+
+Each entry will also say who wrote it and whether it was edited:
+
+| Field | Meaning |
+|---|---|
+| `edited_at` | When it was last edited, or `null` |
+| `written_by` | `person`, `token` or `system`; `null` on entries from before 0.5. More values may be added |
+| `written_by_token_name` | The API token's name when it created the entry, or `null` |
+| `original` | The `minutes`, `entry_date` and `note` it was first saved with, or `null` if it was never edited |
+| `read_only` | `true` on a row that cannot be edited here |
+
+### Edit history
+
+:::note[Ships in 0.5]
+The current release keeps no history: an edit overwrites what the entry said, and the route below
+does not exist.
+:::
+
+From 0.5 every edit and deletion of a time entry will be kept, and nothing will change or remove a
+step afterwards. `GET /api/v1/me/time-entry-changes/` will return the caller's own, newest first. It
+takes `start` and `end` (both or neither, at most 92 days, default the current week), which match a
+change when the entry's date before or after it is in the range; or `entry`, for every change to one
+entry, including a deleted one. Anything else is `400`.
+
+| Field | Meaning |
+|---|---|
+| `entry`, `task`, `project` | Ids at the time of the change. The task or project may be gone since |
+| `kind` | `edited` or `deleted`. More values may be added |
+| `at` | When the change was made |
+| `old`, `new` | `minutes`, `entry_date`, `note` and `category` before and after. `new` is `null` for a deletion |
+| `written_by` | `person`, `token` or `system`. More values may be added |
+| `token_name` | The API token's name when it made the change, or `null` |
+| `after_first_submit` | `true` when the change came after a week it touches was first submitted |
+| `note_withheld` | `true` when the notes were left out for an agent, as described below |
+
+The body also carries `total_count` and `truncated`: at most 500 changes are returned.
+
+Nobody can read another person's changes here, whatever their role: an `entry` that is not the
+caller's gives an empty list, the same as one that never existed.
+
+### Time read from Jira
+
+:::note[Ships in 0.5]
+The fields below ship in 0.5. The current release does not read time from Jira.
+:::
+
+If you turn on [reading the time you log in Jira](/features/connected-accounts/#read-the-time-you-log-in-jira),
+`GET /api/v1/me/time-entries/` will list your worklogs beside your entries:
+
+| Field | Meaning |
+|---|---|
+| `results[].source` | `jira` on such a row. This is an open list: expect values you do not know. |
+| `results[].read_only` | `true`. `PATCH` and `DELETE` answer `403 entry_read_only`. |
+| `results[].external` | The issue: `key`, `title`, `title_withheld` and `url`. `null` on a time entry. |
+| `results[].task` | The matched task, or `null`. `category` is `task` either way. |
+| `results[].minutes` | As Jira states it. One worklog can be longer than a day. |
+| `totals` | Include these rows. The `by_cell` key of a row with no task is `jira:<key>\|<date>`. |
+| `external` | `null` if you never turned it on. Otherwise `enabled`, how the last read ended (`status`, an open list), how fresh the copy is (`as_of`), `skipped_issues`, `range_minutes`, and `changed_since_submit`. |
+| `double_counted` | Each task and day with time in both places: the `entries` here, `entry_minutes` and `external_minutes`. Both stay in the totals. `null` when `external` is. |
+
+A submitted or approved week returns the hours that were submitted, one row per issue and day,
+whatever Jira says later. `changed_since_submit` is `true` when Jira now differs.
 
 ### Reading your time as an agent
 
@@ -838,9 +928,20 @@ full-access personal token get the same response as before. For an `mcp:read` to
 | Field | What differs |
 |---|---|
 | `results`, `totals` | Time on a project closed to agent reads is left out of both. Time with no project is included. |
-| `results[].note` | Blank on a `pto`, `admin` or `training` entry, with or without a task. `note_withheld: true` is present when there was a note. |
+| `results[].note` | Blank on an entry that is, or ever was, a `pto`, `admin` or `training` entry, with or without a task. `note_withheld: true` is present when there was a note. |
+| `results[].external.title` | Blank on a row [read from Jira](#time-read-from-jira), with `title_withheld: true`. |
+| `results[].original` | `note` is blank, with `note_withheld: true`, when the entry is or was a `pto`, `admin` or `training` entry and had a note. |
+| `results[].written_by_token_name` | Always `null`. |
 | `submission.return_reason` | Always blank. `return_reason_withheld: true` is present when there was a reason. |
 | `truncated`, `total_count` | At most 500 entries are returned, oldest first. `truncated` says whether the range holds more and `total_count` how many it holds. When cut, `by_cell` covers the returned entries only; `by_day`, `today_minutes` and `week_minutes` cover the whole range. |
+
+The same token will read `GET /api/v1/me/time-entry-changes/`, with these differences:
+
+| Field | What differs |
+|---|---|
+| `results` | Changes on a project closed to agent reads are left out, and so are changes on a project the owner can no longer open or that was deleted. |
+| `old.note`, `new.note` | Both `null`, with `note_withheld: true`, on every change to an entry that is, or ever was, a `pto`, `admin` or `training` entry, whether or not there was a note. |
+| `token_name` | Always `null`. |
 
 ### Timesheet review
 
@@ -852,7 +953,7 @@ lock, entries have no `category`, and none of these routes exist.
 From 0.5 each entry will carry a `category` (`task` by default, `pto`, `admin`, `training`);
 only `task` time counts toward project actual cost. A workspace admin will set each person's
 one direct manager, who reviews that person's submitted weeks. A week in the `approved` state
-will refuse every write into it with `409 timesheet_week_approved`. See
+will refuse every write into it with `409 time_week_locked`. See
 [Timesheet](/features/timesheet/#submitting-your-week) for the state machine.
 
 | Method | Path | Description |
@@ -861,10 +962,50 @@ will refuse every write into it with `409 timesheet_week_approved`. See
 | GET | `/api/v1/reporting-lines/{user_id}/` | One person's manager; workspace Admin+ |
 | PUT | `/api/v1/reporting-lines/{user_id}/` | Set a manager (`{manager: <user id>}`); self and cycles are `400`; every change is audited |
 | DELETE | `/api/v1/reporting-lines/{user_id}/` | Clear a person's manager |
-| GET | `/api/v1/me/reports/` | The caller's direct reports, each with the week's `status` and `week_minutes` (`?week=`, default this week); a draft week reads `status: draft`, `submitted_at: null`, `week_minutes: null` |
-| GET | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/` | One direct report's submitted, approved or returned week; entry detail outside the caller's projects is `restricted`; a non-project entry (no task) returns `task`, `task_name`, `project` and `project_name` as `null`, `restricted: false`, its `category` and `minutes`, and a blank `note`; the `note` of any `pto`, `admin` or `training` entry is blank for a reviewer whether or not the entry has a task, because PTO notes can carry health detail, and only a `task` entry shows its note, under the membership rule; `404` for a draft week and for anyone who is not a direct report (the same body) |
+| GET | `/api/v1/me/reports/` | The caller's direct reports, each with the week's `status` and `week_minutes` (`?week=`, default this week); a draft week reads `status: draft`, no `projects`, and `null` for everything else. A week you can see also has [planned and logged time](#planned-beside-logged) |
+| GET | `/api/v1/me/reports/export/` | The same rows as CSV for the whole weeks that hold `?start=` and `?end=`, 13 at most (`400 range_too_long`); one row per person, week and project, and a draft is one row with no figures; not open to agent tokens |
+| GET | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/` | One direct report's submitted, approved or returned week; entry detail outside the caller's projects is `restricted`; a non-project entry (no task) returns `task`, `task_name`, `project` and `project_name` as `null`, `restricted: false`, its `category` and `minutes`, and a blank `note`; the `note` of any entry that is, or ever was, a `pto`, `admin` or `training` entry is blank for a reviewer whether or not the entry has a task, because PTO notes can carry health detail, and only an entry that has always been `task` shows its note, under the membership rule; `404` for a draft week and for anyone who is not a direct report (the same body). `changes_after_submit` lists [what was changed after submitting](#changes-a-reviewer-can-see) |
+| GET | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/export/` | That week as CSV: its entries, its Jira time (`record` is `jira`), then those changes; `404` as above; not open to agent tokens |
 | POST | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/approve/` | Approve a submitted week; `409` if not submitted or its entries changed since submit; API tokens `403` |
 | POST | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/return/` | Return a submitted week with a required `{reason}` (blank is `400`); the reason goes to the submitter's Inbox; API tokens `403` |
+
+#### Planned beside logged
+
+Each submitted, approved or returned week in `GET /api/v1/me/reports/` will carry:
+
+| Field | Meaning |
+|---|---|
+| `week_minutes`, `logged_minutes` | All time in the week, and the time logged in TruePPM |
+| `external_minutes` | The time logged in Jira, as it was when the person submitted the week. Not part of `logged_minutes` |
+| `may_double_count` | `true` when a task has time both here and in Jira on the same day. Both are counted |
+| `planned_minutes` | Time booked for the person in the schedule as it stands now, not as it stood when they submitted. `null` when the person has no linked resource, `0` when they have one and nothing is booked |
+| `planned_includes_estimate` | `true` when part of it is a full-time estimate for an open task they are only the assignee of |
+| `changed_after_submit` | `true` when the week's detail has changes to show |
+| `projects` | The same figures by project. `kind` is `project`, `other_projects`, `non_project` or `external_unmatched` (Jira time on issues that match no task); accept values you do not know |
+
+Every project the caller cannot open is added into one `other_projects` line, with no name and no
+count. Paid time off, admin and training are `non_project`, even on an entry that names a task.
+Bookings on draft and deleted projects are not counted as planned.
+
+The week's detail will carry `week_minutes`, `logged_minutes` and `external_minutes` too, and the Jira
+time itself in `external_time`, apart from `entries`: one row per day and task with its `minutes`
+and `may_double_count`. Time on projects the caller cannot open is one `restricted` row a day. A row
+that is not restricted and has no `project` is time on issues that match no task. The issue's key and
+title are never given.
+
+#### Changes a reviewer can see
+
+`changes_after_submit` will list edits and deletions made at or after the moment the week was
+**first** submitted, newest first. Resubmitting does not reset it. Earlier edits are never shown, and
+neither is anything while the week is a draft.
+
+| Field | Meaning |
+|---|---|
+| `kind`, `at`, `written_by` | `edited` or `deleted`, when, and who wrote it (`person`, `token` or `system`) |
+| `old`, `new` | `minutes`, `entry_date`, `note` and `category` before and after. `new` is `null` for a deletion |
+| `moved` | `in` or `out` when the change moved the entry into or out of this week. Only this week's side is given; the other is `null` |
+| `restricted` | `true` on a project the caller cannot open: the task, project and notes are `null` |
+| `note_withheld` | `true` when the notes were left out, because of `restricted` or because the entry is, or ever was, a `pto`, `admin` or `training` entry |
 
 The approve, return and reporting-line writes honor the `Idempotency-Key` header,
 so a retried request is replayed instead of run again.

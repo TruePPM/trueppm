@@ -28,6 +28,11 @@ export interface BottomSheetProps {
    * regardless of width, e.g. a forced mobile preview).
    */
   mobileOnly?: boolean;
+  /**
+   * Where focus goes on close, asked at that moment; `null` leaves it alone. Default:
+   * whatever had focus when the sheet opened.
+   */
+  returnFocusTo?: () => HTMLElement | null;
 }
 
 /**
@@ -54,8 +59,11 @@ export function BottomSheet({
   size = 'auto',
   hasDragHandle = true,
   mobileOnly = true,
+  returnFocusTo,
 }: BottomSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null);
+  const returnFocusToRef = useRef(returnFocusTo);
+  returnFocusToRef.current = returnFocusTo;
   // Read during render: a caller's autoFocus'd field takes focus during commit,
   // so any effect would already see focus inside the sheet.
   const opener = useMemo(
@@ -72,7 +80,8 @@ export function BottomSheet({
     return () => {
       const active = document.activeElement;
       if (sheet.isConnected || (active && active !== document.body)) return;
-      if (opener?.isConnected) opener.focus();
+      const returnTo = returnFocusToRef.current ? returnFocusToRef.current() : opener;
+      if (returnTo?.isConnected) returnTo.focus();
     };
   }, [isOpen, opener]);
 

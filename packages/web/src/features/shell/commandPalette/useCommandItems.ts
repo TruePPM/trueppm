@@ -28,7 +28,8 @@ import { usePinned, useTogglePin } from '@/hooks/usePins';
 import { isMemberProgram, isMemberProject } from '@/lib/projectMembership';
 import { useShellStore } from '@/stores/shellStore';
 import { useThemeStore, type Theme } from '@/stores/themeStore';
-import { useCommandPaletteStore, type LogTimeTarget } from '@/stores/commandPaletteStore';
+import { useTimeEditStore, type LogTimeTask } from '@/features/timeentry/timeEditStore';
+import { useCommandPaletteStore } from '@/stores/commandPaletteStore';
 import { useTaskDrawerStore } from '@/stores/taskDrawerStore';
 import { isTabVisibleForMethodology } from '@/features/shell/methodologyTabs';
 import { SHELL_V2_FLAG } from '@/features/shell2/shellFlag';
@@ -503,16 +504,15 @@ function buildBacklogAndBoard(
 /**
  * The one-row quick action for the task the user last opened. Omitted unless a
  * last task is known AND the user can log time on its project (Member+, the same
- * `canEditTask` gate the server's `CanLogTime` mirrors). Running it does not close
- * the palette: it swaps the body for the inline minutes form via the store.
+ * `canEditTask` gate the server's `CanLogTime` mirrors). Running it closes the
+ * palette and opens the log time form with that task chosen (ADR-1810 §1).
  */
 function buildLogTimeAction(
   lastTask: LastTask | null,
   canLog: boolean,
-  startLogTime: (target: LogTimeTarget) => void,
+  startLogTime: (task: LogTimeTask) => void,
 ): CommandItem[] {
   if (!lastTask || !canLog) return [];
-  const taskLabel = lastTask.ref ? `${lastTask.ref} · ${lastTask.name}` : lastTask.name;
   return [
     {
       id: 'action:log-time-last-task',
@@ -521,15 +521,21 @@ function buildLogTimeAction(
       tag: 'Action',
       detail: lastTask.ref ?? undefined,
       keywords: 'log time hours minutes timesheet track last task',
-      run: () => startLogTime({ taskId: lastTask.taskId, taskLabel }),
+      run: () =>
+        startLogTime({
+          id: lastTask.taskId,
+          name: lastTask.name,
+          ref: lastTask.ref,
+          projectId: lastTask.projectId,
+        }),
     },
   ];
 }
 
 // ---- "Log time…" (shell v2) ------------------------------------------------
 /**
- * The full quick-log form (any task, date, note). Shell v2 only: v1 has the top bar's
- * Log time button, and v2's bar takes no further control (ADR-1298).
+ * The log time form with its task picker. Shell v2 only: v1 has the top bar's Log time
+ * button, and v2's bar takes no further control (ADR-1298).
  */
 function buildQuickLogAction(available: boolean, openQuickLog: () => void): CommandItem[] {
   if (!available) return [];
@@ -627,8 +633,7 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
   openFeedbackRef.current = openFeedback;
   const setOpen = useCommandPaletteStore((s) => s.setOpen);
   const openTask = useTaskDrawerStore((s) => s.openTask);
-  const startLogTime = useCommandPaletteStore((s) => s.setLogTimeTarget);
-  const openQuickLog = useCommandPaletteStore((s) => s.openQuickLog);
+  const openLogTime = useTimeEditStore((s) => s.openNew);
   const shellV2 = useFeatureFlag(SHELL_V2_FLAG);
 
   // Current project context (Tier 2). Undefined off a project route — every
@@ -788,12 +793,15 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
     const { backlog, board } = buildBacklogAndBoard(projects, go, tier2Id, carried);
     const actions = [
       ...buildActions(theme, setTheme, toggleSidebar, act, openFeedbackRef.current),
-      // Logging time is part of Time & cost; it swaps the palette body, not the route.
-      ...buildQuickLogAction(shellV2 && !isPathOff('/me/timesheet'), openQuickLog),
+      // Logging time is part of Time & cost; it opens the form, not a route.
+      ...buildQuickLogAction(
+        shellV2 && !isPathOff('/me/timesheet'),
+        act(() => openLogTime()),
+      ),
       ...buildLogTimeAction(
         lastTask,
         canEditTask(lastTaskRole) && !isPathOff('/me/timesheet'),
-        startLogTime,
+        (task) => act(() => openLogTime(task))(),
       ),
       ...buildPinActions(trimmedQuery.length > 0, projects, programs, togglePin, act),
     ];
@@ -845,8 +853,7 @@ export function useCommandItems(enabled = true, query = ''): CommandItem[] {
     toggleSidebar,
     setOpen,
     openTask,
-    startLogTime,
-    openQuickLog,
+    openLogTime,
     shellV2,
     lastTask,
     lastTaskRole,

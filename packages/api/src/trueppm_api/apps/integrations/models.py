@@ -582,7 +582,11 @@ class ExternalSyncRequestStatus(models.TextChoices):
 
 
 class ExternalSyncRequestReason(models.TextChoices):
-    """Why a pull was enqueued — forensics only, does not change dispatch."""
+    """Why a pull was enqueued.
+
+    It does not change dispatch. A ``POLL`` pull reads the owner's logged time only when the
+    copy is an hour old (ADR-1813).
+    """
 
     # User hit "Refresh" on the connection (POST .../sync/).
     MANUAL = "manual", "Manual"

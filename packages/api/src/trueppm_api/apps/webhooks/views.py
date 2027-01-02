@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, cast
 
 import redis as redis_lib
 from django.db import transaction
@@ -47,6 +47,7 @@ from rest_framework.viewsets import GenericViewSet
 from trueppm_api.apps.access.models import ProjectMembership
 from trueppm_api.apps.access.permissions import (
     IsNotFullTokenAuthenticated,
+    IsNotTokenAuthenticated,
     IsProgramAdmin,
     IsProgramMember,
     IsProgramNotClosed,
@@ -66,6 +67,7 @@ from trueppm_api.apps.projects.models import (
 )
 from trueppm_api.apps.webhooks.dispatch import build_delivery_body
 from trueppm_api.apps.webhooks.models import (
+    MAX_PERSONAL_WEBHOOKS,
     PING_EVENT_TYPE,
     DeliveryStatus,
     Webhook,
@@ -147,6 +149,19 @@ class ReplayRefused(APIException):
     status_code = status.HTTP_409_CONFLICT
     default_code = "delivery_not_replayable"
     default_detail = _("Only a failed delivery on an active webhook can be replayed.")
+
+
+class WebhookLimitReached(APIException):
+    """400: the person already has as many personal webhooks as one person may have."""
+
+    status_code = status.HTTP_400_BAD_REQUEST
+    default_code = "webhook_limit_reached"
+
+    def __init__(self) -> None:
+        detail = _("You can have at most %(max)d personal webhooks. Delete one first.") % {
+            "max": MAX_PERSONAL_WEBHOOKS
+        }
+        super().__init__({"detail": detail, "code": self.default_code}, self.default_code)
 
 
 class WebhookDeliveryCursorPagination(CursorPagination):
@@ -427,8 +442,6 @@ class WebhookViewSet(
             _lock_credentials_for_webhook_grant(self.request)
         serializer.save()
         if changed_credential_fields or is_reenable:
-            from typing import cast
-
             from django.contrib.auth.models import User
 
             # IsAuthenticated (already enforced by get_permissions) guarantees a
@@ -470,8 +483,8 @@ class WebhookViewSet(
                 description=(
                     "Caller lacks Admin on the webhook's scope. The same status is also "
                     "how an archived project refuses (#3414), and a closed program "
-                    "refuses the same way. Declared once because this handler is shared "
-                    "by both viewsets."
+                    "refuses the same way. On a personal webhook it means only that an "
+                    "API token was used."
                 )
             ),
         },
@@ -573,7 +586,9 @@ class WebhookViewSet(
             qs = qs.filter(status=status_filter)
         paginator = WebhookDeliveryCursorPagination()
         page = paginator.paginate_queryset(qs, request, view=self)
-        serializer = WebhookDeliverySerializer(page, many=True)
+        serializer = WebhookDeliverySerializer(
+            page, many=True, context={"reader_id": request.user.pk}
+        )
         return paginator.get_paginated_response(serializer.data)
 
     @extend_schema(
@@ -591,7 +606,8 @@ class WebhookViewSet(
                 description=(
                     "Caller lacks Admin on the webhook's scope, or the token is a "
                     "full-access (`api:full`) token: replay is for a session or a "
-                    "`webhooks:manage` token."
+                    "`webhooks:manage` token. A personal webhook refuses every API token "
+                    "and has no role to lack."
                 )
             ),
             404: OpenApiResponse(description="No such delivery on this webhook."),
@@ -839,3 +855,75 @@ class ProgramWebhookViewSet(WebhookViewSet):
         _lock_credentials_for_webhook_grant(self.request)
         serializer.save(program=program, created_by=self.request.user)
         _record_token_editor(self.request, serializer.instance)
+
+
+@extend_schema_view(
+    create=extend_schema(
+        summary="Register a personal webhook",
+        responses={
+            201: WebhookCreateResponseSerializer,
+            400: OpenApiResponse(
+                description=(
+                    "Validation error, or you already have five personal webhooks "
+                    "(`code: webhook_limit_reached`)."
+                )
+            ),
+        },
+        operation_id="v1_me_webhooks_create",
+    ),
+    deliveries=extend_schema(
+        summary="List recent deliveries of a personal webhook",
+        description=(
+            "Newest first. `payload` is an empty object for a delivery about someone "
+            "else's time that was not sent, for example because you no longer review them."
+        ),
+        parameters=[*CURSOR_PAGINATION_PARAMETERS, DELIVERY_STATUS_PARAMETER],
+        responses={200: WEBHOOK_DELIVERY_PAGE},
+        operation_id="v1_me_webhooks_deliveries_list",
+    ),
+)
+class PersonalWebhookViewSet(WebhookViewSet):
+    """CRUD for the caller's own webhooks (ADR-1810 §7).
+
+    A personal webhook receives `time_entry.changed` and `timesheet.status_changed`, which
+    no project or program webhook can, for your own time and for the time of the people
+    you review. At most five per person. Requires a signed-in session: every API token
+    is refused, on reads too. Another person's webhook answers 404.
+    """
+
+    #: Read by the serializer: which events are allowed, and no allowed-host exemption.
+    personal_scope = True
+    url_reader_permission = IsAuthenticated
+
+    permission_classes = (IsAuthenticated, IsNotTokenAuthenticated)
+    # Every token is refused above, so the inherited per-scope sets do not apply.
+    full_token_refused_actions: frozenset[str] = frozenset()
+    narrow_token_refused_actions: frozenset[str] = frozenset()
+    archived_write_exempt: dict[str, str] = {}
+
+    def get_authenticators(self) -> list[BaseAuthentication]:
+        # Without the `webhooks:manage` scheme, so that token is not recognized here.
+        return super(WebhookViewSet, self).get_authenticators()
+
+    def get_permissions(self) -> list[BasePermission]:
+        return [permission() for permission in self.permission_classes]
+
+    def get_queryset(self) -> QuerySet[Webhook]:
+        return (
+            Webhook.objects.filter(user_id=cast(int, self.request.user.pk))
+            .select_related("user", "created_by")
+            .order_by("-created_at")
+        )
+
+    def get_object(self) -> Webhook:
+        # The queryset is the caller's own rows, so there is no scope object to check.
+        return super(WebhookViewSet, self).get_object()
+
+    def perform_create(self, serializer: BaseSerializer[Webhook]) -> None:
+        # Locks the caller's profile, which also makes the count below exact when two
+        # creates arrive together.
+        _lock_credentials_for_webhook_grant(self.request)
+        user = self.request.user
+        if Webhook.objects.filter(user_id=cast(int, user.pk)).count() >= MAX_PERSONAL_WEBHOOKS:
+            raise WebhookLimitReached()
+        serializer.save(user=user, created_by=user)

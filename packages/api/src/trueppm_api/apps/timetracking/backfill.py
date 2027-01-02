@@ -65,3 +65,24 @@ def frozen_backfill_sync_project(model: Any, task_model: Any, source: str) -> in
         sync_project_id=Subquery(owning_project)
     )
     return count
+
+
+def backfill_first_submitted_at(submission_model: Any, transition_model: Any) -> int:
+    """Fill ``first_submitted_at`` on weeks submitted before the column existed (ADR-1810).
+
+    The earliest recorded transition to ``submitted``, else ``submitted_at``: a week from
+    before transitions were recorded has only that one time. One ``UPDATE``. Returns the
+    number of rows stamped.
+    """
+    from django.db.models import F, OuterRef, Subquery
+    from django.db.models.functions import Coalesce
+
+    first = (
+        transition_model.objects.filter(submission_id=OuterRef("pk"), to_status="submitted")
+        .order_by("created_at")
+        .values("created_at")[:1]
+    )
+    count: int = submission_model.objects.filter(first_submitted_at__isnull=True).update(
+        first_submitted_at=Coalesce(Subquery(first), F("submitted_at"))
+    )
+    return count

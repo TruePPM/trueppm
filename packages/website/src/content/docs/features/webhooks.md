@@ -89,7 +89,7 @@ the program, for program-scoped webhooks).
 
 ### Project vs. program scope
 
-A webhook is scoped to exactly one project **or** one program:
+A webhook is scoped to exactly one project **or** one program ([personal webhooks](#personal-webhooks) ship in 0.5):
 
 - **Project** — `/api/v1/projects/{id}/webhooks/` — fires for events on that one project.
 - **Program** — `/api/v1/programs/{id}/webhooks/` — fires for events on **any** project in the program. Configure one endpoint once instead of copying it into every child project.
@@ -99,6 +99,60 @@ Program-scoped reads require program Viewer+; mutations require Program Manager 
 A program-scoped webhook delivers events from a member project only while the user who created it still holds **Project Manager or above** on the specific project the event fires from — a program grant has never been a project-read grant, so dispatch checks the registrant's role on that project directly — **and** still holds **Program Manager or above** on the program itself. The second check is what matches the delivery-log read gate exactly: both are Admin-only on the *program* axis, because the full event payload is disclosure beyond plain project membership (see [Permissions](#permissions)), so a creator demoted on the program cannot be left receiving via dispatch what they can no longer read back. The first check has no equivalent in the read gate — dispatch alone hands over a specific project's data, so it alone needs a role on that project. Demoting the creator below Project Manager on the firing project, or below Program Manager on the program, each independently stops new deliveries for that project, even though the creator is still a live member on both axes; removing either membership entirely has the same effect. Events already queued, or retrying after a failed attempt, are still delivered. A webhook whose creator was deleted delivers no member-project events. Editing (`PATCH`/`PUT`) requires the caller to currently hold Program Manager or above on the program **and** be the webhook's creator **and** still hold live membership (any role — this leg checks presence, not role) on every project the program covers; deleting requires only that the caller currently hold Program Manager or above, with no creator check and no project-membership check at all — any current Program Admin can delete it, not only its creator. So a demotion below Program Manager on the *program* removes the creator's own ability to edit **or** delete the webhook at the same time it stops dispatch on that axis — only restoring their program role, or a *different* Program Admin deleting the subscription, remedies it, since nobody else can ever satisfy editing's creator check. A demotion below Project Manager on the *firing project* alone, with Program Manager intact, does not block edit or delete — the project-membership leg only checks presence, and delete does not consult it at all — it only stops that project's deliveries. A **full removal** from a covered project blocks editing (the presence check fails) but not deleting. If the creator has been fully removed from any project in the program, including one added later, nobody can edit the webhook, but any Program Admin can still delete it and it can be re-created under a qualifying account. Only the creator can read its delivery log.
 
 A project-scoped webhook gets the identical dispatch-time check against its own project: it delivers only while its creator still holds **Project Manager or above** there, checked on each event. Removing that membership, demoting the creator below Project Manager, deleting the creator's account, or deactivating it all stop new deliveries; already-queued or retrying deliveries are unaffected. Editing a project webhook, deleting it, and reading its delivery log already require Project Manager or above on the project and re-check the *caller's* current membership and role on every request, so those abilities were never stale — only the asynchronous dispatch path needed this fix, first to react to membership removal and then, from the same release, to a demotion below Project Manager. See [Upgrading to 0.4](/getting-started/upgrade/#program-exports-and-program-and-project-webhooks-honor-project-membership) for what changed from earlier betas.
+
+### Personal webhooks
+
+:::note[Ships in 0.5]
+Personal webhooks and their two events ship in 0.5, through the API only. There will be no
+settings page for them.
+:::
+
+A third kind of webhook will belong to you and not to a project or a program:
+
+```http
+POST /api/v1/me/webhooks/
+Content-Type: application/json
+
+{
+  "url": "https://hooks.example.com/my-time",
+  "events": ["time_entry.changed", "timesheet.status_changed"]
+}
+```
+
+It will take these two events and no others, and a project or program webhook will refuse
+both with `400`. An admin can read a project webhook's delivery history, and nobody should
+learn that way that you corrected your own timesheet.
+
+**Who will receive an event:**
+
+- **You**, for your own time, whoever made the change.
+- **The manager who reviews you**, on their own personal webhook, for what they can read at
+  that moment: a week that is submitted, approved or returned, and a change made after that
+  week was first submitted. A draft week sends them nothing, and that includes the moment
+  you withdraw a week.
+
+This will be checked when the event happens and **again before every attempt to send it**. If
+your manager changes, or you withdraw the week, while a delivery is waiting or being
+retried, it will be dropped: it shows as `failed` in their delivery history, with an empty
+`payload`, and a replay is checked the same way. A dropped delivery leaves a gap in the
+[sequence numbers](#delivery-ordering-and-gap-detection) that reach the receiver, and does
+not count toward [automatic deactivation](#automatic-deactivation).
+
+What differs from a project webhook:
+
+- **Signed-in session only.** Every API token will be refused, on reads as well, including one
+  with the `webhooks:manage` scope.
+- **At most five per person.** A sixth is refused with `400` and the code
+  `webhook_limit_reached`.
+- **No allowed-host exemption.** `TRUEPPM_EGRESS_ALLOWLISTED_HOSTS_WEBHOOKS` will not apply,
+  because every member can create one. A URL that resolves to a private address is always
+  refused.
+- **Only you can see it.** Anyone else, a workspace admin included, gets `404`.
+
+Everything else works as for a project webhook, at the same paths under
+`/api/v1/me/webhooks/{id}/`: the signing secret, `test/`, `deliveries/` and
+`deliveries/{delivery_id}/replay/`. Resetting your password deactivates your personal
+webhooks too (see [Containment](#containment)).
 
 ## Payload format
 
@@ -113,7 +167,7 @@ Point a `slack`-format webhook at a Slack/Discord/Mattermost incoming-webhook UR
 
 ## Event types
 
-OSS fires **19 event types** (a deliberate hard cap), and 0.5 will add fifteen more: `task.restored`, `schedule.finish_changed`, `schedule.change_undone`, `sprint.scope_change_requested`, `sprint.commitment_at_risk`, `changeset.opened`, `changeset.entry_added`, `changeset.entry_reasoned`, `baseline.kept`, `time_entry.logged`, `resource.assigned`, `resource.unassigned`, `decision.recorded`, `backlog_item.status_changed` and `capabilities.changed`, for 34:
+OSS fires **19 event types** (a deliberate hard cap), and 0.5 will add seventeen more: `task.restored`, `schedule.finish_changed`, `schedule.change_undone`, `sprint.scope_change_requested`, `sprint.commitment_at_risk`, `changeset.opened`, `changeset.entry_added`, `changeset.entry_reasoned`, `baseline.kept`, `time_entry.logged`, `resource.assigned`, `resource.unassigned`, `decision.recorded`, `backlog_item.status_changed`, `capabilities.changed`, `time_entry.changed` and `timesheet.status_changed`, for 36:
 
 | Event | When fired |
 |-------|-----------|
@@ -151,6 +205,8 @@ OSS fires **19 event types** (a deliberate hard cap), and 0.5 will add fifteen m
 | `decision.recorded` | A task note enters the Decisions log (ships in 0.5) |
 | `backlog_item.status_changed` | A program backlog item changes status. **Program webhooks only** (ships in 0.5) |
 | `capabilities.changed` | A workspace admin turns a [workspace area](/administration/workspace-areas/) on or off. Every subscribed project and program webhook receives it, except on a trashed project or program (ships in 0.5, see note) |
+| `time_entry.changed` | A logged time entry is edited or deleted. **[Personal webhooks](#personal-webhooks) only** (ships in 0.5) |
+| `timesheet.status_changed` | A timesheet week is submitted, withdrawn, approved or returned. **[Personal webhooks](#personal-webhooks) only** (ships in 0.5) |
 
 `schedule.recalculated` carries `project`, `project_finish` (an ISO date, `null` for a project with no schedulable work), `critical_path` (the ids of every critical task in the project, in schedule order) and `status_date` (the data date the run was computed against, an ISO date; `null` for a project with no schedulable work). The full `critical_path` list is delivered here and not on the WebSocket channel, which carries only a count. In 0.4, a project whose program held an accepted cross-project link received only `project` and `project_finish`; from 0.5 every project will receive the same four fields, and in a program with such a link `critical_path` is the project's own part of the program-wide critical path.
 
@@ -182,17 +238,19 @@ These payloads carry ids, enums, counts and dates, with no names beyond the acto
 ::::note[Ships in 0.5: time, assignment, decision and backlog payloads]
 These payloads carry ids, plus the status values for the backlog event. Read the object through the REST API for anything else, subject to your own role.
 
-- `time_entry.logged` carries `id`, `project` and `task`. It does not say who logged the time or how long it was: the API serves a time entry only to the person who logged it, so a webhook does not widen that. Editing or deleting an entry sends nothing, and time logged outside a project (leave, admin) has no project to send it to.
+- `time_entry.logged` carries `id`, `project` and `task`. It does not say who logged the time or how long it was: the API serves a time entry only to the person who logged it, so a webhook does not widen that. Editing or deleting an entry sends nothing to a project or program webhook, and time logged outside a project (leave, admin) has no project to send it to.
 - `resource.assigned` and `resource.unassigned` carry `id` (the assignment), `project`, `task` and `resource`. Moving an assignment to a different resource sends both; changing only the allocation sends nothing. Assignments removed because their task, resource or project was deleted, and assignments created by an MS Project or sample-data import of a whole project, send nothing.
 - `decision.recorded` carries `id` (the note), `project` and `task`, never the note text. It fires when a note is flagged as a decision, or when a scope decision with a reason creates one. Unflagging sends nothing. The program decision log is not covered.
 - `backlog_item.status_changed` carries `id`, `program`, `status` and `previous_status` (`proposed`, `pulled` or `archived`). A backlog item belongs to a program and not to a project, so only a program webhook receives it, and the API refuses the event on a project webhook. Creating or deleting an item sends nothing.
+- `time_entry.changed` carries `id` (the entry) and `change` (the step in its edit history), and nothing about what changed. Read your own steps at `GET /api/v1/me/time-entry-changes/`; a reviewer finds the same step ids in the week's detail. Logging an entry sends nothing here. Saving one without changing it sends nothing either.
+- `timesheet.status_changed` carries `user` (whose week it is) and `week_start` (its Monday), and not the new status.
 ::::
 
 ::::note[Ships in 0.5: `capabilities.changed`]
 The payload is `name` (always `"Workspace areas"`), `summary` (each changed area and its new state, comma-separated, for example `agile off`) and `changes`, a list of `{"key": "agile", "enabled": false}`. It names no person and no project.
 ::::
 
-All of them are selectable from the **Integrations** settings page as well as the API. A single PATCH that both reassigns a task and moves its date fires `task.updated` **plus** the specific events — subscribe to whichever you want.
+All of them except the two personal events are selectable from the **Integrations** settings page as well as the API. A single PATCH that both reassigns a task and moves its date fires `task.updated` **plus** the specific events — subscribe to whichever you want.
 
 The last four task events were added in 0.2 (available since the `0.2.0-alpha.1` pre-release).
 
@@ -405,7 +463,7 @@ indefinitely.
 
 ### Alerting on deactivation (extension point)
 
-When the guard deactivates a webhook, TruePPM sends the `webhook_auto_deactivated` Django signal (`trueppm_api.apps.webhooks.signals`) after the transaction commits. It exists so an add-on, such as an alerting feature in the Enterprise edition, can tell an operator that an integration has gone quiet. Keyword arguments: `sender` (the `Webhook` class), `webhook_id`, `project_id` or `program_id` (exactly one is set), `reason` (the short failure reason also shown on the webhook), `failure_count`, and `deactivated_at` (ISO 8601). Receivers run synchronously and an exception in one cannot fail the delivery. The signal is not sent when an admin disables a webhook.
+When the guard deactivates a webhook, TruePPM sends the `webhook_auto_deactivated` Django signal (`trueppm_api.apps.webhooks.signals`) after the transaction commits. It exists so an add-on, such as an alerting feature in the Enterprise edition, can tell an operator that an integration has gone quiet. Keyword arguments: `sender` (the `Webhook` class), `webhook_id`, `project_id`, `program_id` or `user_id` (exactly one is set; `user_id` is the owner of a [personal webhook](#personal-webhooks)), `reason` (the short failure reason also shown on the webhook), `failure_count`, and `deactivated_at` (ISO 8601). Receivers run synchronously and an exception in one cannot fail the delivery. The signal is not sent when an admin disables a webhook.
 
 :::note[Ships in 0.5]
 The extension signal lands in 0.5. Earlier releases record the deactivation on the webhook row only.

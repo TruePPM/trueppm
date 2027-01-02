@@ -7,12 +7,16 @@ from django.urls import path, re_path
 from trueppm_api.apps.timetracking.review_views import (
     MeReportApproveView,
     MeReportReturnView,
+    MeReportsExportView,
     MeReportsView,
+    MeReportWeekExportView,
     MeReportWeekView,
     ReportingLineDetailView,
     ReportingLineListView,
 )
 from trueppm_api.apps.timetracking.views import (
+    MeRecentTasksView,
+    MeTimeEntryChangesView,
     MeTimeEntryDetailView,
     MeTimeEntryWeeklyView,
     MeTimerStartView,
@@ -35,6 +39,18 @@ urlpatterns = [
         "me/time-entries/",
         MeTimeEntryWeeklyView.as_view(),
         name="me-time-entries",
+    ),
+    # The tasks the caller logged to lately, for the log time form's picker (ADR-1810).
+    path(
+        "me/time-entries/recent-tasks/",
+        MeRecentTasksView.as_view(),
+        name="me-time-entry-recent-tasks",
+    ),
+    # The history of the caller's own entries (ADR-1810 §4).
+    path(
+        "me/time-entry-changes/",
+        MeTimeEntryChangesView.as_view(),
+        name="me-time-entry-changes",
     ),
     # Author-only edit/delete.
     path(
@@ -61,10 +77,16 @@ urlpatterns = [
         name="reporting-line-detail",
     ),
     path("me/reports/", MeReportsView.as_view(), name="me-reports"),
+    path("me/reports/export/", MeReportsExportView.as_view(), name="me-reports-export"),
     path(
         "me/reports/<int:user_id>/timesheets/<str:week_start>/",
         MeReportWeekView.as_view(),
         name="me-report-week",
+    ),
+    path(
+        "me/reports/<int:user_id>/timesheets/<str:week_start>/export/",
+        MeReportWeekExportView.as_view(),
+        name="me-report-week-export",
     ),
     path(
         "me/reports/<int:user_id>/timesheets/<str:week_start>/approve/",

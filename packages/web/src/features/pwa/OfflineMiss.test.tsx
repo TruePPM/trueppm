@@ -24,6 +24,7 @@ describe('isOfflineCapableRoute', () => {
   it('allows My Work and the board, nothing else', () => {
     expect(isOfflineCapableRoute('/me/work')).toBe(true);
     expect(isOfflineCapableRoute('/projects/abc/board')).toBe(true);
+    expect(isOfflineCapableRoute('/me/timesheet')).toBe(true);
     expect(isOfflineCapableRoute('/projects/abc/schedule')).toBe(false);
     expect(isOfflineCapableRoute('/me/settings')).toBe(false);
   });

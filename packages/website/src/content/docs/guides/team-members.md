@@ -126,6 +126,10 @@ The only question that matters: does this remove a click, or add one? Run these 
 
 5. **Notice what you don't have to do.** No status report and no project-management vocabulary to learn. Logging time is separate: if your team tracks hours, there is a [weekly timesheet](/features/timesheet/) with a **Submit week** button.
 
+:::note[Ships in 0.5]
+In 0.5, **Log time** will open the same short form wherever you press it. Pick the task if it is not already chosen, type the time (`2` means two hours, `90m` means ninety minutes), and press **Log**.
+:::
+
 :::note[If your card won't move]
 Cards with a red border have an unresolved dependency, and the **Member** role can move cards but not restructure the schedule. Both are deliberate — see [your role and what you can do](#your-role-and-what-you-can-do).
 :::

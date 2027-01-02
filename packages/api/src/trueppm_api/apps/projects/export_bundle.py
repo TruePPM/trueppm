@@ -231,16 +231,23 @@ def _add_table(
     return count
 
 
-def _withhold_non_project_note(row: dict[str, Any]) -> dict[str, Any]:
-    """Blank the note on a ``pto``/``admin``/``training`` time entry.
+def _time_entry_row(row: dict[str, Any]) -> dict[str, Any]:
+    """Drop who wrote and edited a time entry, and blank a non-project note.
+
+    Whether a person tidied an entry, and the name of the token they used, are for them
+    and their reviewer (ADR-1810 §4), not for the project Admin who reads the bundle.
 
     The bundle goes to a project Admin, who is not the logger's reporting-line
     manager. A non-project note ("dentist", "bereavement leave") is personal, and the
-    review routes already withhold it by category (ADR-1495 §4 amendment, #5243); the
-    export must not hand the same text to a wider audience. The row itself, with its
-    hours, still ships: only the free text is withheld.
+    review routes already withhold it (ADR-1495 §4 amendment, #5243); the export must
+    not hand the same text to a wider audience. Like them, it judges by what the entry
+    ever was: ``was_personal`` is the queryset's ``had_personal_step`` annotation, and a
+    queryset without it fails here. The row itself, with its hours, still ships: only the
+    free text is withheld.
     """
-    if row.get("category") != "task":
+    for name in ("edited_at", "written_by", "written_by_token_name"):
+        row.pop(name, None)
+    if row.pop("was_personal") or row.get("category") != "task":
         row["note"] = ""
     return row
 
@@ -408,6 +415,7 @@ def build_and_store_project_archive(job_id: str) -> tuple[str, int, str]:
     from trueppm_api.apps.msproject.exporter import export_project_xml
     from trueppm_api.apps.projects.models import ProjectExportJob, Task
     from trueppm_api.apps.projects.seed.exporter import dump_seed, export_project
+    from trueppm_api.apps.timetracking.changes import had_personal_step
     from trueppm_api.apps.timetracking.models import TimeEntry
 
     job = ProjectExportJob.objects.select_related("project").get(pk=job_id)
@@ -459,8 +467,10 @@ def build_and_store_project_archive(job_id: str) -> tuple[str, int, str]:
             counts["time_entries"] = _add_table(
                 tar,
                 "time_entries.json",
-                TimeEntry.objects.filter(task__project_id=project_id, is_deleted=False),
-                row_transform=_withhold_non_project_note,
+                TimeEntry.objects.filter(task__project_id=project_id, is_deleted=False).annotate(
+                    was_personal=had_personal_step()
+                ),
+                row_transform=_time_entry_row,
             )
             _add_history(tar, project_id, task_ids, counts, requester=job.requested_by)
             _add_attachments(tar, project_id, counts)
@@ -490,6 +500,7 @@ def build_and_store_program_archive(job_id: str) -> tuple[str, int, str]:
     from trueppm_api.apps.msproject.exporter import export_project_xml
     from trueppm_api.apps.projects.models import ProgramExportJob, Project, Task
     from trueppm_api.apps.projects.seed.exporter import dump_seed, export_program
+    from trueppm_api.apps.timetracking.changes import had_personal_step
     from trueppm_api.apps.timetracking.models import TimeEntry
 
     job = ProgramExportJob.objects.select_related("program").get(pk=job_id)
@@ -564,8 +575,10 @@ def build_and_store_program_archive(job_id: str) -> tuple[str, int, str]:
                 counts[f"{cpfx}time_entries"] = _add_table(
                     tar,
                     f"{pfx}time_entries.json",
-                    TimeEntry.objects.filter(task__project_id=project_id, is_deleted=False),
-                    row_transform=_withhold_non_project_note,
+                    TimeEntry.objects.filter(
+                        task__project_id=project_id, is_deleted=False
+                    ).annotate(was_personal=had_personal_step()),
+                    row_transform=_time_entry_row,
                 )
                 _add_history(
                     tar,

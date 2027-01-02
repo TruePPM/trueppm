@@ -1,5 +1,5 @@
 import { renderHook, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AxiosError, type AxiosResponse } from 'axios';
 import { act } from 'react';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -18,6 +18,14 @@ import {
   type WeeklyEntry,
   type WeeklyResponse,
 } from '@/features/timesheet/weekModel';
+
+import { applyQueuedTime } from '@/features/timesheet/queuedTime';
+import {
+  memoryOutboxStorage,
+  setOutboxOwner,
+  setOutboxStorage,
+  useOutboxStore,
+} from '@/lib/pwa/outbox';
 
 const getMock = vi.hoisted(() => vi.fn());
 const postMock = vi.hoisted(() => vi.fn());
@@ -73,7 +81,13 @@ function response(results: WeeklyEntry[]): WeeklyResponse {
 describe('applyCellEdit (pure optimistic transform)', () => {
   it('patches an existing entry and recomputes totals', () => {
     const prev = response([entry({ id: 'e1', minutes: 60 })]);
-    const vars: CellEditVars = { meta: META, date: '2026-06-15', minutes: 120, entryId: 'e1' };
+    const vars: CellEditVars = {
+      meta: META,
+      date: '2026-06-15',
+      minutes: 120,
+      entryId: 'e1',
+      previousMinutes: 60,
+    };
     const next = applyCellEdit(prev, vars);
     expect(next.results[0].minutes).toBe(120);
     expect(next.totals.week_minutes).toBe(120);
@@ -81,7 +95,13 @@ describe('applyCellEdit (pure optimistic transform)', () => {
 
   it('removes an entry when cleared to 0', () => {
     const prev = response([entry({ id: 'e1', minutes: 60 })]);
-    const next = applyCellEdit(prev, { meta: META, date: '2026-06-15', minutes: 0, entryId: 'e1' });
+    const next = applyCellEdit(prev, {
+      meta: META,
+      date: '2026-06-15',
+      minutes: 0,
+      entryId: 'e1',
+      previousMinutes: 60,
+    });
     expect(next.results).toHaveLength(0);
     expect(next.totals.week_minutes).toBe(0);
   });
@@ -93,6 +113,7 @@ describe('applyCellEdit (pure optimistic transform)', () => {
       date: '2026-06-16',
       minutes: 90,
       entryId: null,
+      previousMinutes: 0,
     });
     expect(next.results).toHaveLength(1);
     expect(next.results[0].minutes).toBe(90);
@@ -103,14 +124,26 @@ describe('applyCellEdit (pure optimistic transform)', () => {
   it('appends a task-less optimistic entry for a non-project row (#5243)', () => {
     const prev = response([]);
     const meta = nonProjectRowMeta('admin');
-    const next = applyCellEdit(prev, { meta, date: '2026-06-16', minutes: 60, entryId: null });
+    const next = applyCellEdit(prev, {
+      meta,
+      date: '2026-06-16',
+      minutes: 60,
+      entryId: null,
+      previousMinutes: 0,
+    });
     expect(next.results[0]).toMatchObject({ task: null, project: null, category: 'admin' });
     expect(next.totals.by_cell['|2026-06-16']).toBe(60);
   });
 
   it('is a no-op creating an empty cell', () => {
     const prev = response([entry({ id: 'e1', minutes: 60 })]);
-    const next = applyCellEdit(prev, { meta: META, date: '2026-06-16', minutes: 0, entryId: null });
+    const next = applyCellEdit(prev, {
+      meta: META,
+      date: '2026-06-16',
+      minutes: 0,
+      entryId: null,
+      previousMinutes: 0,
+    });
     expect(next.results).toHaveLength(1);
   });
 });
@@ -136,9 +169,15 @@ describe('useTimesheetCell endpoint mapping', () => {
   it('PATCHes when an entry exists and minutes > 0', async () => {
     const { Wrapper } = wrapper();
     const { result } = renderHook(() => useTimesheetCell('2026-06-15'), { wrapper: Wrapper });
-    result.current.mutate({ meta: META, date: '2026-06-15', minutes: 120, entryId: 'e1' });
+    result.current.mutate({
+      meta: META,
+      date: '2026-06-15',
+      minutes: 120,
+      entryId: 'e1',
+      previousMinutes: 60,
+    });
     await waitFor(() =>
-      expect(patchMock).toHaveBeenCalledWith('/me/time-entries/e1/', { minutes: 120 }),
+      expect(patchMock).toHaveBeenCalledWith('/me/time-entries/e1/', { minutes: 120 }, {}),
     );
     expect(postMock).not.toHaveBeenCalled();
     expect(deleteMock).not.toHaveBeenCalled();
@@ -147,19 +186,32 @@ describe('useTimesheetCell endpoint mapping', () => {
   it('DELETEs when an entry is cleared to 0', async () => {
     const { Wrapper } = wrapper();
     const { result } = renderHook(() => useTimesheetCell('2026-06-15'), { wrapper: Wrapper });
-    result.current.mutate({ meta: META, date: '2026-06-15', minutes: 0, entryId: 'e1' });
-    await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('/me/time-entries/e1/'));
+    result.current.mutate({
+      meta: META,
+      date: '2026-06-15',
+      minutes: 0,
+      entryId: 'e1',
+      previousMinutes: 60,
+    });
+    await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('/me/time-entries/e1/', {}));
   });
 
   it('POSTs a new entry when the cell is empty', async () => {
     const { Wrapper } = wrapper();
     const { result } = renderHook(() => useTimesheetCell('2026-06-15'), { wrapper: Wrapper });
-    result.current.mutate({ meta: META, date: '2026-06-16', minutes: 90, entryId: null });
+    result.current.mutate({
+      meta: META,
+      date: '2026-06-16',
+      minutes: 90,
+      entryId: null,
+      previousMinutes: 0,
+    });
     await waitFor(() =>
-      expect(postMock).toHaveBeenCalledWith('/tasks/task-a/time-entries/', {
-        minutes: 90,
-        entry_date: '2026-06-16',
-      }),
+      expect(postMock).toHaveBeenCalledWith(
+        '/tasks/task-a/time-entries/',
+        { id: expect.any(String) as unknown, minutes: 90, entry_date: '2026-06-16', note: '' },
+        expect.anything(),
+      ),
     );
   });
 
@@ -171,13 +223,14 @@ describe('useTimesheetCell endpoint mapping', () => {
       date: '2026-06-16',
       minutes: 480,
       entryId: null,
+      previousMinutes: 0,
     });
     await waitFor(() =>
-      expect(postMock).toHaveBeenCalledWith('/me/time-entries/', {
-        minutes: 480,
-        entry_date: '2026-06-16',
-        category: 'pto',
-      }),
+      expect(postMock).toHaveBeenCalledWith(
+        '/me/time-entries/',
+        expect.objectContaining({ minutes: 480, entry_date: '2026-06-16', category: 'pto' }),
+        expect.anything(),
+      ),
     );
     expect(postMock.mock.calls.some(([url]) => String(url).startsWith('/tasks/'))).toBe(false);
   });
@@ -186,132 +239,166 @@ describe('useTimesheetCell endpoint mapping', () => {
     const { qc, Wrapper } = wrapper();
     patchMock.mockRejectedValueOnce(new Error('boom'));
     const { result } = renderHook(() => useTimesheetCell('2026-06-15'), { wrapper: Wrapper });
-    result.current.mutate({ meta: META, date: '2026-06-15', minutes: 999, entryId: 'e1' });
+    result.current.mutate({
+      meta: META,
+      date: '2026-06-15',
+      minutes: 999,
+      entryId: 'e1',
+      previousMinutes: 60,
+    });
     await waitFor(() => expect(toastError).toHaveBeenCalled());
     const cached = qc.getQueryData<WeeklyResponse>(weekTimesheetKey('2026-06-15'));
     expect(cached?.results[0].minutes).toBe(60); // restored
   });
 });
 
-describe('offline cell writes (#1949)', () => {
+describe('offline cell writes (#1949, AC4.15)', () => {
+  let store: ReturnType<typeof memoryOutboxStorage>;
   beforeEach(() => {
     getMock.mockReset().mockResolvedValue({ data: response([]) });
-    postMock.mockReset().mockResolvedValue({ data: { id: 'real-1' } });
+    postMock.mockReset().mockResolvedValue({ data: {} });
     patchMock.mockReset().mockResolvedValue({ data: {} });
     deleteMock.mockReset().mockResolvedValue({ data: {} });
+    store = memoryOutboxStorage();
+    setOutboxStorage(store);
+    setOutboxOwner(undefined);
+    useOutboxStore.setState({ entries: [] });
   });
-  afterEach(() => onlineManager.setOnline(true));
+  afterEach(() => {
+    setOutboxStorage(null);
+    useOutboxStore.setState({ entries: [] });
+    vi.restoreAllMocks();
+  });
 
-  /** What the page does: read the cell's entry id from the (optimistic) cache. */
-  function cellEntryId(qc: QueryClient): string | null {
-    const cur = qc.getQueryData<WeeklyResponse>(weekTimesheetKey('2026-06-15'));
-    return (
-      cur?.results.find((e) => e.task === META.taskId && e.entry_date === '2026-06-16')?.id ?? null
-    );
+  const WED = '2026-06-16';
+  const offline = () => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+
+  /** What the page does: read the cell's entry from the week as it is shown. */
+  function shownCell(qc: QueryClient) {
+    const week = qc.getQueryData<WeeklyResponse>(weekTimesheetKey('2026-06-15'))!;
+    const shown = applyQueuedTime(week, useOutboxStore.getState().entries, '2026-06-15');
+    return shown.results.filter((e) => e.task === META.taskId && e.entry_date === WED);
   }
 
-  it('sends the write exactly once on reconnect', async () => {
-    const { qc, Wrapper } = wrapper();
-    onlineManager.setOnline(false);
-    const { result } = renderHook(() => useTimesheetCell('2026-06-15'), { wrapper: Wrapper });
-    act(() => {
-      result.current.mutate({ meta: META, date: '2026-06-16', minutes: 90, entryId: null });
-    });
-    await waitFor(() => expect(cellEntryId(qc)).not.toBeNull());
+  function setup() {
+    const made = wrapper();
+    made.qc.setQueryData(['current-user'], { id: 7 });
+    const { result } = renderHook(() => useTimesheetCell('2026-06-15'), { wrapper: made.Wrapper });
+    const save = (minutes: number, entryId: string | null) =>
+      act(async () => {
+        await result.current.mutateAsync({
+          meta: META,
+          date: WED,
+          minutes,
+          entryId,
+          previousMinutes: 60,
+        });
+      });
+    return { qc: made.qc, result, save };
+  }
+
+  it('keeps a typed cell on the device and draws it once', async () => {
+    offline();
+    const { qc, save } = setup();
+    await save(90, null);
     expect(postMock).not.toHaveBeenCalled();
-    act(() => onlineManager.setOnline(true));
-    await waitFor(() => expect(postMock).toHaveBeenCalledTimes(1));
-    expect(postMock).toHaveBeenCalledWith('/tasks/task-a/time-entries/', {
-      minutes: 90,
-      entry_date: '2026-06-16',
-    });
+    expect([...store.rows.values()]).toMatchObject([
+      { kind: 'log_time', attempts: 0, payload: { minutes: 90, entryDate: WED, taskId: 'task-a' } },
+    ]);
+    expect(shownCell(qc).map((e) => e.minutes)).toEqual([90]);
   });
 
-  it('a second offline edit of a new cell does not PATCH a placeholder id or double-create', async () => {
-    const { qc, Wrapper } = wrapper();
-    onlineManager.setOnline(false);
-    const { result } = renderHook(() => useTimesheetCell('2026-06-15'), { wrapper: Wrapper });
-    act(() => {
-      result.current.mutate({ meta: META, date: '2026-06-16', minutes: 90, entryId: null });
-    });
-    await waitFor(() => expect(cellEntryId(qc)).not.toBeNull());
-    act(() => {
+  it('typing again before anything was sent changes that one row; clearing removes it', async () => {
+    offline();
+    const { qc, save } = setup();
+    await save(90, null);
+    await save(120, shownCell(qc)[0].id);
+    expect([...store.rows.values()]).toMatchObject([
+      { kind: 'log_time', payload: { minutes: 120 } },
+    ]);
+    expect(shownCell(qc).map((e) => e.minutes)).toEqual([120]);
+    await save(0, shownCell(qc)[0].id);
+    expect(store.rows.size).toBe(0);
+    expect(shownCell(qc)).toHaveLength(0);
+  });
+
+  it('a change typed while the create has no answer waits behind it, never overtakes it', async () => {
+    postMock.mockRejectedValue(new AxiosError('Network Error'));
+    const { qc, save } = setup();
+    await save(90, null);
+    await save(120, shownCell(qc)[0].id);
+    expect(patchMock).not.toHaveBeenCalled();
+    const rows = [...store.rows.values()].sort((a, b) => a.createdAt - b.createdAt);
+    expect(rows).toMatchObject([
+      { kind: 'log_time', attempts: 1, payload: { minutes: 90 } },
+      { kind: 'edit_time', attempts: 0, payload: { minutes: 120 } },
+    ]);
+    expect(shownCell(qc).map((e) => e.minutes)).toEqual([120]);
+  });
+
+  it('a second edit waits for the create in flight, then changes that entry', async () => {
+    const { qc, result } = setup();
+    let answer: (v: unknown) => void = () => {};
+    postMock.mockReset().mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    act(() =>
       result.current.mutate({
         meta: META,
-        date: '2026-06-16',
-        minutes: 120,
-        entryId: cellEntryId(qc),
-      });
-    });
-    act(() => onlineManager.setOnline(true));
-    await waitFor(() => expect(postMock).toHaveBeenCalled());
-    await new Promise((r) => setTimeout(r, 50));
-    // No request may target the client-side placeholder id, and the cell is created once.
-    expect(
-      patchMock.mock.calls.filter(([url]) => String(url).includes('optimistic-')),
-    ).toHaveLength(0);
-    expect(postMock).toHaveBeenCalledTimes(1);
-    expect(postMock).toHaveBeenCalledWith('/tasks/task-a/time-entries/', {
-      minutes: 90,
-      entry_date: '2026-06-16',
-    });
-    await waitFor(() =>
-      expect(patchMock).toHaveBeenCalledWith('/me/time-entries/real-1/', { minutes: 120 }),
+        date: WED,
+        minutes: 90,
+        entryId: null,
+        previousMinutes: 0,
+      }),
     );
+    await waitFor(() => expect(postMock).toHaveBeenCalledTimes(1));
+    const { id } = postMock.mock.calls[0][1] as { id: string };
+    expect(shownCell(qc)[0].id).toBe(id);
+    act(() =>
+      result.current.mutate({
+        meta: META,
+        date: WED,
+        minutes: 120,
+        entryId: id,
+        previousMinutes: 90,
+      }),
+    );
+    await waitFor(() => expect(shownCell(qc)[0].minutes).toBe(120));
+    expect(patchMock).not.toHaveBeenCalled();
+    act(() => answer({ data: {} }));
+    await waitFor(() =>
+      expect(patchMock).toHaveBeenCalledWith(`/me/time-entries/${id}/`, { minutes: 120 }, {}),
+    );
+    expect(postMock).toHaveBeenCalledTimes(1);
   });
 
-  it('a queued second edit creates instead of throwing when the first create is rejected', async () => {
-    const { qc, Wrapper } = wrapper();
-    // The first create stays in flight while the second edit starts, so the second edit awaits
-    // the same promise and sees it reject (paused mutations resume one at a time and never would).
-    let rejectFirst: (err: Error) => void = () => {};
-    postMock
-      .mockReset()
-      .mockReturnValueOnce(
-        new Promise((_, reject) => {
-          rejectFirst = reject;
-        }),
-      )
-      .mockResolvedValueOnce({ data: { id: 'real-2' } });
-    const { result } = renderHook(() => useTimesheetCell('2026-06-15'), { wrapper: Wrapper });
-    act(() => {
-      result.current.mutate({ meta: META, date: '2026-06-16', minutes: 90, entryId: null });
-    });
-    await waitFor(() => expect(cellEntryId(qc)).not.toBeNull());
+  it('a second edit creates the entry when the server refused the first', async () => {
+    const { result } = setup();
+    let refuse: (e: unknown) => void = () => {};
+    postMock.mockReset().mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+    postMock.mockResolvedValue({ data: {} });
+    act(() =>
+      result.current.mutate({
+        meta: META,
+        date: WED,
+        minutes: 90,
+        entryId: null,
+        previousMinutes: 0,
+      }),
+    );
     await waitFor(() => expect(postMock).toHaveBeenCalledTimes(1));
-    const placeholder = cellEntryId(qc);
-    const second = renderHook(() => useTimesheetCell('2026-06-15'), { wrapper: Wrapper });
-    let secondOutcome: 'ok' | 'threw' | null = null;
-    act(() => {
-      second.result.current
-        .mutateAsync({ meta: META, date: '2026-06-16', minutes: 120, entryId: placeholder })
-        .then(
-          () => {
-            secondOutcome = 'ok';
-          },
-          () => {
-            secondOutcome = 'threw';
-          },
-        );
-    });
-    // The second edit's onMutate has run (cache shows 120), so its mutationFn is awaiting the create.
-    await waitFor(() => {
-      const cur = qc.getQueryData<WeeklyResponse>(weekTimesheetKey('2026-06-15'));
-      expect(cur?.results.find((e) => e.id === placeholder)?.minutes).toBe(120);
-    });
-    act(() => {
-      rejectFirst(new Error('network down'));
-    });
-    await waitFor(() => expect(secondOutcome).not.toBeNull());
-    expect(secondOutcome).toBe('ok');
-    expect(postMock).toHaveBeenCalledTimes(2);
-    expect(postMock).toHaveBeenLastCalledWith('/tasks/task-a/time-entries/', {
-      minutes: 120,
-      entry_date: '2026-06-16',
-    });
-    expect(
-      patchMock.mock.calls.filter(([url]) => String(url).includes('optimistic-')),
-    ).toHaveLength(0);
+    const { id } = postMock.mock.calls[0][1] as { id: string };
+    act(() =>
+      result.current.mutate({
+        meta: META,
+        date: WED,
+        minutes: 120,
+        entryId: id,
+        previousMinutes: 90,
+      }),
+    );
+    act(() => refuse(new Error('refused')));
+    await waitFor(() => expect(postMock).toHaveBeenCalledTimes(2));
+    expect(postMock.mock.calls[1][1]).toMatchObject({ id, minutes: 120 });
+    expect(patchMock).not.toHaveBeenCalled();
   });
 });
 
@@ -337,7 +424,13 @@ describe('sequential fill-across writes through the real hook (#1950)', () => {
     for (const date of ['2026-06-16', '2026-06-17', '2026-06-18']) {
       await act(async () => {
         try {
-          await result.current.mutateAsync({ meta: META, date, minutes: 120, entryId: null });
+          await result.current.mutateAsync({
+            meta: META,
+            date,
+            minutes: 120,
+            entryId: null,
+            previousMinutes: 0,
+          });
           outcomes.push(true);
         } catch {
           outcomes.push(false);
@@ -369,7 +462,7 @@ describe('useSubmitWeek', () => {
 
   it.each([
     ['timesheet_state_conflict', false, REOPEN],
-    ['timesheet_week_approved', false, REOPEN],
+    ['time_week_locked', false, REOPEN],
     ['timesheet_state_conflict', true, RESUBMIT],
     ['something_else', false, GENERIC],
   ])('reports a %s refusal honestly (submit=%s)', async (code, submit, message) => {

@@ -10,10 +10,12 @@
  * banner in the toolbar row carries the manager's words on a returned week.
  *
  * The read reuses `GET /me/time-entries/?start=&end=`; per-cell writes reuse the entry
- * endpoints (create / PATCH / DELETE); the multi-entry cell is read-only (ADR-0224). No
+ * endpoints (create / PATCH / DELETE). A cell with two or more entries opens them as a list
+ * (`EntryList`), and Log time in the header adds one by hand (ADR-1810). No
  * portfolio/governance surface — a contributor reviews and submits *their own* time (OSS).
  */
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLocation, useSearchParams } from 'react-router';
 import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
 import { Banner } from '@/components/page2/Banner';
@@ -21,6 +23,10 @@ import { PageFrame } from '@/components/page2/PageFrame';
 import { PageTitle } from '@/components/page2/PageTitle';
 import { FOCUS_RING, PAGE_BUTTON } from '@/components/page2/classes';
 import { TimesheetStateTrack } from './TimesheetStateTrack';
+import { EntryList } from '@/features/timeentry/EntryList';
+import { ExternalTimeNotice } from '@/features/timeentry/ExternalTimeRow';
+import { jiraMinutes, jiraShare, useExternalTimeRefresh } from '@/features/timeentry/externalTime';
+import { LogTimeButton } from '@/features/timeentry/LogTimeButton';
 import { useTimesheetAssignments } from '@/hooks/useTimesheetAssignments';
 import {
   useFetchWeek,
@@ -56,6 +62,36 @@ import {
   type TimesheetRow,
 } from './weekModel';
 import { fmtUtcParts } from '@/lib/formatUtcDate';
+import { useUserDateFormat } from '@/hooks/useUserDateFormat';
+import { useOutboxStore } from '@/lib/pwa/outbox';
+import { useSavedMyWork } from '@/features/pwa/useMyWorkWithOfflineSnapshot';
+import {
+  queuedInWeek,
+  SUBMIT_NEEDS_CONNECTION,
+  unsentCellNotes,
+  unsentSubmitHold,
+} from './queuedTime';
+
+const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+// A held button stays pressable, to say why and to go to the cell, so it takes
+// `aria-disabled` and wears what `disabled` would (rule 486).
+const HELD_BUTTON =
+  'aria-disabled:cursor-default aria-disabled:border-neutral-border/55 aria-disabled:bg-neutral-surface-sunken aria-disabled:text-neutral-text-secondary aria-disabled:hover:bg-neutral-surface-sunken dark:aria-disabled:border-neutral-border/55 dark:aria-disabled:bg-neutral-surface-sunken dark:aria-disabled:text-neutral-text-secondary dark:aria-disabled:hover:bg-neutral-surface-sunken';
+
+/** A typed value still waiting for hours or minutes, and the row that must stay to hold it. */
+interface Unanswered {
+  text: string;
+  date: string;
+  meta: CellTaskMeta;
+}
+
+/** The grid's or the day list's element for a cell, by `cellKeyOf`. */
+function cellElement(cellKey: string | undefined): HTMLElement | undefined {
+  return Array.from(document.querySelectorAll<HTMLElement>('[data-cell]')).find(
+    (element) => element.dataset.cell === cellKey,
+  );
+}
 
 /** "Today · Fri, Nov 27" / "Thu, Nov 26" — the phone day stepper's label. */
 function formatDayLabel(iso: string, isToday: boolean): string {
@@ -83,15 +119,60 @@ function emptyRow(meta: CellTaskMeta): TimesheetRow {
   return { ...meta, cells: {} };
 }
 
+/** What the grid is showing while the server is out of reach. */
+function OfflineCopyNote({ savedAt }: { savedAt: number | null }) {
+  const { formatInstantTime } = useUserDateFormat();
+  return (
+    <p
+      data-testid="timesheet-offline-copy"
+      className="mb-3 rounded-card border border-semantic-at-risk/40 bg-semantic-at-risk-bg px-3 py-2 text-sm text-semantic-at-risk"
+    >
+      {savedAt !== null
+        ? `Showing this week as saved on this device at ${formatInstantTime(new Date(savedAt).toISOString())}. It updates when you reconnect.`
+        : 'This week isn’t saved on this device, so time you already logged isn’t shown. Hours you add are saved here and sent when you reconnect.'}
+    </p>
+  );
+}
+
+/** The Monday of `?week=YYYY-MM-DD` (an Inbox row names one), unless it is not a past date. */
+function requestedMonday(raw: string | null, today: string): string | null {
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(Date.parse(raw))) return null;
+  return raw <= today ? mondayOf(raw) : null;
+}
+
 export function TimesheetPage() {
   const today = localTodayIso();
-  const [monday, setMonday] = useState(() => mondayOf(today));
+  const [params] = useSearchParams();
+  const { key: visit } = useLocation();
+  const requested = requestedMonday(params.get('week'), today);
+  const [monday, setMonday] = useState(() => requested ?? mondayOf(today));
   // Tasks the user added via the add-row that have no entries yet this week.
   const [extraTasks, setExtraTasks] = useState<CellTaskMeta[]>([]);
   // Server validation reasons for cells whose last save was rejected with a 4xx,
   // keyed by `cellKeyOf(row, date)`. Shown inline on the cell — never routed through
   // the global sync badge (#1945).
   const [cellErrors, setCellErrors] = useState<Record<string, string>>({});
+  // The cell whose entries are listed.
+  const [openCell, setOpenCell] = useState<{ rowKey: string; date: string } | null>(null);
+  // Typed values that still wait for hours or minutes, by cell. Held here, not in the cell,
+  // so that stepping the day or the week and coming back finds them where they were typed.
+  const [unanswered, setUnanswered] = useState<Record<string, Unanswered>>({});
+  // Submit was pressed while one of them was open, so the reason is on show.
+  const [hinted, setHinted] = useState(false);
+  // A cell to focus once its day is on screen.
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+  const holdId = useId();
+  const openCellKey = openCell ? `${openCell.rowKey}|${openCell.date}` : undefined;
+  // Looked up on every read: the cell is a new element once it changes from a list to a field.
+  const openCellRef = useMemo(
+    () => ({
+      get current() {
+        const cell = cellElement(openCellKey);
+        return cell?.querySelector<HTMLElement>('button, input') ?? cell ?? null;
+      },
+    }),
+    [openCellKey],
+  );
 
   // Phone: collapse the seven-column grid to one day at a time (#1949). `dayIdx` is the
   // Monday-based index of the day shown; it defaults to today in the current week.
@@ -103,7 +184,9 @@ export function TimesheetPage() {
     );
     return Math.min(6, Math.max(0, i));
   });
-  const { data, isLoading, isError, refetch } = useWeekTimesheet(monday);
+  const { data, isLoading, isError, refetch, savedAt, offlineWithoutCopy } =
+    useWeekTimesheet(monday);
+  useExternalTimeRefresh(data?.external);
   const cellMutation = useTimesheetCell(monday);
   const submitMutation = useSubmitWeek(monday);
   const fetchWeek = useFetchWeek();
@@ -122,18 +205,48 @@ export function TimesheetPage() {
   // of zeros to log into, not an empty grid (#4766, #4783). The read is bounded and stops
   // at a failed page (`useTimesheetAssignments`); a partial read is flagged below.
   const assignments = useTimesheetAssignments();
+  // Out of reach after an offline start: the rows come from the copy My Work saved.
+  const savedWork = useSavedMyWork(!online && !assignments.data).snapshot;
+  const openTasks = useMemo(
+    () => assignments.data?.tasks ?? savedWork?.data.pages.flatMap((p) => p?.results ?? []),
+    [assignments.data, savedWork],
+  );
+
+  // Offline the read keeps retrying, so "still loading" would hide the saved week for good.
+  const assignmentsIncomplete =
+    assignments.isError ||
+    assignments.data?.partial === true ||
+    (!online && assignments.data === undefined);
+
+  // What is still on this device for the week: waiting to send, or stopped with a reason
+  // that the cell shows until the person settles it on My Work.
+  const outbox = useOutboxStore((s) => s.entries);
+  const waiting = useMemo(() => queuedInWeek(outbox, monday), [outbox, monday]);
+  const shownErrors = useMemo(
+    () => ({ ...unsentCellNotes(outbox, monday), ...cellErrors }),
+    [outbox, monday, cellErrors],
+  );
 
   const days = useMemo(() => weekDays(monday, today), [monday, today]);
 
   const rows = useMemo(() => {
-    const open = zeroRowCandidates(assignedTasks(assignments.data?.tasks), monday, today).map(
-      myWorkTaskMeta,
-    );
+    const open = zeroRowCandidates(assignedTasks(openTasks), monday, today).map(myWorkTaskMeta);
     const base = buildWeekRows(data?.results ?? [], open);
     const present = new Set(base.map(rowKeyOf));
-    const extras = extraTasks.filter((t) => !present.has(rowKeyOf(t))).map(emptyRow);
+    // A row with an unanswered value stays in its week, an added row included.
+    const kept = Object.values(unanswered)
+      .filter((u) => mondayOf(u.date) === monday)
+      .map((u) => u.meta);
+    const extras = [...extraTasks, ...kept]
+      .filter((t) => {
+        const key = rowKeyOf(t);
+        if (present.has(key)) return false;
+        present.add(key);
+        return true;
+      })
+      .map(emptyRow);
     return [...base, ...extras];
-  }, [data, assignments.data, extraTasks, monday, today]);
+  }, [data, openTasks, extraTasks, unanswered, monday, today]);
 
   const isCurrentWeek = monday === mondayOf(today);
   const emptyTitle = isCurrentWeek
@@ -147,6 +260,7 @@ export function TimesheetPage() {
   );
   const dayTotals = useMemo(() => dailyTotals(rows, days), [rows, days]);
   const weekTotal = useMemo(() => weekTotalMinutes(rows), [rows]);
+  const weekJira = jiraMinutes(data?.results ?? []);
 
   const submitted = data?.submission.submitted ?? false;
   const status = submissionStatus(data?.submission);
@@ -157,19 +271,103 @@ export function TimesheetPage() {
   // toolbar row, where the banner stands, rather than only in a toast that fades.
   const submitFailed = submitMutation.isError && submitMutation.variables === true;
 
-  function stepWeek(deltaWeeks: number) {
-    const next = addDaysIso(mondayRef.current, deltaWeeks * 7);
+  // The first cell of this week that waits for hours or minutes and can still be answered.
+  const question = useMemo(() => {
+    if (submitted) return null;
+    for (const row of rows) {
+      if (row.external) continue;
+      for (const [index, d] of days.entries()) {
+        const key = cellKeyOf(row, d.date);
+        if (!(key in unanswered) || d.isFuture || !cellAt(row, d.date).editable) continue;
+        const day = `${WEEKDAY_LABELS[index]} ${Number(d.date.slice(8, 10))}`;
+        return { key, dayIdx: index, label: `${row.taskName}, ${day}` };
+      }
+    }
+    return null;
+  }, [rows, days, unanswered, submitted]);
+  // Submitting now would leave out what is typed and unanswered, or not yet sent.
+  const questionHold = question ? `Choose hours or minutes for ${question.label} first.` : null;
+  const syncHold = !online ? SUBMIT_NEEDS_CONNECTION : unsentSubmitHold(outbox, monday);
+  const offersSubmit =
+    returned || submitFailed || (!submitted && (weekTotal > 0 || question !== null));
+  const held = offersSubmit && (questionHold !== null || syncHold !== null);
+  const holdNote = (hinted && questionHold) || syncHold;
+
+  // Submit's button goes once the week is submitted, so focus follows the press to what took
+  // its place (or to the button that offers another go), never to the page.
+  const submitPressed = useRef(false);
+  const submittedRef = useRef<HTMLSpanElement>(null);
+  const bannerActionRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!submitPressed.current) return;
+    if (submitMutation.isError) bannerActionRef.current?.focus();
+    else if (status === 'submitted') submittedRef.current?.focus();
+    if (submitMutation.isError || submitMutation.isSuccess) submitPressed.current = false;
+  }, [status, submitMutation.isError, submitMutation.isSuccess]);
+
+  useEffect(() => {
+    if (focusKey === null) return;
+    cellElement(focusKey)?.querySelector('input')?.focus();
+    setFocusKey(null);
+  }, [focusKey]);
+
+  function pressSubmit() {
+    if (submitMutation.isPending) return;
+    if (question) {
+      setHinted(true);
+      setOpenCell(null);
+      setDayIdx(question.dayIdx);
+      setFocusKey(question.key);
+      return;
+    }
+    if (syncHold) return;
+    submitPressed.current = true;
+    submitMutation.mutate(true);
+  }
+
+  // Shared by Submit week, Resubmit and Retry.
+  const submitProps = {
+    onClick: pressSubmit,
+    'aria-disabled': held || submitMutation.isPending || undefined,
+    'aria-describedby': held ? holdId : undefined,
+  };
+
+  function noteUnanswered(row: TimesheetRow, date: string, text: string | null) {
+    const cellKey = cellKeyOf(row, date);
+    setUnanswered((prev) => {
+      if ((prev[cellKey]?.text ?? null) === text) return prev;
+      const next = { ...prev };
+      if (text === null) delete next[cellKey];
+      else next[cellKey] = { text, date, meta: rowMeta(row) };
+      return next;
+    });
+  }
+
+  function showWeek(next: string) {
     mondayRef.current = next;
     setMonday(next);
     setExtraTasks([]); // add-row context is per-week
     setCellErrors({}); // inline validation errors are per-week too
+    setOpenCell(null);
     setCopyNote('');
+    setHinted(false);
     // A failed submit belongs to the week it failed on: it must not follow you to the next.
     submitMutation.reset();
   }
 
+  const stepWeek = (deltaWeeks: number) => showWeek(addDaysIso(mondayRef.current, deltaWeeks * 7));
+
+  // An Inbox row pressed while this page is open changes only the link.
+  const seenVisit = useRef(visit);
+  useEffect(() => {
+    if (seenVisit.current === visit) return;
+    seenVisit.current = visit;
+    if (requested) showWeek(requested);
+  });
+
   // Day stepper (phone). Stepping past either end of the week moves to the adjacent week.
   function stepDay(delta: -1 | 1) {
+    setOpenCell(null);
     const next = dayIdx + delta;
     if (next < 0) {
       stepWeek(-1);
@@ -182,6 +380,15 @@ export function TimesheetPage() {
     }
   }
 
+  function toggleCell(row: TimesheetRow, date: string) {
+    const rowKey = rowKeyOf(row);
+    setOpenCell((open) =>
+      open?.rowKey === rowKey && open.date === date ? null : { rowKey, date },
+    );
+  }
+
+  const openRow = openCell ? rows.find((r) => rowKeyOf(r) === openCell.rowKey) : undefined;
+
   function rejectionMessage(err: unknown): string {
     return extractValidationMessage(err, 'That time entry was rejected.');
   }
@@ -193,7 +400,14 @@ export function TimesheetPage() {
     // route a fresh rejection back to this cell rather than the global sync badge (#1945).
     clearCellError(cellKey);
     cellMutation.mutate(
-      { meta: rowMeta(row), date, minutes, entryId: cell.entryId },
+      {
+        meta: rowMeta(row),
+        date,
+        minutes,
+        entryId: cell.entryId,
+        previousMinutes: cell.minutes,
+        baseVersion: cell.entries[0]?.server_version ?? null,
+      },
       {
         onError: (err) => {
           if (isClientRejection(err)) {
@@ -273,6 +487,7 @@ export function TimesheetPage() {
             date: w.date,
             minutes: w.minutes,
             entryId: cellAt(row, w.date).entryId,
+            previousMinutes: cellAt(row, w.date).minutes,
           });
         } catch (err) {
           if (mondayRef.current !== loopMonday) return;
@@ -288,7 +503,7 @@ export function TimesheetPage() {
 
   // Every open assigned task as a row, for a week the scheduled-this-week filter left empty.
   function handleFillFromAssignments() {
-    const metas = assignedTasks(assignments.data?.tasks).map(myWorkTaskMeta);
+    const metas = assignedTasks(openTasks).map(myWorkTaskMeta);
     const toAdd = metas.filter((m) => !existingTaskIds.has(m.taskId));
     setCopyNote(
       toAdd.length === 0
@@ -308,7 +523,7 @@ export function TimesheetPage() {
   }
 
   // The banner takes the toolbar row, so chrome stays at three rows (Pass 3).
-  const bannerButton = `inline-flex min-h-[44px] items-center rounded-lg border border-current px-3 text-sm font-medium hover:bg-p1-surface-2 max-md:min-h-[52px] ${FOCUS_RING}`;
+  const bannerButton = `inline-flex min-h-[44px] items-center rounded-lg border border-current px-3 text-sm font-medium hover:bg-p1-surface-2 aria-disabled:cursor-default aria-disabled:text-p1-text-2 aria-disabled:hover:bg-transparent max-md:min-h-[52px] ${FOCUS_RING}`;
   let banner: ReactNode = null;
   if (returned) {
     banner = (
@@ -318,10 +533,11 @@ export function TimesheetPage() {
         data-testid="timesheet-banner-returned"
         action={
           <button
+            key="resubmit"
+            ref={bannerActionRef}
             type="button"
             className={bannerButton}
-            disabled={submitMutation.isPending}
-            onClick={() => submitMutation.mutate(true)}
+            {...submitProps}
           >
             Resubmit
           </button>
@@ -349,10 +565,11 @@ export function TimesheetPage() {
         data-testid="timesheet-banner-error"
         action={
           <button
+            key="retry"
+            ref={bannerActionRef}
             type="button"
             className={bannerButton}
-            disabled={submitMutation.isPending}
-            onClick={() => submitMutation.mutate(true)}
+            {...submitProps}
           >
             Retry
           </button>
@@ -368,7 +585,9 @@ export function TimesheetPage() {
         row="toolbar"
         data-testid="timesheet-banner-submitted"
         action={
+          // Its own key: Resubmit must not turn into Withdraw under a second Enter.
           <button
+            key="withdraw"
             type="button"
             className={bannerButton}
             disabled={submitMutation.isPending}
@@ -378,8 +597,10 @@ export function TimesheetPage() {
           </button>
         }
       >
-        Submitted, waiting for your manager. Submitting doesn&rsquo;t lock your time until it is
-        approved: withdraw to correct it.
+        <span ref={submittedRef} tabIndex={-1} className={`rounded-sm ${FOCUS_RING}`}>
+          Submitted, waiting for your manager. Submitting doesn&rsquo;t lock your time until it is
+          approved: withdraw to correct it.
+        </span>
       </Banner>
     );
   }
@@ -408,19 +629,35 @@ export function TimesheetPage() {
             <div className="font-semibold tabular-nums text-p1-text-1">
               {formatMinutesAsHm(weekTotal)}
             </div>
+            {weekJira > 0 && (
+              <div className="text-xs text-p1-text-2" data-testid="timesheet-week-jira">
+                {jiraShare(weekJira, weekTotal)}
+              </div>
+            )}
           </div>
+          <LogTimeButton />
           {!submitted && !returned && (
             <Button
               variant="primary"
-              className={PAGE_BUTTON}
-              onClick={() => submitMutation.mutate(true)}
-              disabled={submitMutation.isPending || weekTotal === 0}
+              className={`${PAGE_BUTTON} ${HELD_BUTTON}`}
+              // With only an unanswered cell typed, it stays pressable to go to that cell.
+              disabled={weekTotal === 0 && !question}
+              {...submitProps}
             >
               Submit week
             </Button>
           )}
         </div>
       </div>
+      {held && (
+        <p
+          id={holdId}
+          data-testid="timesheet-submit-hold"
+          className={holdNote ? 'text-right text-xs text-p1-text-2' : 'sr-only'}
+        >
+          {holdNote || questionHold}
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {/* The stepper is the sole week-navigation affordance, so the glyph buttons meet
             the ≥44px touch target even though the surface is desktop-dense (web-rule). */}
@@ -448,17 +685,17 @@ export function TimesheetPage() {
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {/* Hours keyed offline wait in this tab's mutation queue and send on reconnect; they
-              are not persisted, so a reload while offline drops them — the pill says "this
-              tab" rather than imply more. A pill only: no banner, no extra chrome row. */}
-          {!online && (
+          {/* Hours keyed offline wait in this device's outbox and send on reconnect, a reload
+              or a closed tab included. A pill only: no banner, no extra chrome row. */}
+          {(!online || waiting > 0) && (
             <span
               role="status"
               data-testid="timesheet-offline-pill"
               className="inline-flex h-[22px] items-center gap-1.5 rounded-full border border-p1-hairline bg-p1-surface-2 px-2 text-xs font-medium text-p1-text-2"
             >
               <span aria-hidden="true">●</span>
-              Offline: hours kept in this tab
+              {online ? 'Waiting to sync' : 'Offline: hours saved on this device'}
+              {waiting > 0 && ` · ${waiting}`}
             </span>
           )}
           <TimesheetStateTrack status={status} />
@@ -485,14 +722,18 @@ export function TimesheetPage() {
         {copyNote}
       </p>
 
+      {(savedAt != null || offlineWithoutCopy) && <OfflineCopyNote savedAt={savedAt ?? null} />}
+
       {approved && (
         <p className="mb-3 text-xs text-neutral-text-secondary">
           This week is approved and read-only. A correction goes to your manager.
         </p>
       )}
 
+      <ExternalTimeNotice external={data?.external} weekStatus={status} />
+
       {/* Body */}
-      {isLoading || assignments.isLoading ? (
+      {isLoading || (online && assignments.isLoading) ? (
         <div
           role="status"
           className="h-64 motion-safe:animate-pulse rounded-card border border-neutral-border bg-neutral-surface-raised"
@@ -501,7 +742,7 @@ export function TimesheetPage() {
       ) : isError ||
         // No rows + an incomplete assignment list is NOT "nothing assigned": the tasks may
         // be in the part that failed to load, so show the error, never the empty state.
-        (rows.length === 0 && (assignments.isError || assignments.data?.partial === true)) ? (
+        (rows.length === 0 && assignmentsIncomplete) ? (
         <div className="rounded-card border border-semantic-critical/30 bg-semantic-critical-bg p-4 text-sm">
           <p className="mb-2 text-neutral-text-primary">Couldn&rsquo;t load your timesheet.</p>
           <Button
@@ -564,8 +805,12 @@ export function TimesheetPage() {
               existingTaskIds={existingTaskIds}
               submitted={submitted}
               approved={approved}
-              cellErrors={cellErrors}
+              cellErrors={shownErrors}
+              unanswered={unanswered}
+              onUnanswered={noteUnanswered}
               onCellSave={handleCellSave}
+              onOpenCell={toggleCell}
+              openCell={openCellKey}
               onAddTask={handleAddTask}
             />
           ) : (
@@ -577,14 +822,31 @@ export function TimesheetPage() {
               existingTaskIds={existingTaskIds}
               submitted={submitted}
               approved={approved}
-              cellErrors={cellErrors}
+              cellErrors={shownErrors}
+              unanswered={unanswered}
+              onUnanswered={noteUnanswered}
               fillingTaskIds={fillingTaskIds}
               onCellSave={handleCellSave}
+              onOpenCell={toggleCell}
+              openCell={openCellKey}
               onAddTask={handleAddTask}
               onFillAcross={(row) => void handleFillAcross(row)}
             />
           )}
         </>
+      )}
+      {openCell && openRow && (
+        <EntryList
+          key={openCellKey}
+          meta={rowMeta(openRow)}
+          date={openCell.date}
+          entries={cellAt(openRow, openCell.date).entries}
+          locked={approved ? 'approved' : submitted ? 'submitted' : undefined}
+          canAdd={!openRow.external && !isNonProjectRow(openRow)}
+          timerLimit={data?.timer_max_minutes}
+          anchorRef={openCellRef}
+          onClose={() => setOpenCell(null)}
+        />
       )}
     </PageFrame>
   );

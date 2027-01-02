@@ -23,6 +23,7 @@
  * rejected (a `422` with a `detail`).
  */
 
+import { useEffect } from 'react';
 import {
   useMutation,
   useQuery,
@@ -33,6 +34,7 @@ import { isAxiosError } from 'axios';
 import { apiClient } from '@/api/client';
 import { fetchAllPages } from '@/api/pagination';
 import type { ExternalSyncOutcome } from '@/features/integrations/syncOutcome';
+import { invalidateTime } from '@/features/timeentry/timeQueryKeys';
 
 /**
  * Owner-facing summary of one external-source connection (never the secret).
@@ -78,6 +80,18 @@ export interface ExternalConnectionSummary {
    * pull that completed and stored nothing.
    */
   last_sync: ExternalSyncOutcome | null;
+  /**
+   * Whether the user's own time logged in the source is read into their timesheet
+   * (ADR-1813). Off until they turn it on. Optional so a summary cached from, or a
+   * fixture written against, an older server still type-checks.
+   */
+  read_time?: boolean;
+  /**
+   * How the last read of that time ended. An open list: `ok`, `partial`,
+   * `rate_limited`, `auth_failed`, `unavailable`, `tracking_off`. `null` while
+   * `read_time` is off and before the first read.
+   */
+  time_status?: string | null;
 }
 
 export function externalConnectionKey(source: string): string[] {
@@ -285,6 +299,71 @@ export function useSetExternalPoll(
 }
 
 /**
+ * `PATCH /me/connections/<source>/` — read your own logged time from the source, or stop
+ * (ADR-1813 §6). Turning it off takes that time out of every week not yet submitted, so the
+ * weeks are read again. Like the poll switch, the response seeds the summary.
+ */
+export function useSetExternalReadTime(
+  source: string,
+): UseMutationResult<ExternalConnectionSummary, unknown, boolean> {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (readTime: boolean) => {
+      const res = await apiClient.patch<ExternalConnectionSummary>(`/me/connections/${source}/`, {
+        read_time: readTime,
+      });
+      return res.data;
+    },
+    onSuccess: (data) => {
+      qc.setQueryData(externalConnectionKey(source), data);
+      invalidateTime(qc);
+    },
+  });
+}
+
+/** The first pull is only queued when reading is turned on, so the summary is asked again. */
+const FIRST_READ_LOOK_MS = 15_000;
+/** Two minutes of looking, under the view's 10-a-minute throttle. */
+const FIRST_READ_LOOKS = 8;
+
+/**
+ * While reading is on and no read has ended yet (`waiting`), ask for the connection again so
+ * the card says what happened, and read the weeks again once it has. A failed look changes
+ * nothing: the read hook above is fail-soft, so refetching through it would draw a live
+ * connection as "Not connected".
+ */
+export function useAwaitFirstRead(source: string, waiting: boolean): void {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!waiting) return undefined;
+    let cancelled = false;
+    let timer: number | undefined;
+    let looks = 0;
+    const schedule = () => {
+      if (cancelled || looks >= FIRST_READ_LOOKS) return;
+      timer = window.setTimeout(() => void look(), FIRST_READ_LOOK_MS);
+    };
+    const look = async () => {
+      looks += 1;
+      try {
+        const res = await apiClient.get<ExternalConnectionSummary>(`/me/connections/${source}/`);
+        if (cancelled) return;
+        qc.setQueryData(externalConnectionKey(source), res.data);
+        if (res.data.time_status) invalidateTime(qc);
+        else schedule();
+      } catch {
+        schedule();
+      }
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [source, waiting, qc]);
+}
+
+/**
  * `DELETE /me/connections/<source>/` — disconnect (hard-remove credential + cache).
  *
  * Idempotent server-side. Invalidates the connection + items so the card returns
@@ -301,6 +380,8 @@ export function useDisconnectExternalSource(
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: externalConnectionKey(source) });
       void qc.invalidateQueries({ queryKey: externalItemsKey() });
+      // Time read from the source leaves the weeks not yet submitted.
+      invalidateTime(qc);
     },
   });
 }

@@ -303,6 +303,7 @@ def _shift_specs() -> tuple[DateShift, ...]:
             ),
         ),
         DateShift(
+            # Writes no TimeEntryChange: the demo's calendar moves, nobody's time does.
             "timetracking.TimeEntry",
             ("entry_date", "created_at"),
             lambda p: TimeEntry.objects.filter(task__project__program=p),
@@ -451,6 +452,10 @@ _DELIBERATELY_UNSHIFTED: dict[str, str] = {
     "projects.TaskRecurrenceRule.deleted_at": _TOMBSTONE_REASON,
     "projects.RetroActionItem.deleted_at": _TOMBSTONE_REASON,
     "timetracking.TimeEntry.deleted_at": _TOMBSTONE_REASON,
+    "timetracking.TimeEntry.edited_at": (
+        "When a person edited the entry on this server. It matches the entry's history "
+        "(TimeEntryChange), which is never rewritten."
+    ),
     "projects.Program.closed_at": "Lifecycle fact, not plan.",
     "projects.Program.deleted_at": _TOMBSTONE_REASON,
     "projects.Project.created_at": (
@@ -490,6 +495,11 @@ _DELIBERATELY_UNSHIFTED: dict[str, str] = {
         "entries_digest is re-stamped (_restampable_submissions)."
     ),
     "timetracking.TimesheetSubmission.submitted_at": "See week_start.",
+    "timetracking.TimesheetSubmission.first_submitted_at": "See week_start.",
+    "timetracking.TimesheetSubmission.external_as_of": (
+        "Set only for a person who has time read from Jira, which no sample has."
+    ),
+    "timetracking.TimesheetSubmission.external_change_notified_at": "See external_as_of.",
     "timetracking.TimesheetSubmission.reviewed_at": (
         "Set only by a real reviewer's approve or return; see week_start."
     ),
@@ -657,6 +667,14 @@ def shift_sample_dates(program: Program, *, actor: Any = None) -> ShiftReport:
 
         offset = dt.timedelta(days=days)
         now = timezone.now()
+        # Entries before submissions, the order TimeEntry.save() locks them in, so an
+        # edit made at the same moment waits instead of deadlocking.
+        list(
+            TimeEntry.objects.select_for_update(of=("self",))
+            .filter(task__project__program=locked)
+            .order_by("pk")
+            .values_list("pk", flat=True)
+        )
         # Read before the entries move: only a digest that is still true may be redone.
         submissions = _restampable_submissions(locked)
         for spec in (*_shift_specs(), *_history_specs()):

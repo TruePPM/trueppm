@@ -12,7 +12,7 @@ import { FIELD_WRITE_ID_PREFIX, useRetrySync, useSyncStatus } from '@/hooks/useS
 import { useTaskRunStore } from '@/stores/taskRunStore';
 import { useWsConnectionStore } from '@/stores/wsConnectionStore';
 import { SyncStatusModal } from '@/features/shell/SyncStatusModal';
-import { TimerChip } from '@/features/timer/TimerChip';
+import { TimerChip } from '@/features/timeentry/TimerChip';
 import { CheckIcon, ClockIcon, WarningIcon, XMarkIcon } from '@/components/Icons';
 import { formatAckTime } from '@/components/FieldWrite';
 import { Tooltip } from '@/components/Tooltip';
@@ -200,7 +200,7 @@ export function StatusSlot() {
       ) : (
         detailButton
       )}
-      {timer && <TimerChip dense />}
+      <TimerChip dense />
       {reviewing && (
         <ReviewChangesDialog
           others={notSaved.filter((w) => !String(w.id).startsWith(FIELD_WRITE_ID_PREFIX))}

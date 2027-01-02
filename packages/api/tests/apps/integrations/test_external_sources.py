@@ -9,6 +9,7 @@ assert the source's request/response mapping and the untrusted-DTO hardening.
 
 from __future__ import annotations
 
+import json
 import urllib.parse
 
 import pytest
@@ -180,7 +181,7 @@ def test_fetch_maps_issues_to_dtos(monkeypatch: pytest.MonkeyPatch) -> None:
     assert str(items[0].due_date) == "2026-08-01"
     assert items[1].due_date is None
     # Requests go to the tenant host over the search endpoint with Basic auth.
-    assert captured["url"].startswith("https://acme.atlassian.net/rest/api/3/search?")
+    assert captured["url"].startswith("https://acme.atlassian.net/rest/api/3/search/jql?")
     assert captured["auth"].startswith("Basic ")
 
 
@@ -503,3 +504,104 @@ def test_scan_jql_ignores_an_order_by_inside_a_group() -> None:
 def test_scan_jql_raises_its_own_error_type() -> None:
     with pytest.raises(JqlNotWellFormed):
         scan_jql("(a = 1")
+
+
+# ---------------------------------------------------------------------------
+# Cloud search paging (#5696)
+# ---------------------------------------------------------------------------
+
+
+def _cloud_pages(
+    monkeypatch: pytest.MonkeyPatch, pages: list[tuple[int, str | None]]
+) -> list[dict[str, list[str]]]:
+    """Serve ``(issue count, next token)`` pages and return the query of each request."""
+    queries: list[dict[str, list[str]]] = []
+
+    def _get(url: str, **kwargs: object) -> http.EgressResponse:
+        parsed = urllib.parse.urlparse(url)
+        assert parsed.path == "/rest/api/3/search/jql"
+        number = len(queries)
+        queries.append(urllib.parse.parse_qs(parsed.query))
+        count, token = pages[number]
+        body: dict[str, object] = {
+            "issues": [{"key": f"P{number}-{i}", "fields": {"summary": "s"}} for i in range(count)]
+        }
+        if token is not None:
+            body["nextPageToken"] = token
+        return _resp(200, json.dumps(body).encode())
+
+    monkeypatch.setattr(http, "get", _get)
+    return queries
+
+
+def _fetch_cloud() -> external_sources.ExternalFetchResult:
+    return JiraSource().fetch_assigned_items_result(
+        base_url="https://acme.atlassian.net",
+        secret="tok",
+        config={"account_email": "p@acme.io"},
+    )
+
+
+def test_cloud_search_pages_by_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Jira Cloud may send short pages; the rest is fetched and the count is exact."""
+    queries = _cloud_pages(monkeypatch, [(40, "t1"), (40, "t2"), (5, None)])
+    result = _fetch_cloud()
+    assert [q.get("nextPageToken") for q in queries] == [None, ["t1"], ["t2"]]
+    assert all("startAt" not in q for q in queries)
+    assert len(result.items) == 85
+    assert result.total_available == 85
+
+
+def test_cloud_search_stops_at_the_cap_without_inventing_a_total(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    queries = _cloud_pages(monkeypatch, [(60, "t1"), (60, "t2")])
+    result = _fetch_cloud()
+    assert len(queries) == 2
+    assert len(result.items) == 100
+    assert result.total_available is None
+    assert result.page_size == 100
+
+
+def test_cloud_search_gives_up_paging_and_says_the_list_is_cut(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Endless short pages are bounded, and a full ``page_size`` marks the list as cut."""
+    queries = _cloud_pages(monkeypatch, [(1, f"t{i}") for i in range(20)])
+    result = _fetch_cloud()
+    assert len(queries) == 4
+    assert len(result.items) == 4
+    assert result.total_available is None
+    assert result.page_size == 4
+
+
+def test_cloud_search_ignores_a_repeated_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    queries = _cloud_pages(monkeypatch, [(1, "same"), (1, "same")])
+    assert len(_fetch_cloud().items) == 2
+    assert len(queries) == 2
+
+
+def test_cloud_total_counts_an_issue_listed_twice_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = b'{"issues": [{"key": "P-1"}, {"key": "P-1"}]}'
+    monkeypatch.setattr(http, "get", lambda *a, **k: _resp(200, body))
+    assert _fetch_cloud().total_available == 1
+
+
+def test_cloud_refusing_the_stored_query_is_a_filter_problem(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The new endpoint refuses an unrestricted query, which no retry can fix."""
+    monkeypatch.setattr(http, "get", lambda *a, **k: _resp(400, b"{}"))
+    with pytest.raises(ExternalSourceConfigError):
+        _fetch_cloud()
+
+
+def test_server_400_stays_a_transient_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(http, "get", lambda *a, **k: _resp(400, b"{}"))
+    with pytest.raises(ExternalSourceError) as caught:
+        JiraSource().fetch_assigned_items(
+            base_url="https://jira.corp.example", secret="pat", config={"deployment": "server"}
+        )
+    assert not isinstance(caught.value, ExternalSourceConfigError)

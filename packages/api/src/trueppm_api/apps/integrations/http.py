@@ -110,6 +110,8 @@ class EgressResponse:
     status: int
     body: bytes
     headers: dict[str, str]
+    #: The body was longer than the caller's limit, so ``body`` is only its beginning.
+    truncated: bool = False
 
     def json(self) -> Any:
         """Parse the body as JSON, or return ``None`` if it is not valid JSON.
@@ -570,6 +572,7 @@ def get(
     headers: dict[str, str] | None = None,
     timeout: float = DEFAULT_TIMEOUT,
     purpose: EgressPurpose | None = None,
+    max_bytes: int = _MAX_BODY_BYTES,
 ) -> EgressResponse:
     """Perform an SSRF-guarded, redirect-disabled, time-bounded GET.
 
@@ -577,6 +580,8 @@ def get(
     opened. Non-2xx responses are returned (not raised) so callers can read the
     status code; only transport failures raise. ``purpose`` selects the operator
     allow-list honored by both the pre-flight and the connect-time check.
+    At most ``max_bytes`` of the body are kept; a longer one is cut and flagged
+    ``truncated``, because a cut list otherwise looks like a broken answer.
 
     Raises:
         EgressBlocked: The URL failed the SSRF guard.
@@ -590,9 +595,15 @@ def get(
         # URL is SSRF-validated by assert_url_allowed above; redirects are
         # disabled via the _opener (NoRedirectHandler) so a 3xx can't escape the guard.
         with _opener_for(purpose).open(req, timeout=timeout) as resp:  # nosec B310
-            body = resp.read(_MAX_BODY_BYTES)
+            # One byte past the limit, to tell a full answer from a cut one.
+            body = resp.read(max_bytes + 1)
             resp_headers = {k.lower(): v for k, v in resp.headers.items()}
-            return EgressResponse(status=resp.status, body=body, headers=resp_headers)
+            return EgressResponse(
+                status=resp.status,
+                body=body[:max_bytes],
+                headers=resp_headers,
+                truncated=len(body) > max_bytes,
+            )
     except urllib.error.HTTPError as exc:
         # An HTTP error response is still a response — return it so the caller
         # can map 401/403 → invalid token and 5xx → unreachable.

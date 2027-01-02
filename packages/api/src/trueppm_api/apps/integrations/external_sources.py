@@ -60,10 +60,15 @@ _MAX_TITLE = 512
 _MAX_STATUS = 64
 _MAX_URL = 2000
 
-# Per-(user, source) fetch caps (ADR-0097 §Decision #4 "Bounded growth"). The
-# single-page fetch here is bounded to one page; the multi-page walk + 500-row
-# cache cap live in the #1419 sync worker that persists these DTOs.
+# Per-(user, source) fetch caps (ADR-0097 §Decision #4 "Bounded growth"). One pull
+# returns at most this many items; the 500-row cache cap lives in the sync worker
+# that persists these DTOs.
 _FETCH_PAGE_SIZE = 100
+
+# Jira Cloud may answer with fewer issues than asked for and a token for the rest, so
+# one pull can take several requests. Bounded because each can use the full egress
+# timeout, and together they have to fit the sync task's time limit.
+_MAX_SEARCH_REQUESTS = 4
 
 
 @dataclass(frozen=True)
@@ -176,7 +181,7 @@ class ExternalTaskSource(abc.ABC):
         The default therefore wraps the abstract read and reports *unknown*
         bounds, which the sync worker renders as "no truncation claim" rather
         than as "nothing was truncated". A source that can cheaply report its
-        provider's total (Jira's ``search.total``) overrides this.
+        provider's total overrides this.
         """
         items = self.fetch_assigned_items(base_url=base_url, secret=secret, config=config)
         return ExternalFetchResult(items=items)
@@ -495,16 +500,36 @@ def _jira_issue_to_dto(base: str, issue: dict[str, Any]) -> ExternalWorkItemDTO:
     ).sanitized()
 
 
+@dataclass(frozen=True)
+class _IssueSearch:
+    """What one JQL search returned, across however many requests it took.
+
+    Attributes:
+        issues: The issue objects, as Jira sent them (untrusted).
+        total: How many issues match, or ``None`` when Jira did not say.
+        more: Whether Jira has matching issues that are not in ``issues``, or ``None``
+            when its answer does not tell.
+    """
+
+    issues: list[dict[str, Any]]
+    total: int | None
+    more: bool | None
+
+
 class _JiraBackend(abc.ABC):
     """Per-deployment API-shape strategy for the ``jira`` source (ADR-0589).
 
-    Cloud and Server/DC differ on only three axes — the REST version, the auth
-    header, and whether an account email is required — so the request, parse, and
-    DTO-mapping logic is shared here and each subclass carries just those deltas.
+    Cloud and Server/DC differ on four axes — the REST version, the auth header,
+    whether an account email is required, and how a search is paged — so the request,
+    parse, and DTO-mapping logic is shared here and each subclass carries those deltas.
     Stateless: instantiated per call by :class:`JiraSource`, holds no credential.
     """
 
     rest_version: ClassVar[str]
+    #: The field that identifies a user, on ``/myself`` and on a worklog's author.
+    account_field: ClassVar[str]
+    #: Whether an issue's worklogs can be asked for by date. Otherwise all of them come.
+    worklogs_take_dates: ClassVar[bool]
 
     @abc.abstractmethod
     def _base(self, base_url: str) -> str:
@@ -513,6 +538,14 @@ class _JiraBackend(abc.ABC):
     @abc.abstractmethod
     def _headers(self, secret: str, config: dict[str, Any]) -> dict[str, str]:
         """Auth + Accept headers for this deployment."""
+
+    @abc.abstractmethod
+    def _search(self, *, base: str, headers: dict[str, str], jql: str, fields: str) -> _IssueSearch:
+        """Return up to :data:`_FETCH_PAGE_SIZE` issues matching ``jql``.
+
+        Raises:
+            ExternalSourceError: As :meth:`_get_json`.
+        """
 
     def _missing_requirement(self, config: dict[str, Any]) -> str | None:
         """Return a :class:`VerifyResult` reason if the credential is structurally
@@ -564,28 +597,28 @@ class _JiraBackend(abc.ABC):
     def fetch_result(
         self, *, base_url: str, secret: str, config: dict[str, Any]
     ) -> ExternalFetchResult:
-        """Fetch one page of the user's assigned issues as sanitized DTOs.
+        """Fetch the user's assigned issues as sanitized DTOs, up to one pull's cap.
 
-        Read-only ``GET /rest/api/<v>/search``. Transport/parse failures raise
-        (the #1419 worker maps them to the connection's staleness / auth-failed
-        state); an auth failure raises so the worker flips the connection to
-        ``auth_failed`` rather than silently returning an empty list that would
-        soft-remove every cached item.
+        Read-only. Transport/parse failures raise (the sync worker maps them to the
+        connection's staleness / auth-failed state); an auth failure raises so the
+        worker flips the connection to ``auth_failed`` rather than silently returning
+        an empty list that would soft-remove every cached item.
 
         The connection's ``config["project_keys"]`` is ANDed onto the query here
         (:func:`_compose_jql`), so the "Projects" filter narrows what actually
         leaves Jira instead of only being echoed back to the owner (#2888).
 
-        Returns the page **and** Jira's own ``total`` for the query, so the sync
-        worker can tell the owner their My Work is showing the first N of M
-        rather than presenting a truncated page as the whole answer (#2925).
+        Returns the items **and** what Jira says about the ones left out, so the sync
+        worker can tell the owner their My Work is showing the first N rather than
+        presenting a cut list as the whole answer (#2925).
 
         Raises:
             ExternalSourceAuthError: 401/403 — token expired or revoked.
             ExternalSourceRateLimited: 429 — carries ``Retry-After`` when Jira
                 sent one, so the caller can re-queue instead of dead-lettering.
-            ExternalSourceError: any other non-200, a transport failure, or a
-                stored project key that is not a valid Jira project key.
+            ExternalSourceConfigError: a stored project key is not a valid Jira project
+                key, or Jira Cloud refused the stored query.
+            ExternalSourceError: any other non-200, or a transport failure.
         """
         cfg = config or {}
         jql = _compose_jql(
@@ -593,19 +626,43 @@ class _JiraBackend(abc.ABC):
             cfg.get("project_keys"),
         )
         base = self._base(base_url)
-        query = urllib.parse.urlencode(
-            {
-                "jql": jql,
-                "fields": "summary,status,duedate",
-                "maxResults": str(_FETCH_PAGE_SIZE),
-            }
+        found = self._search(
+            base=base,
+            headers=self._headers(secret, cfg),
+            jql=jql,
+            fields="summary,status,duedate",
         )
+        items = [_jira_issue_to_dto(base, issue) for issue in found.issues]
+        # A full page is what the worker reads as "there is probably more". When Jira
+        # says there is more after a short one, this page is as large as it could be.
+        page_size = len(items) if found.more else _FETCH_PAGE_SIZE
+        return ExternalFetchResult(items=items, total_available=found.total, page_size=page_size)
+
+    def _get_json(
+        self, url: str, headers: dict[str, str], *, what: str, max_bytes: int | None = None
+    ) -> dict[str, Any]:
+        """GET one Jira resource and return its JSON object.
+
+        ``what`` names the request in the error text, which reaches the log.
+        ``max_bytes`` raises the size limit for an answer known to be large.
+
+        Raises:
+            ExternalSourceAuthError: 401/403.
+            ExternalSourceRateLimited: 429.
+            ExternalSourceHttpError: Any other non-200.
+            ExternalSourceTooLarge: The answer is over the size limit.
+            ExternalSourceError: A transport failure, or a body that is not an object.
+        """
         try:
-            response = http.get(
-                f"{base}/rest/api/{self.rest_version}/search?{query}",
-                headers=self._headers(secret, cfg),
-                purpose=http.EgressPurpose.INTEGRATIONS,
-            )
+            if max_bytes is None:
+                response = http.get(url, headers=headers, purpose=http.EgressPurpose.INTEGRATIONS)
+            else:
+                response = http.get(
+                    url,
+                    headers=headers,
+                    purpose=http.EgressPurpose.INTEGRATIONS,
+                    max_bytes=max_bytes,
+                )
         except http.EgressBlocked as exc:
             raise ExternalSourceError(f"Jira host blocked by egress guard: {exc}") from exc
         except (http.EgressTimeout, http.EgressError) as exc:
@@ -617,25 +674,25 @@ class _JiraBackend(abc.ABC):
             # Must precede the generic non-200 arm: a rate limit is the provider
             # telling us when to come back, not a failure to reach it (#2924).
             retry_after = parse_retry_after(response.headers)
-            raise ExternalSourceRateLimited("Jira rate-limited the search (HTTP 429)", retry_after)
+            raise ExternalSourceRateLimited(f"Jira rate-limited the {what} (HTTP 429)", retry_after)
         if response.status != 200:
-            raise ExternalSourceError(f"Jira search returned HTTP {response.status}")
-
+            raise ExternalSourceHttpError(
+                f"Jira {what} returned HTTP {response.status}", response.status
+            )
+        if response.truncated:
+            raise ExternalSourceTooLarge(f"Jira {what} returned more than can be read")
         payload = response.json()
         if not isinstance(payload, dict):
-            raise ExternalSourceError("Jira search returned a non-JSON body")
-        issues = payload.get("issues")
-        total = _as_non_negative_int(payload.get("total"))
-        if not isinstance(issues, list):
-            return ExternalFetchResult(items=[], total_available=total, page_size=_FETCH_PAGE_SIZE)
-        items = [_jira_issue_to_dto(base, issue) for issue in issues if isinstance(issue, dict)]
-        return ExternalFetchResult(items=items, total_available=total, page_size=_FETCH_PAGE_SIZE)
+            raise ExternalSourceError(f"Jira {what} returned a non-JSON body")
+        return payload
 
 
 class _JiraCloudBackend(_JiraBackend):
     """Atlassian-hosted Jira Cloud: REST v3 + Basic ``email:token`` auth."""
 
     rest_version: ClassVar[str] = "3"
+    account_field: ClassVar[str] = "accountId"
+    worklogs_take_dates: ClassVar[bool] = True
 
     def _base(self, base_url: str) -> str:
         return _jira_origin(base_url)
@@ -649,6 +706,42 @@ class _JiraCloudBackend(_JiraBackend):
             return "missing_email"
         return None
 
+    def _search(self, *, base: str, headers: dict[str, str], jql: str, fields: str) -> _IssueSearch:
+        """Search with ``/search/jql``, following ``nextPageToken``.
+
+        Atlassian removed ``/rest/api/3/search`` from Cloud (CHANGE-2046). The
+        replacement reports no total, may return fewer issues than asked for, and
+        refuses a query without a restriction. So the total is known only once the last
+        page has been read, and a 400 is the stored query's fault: reported as
+        "unreachable", it would fail on every pull with nothing telling the owner why.
+        """
+        issues: list[dict[str, Any]] = []
+        token = ""
+        for _ in range(_MAX_SEARCH_REQUESTS):
+            params = {"jql": jql, "fields": fields, "maxResults": str(_FETCH_PAGE_SIZE)}
+            if token:
+                params["nextPageToken"] = token
+            url = f"{base}/rest/api/{self.rest_version}/search/jql?{urllib.parse.urlencode(params)}"
+            try:
+                payload = self._get_json(url, headers, what="search")
+            except ExternalSourceHttpError as exc:
+                if exc.status == 400:
+                    raise ExternalSourceConfigError("Jira refused the stored filter") from exc
+                raise
+            issues += _as_dicts(payload.get("issues"))
+            following = payload.get("nextPageToken")
+            if not isinstance(following, str) or not following or following == token:
+                token = ""
+                break
+            token = following
+            if len(issues) >= _FETCH_PAGE_SIZE:
+                break
+        more = bool(token) or len(issues) > _FETCH_PAGE_SIZE
+        # Distinct keys: an issue that moves between two pages is listed on both, and the
+        # worker stores it once, so counting it twice would read as a cut list.
+        total = None if more else len({str(issue.get("key")) for issue in issues})
+        return _IssueSearch(issues=issues[:_FETCH_PAGE_SIZE], total=total, more=more)
+
 
 class _JiraServerBackend(_JiraBackend):
     """Self-hosted Jira Data Center / Server: REST v2 + Personal Access Token.
@@ -659,12 +752,28 @@ class _JiraServerBackend(_JiraBackend):
     """
 
     rest_version: ClassVar[str] = "2"
+    account_field: ClassVar[str] = "key"
+    worklogs_take_dates: ClassVar[bool] = False
 
     def _base(self, base_url: str) -> str:
         return _jira_server_base(base_url)
 
     def _headers(self, secret: str, config: dict[str, Any]) -> dict[str, str]:
         return {"Authorization": f"Bearer {secret}", "Accept": "application/json"}
+
+    def _search(self, *, base: str, headers: dict[str, str], jql: str, fields: str) -> _IssueSearch:
+        """Search with ``/rest/api/2/search``, which reports a total and is still current."""
+        query = urllib.parse.urlencode(
+            {"jql": jql, "fields": fields, "maxResults": str(_FETCH_PAGE_SIZE)}
+        )
+        payload = self._get_json(
+            f"{base}/rest/api/{self.rest_version}/search?{query}", headers, what="search"
+        )
+        issues = _as_dicts(payload.get("issues"))
+        total = _as_non_negative_int(payload.get("total"))
+        return _IssueSearch(
+            issues=issues, total=total, more=None if total is None else total > len(issues)
+        )
 
 
 class JiraSource(ExternalTaskSource):
@@ -703,10 +812,10 @@ class JiraSource(ExternalTaskSource):
     def fetch_assigned_items_result(
         self, *, base_url: str, secret: str, config: dict[str, Any]
     ) -> ExternalFetchResult:
-        """Override the ABC default: Jira reports a real ``total`` for the query.
+        """Override the ABC default: Jira says whether there is more than it returned.
 
-        So truncation is an exact fact here ("the first 100 of 412"), not the
-        full-page guess the base implementation would have to fall back on.
+        Data Center / Server reports a total ("the first 100 of 412"). Cloud reports
+        none, only that another page exists, so a cut list there has no denominator.
         """
         return self._backend(config).fetch_result(
             base_url=base_url, secret=secret, config=config or {}
@@ -721,6 +830,11 @@ def _as_dict(value: Any) -> dict[str, Any]:
     total without a cascade of ``isinstance`` guards at each ``.get`` site.
     """
     return value if isinstance(value, dict) else {}
+
+
+def _as_dicts(value: Any) -> list[dict[str, Any]]:
+    """The objects in an untrusted JSON array (empty if it is not an array)."""
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
 
 def _as_non_negative_int(value: Any) -> int | None:
@@ -793,6 +907,18 @@ class ExternalSourceError(Exception):
     The caller keeps the last-good cache and surfaces a staleness note
     (ADR-0097 §5) rather than wiping items on a transient failure.
     """
+
+
+class ExternalSourceHttpError(ExternalSourceError):
+    """The source answered with an HTTP status that has no error type of its own."""
+
+    def __init__(self, message: str, status: int) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+class ExternalSourceTooLarge(ExternalSourceError):
+    """The answer was longer than the size limit, so it was cut and cannot be parsed."""
 
 
 class ExternalSourceAuthError(ExternalSourceError):

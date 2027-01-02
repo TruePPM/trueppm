@@ -4,17 +4,24 @@
  * Turns the flat `GET /me/time-entries/?start=&end=` payload into the row/column/cell
  * shape the grid renders — one row per task, seven day-columns (Mon..Sun), each cell the
  * *sum* of that `(task, date)`'s entries. Kept free of React / API imports so the grid's
- * layout math is unit-tested in isolation (the ADR-0224 multi-entry-cell rule lives here:
- * a cell with ≥2 entries is a read-only sum).
+ * layout math is unit-tested in isolation. Which cells are typed into lives here: a cell
+ * with two or more entries, or one read from elsewhere, is listed instead (ADR-1810).
  */
 import { OVER_DAILY_MINUTES } from '@/lib/parseHours';
 import { fmtUtcRange } from '@/lib/formatUtcDate';
-import type { TimeEntryCategory, TimesheetStatus } from '@/api/types';
+import type {
+  DoubleCounted,
+  ExternalTimeRow,
+  ExternalTimeSummary,
+  TimeEntryCategory,
+  TimeEntryProvenance,
+  TimesheetStatus,
+} from '@/api/types';
 
 export { OVER_DAILY_MINUTES };
 
 /** One entry row from the weekly cross-project read (denormalized task/project labels). */
-export interface WeeklyEntry {
+export interface WeeklyEntry extends TimeEntryProvenance {
   id: string;
   /** Null for non-project time recorded with no task (ADR-1495 §4 amendment); so are the labels. */
   task: string | null;
@@ -33,6 +40,8 @@ export interface WeeklyEntry {
   category?: TimeEntryCategory;
   server_version: number;
   created_at: string;
+  /** Set on a read-only row from Jira (`source` is `jira`). Absent before 0.5. */
+  external?: ExternalTimeRow | null;
 }
 
 export interface WeeklyTotals {
@@ -65,6 +74,11 @@ export interface WeeklyResponse {
   results: WeeklyEntry[];
   totals: WeeklyTotals;
   submission: Submission;
+  /** Time read from Jira; null when it was never turned on, absent before 0.5. */
+  external?: ExternalTimeSummary | null;
+  double_counted?: DoubleCounted[] | null;
+  /** The length at which the server cuts a stopped timer. Absent on a copy saved before 0.5. */
+  timer_max_minutes?: number;
 }
 
 /** A single day column of the grid. */
@@ -107,12 +121,16 @@ export interface CellState {
    */
   entryId: string | null;
   /**
-   * ADR-0224: a cell is editable in the grid only when it holds 0 or 1 entries. A cell
-   * with ≥2 entries is a **read-only sum** — splitting a single number back into N
-   * entries is unrepresentable and a replace-all would silently destroy per-entry notes /
-   * timer provenance / sync rows. Multi-entry editing is deferred to My Work (#1234).
+   * Whether the cell is typed into. Not with two or more entries: one number cannot be
+   * split back into them without destroying their notes and provenance (ADR-0224). Not
+   * with a read-only one, from Jira. Either is listed instead (`cellOpensList`).
    */
   editable: boolean;
+}
+
+/** Whether a cell lists its entries instead of being typed into (ADR-1810 §1). */
+export function cellOpensList(cell: CellState): boolean {
+  return cell.entries.length > 1 || cell.entries.some((e) => e.read_only === true);
 }
 
 /** A grid row: one task, its labels, and its seven day-cells keyed by ISO date. */
@@ -125,6 +143,11 @@ export interface TimesheetRow {
   projectName: string;
   /** Non-project time (`pto`, `admin`, `training`); absent or `task` is project work. */
   category?: TimeEntryCategory;
+  /**
+   * A Jira issue matched to no task (`taskId` is `jira:<key>`). Nothing is typed into or
+   * copied from the row: it is not a task an entry can be saved on.
+   */
+  external?: boolean;
   cells: Record<string, CellState>;
 }
 
@@ -186,14 +209,19 @@ export function cellKeyOf(row: Pick<TimesheetRow, 'taskId' | 'category'>, date: 
   return `${rowKeyOf(row)}|${date}`;
 }
 
-/** Split rows into the project group and the Non-project group, each in its given order. */
+/**
+ * Split rows into the project group, the Non-project group, and the Jira issues that match no
+ * task, each in its given order.
+ */
 export function groupRows(rows: TimesheetRow[]): {
   project: TimesheetRow[];
   nonProject: TimesheetRow[];
+  jira: TimesheetRow[];
 } {
   return {
-    project: rows.filter((r) => !isNonProjectRow(r)),
+    project: rows.filter((r) => !isNonProjectRow(r) && !r.external),
     nonProject: rows.filter((r) => isNonProjectRow(r)),
+    jira: rows.filter((r) => r.external),
   };
 }
 
@@ -260,21 +288,27 @@ export function weekDays(mondayIso: string, todayIso: string): DayColumn[] {
 export function buildRows(entries: WeeklyEntry[]): TimesheetRow[] {
   const rows = new Map<string, TimesheetRow>();
   for (const e of entries) {
-    const taskId = e.task ?? TASKLESS_TASK_ID;
+    // A Jira issue with no task gets its own row, never the task-less one.
+    const issue = e.task === null ? (e.external ?? null) : null;
+    const taskId = issue ? `jira:${issue.key}` : (e.task ?? TASKLESS_TASK_ID);
     const rowKey = rowKeyOf({ taskId, category: e.category });
     let row = rows.get(rowKey);
     if (row === undefined) {
       row = {
         taskId,
-        taskShortId: e.task_qualified_id || e.task_short_id || '',
+        taskShortId: issue?.title ? issue.key : e.task_qualified_id || e.task_short_id || '',
         // A task-less row is named for its category ("Paid time off").
-        taskName:
-          e.task_name ??
-          (e.category !== undefined && e.category !== 'task' ? NON_PROJECT_LABEL[e.category] : ''),
+        taskName: issue
+          ? issue.title || issue.key
+          : (e.task_name ??
+            (e.category !== undefined && e.category !== 'task'
+              ? NON_PROJECT_LABEL[e.category]
+              : '')),
         projectId: e.project ?? '',
         projectCode: e.project_code ?? '',
-        projectName: e.project_name ?? '',
+        projectName: issue ? 'Jira' : (e.project_name ?? ''),
         ...(e.category !== undefined && e.category !== 'task' ? { category: e.category } : {}),
+        ...(issue ? { external: true } : {}),
         cells: {},
       };
       rows.set(rowKey, row);
@@ -288,7 +322,7 @@ export function buildRows(entries: WeeklyEntry[]): TimesheetRow[] {
     cell.entries.push(e);
     cell.minutes += e.minutes;
     cell.entryId = cell.entries.length === 1 ? e.id : null;
-    cell.editable = cell.entries.length <= 1;
+    cell.editable = !cellOpensList(cell);
     row.cells[e.entry_date] = cell;
   }
   return Array.from(rows.values());
@@ -363,7 +397,9 @@ export function computeTotals(results: WeeklyEntry[], todayIso: string): WeeklyT
   let week_minutes = 0;
   for (const e of results) {
     by_day[e.entry_date] = (by_day[e.entry_date] ?? 0) + e.minutes;
-    const key = `${e.task ?? TASKLESS_TASK_ID}|${e.entry_date}`;
+    // The server's cell keys: a Jira issue with no task has its own, not the task-less one.
+    const row = e.task ?? (e.external ? `jira:${e.external.key}` : TASKLESS_TASK_ID);
+    const key = `${row}|${e.entry_date}`;
     by_cell[key] = (by_cell[key] ?? 0) + e.minutes;
     week_minutes += e.minutes;
     if (e.entry_date === todayIso) today_minutes += e.minutes;
@@ -381,7 +417,7 @@ export function computeTotals(results: WeeklyEntry[], todayIso: string): WeeklyT
  */
 export function rowsToCopy(prevEntries: WeeklyEntry[], presentRowKeys: Set<string>): RowTaskMeta[] {
   return buildRows(prevEntries)
-    .filter((r) => !presentRowKeys.has(rowKeyOf(r)))
+    .filter((r) => !r.external && !presentRowKeys.has(rowKeyOf(r)))
     .map(({ cells: _cells, ...meta }) => meta);
 }
 
@@ -396,6 +432,7 @@ export function fillAcrossWrites(
   row: TimesheetRow,
   days: DayColumn[],
 ): Array<{ date: string; minutes: number }> {
+  if (row.external) return [];
   const weekdays = days.filter((d) => !d.isWeekend);
   const source = weekdays.find((d) => {
     const c = cellAt(row, d.date);

@@ -26,6 +26,7 @@ def import_project(
     *,
     source_kind: str | None = None,
     source_id: Any = None,
+    link_source: str | None = None,
 ) -> dict[str, Any]:
     """Import parsed MS Project data into a TruePPM project.
 
@@ -48,6 +49,9 @@ def import_project(
             ``TaskSource.CSV_IMPORT`` so the two are distinguishable afterwards.
         source_id: Id of the import job that wrote these rows, for the divergence
             digest. ``None`` for a path with no persisted job row.
+        link_source: The external system whose keys the file carries, such as ``"jira"``.
+            Each keyed task is then linked to its key, as the task push links what it
+            creates. ``None`` keeps no keys.
 
     Returns:
         Summary dict for result_summary. ``task_count`` and ``project_start_date``
@@ -131,8 +135,72 @@ def import_project(
     _update(80, "Attaching labels...")
     _import_labels(project_id, data, task_uid_to_pk, summary, batch_size=batch_size)
 
+    if link_source:
+        _update(85, "Linking tasks to their source...")
+        _link_external_keys(
+            project_id, link_source, data, task_uid_to_pk, summary, batch_size=batch_size
+        )
+
     _update(90, "Import complete, triggering schedule recalculation...")
     return summary
+
+
+def _link_external_keys(
+    project_id: str,
+    link_source: str,
+    data: ProjectData,
+    task_uid_to_pk: dict[int, str],
+    summary: dict[str, Any],
+    *,
+    batch_size: int,
+) -> None:
+    """Record which external item each imported task stands for.
+
+    The link is what a later task push finds the task by, and what matches a person's Jira
+    time to it. A project holds one live link per key. When a task that still exists has it,
+    that task keeps it and the copy this import made stays without one. A link whose task is
+    in the trash is replaced, or importing again after deleting a first try would link nothing.
+    """
+    from django.db.models import F
+
+    from trueppm_api.apps.projects.models import InboundTaskLink
+
+    max_length = InboundTaskLink._meta.get_field("external_id").max_length or 0
+    wanted = {
+        td.external_key: task_uid_to_pk[td.uid]
+        for td in data.tasks
+        if td.external_key and len(td.external_key) <= max_length
+    }
+    links = InboundTaskLink.objects.filter(
+        project_id=project_id, source=link_source, external_id__in=wanted, is_deleted=False
+    )
+    links.filter(task__is_deleted=True).update(
+        is_deleted=True,
+        server_version=F("server_version") + 1,
+        deleted_version=F("server_version") + 1,
+    )
+    taken = set(links.order_by().values_list("external_id", flat=True))
+    if taken:
+        summary["warnings"].append(
+            f"{len(taken)} imported issue(s) already had a task in this project. Updates and "
+            "Jira time for them stay with that task."
+        )
+    InboundTaskLink.objects.bulk_create(
+        [
+            InboundTaskLink(
+                project_id=project_id,
+                task_id=task_id,
+                source=link_source,
+                external_id=key,
+                server_version=1,
+            )
+            for key, task_id in wanted.items()
+            if key not in taken
+        ],
+        batch_size=batch_size,
+        # A push for the same key may have committed since ``taken`` was read.
+        ignore_conflicts=True,
+    )
 
 
 def _init_summary(data: ProjectData) -> dict[str, Any]:

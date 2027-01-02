@@ -338,6 +338,13 @@ migration.
     OSS and planned for 0.5. Each edit adds a record and never changes or removes one. The
     person sees their own, and a reviewer sees only changes made after the week was
     submitted. An org-wide audit trail across people stays Enterprise. Not built yet.
+    *Settled 2027-01-01 in ADR-1810 (#3358):* the record is `TimeEntryChange`. It is written
+    inside `TimeEntry.save()` and holds no foreign key, so no cascade reaches it. It is not in
+    the sync delta (§6) or the project export (§4), and there is still no board broadcast
+    (§5): the two new events are signed webhooks to the person and their reviewer only. A
+    client may now send the id of an entry it creates. Time read from the Jira account a
+    person connected is not a `TimeEntry`, so no reader of that table sees it (ADR-1813,
+    #5673). Not built yet.
   - **`Submit week`** semantics (#1435) — recommend the cheap **self-submit marker**
     (per-user-per-week `submitted_at`, no approver; entries stay editable) so the button
     has meaning and #100 layers approval on top without a model change. The marker model

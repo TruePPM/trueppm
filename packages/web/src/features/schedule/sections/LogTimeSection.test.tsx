@@ -1,5 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { LogTimeTask } from '@/features/timeentry/timeEditStore';
 import { LogTimeSection } from './LogTimeSection';
 
 const demo = vi.hoisted(() => ({ isDemoReadOnly: false }));
@@ -10,18 +11,11 @@ vi.mock('@/hooks/useScheduleTasks', () => ({
     tasks: [{ id: 't1', name: 'Pour slab', shortId: '00A1', qualifiedId: 'PLAT-T-1' }],
   }),
 }));
-vi.mock('@/features/board/BoardCardPopover/CardPopoverLogTime', () => ({
-  CardPopoverLogTime: ({
-    taskName,
-    taskShortId,
-    onCancel,
-  }: {
-    taskName: string;
-    taskShortId: string;
-    onCancel: () => void;
-  }) => (
-    <button type="button" data-short-id={taskShortId} onClick={onCancel}>
-      form for {taskName}
+// The shared form has its own tests; this section only chooses the task and shows it.
+vi.mock('@/features/timeentry/InlineLogTimeForm', () => ({
+  InlineLogTimeForm: ({ task, onCancel }: { task: LogTimeTask; onCancel: () => void }) => (
+    <button type="button" data-ref={task.ref} data-project={task.projectName} onClick={onCancel}>
+      form for {task.name}
     </button>
   ),
 }));
@@ -41,10 +35,9 @@ describe('LogTimeSection', () => {
   it('passes the qualified id to the form, never the raw short id', () => {
     render(<LogTimeSection taskId="t1" projectId="p1" />);
     fireEvent.click(screen.getByRole('button', { name: 'Log hours' }));
-    expect(screen.getByRole('button', { name: 'form for Pour slab' })).toHaveAttribute(
-      'data-short-id',
-      'PLAT-T-1',
-    );
+    const form = screen.getByRole('button', { name: 'form for Pour slab' });
+    expect(form).toHaveAttribute('data-ref', 'PLAT-T-1');
+    expect(form).toHaveAttribute('data-project', 'Apollo');
   });
 
   it('is disabled with a note in the read-only demo', () => {

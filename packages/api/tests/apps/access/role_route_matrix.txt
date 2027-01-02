@@ -36,6 +36,7 @@
 -------  DELETE api/v1/^calendars/(?P<pk>[^/.]+)/$::destroy
 -++++++  DELETE api/v1/^dependencies/(?P<pk>[^/.]+)/$::destroy
 -++++++  DELETE api/v1/^me/timesheets/(?P<week_start>[^/]+)/submit/?$::delete
+-++++++  DELETE api/v1/^me/webhooks/(?P<pk>[^/.]+)/$::destroy
 -++++++  DELETE api/v1/^programs/(?P<pk>[^/.]+)/$::destroy
 -++++++  DELETE api/v1/^programs/(?P<pk>[^/.]+)/pin/$::pin
 -----++  DELETE api/v1/^programs/(?P<program_pk>[^/.]+)/webhooks/(?P<pk>[^/.]+)/$::destroy
@@ -111,6 +112,9 @@
 -++++++  GET api/v1/^cascade-classification-operations/(?P<pk>[^/.]+)/$::retrieve
 -++++++  GET api/v1/^dependencies/$::list
 -++++++  GET api/v1/^dependencies/(?P<pk>[^/.]+)/$::retrieve
+-++++++  GET api/v1/^me/webhooks/$::list
+-++++++  GET api/v1/^me/webhooks/(?P<pk>[^/.]+)/$::retrieve
+-++++++  GET api/v1/^me/webhooks/(?P<pk>[^/.]+)/deliveries/$::deliveries
 -++++++  GET api/v1/^paste-many-operations/$::list
 -++++++  GET api/v1/^paste-many-operations/(?P<pk>[^/.]+)/$::retrieve
 -++++++  GET api/v1/^programs/$::list
@@ -253,8 +257,12 @@
 -++++++  GET api/v1/me/recent-projects/::get
 -++++++  GET api/v1/me/reports/::get
 -++++++  GET api/v1/me/reports/<int:user_id>/timesheets/<str:week_start>/::get
+-++++++  GET api/v1/me/reports/<int:user_id>/timesheets/<str:week_start>/export/::get
+-++++++  GET api/v1/me/reports/export/::get
 -++++++  GET api/v1/me/search/::get
 -++++++  GET api/v1/me/time-entries/::get
+-++++++  GET api/v1/me/time-entries/recent-tasks/::get
+-++++++  GET api/v1/me/time-entry-changes/::get
 -++++++  GET api/v1/me/timer/::get
 -++++++  GET api/v1/me/work/::get
 --+++++  GET api/v1/programs/<program_pk>/api-token-audit/::get
@@ -425,6 +433,7 @@
 -++++++  PATCH api/v1/^acceptance-criteria/(?P<pk>[^/.]+)/$::partial_update
 -------  PATCH api/v1/^calendars/(?P<pk>[^/.]+)/$::partial_update
 -++++++  PATCH api/v1/^dependencies/(?P<pk>[^/.]+)/$::partial_update
+-++++++  PATCH api/v1/^me/webhooks/(?P<pk>[^/.]+)/$::partial_update
 -++++++  PATCH api/v1/^programs/(?P<pk>[^/.]+)/$::partial_update
 -++++++  PATCH api/v1/^programs/(?P<pk>[^/.]+)/risk-policy/$::risk_policy
 -++++++  PATCH api/v1/^programs/(?P<pk>[^/.]+)/rollup-config/$::rollup_config
@@ -499,6 +508,9 @@
 -++++++  POST api/v1/^me/timer/start/?$::post
 -++++++  POST api/v1/^me/timer/stop/?$::post
 -++++++  POST api/v1/^me/timesheets/(?P<week_start>[^/]+)/submit/?$::post
+-++++++  POST api/v1/^me/webhooks/$::create
+-++++++  POST api/v1/^me/webhooks/(?P<pk>[^/.]+)/deliveries/(?P<delivery_id>[0-9a-fA-F-]{32,36})/replay/$::replay
+-++++++  POST api/v1/^me/webhooks/(?P<pk>[^/.]+)/test/$::test_ping
 -++++++  POST api/v1/^paste-many-operations/(?P<pk>[^/.]+)/undo/$::undo
 -++++++  POST api/v1/^programs/$::create
 -++++++  POST api/v1/^programs/(?P<pk>[^/.]+)/bulk-project-fields/$::bulk_project_fields
@@ -716,6 +728,7 @@
 -++++++  PUT api/v1/^acceptance-criteria/(?P<pk>[^/.]+)/$::update
 -------  PUT api/v1/^calendars/(?P<pk>[^/.]+)/$::update
 -++++++  PUT api/v1/^dependencies/(?P<pk>[^/.]+)/$::update
+-++++++  PUT api/v1/^me/webhooks/(?P<pk>[^/.]+)/$::update
 -++++++  PUT api/v1/^programs/(?P<pk>[^/.]+)/$::update
 -----++  PUT api/v1/^programs/(?P<program_pk>[^/.]+)/webhooks/(?P<pk>[^/.]+)/$::update
 -++++++  PUT api/v1/^project-resources/(?P<pk>[^/.]+)/$::update

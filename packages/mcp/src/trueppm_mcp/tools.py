@@ -123,6 +123,19 @@ def _require_uuid(name: str, value: object) -> None:
         raise ToolError(f"{name} must be a UUID, for example 123e4567-e89b-12d3-a456-426614174000.")
 
 
+def _require_date_range(start: str | None, end: str | None) -> None:
+    """Reject half a date range, or a day that is not a date, before any request."""
+    if (start is None) != (end is None):
+        raise ToolError("Give both start and end, or neither for the current week.")
+    for name, value in (("start", start), ("end", end)):
+        if value is None:
+            continue
+        try:
+            date.fromisoformat(value)
+        except (TypeError, ValueError):
+            raise ToolError(f"{name} must be a date written YYYY-MM-DD.") from None
+
+
 def _refuse_blank(**filters: str | None) -> None:
     """Reject a blank filter value before any request is built.
 
@@ -1440,12 +1453,22 @@ def _time_entry_result(row: Mapping[str, Any]) -> dict[str, Any]:
     """Compact one time entry, keeping its note whole and marked as user text.
 
     The API caps a note at 500 characters and the caller wrote it, so cutting it to the
-    generic limit would answer "what did I note down?" with half a sentence.
+    generic limit would answer "what did I note down?" with half a sentence. The same
+    holds for the versions of the entry nested in it: ``original`` on an edited entry, and
+    ``old`` and ``new`` on a change.
     """
     out = _compact_mapping({k: v for k, v in row.items() if k != "note"})
     note = row.get("note")
     if isinstance(note, str) and note:
         out["note"] = f"{_UNTRUSTED_OPEN}{note}{_UNTRUSTED_CLOSE}"
+    for side in ("original", "old", "new"):
+        version = row.get(side)
+        if isinstance(version, Mapping):
+            out[side] = _time_entry_result(version)
+    external = out.get("external")
+    if isinstance(external, dict) and "title" in external:
+        # An agent token is sent no title. A full-scope one is, and other people wrote it.
+        external["title"] = f"{_UNTRUSTED_OPEN}{external['title']}{_UNTRUSTED_CLOSE}"
     return out
 
 
@@ -1455,7 +1478,9 @@ async def _list_my_time_entries(
     """The caller's own logged time in a date range, with the server's totals.
 
     One request and no arithmetic: every total is the server's, renamed only to say it
-    is minutes. ``total_count`` and ``truncated`` are the server's too.
+    is minutes. ``total_count`` and ``truncated`` are the server's too. The totals include
+    time read from Jira, so ``external`` (how old and how complete it is) and
+    ``double_counted`` go with them (ADR-1813).
     """
     params = {} if start is None or end is None else {"start": start, "end": end}
     payload = await client.get("me/time-entries/", params=params)
@@ -1474,6 +1499,35 @@ async def _list_my_time_entries(
     submission = data.get("submission")
     if isinstance(submission, Mapping):
         result["submission"] = _compact_mapping(submission)
+    # Both are null for someone who never had time read from Jira. Nulls inside
+    # ``external`` are kept: a null ``as_of`` says Jira has never been read.
+    external = data.get("external")
+    if isinstance(external, Mapping):
+        result["external"] = dict(external)
+    double_counted = data.get("double_counted")
+    if isinstance(double_counted, list):
+        result["double_counted"] = double_counted
+    return result
+
+
+async def _list_my_time_entry_changes(
+    client: TruePPMClient,
+    *,
+    start: str | None = None,
+    end: str | None = None,
+    entry: str | None = None,
+) -> dict[str, Any]:
+    """The edits and deletions of the caller's own time entries, newest first."""
+    filters = {"start": start, "end": end, "entry": entry}
+    params = {key: value for key, value in filters.items() if value is not None}
+    payload = await client.get("me/time-entry-changes/", params=params)
+    data = payload if isinstance(payload, Mapping) else {}
+    rows = [row for row in _items(data) if isinstance(row, Mapping)]
+    result: dict[str, Any] = {"items": [_time_entry_result(row) for row in rows]}
+    if "total_count" in data:
+        result["total_count"] = data["total_count"]
+    if data.get("truncated"):
+        result["truncated"] = True
     return result
 
 
@@ -2790,13 +2844,26 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         ``totals`` are the server's; quote them rather than adding up ``items``.
         ``week_minutes`` covers the whole range asked for, whatever its length.
         ``minutes_by_day`` is keyed by date and ``minutes_by_cell`` by
-        ``<task id>|<date>``, with nothing before the ``|`` for time with no task.
+        ``<task id>|<date>``, with nothing before the ``|`` for time with no task and
+        ``jira:<issue key>`` there for Jira time that matches no task.
         ``submission.status`` is ``draft``, ``submitted``, ``approved`` or ``returned``,
         and describes only the week starting ``submission.week_start`` (the one
         containing ``start``). Ask one week at a time to check several.
 
+        Totals include time the person had read from Jira. Those ``items`` carry
+        ``source: jira``, ``read_only: true`` and the issue in their own ``external``,
+        without its title (``title_withheld: true``), because other people wrote it.
+        Before quoting a total, check the top-level ``external``: ``status`` other than
+        ``ok``, or ``skipped_issues`` above 0, means Jira time may be missing; ``as_of``
+        is how old it is (null: never read); ``enabled: false`` means reading is off and
+        only submitted or approved weeks keep Jira rows; ``changed_since_submit`` means
+        Jira no longer matches what was submitted. ``double_counted`` lists tasks and days
+        with time both here and in Jira. Both are in the totals, so say it may be one
+        session counted twice. Neither key is there if Jira time was never read.
+
         Paid time off, admin and training have no project. Their hours are here but
-        their notes are not: ``note_withheld: true`` says one exists. A returned week's
+        their notes are not, not even once such an entry became task work:
+        ``note_withheld: true`` says one exists. A returned week's
         reason is left out the same way (``return_reason_withheld``); the person can
         read both on their timesheet. Time on a project closed to agents is missing from
         the items and the totals, and the result does not say so.
@@ -2804,6 +2871,9 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         ``truncated: true`` means the range holds more entries (``total_count``) than
         were returned. ``minutes_by_cell`` is then partial too; the other totals are
         complete. Ask for a shorter range to see the rest.
+
+        An entry with ``edited_at`` was changed after it was logged, and ``original`` is
+        what it first said; ``list_my_time_entry_changes`` has every step between.
 
         Cite an entry's task by ``task_qualified_id`` (``PLAT-T-10``). A server from
         before this tool refuses it with HTTP 401 although the token is valid.
@@ -2813,16 +2883,50 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
                 current week, Monday to Sunday.
             end: Last day, inclusive.
         """
-        if (start is None) != (end is None):
-            raise ToolError("Give both start and end, or neither for the current week.")
-        for name, value in (("start", start), ("end", end)):
-            if value is None:
-                continue
-            try:
-                date.fromisoformat(value)
-            except (TypeError, ValueError):
-                raise ToolError(f"{name} must be a date written YYYY-MM-DD.") from None
+        _require_date_range(start, end)
         return await _list_my_time_entries(client, start=start, end=end)
+
+    @tool()
+    async def list_my_time_entry_changes(
+        start: str | None = None, end: str | None = None, entry: str | None = None
+    ) -> dict[str, Any]:
+        """What you changed or deleted in your own logged time, newest first.
+
+        Answers "what did this entry say before I edited it?" and "what did I change last
+        week?". Only your own entries: there is no way to ask about another person, and an
+        ``entry`` that is not yours gives an empty list.
+
+        Each item has ``kind`` (``edited`` or ``deleted``; treat any other value as a
+        change you do not know), ``at``, and the entry ``old`` and ``new``: ``minutes``,
+        ``entry_date``, ``note``, ``category``. ``new`` is absent for a deletion.
+        ``written_by`` is ``person``, ``token`` or ``system``. ``after_first_submit: true``
+        means the change came after that week was first submitted, which is when the
+        person's reviewer can see it.
+
+        A date range matches a change when the entry's date before **or** after it is in
+        the range, not by when the change was made.
+
+        ``note_withheld: true`` means both notes were left out because the entry is, or
+        once was, paid time off, admin or training; it does not say whether there was a
+        note. Changes on a project closed to agents are missing and the result does not say
+        so. Nor does it ever name the token that made a change.
+
+        ``truncated: true`` means there are more changes (``total_count``) than were
+        returned. Ask for a shorter range.
+
+        Args:
+            start: First day, ``YYYY-MM-DD``. Give both or neither; default: the
+                current week, Monday to Sunday.
+            end: Last day, inclusive, at most 92 days in all.
+            entry: The id of one entry (``id`` from ``list_my_time_entries``), for all of
+                its changes even if it was deleted. Not together with a date range.
+        """
+        if entry is not None:
+            if start is not None or end is not None:
+                raise ToolError("Give entry or a date range, not both.")
+            _require_uuid("entry", entry)
+        _require_date_range(start, end)
+        return await _list_my_time_entry_changes(client, start=start, end=end, entry=entry)
 
     @tool()
     async def list_programs() -> dict[str, Any]:

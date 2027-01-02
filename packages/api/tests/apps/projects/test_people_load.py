@@ -52,7 +52,10 @@ from trueppm_api.apps.projects.utilization import (
     _project_engine_rows,
     aggregate_utilization_weekly,
     bare_assignee_resource_ids,
+    booking_project_ids,
     compute_people_load,
+    planned_hours_by_week,
+    week_ranges,
 )
 from trueppm_api.apps.resources.capacity import EVERY_BASELINE, BaselineAccess
 from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
@@ -819,6 +822,59 @@ class TestProjectEngineRows:
 
         day = rows[str(p.pk)][str(r.pk)]["_days"][MONDAY.isoformat()]
         assert day["tasks"] == [str(kept.pk)]
+
+
+@pytest.mark.django_db
+class TestPlannedHoursByWeek:
+    def test_hours_per_person_project_and_week(self, cal: Calendar) -> None:
+        """Hours on the project's own calendar, split by week, for the people asked for only."""
+        ten = Calendar.objects.create(name="Ten", working_days=31, hours_per_day=10.0)
+        _user, asked = _linked("Asked")
+        _other_user, other = _linked("Other")
+        long_day, normal = _project("A", ten, None), _project("B", cal, None)
+        shared = _task(long_day, "t", early_finish=MONDAY + timedelta(days=8))
+        _assign(shared, asked)
+        _assign(shared, other)
+        _assign(_task(normal, "u"), asked, "0.5")
+        weeks = week_ranges(MONDAY, 3)
+
+        planned = planned_hours_by_week([long_day.pk, normal.pk], weeks, [asked.pk])
+
+        second = weeks[1][0]
+        assert planned == {
+            (str(asked.pk), str(long_day.pk), MONDAY): (50.0, False),
+            (str(asked.pk), str(long_day.pk), second): (20.0, False),
+            (str(asked.pk), str(normal.pk), MONDAY): (20.0, False),
+        }
+
+    def test_an_estimate_is_marked_and_nothing_asked_is_nothing(self, cal: Calendar) -> None:
+        p = _project("P", cal, None)
+        user, r = _linked("Bare")
+        _task(p, "t", assignee=user)
+        weeks = week_ranges(MONDAY, 1)
+
+        assert planned_hours_by_week([p.pk], weeks, [r.pk]) == {
+            (str(r.pk), str(p.pk), MONDAY): (40.0, True)
+        }
+        assert planned_hours_by_week([], weeks, [r.pk]) == {}
+        assert planned_hours_by_week([p.pk], weeks, []) == {}
+
+    def test_booking_projects_are_live_and_in_the_window(self, cal: Calendar) -> None:
+        user, r = _linked("Busy")
+        tracked, bare = _project("Tracked", cal, None), _project("Bare", cal, None)
+        for name in ("a", "b"):
+            _assign(_task(tracked, name), r)
+        _task(bare, "c", assignee=user)
+        later = MONDAY + timedelta(days=14)
+        _assign(_task(_project("Later", cal, None), "d", early_start=later, early_finish=later), r)
+        _assign(_task(_project("Trashed", cal, None, is_deleted=True), "e"), r)
+        _assign(_task(_project("Draft", cal, None, lifecycle="draft"), "f"), r)
+        _task(_project("Nobody", cal, None), "g")
+
+        found = booking_project_ids([r.pk], MONDAY, SUNDAY)
+
+        assert len(found) == 2
+        assert set(found) == {tracked.pk, bare.pk}
 
 
 @pytest.mark.django_db

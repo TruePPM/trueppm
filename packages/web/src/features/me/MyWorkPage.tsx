@@ -33,6 +33,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { type MyWorkGroup, type MyWorkTask, type MyWorkExternalItem } from '@/hooks/useMyWork';
 import { useTimeRollup } from '@/hooks/useTimeEntry';
+import { useJiraTimeAge } from '@/features/timeentry/externalTime';
 import { useMyWorkWithOfflineSnapshot } from '@/features/pwa/useMyWorkWithOfflineSnapshot';
 import { OfflineChangesPanel } from '@/features/pwa/OfflineChangesPanel';
 import { OfflineLogTimeCta } from '@/features/pwa/OfflineLogTimeCta';
@@ -238,6 +239,7 @@ export function MyWorkPage() {
   // Logged-time rollup for the header (#1234) — the current week's own totals, read
   // from the shared weekly-timesheet query so the header and per-row chips agree.
   const timeRollup = useTimeRollup();
+  const jiraAge = useJiraTimeAge(timeRollup.external);
   const [blockedOnly, setBlockedOnly] = useState(false);
   const filteringBlocked = blockedOnly && blockedCount > 0;
   const visibleTasks = useMemo(
@@ -335,13 +337,15 @@ export function MyWorkPage() {
               className="tppm-mono rounded-chip border border-neutral-border px-2 py-1 text-xs text-neutral-text-secondary"
               aria-label={
                 `${formatMinutesAsHm(timeRollup.todayMinutes)} logged today, ` +
-                `${formatMinutesAsHm(timeRollup.weekMinutes)} this week`
+                `${formatMinutesAsHm(timeRollup.weekMinutes)} this week` +
+                (jiraAge ? `, Jira time read ${jiraAge}` : '')
               }
             >
               {formatMinutesAsHm(timeRollup.todayMinutes)} today
               <span aria-hidden="true" className="text-neutral-text-secondary/60">
                 {' · '}
                 {formatMinutesAsHm(timeRollup.weekMinutes)} wk
+                {jiraAge && ` · Jira ${jiraAge}`}
               </span>
             </span>
           )}

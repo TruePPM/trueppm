@@ -1,9 +1,10 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
 import {
+  useAwaitFirstRead,
   useExternalConnection,
   useSetExternalPoll,
   externalConnectionKey,
@@ -123,5 +124,30 @@ describe('useSetExternalPoll (#3104)', () => {
     });
     result.current.mutate(true);
     await waitFor(() => expect(result.current.isError).toBe(true));
+  });
+});
+
+describe('useAwaitFirstRead', () => {
+  it('asks again until a read has ended, and rides out a failed look', async () => {
+    vi.useFakeTimers();
+    try {
+      getMock
+        .mockRejectedValueOnce(new Error('throttled'))
+        .mockResolvedValueOnce({ data: { ...CONNECTED, read_time: true, time_status: null } })
+        .mockResolvedValue({ data: { ...CONNECTED, read_time: true, time_status: 'ok' } });
+      const { rerender } = renderHook(({ waiting }) => useAwaitFirstRead('jira', waiting), {
+        wrapper: wrapper(),
+        initialProps: { waiting: true },
+      });
+      expect(getMock).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(45_000));
+      expect(getMock).toHaveBeenCalledTimes(3);
+      // Answered: nothing more is asked, even before the card says so.
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(getMock).toHaveBeenCalledTimes(3);
+      rerender({ waiting: false });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

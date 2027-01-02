@@ -108,7 +108,7 @@ approved week. The row lock serializes it against approve: whichever commits fir
   the entries at upgrade are what the reviewer sees and approves.
 - **Error bodies carry `code`.** `TimesheetWeekLocked` and `TimesheetStateConflict` answer
   `{"detail": ..., "code": ...}` with the three codes in `api/errors.md`. Stopping a timer
-  discarded because its week is approved answers `409` with `code: timesheet_week_approved`
+  discarded because its week is approved answers `409` with `code: time_week_locked` (renamed by ADR-1810)
   and says the time was not logged, not "no active timer"; the status stays `409` so the web
   client clears its timer exactly as before.
 

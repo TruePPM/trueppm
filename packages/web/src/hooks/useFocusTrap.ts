@@ -64,17 +64,23 @@ export function getFocusable(container: HTMLElement): HTMLElement[] {
  * @param onEscape Called when Escape is pressed inside the trap.
  * @param focusKey Re-runs the initial-focus seat logic when this value changes
  *                 while the trap is active. Omit for single-state dialogs.
+ * @param returnFocusTo Where focus goes on deactivation, asked at that moment; `null`
+ *                 leaves it alone. Default: the element focused when the trap engaged,
+ *                 which is wrong for a caller whose child takes focus in its own effect.
  * @returns A ref to attach to the trap container.
  */
 export function useFocusTrap<T extends HTMLElement>(
   active: boolean,
   onEscape?: () => void,
   focusKey?: unknown,
+  returnFocusTo?: () => HTMLElement | null,
 ): RefObject<T | null> {
   const ref = useRef<T | null>(null);
   // Keep the latest onEscape without re-running the effect (and re-stealing focus).
   const onEscapeRef = useRef(onEscape);
   onEscapeRef.current = onEscape;
+  const returnFocusToRef = useRef(returnFocusTo);
+  returnFocusToRef.current = returnFocusTo;
   // Distinguishes the activation seat from a `focusKey` re-seat. Only the
   // re-seat stands down for a modal stacked above — see the seat effect.
   const seatedOnce = useRef(false);
@@ -116,7 +122,8 @@ export function useFocusTrap<T extends HTMLElement>(
     return () => {
       document.removeEventListener('keydown', onKey);
       // Restore focus to whatever opened the trap (the trigger).
-      previouslyFocused?.focus?.();
+      const returnTo = returnFocusToRef.current;
+      (returnTo ? returnTo() : previouslyFocused)?.focus?.();
     };
   }, [active]);
 

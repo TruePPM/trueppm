@@ -5,7 +5,7 @@ documentedFor: "0.5"
 ---
 
 :::note[Ships in 0.5]
-Only the deadline behavior on this page ships in 0.5: the "from 0.5" wording about float and missed deadlines. The current release does not count deadlines in float.
+Two things on this page ship in 0.5: the deadline behavior (the "from 0.5" wording about float and missed deadlines) and [planned beside logged hours](#planned-beside-logged-hours). The current release does not count deadlines in float and does not show planned hours beside logged ones.
 :::
 
 You manage schedules, track progress against commitments, and need to give stakeholders delivery dates they can trust. TruePPM gives you real scheduling math — not just bars on a timeline — and connects that schedule to your team's actual agile delivery without any manual reconciliation.
@@ -118,6 +118,12 @@ The conversation shift that Monte Carlo enables:
 - **With TruePPM:** "P50 is October 12th. P80 is October 22nd. We should commit to October 22nd. If you need October 15th, here's what has to go right and what the risk is."
 
 P80 is the defensible number. It's the date with a real probability attached. Stakeholders who push back on P80 are asking you to commit to the plan with no slip.
+
+## Planned beside logged hours
+
+From 0.5, if a workspace admin has made you someone's manager, **People › Timesheets** will show the hours planned for them beside the hours they logged, for each week they submit, with any time from Jira named apart. Open a person to see the same split by project and what they changed after submitting. You will be able to export up to 13 weeks as CSV. A week they have not submitted shows no hours, and time on projects you can't open is added together as "other projects".
+
+→ See [Planned hours and CSV exports](/features/timesheet/#planned-hours-and-csv-exports)
 
 ## Real-time and mobile
 

@@ -304,20 +304,21 @@ test.describe('Task focus view — log time (#1669)', () => {
     const main = page.getByRole('main');
     await main.getByRole('button', { name: 'Log time', exact: true }).click();
     await main.getByRole('button', { name: 'Log hours' }).click();
-    const form = page.getByRole('form', { name: 'Log time on Foundation' });
-    await form.getByLabel('Hours').fill('1.5');
-    await form.getByRole('button', { name: 'Log time' }).click();
+    const form = page.getByRole('group', { name: 'Log time on Foundation' });
+    await form.getByRole('textbox', { name: 'Time' }).fill('1.5');
+    await form.getByRole('button', { name: 'Log 1:30' }).click();
     return form;
   }
 
   test('logs time and collapses the form', async ({ page }) => {
     const form = await openWithPermission(page, 201);
     await expect(form).toHaveCount(0);
-    await expect(page.getByText('1.5h logged on Foundation')).toBeVisible();
+    await expect(page.getByText('Logged 1:30 to Foundation')).toBeVisible();
   });
 
   test('keeps the form open with an error when the write fails', async ({ page }) => {
     const form = await openWithPermission(page, 400);
-    await expect(form.getByRole('alert')).toContainText("Couldn't log time");
+    // The server's own reason (AC4.8).
+    await expect(form.getByRole('alert')).toContainText('nope');
   });
 });

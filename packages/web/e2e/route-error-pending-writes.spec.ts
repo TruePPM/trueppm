@@ -16,7 +16,7 @@
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { railNav, statusSlot } from './fixtures/shell2';
-import { setupAuth, setupCatchAll } from './fixtures';
+import { openCommandPalette, setupAuth, setupCatchAll } from './fixtures';
 
 const PROJECT_ID = 'e2e-crash-00000000-0000-0000-0000-000000002834';
 const TASK_ID = 'task-crash-2834';
@@ -165,11 +165,20 @@ test.describe('Route error with queued offline writes (#2834)', () => {
     await expect(assigned.getByRole('link', { name: 'Log Tuesday hours' })).toBeVisible();
 
     // Go offline and queue a write. TanStack Query pauses it, so it lives only in
-    // this tab's memory — exactly the work a reload would throw away. Starting a
-    // timer, not checking the task off: a status change and a time entry go to the
-    // persistent PWA outbox offline (ADR-1523 §6), which a reload does not lose.
+    // this tab's memory — exactly the work a reload would throw away. Pinning a
+    // project, not checking the task off: a status change and a time entry go to the
+    // persistent PWA outbox offline (ADR-1523 §6), which a reload does not lose, and
+    // a timer press is refused rather than queued (ADR-1810 §6).
     await context.setOffline(true);
-    await page.getByRole('button', { name: 'Start timer on Log Tuesday hours' }).click();
+    const { dialog, search } = await openCommandPalette(page);
+    await search.fill('Design App');
+    await dialog
+      .getByRole('option', { name: /Design App/ })
+      .first()
+      .hover();
+    await page.keyboard.press('Alt+p');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
     await expect(statusSlot(page)).toHaveAttribute('data-kind', 'offline');
     await expect(statusSlot(page)).toContainText('Offline · 1 change pending');
 

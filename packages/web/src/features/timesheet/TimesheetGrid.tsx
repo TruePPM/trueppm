@@ -9,11 +9,15 @@
  * narrow / tablet widths without collapsing the column model.
  */
 import { TimesheetCell } from './TimesheetCell';
+import { editedNote } from './entryProvenance';
 import { AddNonProjectRow } from './AddNonProjectRow';
 import { AddTaskRow } from './AddTaskRow';
+import { AlsoInJira } from '@/features/timeentry/ExternalTimeRow';
+import { inBothPlaces, jiraMinutes } from '@/features/timeentry/externalTime';
 import { formatMinutesAsHm } from '@/lib/parseHours';
 import {
   cellAt,
+  cellOpensList,
   fillAcrossWrites,
   groupRows,
   isOverDaily,
@@ -47,7 +51,14 @@ interface TimesheetGridProps {
   approved?: boolean;
   /** Server validation reason per cell, keyed by `cellKeyOf`, whose last save was rejected (#1945). */
   cellErrors: Record<string, string>;
+  /** Typed values still waiting for hours or minutes, by `cellKeyOf`. */
+  unanswered?: Record<string, { text: string }>;
+  onUnanswered?: (row: TimesheetRow, date: string, text: string | null) => void;
   onCellSave: (row: TimesheetRow, date: string, minutes: number) => void;
+  /** Show the entries of a cell that is not typed into, or put them away. */
+  onOpenCell: (row: TimesheetRow, date: string) => void;
+  /** The cell whose entries are showing, by `cellKeyOf`. */
+  openCell?: string;
   onAddTask: (meta: CellTaskMeta) => void;
   /** Fill a row's empty past weekdays with its first weekday's hours (#1950). */
   onFillAcross: (row: TimesheetRow) => void;
@@ -86,13 +97,17 @@ export function TimesheetGrid({
   submitted,
   approved = false,
   cellErrors,
+  unanswered = {},
+  onUnanswered,
   onCellSave,
+  onOpenCell,
+  openCell,
   onAddTask,
   onFillAcross,
   fillingTaskIds = EMPTY_IDS,
 }: TimesheetGridProps) {
-  const { project, nonProject } = groupRows(rows);
-  const grouped = nonProject.length > 0;
+  const { project, nonProject, jira } = groupRows(rows);
+  const grouped = nonProject.length > 0 || jira.length > 0;
   const renderRow = (row: TimesheetRow) => {
     const rowTotal = rowTotalMinutes(row);
     const nonProjectKind =
@@ -113,12 +128,26 @@ export function TimesheetGrid({
               {row.taskName}
             </div>
             <div className="truncate text-xs text-neutral-text-secondary" title={row.projectName}>
-              {isTasklessRow(row)
-                ? 'No task'
-                : nonProjectKind !== null
-                  ? NON_PROJECT_LABEL[nonProjectKind]
-                  : row.projectName}
+              {row.external
+                ? 'in Jira'
+                : isTasklessRow(row)
+                  ? 'No task'
+                  : nonProjectKind !== null
+                    ? NON_PROJECT_LABEL[nonProjectKind]
+                    : row.projectName}
             </div>
+            {nonProjectKind === null &&
+              days.map((d, i) => {
+                const both = inBothPlaces(cellAt(row, d.date).entries);
+                return both ? (
+                  <AlsoInJira
+                    key={d.date}
+                    day={`${WEEKDAY_LABELS[i]} ${dayOfMonth(d.date)}`}
+                    minutes={both.jira}
+                    onReview={() => onOpenCell(row, d.date)}
+                  />
+                ) : null;
+              })}
           </div>
           {!submitted && fillAcrossWrites(row, days).length > 0 && (
             <button
@@ -135,31 +164,29 @@ export function TimesheetGrid({
         </div>
         {days.map((d, i) => {
           const cell = cellAt(row, d.date);
+          const key = cellKeyOf(row, d.date);
+          const only = cell.entries.length === 1 ? cell.entries[0] : undefined;
           return (
             <TimesheetCell
               key={d.date}
+              cellKey={key}
               minutes={cell.minutes}
-              editable={cell.editable && !submitted}
+              editable={cell.editable && !submitted && !row.external}
               entryCount={cell.entries.length}
               isWeekend={d.isWeekend}
               isToday={d.isToday}
               isFuture={d.isFuture}
-              // A multi-entry cell (`!cell.editable`) is read-only per ADR-0224 and
-              // stays read-only after withdrawing, so its remedy is always My Work; an
-              // otherwise-editable cell is read-only only while the week is submitted or
-              // approved (#2174). Only an approved week is a server-enforced lock.
-              readOnlyReason={
-                !cell.editable
-                  ? 'multi-entry'
-                  : approved
-                    ? 'approved'
-                    : submitted
-                      ? 'submitted'
-                      : undefined
-              }
+              // Only an approved week is a server-enforced lock (#2174).
+              readOnlyReason={approved ? 'approved' : submitted ? 'submitted' : undefined}
+              onOpenList={cellOpensList(cell) ? () => onOpenCell(row, d.date) : undefined}
+              listOpen={openCell === key}
+              editedNote={(only && editedNote(only)) ?? undefined}
+              jiraMinutes={jiraMinutes(cell.entries)}
               ariaLabel={`${row.taskShortId} ${row.taskName}, ${WEEKDAY_LABELS[i]} ${dayOfMonth(d.date)}`}
-              errorText={cellErrors[cellKeyOf(row, d.date)]}
+              errorText={cellErrors[key]}
               onSave={(minutes) => onCellSave(row, d.date, minutes)}
+              unansweredText={unanswered[key]?.text}
+              onUnanswered={(text) => onUnanswered?.(row, d.date, text)}
             />
           );
         })}
@@ -208,13 +235,15 @@ export function TimesheetGrid({
             only render once a Non-project row exists, so a project-only week is unchanged. */}
         {grouped && <GroupHeading title="Projects" />}
         {project.map(renderRow)}
-        {grouped && (
+        {nonProject.length > 0 && (
           <GroupHeading
             title="Non-project"
             note="Not costed to a project; PTO excluded from cost."
           />
         )}
         {nonProject.map(renderRow)}
+        {jira.length > 0 && <GroupHeading title="Jira" note="No matching task. Read-only." />}
+        {jira.map(renderRow)}
 
         {/* Daily totals footer */}
         <div

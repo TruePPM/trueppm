@@ -102,7 +102,8 @@ categories below, send a real request first and confirm you get an
   persisted for replay** — API token issuance
   (`POST /api/v1/projects/{id}/api-tokens/` and
   `POST /api/v1/me/api-tokens/`, personal access tokens), webhook registration
-  (`POST /api/v1/{projects,programs}/{id}/webhooks/`), and Git-automation
+  (`POST /api/v1/{projects,programs}/{id}/webhooks/` and, from 0.5,
+  `POST /api/v1/me/webhooks/`), and Git-automation
   secret rotation (`POST .../git-automation/rotate-secret/`).
 - **Multipart file uploads already deduplicated server-side** by their own
   request-tracking table, so the generic key store would only add overhead —

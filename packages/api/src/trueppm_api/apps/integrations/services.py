@@ -68,7 +68,8 @@ def enqueue_external_sync(
     Args:
         user_id: Owner of the connection (rows are strictly per-user).
         source: An ``EXTERNAL_TASK_SOURCES`` key (e.g. ``"jira"``).
-        reason: Why the pull was queued — forensics only.
+        reason: Why the pull was queued. A ``POLL`` pull reads the owner's time less often,
+            and an adopted ``POLL`` row takes the reason of anything else that adopts it.
         ignore_cooldown: Skip the manual cooldown. For the worker, which replaces a
             pull it had to drop because the owner changed the connection under it;
             the cooldown would count from the dropped pull.
@@ -124,6 +125,15 @@ def enqueue_external_sync(
                 # Race: the row left PENDING between the insert and this lookup — the
                 # other writer already dispatched it, so there is nothing to do.
                 return None
+
+    if reason != ExternalSyncRequestReason.POLL and req.reason == ExternalSyncRequestReason.POLL:
+        # Someone asked for the waiting poll, so it must read what they asked for. A row
+        # locked by a sender is left alone: this can run in a web request.
+        with transaction.atomic():
+            row = waiting.select_for_update(skip_locked=True).first()
+            if row is not None:
+                row.reason = reason
+                row.save(update_fields=["reason"])
 
     # A PENDING row that already existed is adopted. It may be stranded (its own dispatch
     # failed on a broker blip) and every subsequent trigger would otherwise pile up behind

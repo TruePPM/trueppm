@@ -253,7 +253,7 @@ describe('StatusSlot detail, timer and v1 parity', () => {
     };
     renderSlot();
     expect(
-      screen.getByRole('status', { name: 'Timer running on PLAT-3 · Pour slab' }),
+      screen.getByText('Timer running on PLAT-3 · Pour slab.', { selector: '[aria-live=polite]' }),
     ).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole('button', { name: 'Stop timer and log time on PLAT-3 · Pour slab' }),

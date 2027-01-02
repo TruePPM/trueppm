@@ -9,8 +9,11 @@ The `TRUEPPM_EGRESS_ALLOWLISTED_HOSTS_INTEGRATIONS` setting for a self-hosted
 instance on a private network ships in 0.5. In 0.4 that host goes in
 `TRUEPPM_EGRESS_ALLOWLISTED_HOSTS`. **Check for new items automatically** will be on for
 a newly connected source from 0.5; in 0.4 it starts off. **Changes while a sync is
-running** and **When a pull is already running** also describe 0.5. Everything else on
-this page is in 0.4.
+running**, **When a pull is already running** and **Read the time you log in Jira** also
+describe 0.5. Everything else on
+this page is in 0.4, but Atlassian is removing the Jira Cloud search that 0.4 uses, so
+pulls from **Jira Cloud** can fail there until you upgrade to 0.5. Data Center and Server
+are not affected.
 :::
 
 TruePPM lets each contributor connect their **own** Git host credentials and
@@ -141,7 +144,8 @@ assigned issue TruePPM mirrors only its **key**, **summary** (shown as the item
 title), **status** (and the To Do / In Progress / Done category it rolls up to),
 **due date**, and a **deep link** back to the issue in Jira. Everything else
 stays in Jira and is **not** pulled — **custom fields**, description, comments,
-story points, labels, components, epics, sprints, attachments, and worklogs. This
+story points, labels, components, epics, sprints, attachments, and worklogs (from 0.5
+you will be able to turn on reading [your own](#read-the-time-you-log-in-jira)). This
 is by design: My Work is a live pointer to your assigned work, not a migration.
 To lift a Jira issue set *into* a TruePPM project as CPM-schedulable tasks, use
 the separate [Jira import](/features/jira-import/), which has its own deliberate
@@ -205,9 +209,10 @@ A task holds at most 100 links; adding a 101st returns `400` (ships in 0.5).
 - **What the last pull did** — the connected card reports the outcome of the last
   sync, not just when it happened: how many items were pulled, and — when the
   source had more than one pull can carry — an explicit *"Showing the first 100
-  of 412 items assigned to you."* A pull is a **single page** from the source (100
-  items for Jira) and the personal cache is capped at 500 rows per source, both
-  deliberate bounds. Narrow the JQL or the project keys to change *which* items
+  of 412 items assigned to you."* A pull carries at most **100 items** for Jira, and the
+  personal cache is capped at 500 rows per source, both deliberate bounds. From 0.5,
+  Jira Cloud will show *"the first 100"* without a total, because Jira Cloud's search no
+  longer reports one. Narrow the JQL or the project keys to change *which* items
   are pulled. The same line appears in My Work next to the external feed it
   qualifies, so a partial list is never presented as a complete one. If the last
   pull failed while your token is still valid — the source was unreachable, or it
@@ -241,7 +246,9 @@ A task holds at most 100 links; adding a 101st returns `400` (ships in 0.5).
   different fixes. **Reconnect** means the token was rejected (expired or revoked).
   **Update filter** means the token is fine but the saved JQL or project keys can
   no longer be scoped to the projects you selected, so TruePPM stops pulling rather
-  than pull wider than you asked for. Both are fixed by reopening the connect
+  than pull wider than you asked for. From 0.5 you will also see **Update filter** when
+  Jira Cloud refuses your JQL: it no longer accepts a filter without a restriction, such
+  as a bare `ORDER BY updated`. Both are fixed by reopening the connect
   wizard, and in both cases the items already in My Work are kept until the next
   successful pull.
 - **When the source is busy** — if Jira rate-limits the pull, nothing is flagged
@@ -255,6 +262,57 @@ A task holds at most 100 links; adding a 101st returns `400` (ships in 0.5).
   second will wait as long as Jira asked for.
 - Enterprise sources appear here automatically when the Enterprise edition is
   installed — the OSS build shows only OSS sources.
+
+### Read the time you log in Jira
+
+:::note[Ships in 0.5]
+0.4 does not read time from Jira.
+:::
+
+If your team logs time in Jira, TruePPM will be able to read **your own** worklogs, so you
+do not have to enter the same hours twice. It will be **off** until you turn it on, also for
+a connection you already have. It will only read: nothing is ever written to Jira.
+
+**What will be read.** For the issues you logged time on in the last 60 days: the issue key
+and title, and the day and minutes of your worklogs. Worklog comments will not be kept.
+Jira cannot be asked for one person's worklogs only. Its answer for an issue holds
+everyone's, and TruePPM will drop the others in memory, before anything is stored or
+logged. If you limited the connection to some **projects**, only time on those projects will
+be read. Your own JQL will not apply to time. If Jira Cloud refuses it, your items will
+stop updating until you fix the filter, but a sync that you or an opening page asks for
+will still read your time. The automatic check stays paused until then.
+
+**Which day.** The day a worklog starts in the time zone of your Jira profile, as you see it
+in Jira.
+
+**To turn it on,** open **Connected accounts** and switch on **Show the time you log in Jira** on the
+Jira card. The switch says how the last read ended. Before you turn it off or disconnect, the card
+and the confirmation say what will happen to your weeks.
+
+**Which permission it needs.** No new one, and no Jira administrator right. Your account
+needs *Browse projects* on the issue's project, and access to the issue if it has a security
+level. On Cloud, a token with scopes needs `read:jira-work` and `read:jira-user`. On Data
+Center and Server, a personal access token already has your permissions.
+
+**How fresh it will be.** Time will be read after your items: first the last 15 days, then
+older days while there is time. A sync that you or an opening page asks for will read it. The
+automatic check will read it only when the last successful read is at least an hour old, or
+the last read failed. A sync stops after about 45 seconds, and the
+connection will then say that some time is still missing. Later syncs fetch the rest. If Jira
+limits requests, both your items and your time will wait as long as Jira asks for. If time
+tracking is switched off in Jira, the connection will say so.
+
+**Limits.** One sync reads at most 100 issues for each 15 days. An issue whose worklogs take
+more than 2 MB is skipped and counted. Jira Data Center 9.0 and later search only the 100
+newest worklogs of an issue, so your time on a very busy issue can be missing. An
+administrator can lift that with the Jira setting `jira.safeguards.indexing.issue.worklogs`.
+
+**Turning it off** or disconnecting Jira will delete the time read so far. Hours in a week
+you have already submitted will stay as you submitted them. The timesheet page lists
+[what happens to each week](/features/timesheet/#time-you-log-in-jira), also when Jira changes
+later. TruePPM will keep a private list of the issue keys that matched a task and the projects
+they matched, without hours or titles. If you turn reading on again, that list keeps time on a
+project closed to AI agents away from them, even if the task has been deleted since.
 
 The connection API behind the flow is documented under
 [Inbound Task Sync](/features/inbound-task-sync/) and ADR-0097. Once a source is

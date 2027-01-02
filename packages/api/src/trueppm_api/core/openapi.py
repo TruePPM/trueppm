@@ -1137,13 +1137,13 @@ def state_refusal_400(
     schema = deepcopy(_STATE_REFUSAL_SHAPES[shape])
     if codes:
         # Only reachable on the object shapes; a list body has nowhere to carry it.
-        schema["properties"]["code"] = {
+        schema.setdefault("properties", {})["code"] = {
             "type": "string",
             "enum": list(codes),
             "description": "Stable refusal code — branch on this, not on ``detail``.",
         }
     if extra_properties:
-        schema["properties"].update(deepcopy(extra_properties))
+        schema.setdefault("properties", {}).update(deepcopy(extra_properties))
     return OpenApiResponse(response=schema, description=description)
 
 

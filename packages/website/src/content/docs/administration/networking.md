@@ -1052,7 +1052,7 @@ network one — you still need the firewall rules below.
 | API, worker | S3 endpoint, SeaweedFS, or MinIO | 443/tcp (SeaweedFS S3 gateway commonly 8333/tcp, MinIO 9000/tcp) | If object storage is enabled — required above one replica | Attachment upload, download, and presigned URLs (`TRUEPPM_S3_ENDPOINT_URL`). |
 | API, worker | OTLP collector | 4317/tcp (gRPC) or 4318/tcp (HTTP) | If `OTEL_EXPORTER_OTLP_ENDPOINT` is set | Traces and metrics. Off by default — no endpoint, no egress. |
 | API, worker | Slack, and your own webhook receivers | 443/tcp | If webhooks or the Slack integration are configured | Outbound webhook delivery from the outbox. |
-| API, worker | Jira / GitLab / self-hosted trackers | 443/tcp | If a user connects an external task source | Read-only pull of a contributor's assigned items. |
+| API, worker | Jira / GitLab / self-hosted trackers | 443/tcp | If a user connects an external task source | Read-only pull of a contributor's assigned items. From 0.5, Jira will also be asked for the worklogs that person wrote, once they turn that on. |
 | certbot (Compose) | `acme-v02.api.letsencrypt.org` | 443/tcp | With `TLS_MODE=letsencrypt` | Issuance and the 12-hourly renewal. |
 | cert-manager (Kubernetes) | ACME directory | 443/tcp | With cert-manager | Issuance and renewal. |
 | cert-manager (Kubernetes) | DNS provider API (e.g. Route 53) | 443/tcp | With a DNS-01 solver | Writing and deleting the `_acme-challenge` TXT record. |

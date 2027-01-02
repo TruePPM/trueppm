@@ -80,7 +80,16 @@ _ARG_VALUES: dict[str, Any] = {
 }
 
 #: A name that means something else on one tool.
-_TOOL_ARG_VALUES: dict[str, dict[str, Any]] = {"list_my_assets": {"kind": "link"}}
+_TOOL_ARG_VALUES: dict[str, dict[str, Any]] = {
+    "list_my_assets": {"kind": "link"},
+    # Takes an entry or a date range, never both: the range here, the entry below.
+    "list_my_time_entry_changes": {"entry": None},
+}
+
+#: Further calls, for arguments that cannot be sent with the rest.
+_EXTRA_CALLS: list[tuple[str, dict[str, Any]]] = [
+    ("list_my_time_entry_changes", {"entry": "123e4567-e89b-12d3-a456-426614174009"}),
+]
 
 
 def _spec() -> dict[str, Any]:
@@ -128,6 +137,10 @@ async def _sent_requests(
             values = {**_ARG_VALUES, **_TOOL_ARG_VALUES.get(tool.name, {})}
             kwargs = {k: values[k] for k in registered.parameters["properties"]}
             await registered.fn(**kwargs)
+        for name, kwargs in _EXTRA_CALLS:
+            extra = server._tool_manager.get_tool(name)
+            assert extra is not None
+            await extra.fn(**kwargs)
     finally:
         await client.aclose()
     return seen, names

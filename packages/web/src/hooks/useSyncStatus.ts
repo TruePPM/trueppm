@@ -96,9 +96,16 @@ export interface SyncStatusView {
   outboxAttention: number;
 }
 
+const OUTBOX_VERB: Record<OutboxEntry['kind'], string> = {
+  log_time: 'Log time',
+  edit_time: 'Change time',
+  delete_time: 'Delete time',
+  set_status: 'Status',
+};
+
 function outboxLabel(entry: OutboxEntry): string {
   const name = entry.payload.taskName || 'a task';
-  return entry.kind === 'log_time' ? `Log time · ${name}` : `Status · ${name}`;
+  return `${OUTBOX_VERB[entry.kind]} · ${name}`;
 }
 
 /**

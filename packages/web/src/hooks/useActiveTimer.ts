@@ -18,8 +18,12 @@
  * Second-start is delegated to the server: `POST timer/start` on task B while A
  * runs atomically stops+logs A and returns the finalized entry, which we surface
  * as an Undo toast. Stop is optimistic with rollback.
+ *
+ * Each press sends one `Idempotency-Key`, so a request repeated on the way starts or
+ * stops once. Timers need a connection (ADR-1810 §6): offline a press is refused, never
+ * paused, because a stop sent hours later would log those hours.
  */
-import { whenOnline } from '@/lib/offlineUndo';
+import { refusedOffline, whenOnline } from '@/lib/offlineUndo';
 import { useCallback, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
@@ -27,10 +31,16 @@ import { apiClient } from '@/api/client';
 import { toast } from '@/components/Toast';
 import { formatLoggedMinutes } from '@/lib/formatElapsed';
 import { isRetryableConflict } from '@/lib/retryableConflict';
-import { invalidateCost } from '../lib/invalidateCost';
+import { extractValidationMessage } from '@/lib/apiError';
+import { mintIdempotencyKey } from '@/lib/pwa/outbox';
+import { invalidateTime } from '@/features/timeentry/timeQueryKeys';
+import { useTimeEditStore } from '@/features/timeentry/timeEditStore';
 
 /** Query key for the caller's active timer (server singleton). */
 export const ACTIVE_TIMER_KEY = ['activeTimer'] as const;
+
+/** Every start and stop, from any surface: a second press waits for the first. */
+const TIMER_PRESS_KEY = ['activeTimer', 'press'] as const;
 
 /** The running timer as returned by `GET /me/timer/` (active branch). */
 export interface ActiveTimer {
@@ -82,6 +92,7 @@ interface StartResponse {
 interface StartVars {
   taskId: string;
   note?: string;
+  idempotencyKey: string;
 }
 
 async function fetchActiveTimer(): Promise<ActiveTimer | null> {
@@ -130,6 +141,17 @@ function isConflict(error: unknown): boolean {
   );
 }
 
+/** Stopping found the timer's week approved: it was discarded and nothing was logged. */
+function isWeekLocked(error: unknown): boolean {
+  if (!(error instanceof AxiosError)) return false;
+  const data: unknown = error.response?.data;
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    (data as { code?: unknown }).code === 'time_week_locked'
+  );
+}
+
 function isForbidden(error: unknown): boolean {
   return error instanceof AxiosError && error.response?.status === 403;
 }
@@ -150,16 +172,12 @@ export function useActiveTimer() {
   const qc = useQueryClient();
 
   // A stopped/finalized/undone timer writes or removes a `TimeEntry`, so the
-  // weekly grid (`['timesheet']`) and My Work (`['me','work']`) reads are now
-  // stale — mirror `useCreateTimeEntry.invalidateReads`. The TimerChip lives in
+  // weekly grid and My Work reads are now stale. The TimerChip lives in
   // the global TopBar, so stopping it while the timesheet is already focused
   // gets no focus-refetch; without this, the just-confirmed entry stays
   // invisible and week/day totals don't move (issue 2152).
   const invalidateReads = useCallback(() => {
-    void qc.invalidateQueries({ queryKey: ['timesheet'] });
-    void qc.invalidateQueries({ queryKey: ['me', 'work'] });
-    // Actual cost is computed from time entries, so an open cost summary is stale.
-    invalidateCost(qc);
+    invalidateTime(qc);
   }, [qc]);
 
   const { data: timer = null, isLoading } = useQuery({
@@ -183,9 +201,22 @@ export function useActiveTimer() {
     onError: () => toast.error('Could not remove the entry. Please try again.'),
   });
 
-  /** Success toast for a freshly logged entry with a single Undo (delete) action. */
+  /** Success toast for a freshly logged entry, with Edit and Undo (delete). */
   const logToast = useCallback(
-    (entry: LoggedEntry, taskLabel: string) => {
+    (entry: LoggedEntry, stopped: ActiveTimer) => {
+      const ref = stopped.task_qualified_id || stopped.task_short_id;
+      const taskLabel = `${ref} · ${stopped.task_name}`;
+      const edit = () =>
+        useTimeEditStore.getState().open({
+          task: { id: stopped.task, name: stopped.task_name, ref, projectId: stopped.project },
+          entry: {
+            id: entry.id,
+            minutes: entry.minutes,
+            date: entry.entry_date,
+            note: entry.note,
+            baseVersion: entry.server_version,
+          },
+        });
       const logged = formatLoggedMinutes(entry.minutes);
       const offer = (onClick: () => void) =>
         toast.action(
@@ -195,7 +226,7 @@ export function useActiveTimer() {
             ariaLabel: `Undo — remove the ${logged} entry logged on ${taskLabel}`,
             onClick,
           },
-          { variant: 'success' },
+          { variant: 'success', link: { label: 'Edit', onClick: edit } },
         );
       offer(whenOnline(() => undo.mutate(entry.id), offer));
     },
@@ -203,11 +234,13 @@ export function useActiveTimer() {
   );
 
   const start = useMutation({
-    mutationFn: async ({ taskId, note }: StartVars): Promise<StartResponse> => {
-      const { data } = await apiClient.post<StartResponse>('/me/timer/start/', {
-        task: taskId,
-        ...(note ? { note } : {}),
-      });
+    mutationKey: TIMER_PRESS_KEY,
+    mutationFn: async ({ taskId, note, idempotencyKey }: StartVars): Promise<StartResponse> => {
+      const { data } = await apiClient.post<StartResponse>(
+        '/me/timer/start/',
+        { task: taskId, ...(note ? { note } : {}) },
+        { headers: { 'Idempotency-Key': idempotencyKey } },
+      );
       return data;
     },
     onSuccess: (data) => {
@@ -218,10 +251,7 @@ export function useActiveTimer() {
       if (data.finalized_entry && prior) {
         // Second-start atomically logged the prior timer — refresh the entry reads.
         invalidateReads();
-        logToast(
-          data.finalized_entry,
-          `${prior.task_qualified_id || prior.task_short_id} · ${prior.task_name}`,
-        );
+        logToast(data.finalized_entry, prior);
       }
     },
     onError: (error) => {
@@ -234,8 +264,11 @@ export function useActiveTimer() {
   });
 
   const stop = useMutation({
-    mutationFn: async (): Promise<LoggedEntry> => {
-      const { data } = await apiClient.post<LoggedEntry>('/me/timer/stop/');
+    mutationKey: TIMER_PRESS_KEY,
+    mutationFn: async (idempotencyKey: string): Promise<LoggedEntry> => {
+      const { data } = await apiClient.post<LoggedEntry>('/me/timer/stop/', undefined, {
+        headers: { 'Idempotency-Key': idempotencyKey },
+      });
       return data;
     },
     onMutate: async () => {
@@ -248,16 +281,17 @@ export function useActiveTimer() {
     onSuccess: (entry, _vars, ctx) => {
       invalidateReads();
       if (ctx?.prior) {
-        logToast(
-          entry,
-          `${ctx.prior.task_qualified_id || ctx.prior.task_short_id} · ${ctx.prior.task_name}`,
-        );
+        logToast(entry, ctx.prior);
       }
     },
     onError: (error, _vars, ctx) => {
       // 409 = the timer was already stopped (e.g. another device / a double
-      // click): the optimistic clear is already correct, so keep it, no error.
+      // click): the optimistic clear is already correct, so keep it, no error. The one
+      // that has to be said: the server threw the time away.
       if (isConflict(error)) {
+        if (isWeekLocked(error)) {
+          toast.error(extractValidationMessage(error, 'The timer’s week is approved.'));
+        }
         void qc.invalidateQueries({ queryKey: ACTIVE_TIMER_KEY });
         return;
       }
@@ -266,11 +300,32 @@ export function useActiveTimer() {
     },
   });
 
-  const startTimer = useCallback(
-    (taskId: string, note?: string) => start.mutate({ taskId, note }),
-    [start],
+  // Read from the mutation cache, not `isPending`: two presses in one frame both see the
+  // render before the first, and a second start would log a one-minute entry.
+  const blocked = useCallback(
+    () => qc.isMutating({ mutationKey: TIMER_PRESS_KEY }) > 0 || refusedOffline(),
+    [qc],
   );
-  const stopTimer = useCallback(() => stop.mutate(), [stop]);
+  /** Start a timer. Resolves to whether it started; a failure has already been said. */
+  const startTimer = useCallback(
+    async (taskId: string, note?: string): Promise<boolean> => {
+      if (blocked()) return false;
+      const press = start.mutateAsync({ taskId, note, idempotencyKey: mintIdempotencyKey() });
+      return press.then(
+        () => true,
+        () => false,
+      );
+    },
+    [blocked, start],
+  );
+  /** Stop the timer. Resolves to whether its time was logged. */
+  const stopTimer = useCallback(async (): Promise<boolean> => {
+    if (blocked()) return false;
+    return stop.mutateAsync(mintIdempotencyKey()).then(
+      () => true,
+      () => false,
+    );
+  }, [blocked, stop]);
   const isTaskRunning = useCallback((taskId: string) => timer?.task === taskId, [timer]);
 
   return {

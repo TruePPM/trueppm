@@ -91,6 +91,10 @@ SELF_RENDERED_CODES = frozenset(
         "conflict",
         "cross_project_dependencies",
         "cross_project_slip_blocked",
+        "entry_changed",
+        "entry_deleted",
+        "entry_id_conflict",
+        "entry_read_only",
         "guardrail_blocked",
         "idempotency_key_conflict",
         "invalid_body",
@@ -102,8 +106,9 @@ SELF_RENDERED_CODES = frozenset(
         "structure_role_contradicted",
         "sync_conflict",
         "template_retired",
+        "time_week_locked",
         "timesheet_state_conflict",
-        "timesheet_week_approved",
+        "webhook_limit_reached",
         "zero_duration_not_milestone",
     }
 )

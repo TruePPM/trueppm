@@ -324,6 +324,61 @@ def test_non_project_notes_are_withheld_from_an_agent_only(
 
 
 @pytest.mark.django_db
+def test_a_note_stays_withheld_after_the_entry_becomes_project_work(
+    world: dict[str, Any], owner: Any
+) -> None:
+    """Switching the category does not rewrite the note, so the category now is not enough."""
+    entry = TimeEntry.objects.create(
+        task=world["open_task"],
+        user=owner,
+        minutes=45,
+        entry_date=TODAY,
+        category="pto",
+        note="chemo",
+    )
+    mine = _session(owner)
+    for body in ({"category": "task"}, {"minutes": 46}):
+        assert mine.patch(f"{URL}{entry.pk}/", body, format="json").status_code == 200
+    seen = _read(_agent(owner))
+    assert "chemo" not in str(seen)
+    (row,) = [row for row in seen["results"] if row["id"] == str(entry.pk)]
+    assert (row["category"], row["note"], row["note_withheld"]) == ("task", "", True)
+    assert (row["original"]["note"], row["original"]["note_withheld"]) == ("", True)
+    # An entry that was always project work keeps its note, edited or not.
+    poured = TimeEntry.objects.get(note="poured")
+    assert mine.patch(f"{URL}{poured.pk}/", {"minutes": 31}, format="json").status_code == 200
+    (kept,) = [r for r in _read(_agent(owner))["results"] if r["id"] == str(poured.pk)]
+    assert (kept["note"], kept["original"]["note"]) == ("poured", "poured")
+    (own,) = [r for r in _read(mine)["results"] if r["id"] == str(entry.pk)]
+    assert own["note"] == "chemo"
+
+
+@pytest.mark.django_db
+def test_an_agents_read_costs_the_same_for_one_entry_or_many(
+    world: dict[str, Any], owner: Any, django_assert_num_queries: Any
+) -> None:
+    def edited(count: int) -> None:
+        for _ in range(count):
+            entry = TimeEntry.objects.create(
+                task=world["open_task"], user=owner, minutes=5, entry_date=TODAY, category="pto"
+            )
+            entry.category = "task"
+            entry.save()
+
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    agent = _agent(owner)
+    edited(1)
+    _read(agent)  # the first read of a token also stamps its use
+    with CaptureQueriesContext(connection) as few:
+        _read(agent)
+    edited(6)
+    with django_assert_num_queries(len(few)):
+        _read(agent)
+
+
+@pytest.mark.django_db
 def test_an_entry_with_no_note_is_not_reported_as_withheld(owner: Any) -> None:
     TimeEntry.objects.create(
         task=None, user=owner, minutes=5, entry_date=TODAY, category="admin", note=""

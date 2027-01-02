@@ -91,10 +91,14 @@ describe('useActiveTimer', () => {
     const { result } = renderHook(() => useActiveTimer(), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    act(() => result.current.startTimer('task-a'));
+    act(() => void result.current.startTimer('task-a'));
     await waitFor(() => expect(result.current.isRunning).toBe(true));
 
-    expect(postMock).toHaveBeenCalledWith('/me/timer/start/', { task: 'task-a' });
+    expect(postMock).toHaveBeenCalledWith(
+      '/me/timer/start/',
+      { task: 'task-a' },
+      { headers: { 'Idempotency-Key': expect.any(String) as string } },
+    );
     expect(result.current.timer?.task).toBe('task-a');
     expect(toastAction).not.toHaveBeenCalled();
   });
@@ -120,7 +124,7 @@ describe('useActiveTimer', () => {
 
     const { result } = renderHook(() => useActiveTimer(), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(result.current.isRunning).toBe(true));
-    act(() => result.current.startTimer('task-b'));
+    act(() => void result.current.startTimer('task-b'));
     await waitFor(() => expect(toastAction).toHaveBeenCalledTimes(1));
     expect(toastAction.mock.calls[0][0]).toBe('Logged 25m on RIV-T-1 · Foundation pour');
   });
@@ -150,7 +154,7 @@ describe('useActiveTimer', () => {
     const { result } = renderHook(() => useActiveTimer(), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(result.current.isRunning).toBe(true));
 
-    act(() => result.current.startTimer('task-b'));
+    act(() => void result.current.startTimer('task-b'));
     await waitFor(() => expect(result.current.timer?.task).toBe('task-b'));
 
     expect(toastAction).toHaveBeenCalledTimes(1);
@@ -187,7 +191,7 @@ describe('useActiveTimer', () => {
     const { result } = renderHook(() => useActiveTimer(), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(result.current.isRunning).toBe(true));
 
-    act(() => result.current.stopTimer());
+    act(() => void result.current.stopTimer());
     // Optimistic clear happens before the POST resolves.
     await waitFor(() => expect(result.current.isRunning).toBe(false));
 
@@ -215,7 +219,7 @@ describe('useActiveTimer', () => {
     const { result } = renderHook(() => useActiveTimer(), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(result.current.isRunning).toBe(true));
 
-    act(() => result.current.stopTimer());
+    act(() => void result.current.stopTimer());
     await waitFor(() => expect(toastAction).toHaveBeenCalledTimes(1));
 
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['timesheet'] });
@@ -251,7 +255,7 @@ describe('useActiveTimer', () => {
     const { result } = renderHook(() => useActiveTimer(), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(result.current.isRunning).toBe(true));
 
-    act(() => result.current.startTimer('task-b'));
+    act(() => void result.current.startTimer('task-b'));
     await waitFor(() => expect(result.current.timer?.task).toBe('task-b'));
 
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['timesheet'] });
@@ -276,7 +280,7 @@ describe('useActiveTimer', () => {
 
     const { result } = renderHook(() => useActiveTimer(), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(result.current.isRunning).toBe(true));
-    act(() => result.current.stopTimer());
+    act(() => void result.current.stopTimer());
     await waitFor(() => expect(toastAction).toHaveBeenCalledTimes(1));
 
     // Spy only on the Undo path so the assertion is unambiguous.
@@ -296,7 +300,7 @@ describe('useActiveTimer', () => {
     const { result } = renderHook(() => useActiveTimer(), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(result.current.isRunning).toBe(true));
 
-    act(() => result.current.stopTimer());
+    act(() => void result.current.stopTimer());
     await waitFor(() => expect(toastError).toHaveBeenCalled());
     // Rolled back to running.
     expect(result.current.isRunning).toBe(true);
@@ -309,7 +313,7 @@ describe('useActiveTimer', () => {
     const { result } = renderHook(() => useActiveTimer(), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(result.current.isRunning).toBe(true));
 
-    act(() => result.current.stopTimer());
+    act(() => void result.current.stopTimer());
     await waitFor(() => expect(result.current.isRunning).toBe(false));
     expect(toastError).not.toHaveBeenCalled();
   });
@@ -326,9 +330,53 @@ describe('useActiveTimer', () => {
     const { result } = renderHook(() => useActiveTimer(), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(result.current.isRunning).toBe(true));
 
-    act(() => result.current.stopTimer());
+    act(() => void result.current.stopTimer());
     await waitFor(() => expect(toastError).toHaveBeenCalled());
     // Nothing was stopped server-side, so the timer is shown running again.
+    expect(result.current.isRunning).toBe(true);
+  });
+
+  it('says so when stopping threw the time away because the week is approved', async () => {
+    getMock.mockResolvedValue({ data: { active: true, ...RUNNING } });
+    const locked = conflict();
+    locked.response = {
+      status: 409,
+      data: { code: 'time_week_locked', detail: 'Its time was not logged.' },
+    } as AxiosError['response'];
+    postMock.mockRejectedValue(locked);
+    const { result } = renderHook(() => useActiveTimer(), { wrapper: makeWrapper(qc) });
+    await waitFor(() => expect(result.current.isRunning).toBe(true));
+    await act(async () => expect(await result.current.stopTimer()).toBe(false));
+    expect(toastError).toHaveBeenCalledWith('Its time was not logged.');
+  });
+
+  it('sends one key per press, and one press at a time', async () => {
+    postMock.mockResolvedValue({ data: { active_timer: RUNNING, finalized_entry: null } });
+    const { result } = renderHook(() => useActiveTimer(), { wrapper: makeWrapper(qc) });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await act(async () => {
+      const both = [result.current.startTimer('task-a'), result.current.startTimer('task-a')];
+      expect(await Promise.all(both)).toEqual([true, false]);
+    });
+    await act(async () => void (await result.current.startTimer('task-b')));
+    const keys = postMock.mock.calls.map(
+      (call) => (call[2] as { headers: Record<string, string> }).headers['Idempotency-Key'],
+    );
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(2);
+  });
+
+  it('refuses a press offline instead of sending it later', async () => {
+    getMock.mockResolvedValue({ data: { active: true, ...RUNNING } });
+    const { result } = renderHook(() => useActiveTimer(), { wrapper: makeWrapper(qc) });
+    await waitFor(() => expect(result.current.isRunning).toBe(true));
+    const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await act(async () => {
+      expect(await result.current.stopTimer()).toBe(false);
+      expect(await result.current.startTimer('task-b')).toBe(false);
+    });
+    offline.mockRestore();
+    expect(postMock).not.toHaveBeenCalled();
     expect(result.current.isRunning).toBe(true);
   });
 
@@ -337,7 +385,7 @@ describe('useActiveTimer', () => {
     const { result } = renderHook(() => useActiveTimer(), { wrapper: makeWrapper(qc) });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    act(() => result.current.startTimer('task-a'));
+    act(() => void result.current.startTimer('task-a'));
     await waitFor(() =>
       expect(toastError).toHaveBeenCalledWith(
         "You don't have permission to log time on this project.",

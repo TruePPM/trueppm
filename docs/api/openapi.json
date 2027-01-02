@@ -10242,7 +10242,7 @@
         "/api/v1/me/connections/{source}/": {
             "get": {
                 "operationId": "v1_me_connections_retrieve",
-                "description": "Manage the authenticated user's connection to one external task source.\n\nRoutes (``<source>`` is an ``EXTERNAL_TASK_SOURCES`` key, e.g. ``jira``):\n    GET    /api/v1/me/connections/{source}/   summary (exists / status / config)\n    PUT    /api/v1/me/connections/{source}/   connect or update (verify then store)\n    PATCH  /api/v1/me/connections/{source}/   turn the background poll on or off\n    DELETE /api/v1/me/connections/{source}/   disconnect (hard-remove ciphertext)\n\nAll actions require authentication and are self-scoped to ``request.user`` —\nthe ``(user, kind, provider)`` filter is the single IDOR boundary, so another\nuser's connection is invisible by construction. ``kind`` keeps a task-link\ncredential of the same provider name out of this namespace.",
+                "description": "Manage the authenticated user's connection to one external task source.\n\nRoutes (``<source>`` is an ``EXTERNAL_TASK_SOURCES`` key, e.g. ``jira``):\n    GET    /api/v1/me/connections/{source}/   summary (exists / status / config)\n    PUT    /api/v1/me/connections/{source}/   connect or update (verify then store)\n    PATCH  /api/v1/me/connections/{source}/   turn the background poll or time reading on or off\n    DELETE /api/v1/me/connections/{source}/   disconnect (hard-remove ciphertext)\n\nAll actions require authentication and are self-scoped to ``request.user`` —\nthe ``(user, kind, provider)`` filter is the single IDOR boundary, so another\nuser's connection is invisible by construction. ``kind`` keeps a task-link\ncredential of the same provider name out of this namespace.",
                 "parameters": [
                     {
                         "in": "path",
@@ -10495,7 +10495,7 @@
             },
             "patch": {
                 "operationId": "v1_me_connections_partial_update",
-                "description": "Turn the background poll on or off for this connection (ADR-0097 §4).\n\nThe only mutation on a *stored* connection that does not go through the\nconnect wizard, because it is the only one that needs no credential. The\nIDOR boundary is the same single ``(user, kind, provider)`` filter every other\naction uses (``self._row``): a source another user connected simply does\nnot exist for this caller, so a 404 is a \"you have no such connection\",\nnever a leak that someone else does.\n\n``config`` is copied-then-reassigned rather than mutated in place — the\nJSONField's value is a live dict, and mutating it leaves Django unable to\ntell the field changed if anything later relies on the loaded state.",
+                "description": "Turn the background poll or time reading on or off for this connection.\n\nThe only mutation on a *stored* connection that does not go through the\nconnect wizard, because it is the only one that needs no credential. The\nIDOR boundary is the same single ``(user, kind, provider)`` filter every other\naction uses (``self._row``): a source another user connected simply does\nnot exist for this caller, so a 404 is a \"you have no such connection\",\nnever a leak that someone else does.\n\n``config`` is copied-then-reassigned rather than mutated in place — the\nJSONField's value is a live dict, and mutating it leaves Django unable to\ntell the field changed if anything later relies on the loaded state.",
                 "parameters": [
                     {
                         "in": "path",
@@ -10527,12 +10527,15 @@
                                 "properties": {
                                     "poll_enabled": {
                                         "type": "boolean",
-                                        "description": "Whether the background poll (ADR-0097 §4) should pick this connection up. Required — there is no partial form of this request."
+                                        "description": "Whether the background poll (ADR-0097 §4) should pick this connection up. Left as it is when omitted."
+                                    },
+                                    "read_time": {
+                                        "type": "boolean",
+                                        "description": "Whether to read the time you logged in the source into your timesheet. Only for `jira`. Turning it on queues a pull. Turning it off deletes the time read so far, except in submitted and approved weeks. Left as it is when omitted."
                                     }
                                 },
-                                "required": [
-                                    "poll_enabled"
-                                ]
+                                "minProperties": 1,
+                                "description": "At least one of the two switches."
                             }
                         }
                     }
@@ -10566,7 +10569,7 @@
                         }
                     },
                     "400": {
-                        "description": "Unknown source, or poll_enabled missing / not a boolean."
+                        "description": "Unknown source, neither switch sent, a value that is not a boolean, or read_time for a source whose time cannot be read."
                     },
                     "404": {
                         "description": "No connection to this source for this user."
@@ -10638,7 +10641,7 @@
             },
             "delete": {
                 "operationId": "v1_me_connections_destroy",
-                "description": "Disconnect: hard-remove the ciphertext, config, and cached items.\n\nIdempotent — a 204 whether or not a row existed (ADR-0097 §Resolution #2:\n\"owner-only delete hard-removes ciphertext\"). ``ExternalWorkItem`` FKs to\n``user`` (not the credential), so deleting the credential does not cascade\nthe cache — the cached items are removed explicitly here so a disconnect\nleaves no residual external data in My Work.",
+                "description": "Disconnect: hard-remove the ciphertext, config, and cached items.\n\nIdempotent — a 204 whether or not a row existed (ADR-0097 §Resolution #2:\n\"owner-only delete hard-removes ciphertext\"). The time read through the\nconnection goes in the same transaction. ``ExternalWorkItem`` FKs to\n``user`` (not the credential), so deleting the credential does not cascade\nthe cache — the cached items are removed explicitly here so a disconnect\nleaves no residual external data in My Work.",
                 "parameters": [
                     {
                         "in": "path",
@@ -13091,7 +13094,7 @@
         "/api/v1/me/reports/": {
             "get": {
                 "operationId": "v1_me_reports_retrieve",
-                "description": "``GET /api/v1/me/reports/?week=`` — the caller's direct reports and their week.\n\nOne row per direct report with the week's review state and total minutes, so a\nmanager sees who has submitted. Three queries regardless of team size.",
+                "description": "``GET /api/v1/me/reports/?week=`` — the caller's direct reports and their week.\n\nOne row per direct report: who has submitted, and planned beside logged time, with the\nsame split by project. Time on a project the caller cannot open is added into one\n``other_projects`` line. The number of queries does not depend on the team's size.",
                 "parameters": [
                     {
                         "in": "query",
@@ -13200,6 +13203,17 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/TimesheetReportWeek"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
                                 }
                             }
                         },
@@ -13379,6 +13393,107 @@
                 "summary": "Approve timesheet"
             }
         },
+        "/api/v1/me/reports/{user_id}/timesheets/{week_start}/export/": {
+            "get": {
+                "operationId": "v1_me_reports_timesheets_export_retrieve",
+                "description": "``GET /api/v1/me/reports/{user_id}/timesheets/{week_start}/export/`` — a week as CSV.\n\nRenders the week's own payload, so it holds what the page shows and nothing else, and\nanswers **404** for a draft and for anyone who is not a direct report. Not open to agent\ntokens.",
+                "summary": "Export a direct report's submitted week as CSV",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "user_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "The direct report's user id.",
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "week_start",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Any day in the week, as YYYY-MM-DD.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "The week's entries (`record` is `entry`), then its time logged in Jira (`jira`), then the changes made after it was first submitted (`change`): `record`, `change` (`edited`, `deleted`, `moved_in`, `moved_out`), `date`, `project`, `task`, `category`, `minutes`, `note`, `previous_date`, `previous_category`, `previous_minutes`, `previous_note`, `changed_at`, `written_by`. Both `record` and `change` are open lists. Columns may be added at the end."
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/reports/{user_id}/timesheets/{week_start}/return/": {
             "post": {
                 "operationId": "v1_me_reports_timesheets_return_create",
@@ -13547,6 +13662,120 @@
                 "summary": "Return timesheet"
             }
         },
+        "/api/v1/me/reports/export/": {
+            "get": {
+                "operationId": "v1_me_reports_export_retrieve",
+                "description": "``GET /api/v1/me/reports/export/?start=&end=`` — the list as CSV, for up to 13 weeks.\n\nThe list's own rows, so its rules hold: the caller's direct reports today, one line of\n\"Other projects\", and no figures for a draft. Not open to agent tokens.",
+                "summary": "Export your direct reports' planned and logged hours as CSV",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "end",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Any day in the last week. The export covers whole weeks.",
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "start",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Any day in the first week. The export covers whole weeks.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "One row per person, week and project: `person`, `username`, `week_start`, `status`, `project`, `planned_hours`, `logged_hours`, `jira_hours`, `may_double_count` (`yes` or `no`). A draft is one row with no project and no figures. `planned_hours` is blank for a person with no linked resource. Columns may be added at the end."
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "$ref": "#/components/schemas/ValidationErrorDetail"
+                                            },
+                                            "properties": {
+                                                "code": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "range_too_long"
+                                                    ],
+                                                    "description": "Stable refusal code — branch on this, not on ``detail``.",
+                                                    "x-trueppm-enum": "open"
+                                                }
+                                            }
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "`start` or `end` is missing or is not an ISO date, they are in the wrong order, or they span more than 13 weeks (`range_too_long`)."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/search/": {
             "get": {
                 "operationId": "v1_me_search_list",
@@ -13649,7 +13878,7 @@
         "/api/v1/me/time-entries/": {
             "get": {
                 "operationId": "v1_me_time_entries_retrieve",
-                "description": "``/api/v1/me/time-entries/?start=&end=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.\n\n**Agent tokens may read, not write (#5668).** ``McpReadableViewMixin`` admits the\nowner's own ``mcp:read`` token to GET; POST answers it 403. Logged time is governed\nby the Resources area. For such a token (:func:`is_agent_token`; a person's session\nand their own full-access token see everything) the read differs in four ways:\n\n* time on a project that opted out of agent reads is filtered **in the query**, so\n  it is missing from the rows and from every total alike;\n* the note on a PTO, admin or training entry is withheld by category (ADR-1495 §4);\n* the reviewer's ``return_reason`` is withheld (:func:`_agent_submission_payload`);\n* the rows and ``by_cell`` stop at :data:`AGENT_TIME_ENTRY_ROWS`, flagged by\n  ``truncated``; the other totals still cover the whole range.\n\nEntries with no project have no team to opt out, so they are returned; the\nworkspace switch, pausing the agent and the Resources area are what stop them.",
+                "description": "``/api/v1/me/time-entries/?start=&end=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.\n\n**Agent tokens may read, not write (#5668).** ``McpReadableViewMixin`` admits the\nowner's own ``mcp:read`` token to GET; POST answers it 403. Logged time is governed\nby the Resources area. For such a token (:func:`is_agent_token`; a person's session\nand their own full-access token see everything) the read differs in five ways:\n\n* time on a project that opted out of agent reads is filtered **in the query**, so\n  it is missing from the rows and from every total alike;\n* the note is withheld on an entry that is, or ever was, PTO, admin or training time\n  (ADR-1495 §4): switching the entry to project work does not rewrite its note;\n* the reviewer's ``return_reason`` is withheld (:func:`_agent_submission_payload`);\n* the rows and ``by_cell`` stop at :data:`AGENT_TIME_ENTRY_ROWS`, flagged by\n  ``truncated``; the other totals still cover the whole range.\n\n* the title of a Jira issue is withheld, because other people wrote it.\n\n**Time read from Jira (ADR-1813 §4)** is listed among the entries, read-only, and is in\nevery total. Where it comes from depends on the week: ``external_time.read_week``.\n\nEntries with no project have no team to opt out, so they are returned; the\nworkspace switch, pausing the agent and the Resources area are what stop them.",
                 "parameters": [
                     {
                         "in": "query",
@@ -13759,7 +13988,7 @@
             },
             "post": {
                 "operationId": "v1_me_time_entries_create",
-                "description": "``/api/v1/me/time-entries/?start=&end=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.\n\n**Agent tokens may read, not write (#5668).** ``McpReadableViewMixin`` admits the\nowner's own ``mcp:read`` token to GET; POST answers it 403. Logged time is governed\nby the Resources area. For such a token (:func:`is_agent_token`; a person's session\nand their own full-access token see everything) the read differs in four ways:\n\n* time on a project that opted out of agent reads is filtered **in the query**, so\n  it is missing from the rows and from every total alike;\n* the note on a PTO, admin or training entry is withheld by category (ADR-1495 §4);\n* the reviewer's ``return_reason`` is withheld (:func:`_agent_submission_payload`);\n* the rows and ``by_cell`` stop at :data:`AGENT_TIME_ENTRY_ROWS`, flagged by\n  ``truncated``; the other totals still cover the whole range.\n\nEntries with no project have no team to opt out, so they are returned; the\nworkspace switch, pausing the agent and the Resources area are what stop them.",
+                "description": "``/api/v1/me/time-entries/?start=&end=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.\n\n**Agent tokens may read, not write (#5668).** ``McpReadableViewMixin`` admits the\nowner's own ``mcp:read`` token to GET; POST answers it 403. Logged time is governed\nby the Resources area. For such a token (:func:`is_agent_token`; a person's session\nand their own full-access token see everything) the read differs in five ways:\n\n* time on a project that opted out of agent reads is filtered **in the query**, so\n  it is missing from the rows and from every total alike;\n* the note is withheld on an entry that is, or ever was, PTO, admin or training time\n  (ADR-1495 §4): switching the entry to project work does not rewrite its note;\n* the reviewer's ``return_reason`` is withheld (:func:`_agent_submission_payload`);\n* the rows and ``by_cell`` stop at :data:`AGENT_TIME_ENTRY_ROWS`, flagged by\n  ``truncated``; the other totals still cover the whole range.\n\n* the title of a Jira issue is withheld, because other people wrote it.\n\n**Time read from Jira (ADR-1813 §4)** is listed among the entries, read-only, and is in\nevery total. Where it comes from depends on the week: ``external_time.read_week``.\n\nEntries with no project have no team to opt out, so they are returned; the\nworkspace switch, pausing the agent and the Resources area are what stop them.",
                 "tags": [
                     "me"
                 ],
@@ -13795,6 +14024,25 @@
                     }
                 ],
                 "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TimeEntry"
+                                }
+                            }
+                        },
+                        "description": "This id and body were already saved. The entry as it is now.",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
                     "201": {
                         "content": {
                             "application/json": {
@@ -13813,6 +14061,43 @@
                                 }
                             }
                         }
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TimeEntryWeekLocked"
+                                }
+                            }
+                        },
+                        "description": "The week's timesheet is approved."
+                    },
+                    "410": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TimeEntryDeleted"
+                                }
+                            }
+                        },
+                        "description": "The `id` belongs to an entry you deleted."
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/TimeEntryIdConflict"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "The `id` is in use by another entry, or was first saved with another body."
                     },
                     "400": {
                         "content": {
@@ -13847,9 +14132,6 @@
                                 }
                             }
                         }
-                    },
-                    "422": {
-                        "$ref": "#/components/responses/IdempotencyKeyConflict"
                     },
                     "401": {
                         "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
@@ -13890,8 +14172,16 @@
         "/api/v1/me/time-entries/{id}/": {
             "patch": {
                 "operationId": "v1_me_time_entries_partial_update",
-                "description": "``/api/v1/me/time-entries/{id}/`` — author-only PATCH / DELETE (ADR-0185 §4).\n\nThe queryset is hard-scoped to ``user=request.user``, so PATCH or DELETE on another\nuser's entry returns **404** (existence-oracle close, matches #996) — never 403.\nDELETE is a ``soft_delete`` so the undo toast and mobile sync tombstone both work.\n\n**The approved-week lock is not here, deliberately (ADR-1495 §3).** It lives in\n``TimeEntry.save()``, so this view, the create path and timer stop share one guard\nand a write into (or out of) an approved week answers 409\n``timesheet_week_approved``. A submitted or returned week stays editable.\n\n**Re-checks live Member+ and the archived-project gate on every write (#4318).**\nThe queryset above only proves the entry is *owned by the caller* — it says\nnothing about whether that caller is still a project member, or whether the\nproject has since been archived. A former member who still holds a valid\nsession could otherwise edit or delete their own historical entries in a\nproject they no longer belong to, or one that is now read-only. Both checks run\nagainst the entry's own ``task`` (object-level, via ``CanLogTime`` and\n``IsProjectNotArchived`` on ``permission_classes``) — a revoked member or an\narchived project answers **403**, matching the sibling write paths; this never\nleaks existence (the entry already resolved as the caller's own), so there is\nno 404 case to preserve here.",
+                "description": "``/api/v1/me/time-entries/{id}/`` — author-only PATCH / DELETE (ADR-0185 §4).\n\nThe queryset is hard-scoped to ``user=request.user``, so PATCH or DELETE on another\nuser's entry returns **404** (existence-oracle close, matches #996) — never 403.\nDELETE is a ``soft_delete`` so the undo toast and mobile sync tombstone both work.\n\n**The approved-week lock is not here, deliberately (ADR-1495 §3).** It lives in\n``TimeEntry.save()``, so this view, the create path and timer stop share one guard\nand a write into (or out of) an approved week answers 409\n``time_week_locked``. A submitted or returned week stays editable.\n\n**Re-checks live Member+ and the archived-project gate on every write (#4318).**\nThe queryset above only proves the entry is *owned by the caller* — it says\nnothing about whether that caller is still a project member, or whether the\nproject has since been archived. A former member who still holds a valid\nsession could otherwise edit or delete their own historical entries in a\nproject they no longer belong to, or one that is now read-only. Both checks run\nagainst the entry's own ``task`` (object-level, via ``CanLogTime`` and\n``IsProjectNotArchived`` on ``permission_classes``) — a revoked member or an\narchived project answers **403**, matching the sibling write paths; this never\nleaks existence (the entry already resolved as the caller's own), so there is\nno 404 case to preserve here.\n\nA row read from Jira (ADR-1813 §4) is listed beside the entries but is not one: PATCH\nand DELETE on the caller's own answer 403 ``entry_read_only``, and on anyone else's the\nsame 404 as an entry.",
                 "parameters": [
+                    {
+                        "in": "header",
+                        "name": "X-Base-Version",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "The `server_version` this edit was made against. If the entry has changed since, the edit is refused with `409 entry_changed`. Without it the last write wins."
+                    },
                     {
                         "in": "path",
                         "name": "id",
@@ -13975,7 +14265,17 @@
                                 }
                             }
                         },
-                        "description": ""
+                        "description": "You can no longer log time on the entry's project, or the row was read from Jira and can only be changed there (`code: entry_read_only`)."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TimeEntryEditConflict"
+                                }
+                            }
+                        },
+                        "description": "The entry changed since `X-Base-Version` (`current` is the entry now), or the week it is in or would move to is approved."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -14044,7 +14344,7 @@
             },
             "delete": {
                 "operationId": "v1_me_time_entries_destroy",
-                "description": "``/api/v1/me/time-entries/{id}/`` — author-only PATCH / DELETE (ADR-0185 §4).\n\nThe queryset is hard-scoped to ``user=request.user``, so PATCH or DELETE on another\nuser's entry returns **404** (existence-oracle close, matches #996) — never 403.\nDELETE is a ``soft_delete`` so the undo toast and mobile sync tombstone both work.\n\n**The approved-week lock is not here, deliberately (ADR-1495 §3).** It lives in\n``TimeEntry.save()``, so this view, the create path and timer stop share one guard\nand a write into (or out of) an approved week answers 409\n``timesheet_week_approved``. A submitted or returned week stays editable.\n\n**Re-checks live Member+ and the archived-project gate on every write (#4318).**\nThe queryset above only proves the entry is *owned by the caller* — it says\nnothing about whether that caller is still a project member, or whether the\nproject has since been archived. A former member who still holds a valid\nsession could otherwise edit or delete their own historical entries in a\nproject they no longer belong to, or one that is now read-only. Both checks run\nagainst the entry's own ``task`` (object-level, via ``CanLogTime`` and\n``IsProjectNotArchived`` on ``permission_classes``) — a revoked member or an\narchived project answers **403**, matching the sibling write paths; this never\nleaks existence (the entry already resolved as the caller's own), so there is\nno 404 case to preserve here.",
+                "description": "``/api/v1/me/time-entries/{id}/`` — author-only PATCH / DELETE (ADR-0185 §4).\n\nThe queryset is hard-scoped to ``user=request.user``, so PATCH or DELETE on another\nuser's entry returns **404** (existence-oracle close, matches #996) — never 403.\nDELETE is a ``soft_delete`` so the undo toast and mobile sync tombstone both work.\n\n**The approved-week lock is not here, deliberately (ADR-1495 §3).** It lives in\n``TimeEntry.save()``, so this view, the create path and timer stop share one guard\nand a write into (or out of) an approved week answers 409\n``time_week_locked``. A submitted or returned week stays editable.\n\n**Re-checks live Member+ and the archived-project gate on every write (#4318).**\nThe queryset above only proves the entry is *owned by the caller* — it says\nnothing about whether that caller is still a project member, or whether the\nproject has since been archived. A former member who still holds a valid\nsession could otherwise edit or delete their own historical entries in a\nproject they no longer belong to, or one that is now read-only. Both checks run\nagainst the entry's own ``task`` (object-level, via ``CanLogTime`` and\n``IsProjectNotArchived`` on ``permission_classes``) — a revoked member or an\narchived project answers **403**, matching the sibling write paths; this never\nleaks existence (the entry already resolved as the caller's own), so there is\nno 404 case to preserve here.\n\nA row read from Jira (ADR-1813 §4) is listed beside the entries but is not one: PATCH\nand DELETE on the caller's own answer 403 ``entry_read_only``, and on anyone else's the\nsame 404 as an entry.",
                 "parameters": [
                     {
                         "in": "path",
@@ -14103,7 +14403,7 @@
                                 }
                             }
                         },
-                        "description": ""
+                        "description": "You can no longer log time on the entry's project, or the row was read from Jira and can only be changed there (`code: entry_read_only`)."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -14139,6 +14439,202 @@
                     }
                 },
                 "summary": "Delete time entry"
+            }
+        },
+        "/api/v1/me/time-entries/recent-tasks/": {
+            "get": {
+                "operationId": "v1_me_time_entries_recent_tasks_retrieve",
+                "description": "``GET /api/v1/me/time-entries/recent-tasks/`` — what the caller logged to lately.\n\nFeeds the task picker of the log time form, so it lists only tasks the next entry would\nbe accepted on, by the rules of creating one: Member or above, project not archived or\ntrashed, task not deleted and not a phase. Not opened to agent tokens, which cannot log\ntime.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "Most tasks to return, 1 to 50. Default 5."
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MeRecentTasksResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        },
+                        "description": "`limit` is not a whole number from 1 to 50."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Retrieve recent task"
+            }
+        },
+        "/api/v1/me/time-entry-changes/": {
+            "get": {
+                "operationId": "v1_me_time_entry_changes_retrieve",
+                "description": "``GET /api/v1/me/time-entry-changes/`` — the history of the caller's entries.\n\nADR-1810 §4. **Only ever the caller's own.** Every row is filtered on the signed-in\nuser's id and no parameter names another person, so a manager or an administrator gets\nnothing of anyone else's here, and someone else's entry id answers with the same empty\nlist as an id that never existed. A reviewer's narrower view is a different route.\n\nAn agent token (``mcp:read``) reads it by the rules of the weekly read, applied by\n:func:`own_changes` and :class:`TimeEntryChangeSerializer`: nothing from a project it\ncannot read, no notes from an entry that is or was not project work, and no token names.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "end",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Last day (inclusive). Send with `start`. At most 92 days in all."
+                    },
+                    {
+                        "in": "query",
+                        "name": "entry",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Every change to one entry, deleted or not, instead of a date range. An id that is not one of your entries gives an empty list."
+                    },
+                    {
+                        "in": "query",
+                        "name": "start",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "First day (inclusive). Send with `end`; default the current week. A change is in range when the entry's date before or after it is."
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MeTimeEntryChangesResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        },
+                        "description": "`start` and `end` were not sent together, are not ISO dates, are in the wrong order or span more than 92 days; or `entry` is not a UUID or was sent with a date range."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Retrieve time entry change"
             }
         },
         "/api/v1/me/timer/": {
@@ -14635,6 +15131,1010 @@
                     }
                 },
                 "summary": "Delete submit"
+            }
+        },
+        "/api/v1/me/webhooks/": {
+            "get": {
+                "operationId": "v1_me_webhooks_list",
+                "description": "CRUD for the caller's own webhooks (ADR-1810 §7).\n\nA personal webhook receives `time_entry.changed` and `timesheet.status_changed`, which\nno project or program webhook can, for your own time and for the time of the people\nyou review. At most five per person. Requires a signed-in session: every API token\nis refused, on reads too. Another person's webhook answers 404.",
+                "parameters": [
+                    {
+                        "name": "ordering",
+                        "required": false,
+                        "in": "query",
+                        "description": "Which field to use when ordering the results.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "required": false,
+                        "in": "query",
+                        "description": "A page number within the paginated result set.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaginatedWebhookList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials, sign-in configuration or exports requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "List webhooks"
+            },
+            "post": {
+                "operationId": "v1_me_webhooks_create",
+                "description": "CRUD for the caller's own webhooks (ADR-1810 §7).\n\nA personal webhook receives `time_entry.changed` and `timesheet.status_changed`, which\nno project or program webhook can, for your own time and for the time of the people\nyou review. At most five per person. Requires a signed-in session: every API token\nis refused, on reads too. Another person's webhook answers 404.",
+                "summary": "Register a personal webhook",
+                "tags": [
+                    "me"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WebhookRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WebhookRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WebhookRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WebhookCreateResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "description": "Validation error, or you already have five personal webhooks (`code: webhook_limit_reached`)."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials, sign-in configuration or exports requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/webhooks/{id}/": {
+            "get": {
+                "operationId": "v1_me_webhooks_retrieve",
+                "description": "CRUD for the caller's own webhooks (ADR-1810 §7).\n\nA personal webhook receives `time_entry.changed` and `timesheet.status_changed`, which\nno project or program webhook can, for your own time and for the time of the people\nyou review. At most five per person. Requires a signed-in session: every API token\nis refused, on reads too. Another person's webhook answers 404.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this webhook.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Webhook"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials, sign-in configuration or exports requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Retrieve webhook"
+            },
+            "put": {
+                "operationId": "v1_me_webhooks_update",
+                "description": "CRUD for the caller's own webhooks (ADR-1810 §7).\n\nA personal webhook receives `time_entry.changed` and `timesheet.status_changed`, which\nno project or program webhook can, for your own time and for the time of the people\nyou review. At most five per person. Requires a signed-in session: every API token\nis refused, on reads too. Another person's webhook answers 404.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this webhook.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WebhookRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WebhookRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WebhookRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Webhook"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request was rejected. Either a field failed validation — in which case the body is keyed by field name with a list of messages — or the request was refused as a whole, in which case it carries ``detail`` and, when the failure is one a client is expected to handle rather than merely report, a stable ``code``. Branch on ``code`` **when it is a string**; a list or object under ``code`` or ``detail`` is field validation of the field of that name, not the envelope. ``detail`` is prose and may be reworded at any time. See the error reference for the code vocabulary.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                            "example": "Request body must be a JSON object."
+                                        },
+                                        "code": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                            "example": "invalid_body"
+                                        }
+                                    },
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials, sign-in configuration or exports requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Update webhook"
+            },
+            "patch": {
+                "operationId": "v1_me_webhooks_partial_update",
+                "description": "CRUD for the caller's own webhooks (ADR-1810 §7).\n\nA personal webhook receives `time_entry.changed` and `timesheet.status_changed`, which\nno project or program webhook can, for your own time and for the time of the people\nyou review. At most five per person. Requires a signed-in session: every API token\nis refused, on reads too. Another person's webhook answers 404.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this webhook.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedWebhookRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedWebhookRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedWebhookRequest"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Webhook"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request was rejected. Either a field failed validation — in which case the body is keyed by field name with a list of messages — or the request was refused as a whole, in which case it carries ``detail`` and, when the failure is one a client is expected to handle rather than merely report, a stable ``code``. Branch on ``code`` **when it is a string**; a list or object under ``code`` or ``detail`` is field validation of the field of that name, not the envelope. ``detail`` is prose and may be reworded at any time. See the error reference for the code vocabulary.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                            "example": "Request body must be a JSON object."
+                                        },
+                                        "code": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                            "example": "invalid_body"
+                                        }
+                                    },
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials, sign-in configuration or exports requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Partially update webhook"
+            },
+            "delete": {
+                "operationId": "v1_me_webhooks_destroy",
+                "description": "CRUD for the caller's own webhooks (ADR-1810 §7).\n\nA personal webhook receives `time_entry.changed` and `timesheet.status_changed`, which\nno project or program webhook can, for your own time and for the time of the people\nyou review. At most five per person. Requires a signed-in session: every API token\nis refused, on reads too. Another person's webhook answers 404.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this webhook.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials, sign-in configuration or exports requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Delete webhook"
+            }
+        },
+        "/api/v1/me/webhooks/{id}/deliveries/": {
+            "get": {
+                "operationId": "v1_me_webhooks_deliveries_list",
+                "description": "Newest first. `payload` is an empty object for a delivery about someone else's time that was not sent, for example because you no longer review them.",
+                "summary": "List recent deliveries of a personal webhook",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "cursor",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Opaque continuation token. Pass the `cursor` value taken from the `next` or `previous` URL of the previous response; omit it for the first page."
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this webhook.",
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "page_size",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "Rows per page. Default 50, maximum 200."
+                    },
+                    {
+                        "in": "query",
+                        "name": "status",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "failed",
+                                "pending",
+                                "success"
+                            ],
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "Only deliveries in this state. `failed` is the dead-letter list."
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WebhookDeliveryCursorPage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials, sign-in configuration or exports requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/webhooks/{id}/deliveries/{delivery_id}/replay/": {
+            "post": {
+                "operationId": "v1_me_webhooks_deliveries_replay_create",
+                "description": "Re-send a permanently failed delivery to the webhook's current URL.\n\nAt-least-once, same identity: the delivery keeps its ``delivery_id``\n(``X-TruePPM-Delivery``) and its per-subscription sequence number, so a\nconsumer that already saw it deduplicates on those. Only a ``failed``\ndelivery is replayable, and only while the subscription is active. The\nstored payload is re-sent byte for byte; the signature is recomputed.",
+                "summary": "Replay a dead-lettered webhook delivery",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "delivery_id",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-fA-F-]{32,36}$"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the delivery."
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this webhook.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WebhookDeliveryReplayResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "403": {
+                        "description": "Caller lacks Admin on the webhook's scope, or the token is a full-access (`api:full`) token: replay is for a session or a `webhooks:manage` token. A personal webhook refuses every API token and has no role to lack."
+                    },
+                    "404": {
+                        "description": "No such delivery on this webhook."
+                    },
+                    "409": {
+                        "description": "The delivery is not dead-lettered (`status` is not `failed`), or the subscription is inactive, so a replay could not be sent."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/webhooks/{id}/test/": {
+            "post": {
+                "operationId": "v1_me_webhooks_test_create",
+                "description": "Send a test ping to the webhook URL.\n\nThe ping takes exactly the same path as a real delivery: it renders through\nthe subscription's registered format, is signed identically, and consumes a\nsequence number with a matching ``_meta.sequence``. A test therefore fails\nwherever a real delivery would, and never shows up as a gap in the\nconsumer's sequence counter.\n\nReturns 202 with the ``delivery_id``. That acknowledges the *enqueue*, not\nthe receiver's answer — read the ``deliveries`` action back for that row's\nterminal ``status`` and ``response_status`` to learn what the receiver said.",
+                "summary": "Send a test webhook ping",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this webhook.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WebhookTestPingResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "403": {
+                        "description": "Caller lacks Admin on the webhook's scope. The same status is also how an archived project refuses (#3414), and a closed program refuses the same way. On a personal webhook it means only that an API token was used."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         "/api/v1/me/work/": {
@@ -27080,7 +28580,7 @@
                         "description": ""
                     },
                     "403": {
-                        "description": "Caller lacks Admin on the webhook's scope, or the token is a full-access (`api:full`) token: replay is for a session or a `webhooks:manage` token."
+                        "description": "Caller lacks Admin on the webhook's scope, or the token is a full-access (`api:full`) token: replay is for a session or a `webhooks:manage` token. A personal webhook refuses every API token and has no role to lack."
                     },
                     "404": {
                         "description": "No such delivery on this webhook."
@@ -27173,7 +28673,7 @@
                         "description": ""
                     },
                     "403": {
-                        "description": "Caller lacks Admin on the webhook's scope. The same status is also how an archived project refuses (#3414), and a closed program refuses the same way. Declared once because this handler is shared by both viewsets."
+                        "description": "Caller lacks Admin on the webhook's scope. The same status is also how an archived project refuses (#3414), and a closed program refuses the same way. On a personal webhook it means only that an API token was used."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -60219,7 +61719,7 @@
                         "description": ""
                     },
                     "403": {
-                        "description": "Caller lacks Admin on the webhook's scope, or the token is a full-access (`api:full`) token: replay is for a session or a `webhooks:manage` token."
+                        "description": "Caller lacks Admin on the webhook's scope, or the token is a full-access (`api:full`) token: replay is for a session or a `webhooks:manage` token. A personal webhook refuses every API token and has no role to lack."
                     },
                     "404": {
                         "description": "No such delivery on this webhook."
@@ -60312,7 +61812,7 @@
                         "description": ""
                     },
                     "403": {
-                        "description": "Caller lacks Admin on the webhook's scope. The same status is also how an archived project refuses (#3414), and a closed program refuses the same way. Declared once because this handler is shared by both viewsets."
+                        "description": "Caller lacks Admin on the webhook's scope. The same status is also how an archived project refuses (#3414), and a closed program refuses the same way. On a personal webhook it means only that an API token was used."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -76416,7 +77916,7 @@
         "/api/v1/tasks/{task_pk}/time-entries/": {
             "get": {
                 "operationId": "v1_tasks_time_entries_retrieve",
-                "description": "``/api/v1/tasks/{task_pk}/time-entries/`` — create and list caller-scoped entries.\n\nPOST creates an entry owned by ``request.user`` (server-set; the body can never\nspoof ``user``). GET returns the caller's **own** entries on the task plus their own\n``total_logged_minutes`` — the cross-contributor rollup is Enterprise/#100 and is\ndeliberately not exposed here (no surveillance surface, ADR-0185 §Consequences).\n\nInherits :class:`IdempotencyMixin` (ADR-0170) so a create honours an\n``Idempotency-Key`` and a retried POST never double-logs.\n\nCarries ``IsProjectNotArchived`` alongside ``CanLogTime`` (#4318) — an archived\nproject is hard read-only project-wide, and a time entry is a write like any\nother. Both are object-level checks invoked via ``check_object_permissions``\nafter the task resolves; GET is unaffected (reads always pass both).",
+                "description": "``/api/v1/tasks/{task_pk}/time-entries/`` — create and list caller-scoped entries.\n\nPOST creates an entry owned by ``request.user`` (server-set; the body can never\nspoof ``user``). GET returns the caller's **own** entries on the task plus their own\n``total_logged_minutes`` — the cross-contributor rollup is Enterprise/#100 and is\ndeliberately not exposed here (no surveillance surface, ADR-0185 §Consequences).\n\nInherits :class:`IdempotencyMixin` (ADR-0170) so a create honours an\n``Idempotency-Key`` and a retried POST never double-logs. The key is remembered for a\nday; an ``id`` in the body is remembered for good (:func:`_read_sent_entry`).\n\nCarries ``IsProjectNotArchived`` alongside ``CanLogTime`` (#4318) — an archived\nproject is hard read-only project-wide, and a time entry is a write like any\nother. Both are object-level checks invoked via ``check_object_permissions``\nafter the task resolves; GET is unaffected (reads always pass both).",
                 "parameters": [
                     {
                         "in": "path",
@@ -76495,7 +77995,7 @@
             },
             "post": {
                 "operationId": "v1_tasks_time_entries_create",
-                "description": "``/api/v1/tasks/{task_pk}/time-entries/`` — create and list caller-scoped entries.\n\nPOST creates an entry owned by ``request.user`` (server-set; the body can never\nspoof ``user``). GET returns the caller's **own** entries on the task plus their own\n``total_logged_minutes`` — the cross-contributor rollup is Enterprise/#100 and is\ndeliberately not exposed here (no surveillance surface, ADR-0185 §Consequences).\n\nInherits :class:`IdempotencyMixin` (ADR-0170) so a create honours an\n``Idempotency-Key`` and a retried POST never double-logs.\n\nCarries ``IsProjectNotArchived`` alongside ``CanLogTime`` (#4318) — an archived\nproject is hard read-only project-wide, and a time entry is a write like any\nother. Both are object-level checks invoked via ``check_object_permissions``\nafter the task resolves; GET is unaffected (reads always pass both).",
+                "description": "``/api/v1/tasks/{task_pk}/time-entries/`` — create and list caller-scoped entries.\n\nPOST creates an entry owned by ``request.user`` (server-set; the body can never\nspoof ``user``). GET returns the caller's **own** entries on the task plus their own\n``total_logged_minutes`` — the cross-contributor rollup is Enterprise/#100 and is\ndeliberately not exposed here (no surveillance surface, ADR-0185 §Consequences).\n\nInherits :class:`IdempotencyMixin` (ADR-0170) so a create honours an\n``Idempotency-Key`` and a retried POST never double-logs. The key is remembered for a\nday; an ``id`` in the body is remembered for good (:func:`_read_sent_entry`).\n\nCarries ``IsProjectNotArchived`` alongside ``CanLogTime`` (#4318) — an archived\nproject is hard read-only project-wide, and a time entry is a write like any\nother. Both are object-level checks invoked via ``check_object_permissions``\nafter the task resolves; GET is unaffected (reads always pass both).",
                 "parameters": [
                     {
                         "in": "path",
@@ -76553,6 +78053,25 @@
                     }
                 ],
                 "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TimeEntry"
+                                }
+                            }
+                        },
+                        "description": "This id and body were already saved. The entry as it is now.",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
                     "201": {
                         "content": {
                             "application/json": {
@@ -76571,6 +78090,43 @@
                                 }
                             }
                         }
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TimeEntryWeekLocked"
+                                }
+                            }
+                        },
+                        "description": "The week's timesheet is approved."
+                    },
+                    "410": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TimeEntryDeleted"
+                                }
+                            }
+                        },
+                        "description": "The `id` belongs to an entry you deleted."
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/TimeEntryIdConflict"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "The `id` is in use by another entry, or was first saved with another body."
                     },
                     "403": {
                         "content": {
@@ -76631,9 +78187,6 @@
                                 }
                             }
                         }
-                    },
-                    "422": {
-                        "$ref": "#/components/responses/IdempotencyKeyConflict"
                     },
                     "401": {
                         "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
@@ -92284,6 +93837,41 @@
                 "description": "* `idea` - Idea\n* `refine` - Refine\n* `ready` - Ready",
                 "x-trueppm-enum": "open"
             },
+            "DoubleCounted": {
+                "type": "object",
+                "description": "One task and day with time both here and in the source. Describes the schema only.",
+                "properties": {
+                    "task": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "entry_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "entries": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "The time entries here, which can be deleted."
+                    },
+                    "entry_minutes": {
+                        "type": "integer"
+                    },
+                    "external_minutes": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "entries",
+                    "entry_date",
+                    "entry_minutes",
+                    "external_minutes",
+                    "task"
+                ]
+            },
             "DrivingChainDurationUnitEnum": {
                 "enum": [
                     "working_days",
@@ -92666,10 +94254,12 @@
                     "decision.recorded",
                     "backlog_item.status_changed",
                     "capabilities.changed",
+                    "time_entry.changed",
+                    "timesheet.status_changed",
                     "ping"
                 ],
                 "type": "string",
-                "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `task.restored` - Task Restored\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept\n* `time_entry.logged` - Time Entry Logged\n* `resource.assigned` - Resource Assigned\n* `resource.unassigned` - Resource Unassigned\n* `decision.recorded` - Decision Recorded\n* `backlog_item.status_changed` - Backlog Item Status Changed\n* `capabilities.changed` - Workspace Areas Changed\n* `ping` - Test Ping",
+                "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `task.restored` - Task Restored\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept\n* `time_entry.logged` - Time Entry Logged\n* `resource.assigned` - Resource Assigned\n* `resource.unassigned` - Resource Unassigned\n* `decision.recorded` - Decision Recorded\n* `backlog_item.status_changed` - Backlog Item Status Changed\n* `capabilities.changed` - Workspace Areas Changed\n* `time_entry.changed` - Time Entry Changed\n* `timesheet.status_changed` - Timesheet Status Changed\n* `ping` - Test Ping",
                 "x-trueppm-enum": "open"
             },
             "EventsEnum": {
@@ -92707,10 +94297,12 @@
                     "resource.unassigned",
                     "decision.recorded",
                     "backlog_item.status_changed",
-                    "capabilities.changed"
+                    "capabilities.changed",
+                    "time_entry.changed",
+                    "timesheet.status_changed"
                 ],
                 "type": "string",
-                "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `task.restored` - Task Restored\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept\n* `time_entry.logged` - Time Entry Logged\n* `resource.assigned` - Resource Assigned\n* `resource.unassigned` - Resource Unassigned\n* `decision.recorded` - Decision Recorded\n* `backlog_item.status_changed` - Backlog Item Status Changed\n* `capabilities.changed` - Workspace Areas Changed",
+                "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `task.restored` - Task Restored\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept\n* `time_entry.logged` - Time Entry Logged\n* `resource.assigned` - Resource Assigned\n* `resource.unassigned` - Resource Unassigned\n* `decision.recorded` - Decision Recorded\n* `backlog_item.status_changed` - Backlog Item Status Changed\n* `capabilities.changed` - Workspace Areas Changed\n* `time_entry.changed` - Time Entry Changed\n* `timesheet.status_changed` - Timesheet Status Changed",
                 "x-trueppm-enum": "open"
             },
             "ExcludedPhase": {
@@ -93077,6 +94669,15 @@
                         ],
                         "nullable": true
                     },
+                    "read_time": {
+                        "type": "boolean",
+                        "description": "Whether the person's own time logged in the source is read into their timesheet. Off until they turn it on."
+                    },
+                    "time_status": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "How the last read of that time ended: `ok`, `partial` (some of it could not be read yet), `rate_limited`, `auth_failed`, `unavailable` or `tracking_off` (time tracking is switched off in the source). Expect values that are not listed here. Null while `read_time` is off and before the first read."
+                    },
                     "config": {
                         "type": "object",
                         "properties": {
@@ -93116,7 +94717,9 @@
                     "name",
                     "poll_enabled",
                     "project_keys",
-                    "status"
+                    "read_time",
+                    "status",
+                    "time_status"
                 ]
             },
             "ExternalConnectionUpsertRequest": {
@@ -93425,6 +95028,80 @@
                     "project_id",
                     "project_name",
                     "title"
+                ]
+            },
+            "ExternalTimeRow": {
+                "type": "object",
+                "description": "Where a read-only row of the week comes from. Describes the schema only.",
+                "properties": {
+                    "key": {
+                        "type": "string",
+                        "description": "The issue the time was logged on, such as `MT-118`."
+                    },
+                    "title": {
+                        "type": "string",
+                        "description": "The issue's title, which other people wrote. Empty when withheld, and in a submitted week once the issue is no longer in the copy read from the source."
+                    },
+                    "title_withheld": {
+                        "type": "boolean",
+                        "description": "True when the title was left out because the reader is an agent token."
+                    },
+                    "url": {
+                        "type": "string",
+                        "description": "Link to the issue. May be empty."
+                    }
+                },
+                "required": [
+                    "key",
+                    "title",
+                    "title_withheld",
+                    "url"
+                ]
+            },
+            "ExternalTimeSummary": {
+                "type": "object",
+                "description": "The state of time read from another system. Describes the schema only.",
+                "properties": {
+                    "source": {
+                        "type": "string",
+                        "description": "`jira`. An open list."
+                    },
+                    "enabled": {
+                        "type": "boolean",
+                        "description": "Whether reading is on. When it is off, only submitted and approved weeks still have rows from the source."
+                    },
+                    "status": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "How the last read ended: `ok`, `partial`, `rate_limited`, `auth_failed`, `unavailable` or `tracking_off`. An open list. Null while reading is off and before the first read."
+                    },
+                    "as_of": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true,
+                        "description": "When the copy was last brought up to date. Null if never."
+                    },
+                    "skipped_issues": {
+                        "type": "integer",
+                        "description": "Issues whose time the last read could not get."
+                    },
+                    "range_minutes": {
+                        "type": "integer",
+                        "description": "Minutes from the source in the range. The totals already include them."
+                    },
+                    "changed_since_submit": {
+                        "type": "boolean",
+                        "description": "True when the source now differs from a submitted or approved week in the range. The week keeps the hours that were submitted."
+                    }
+                },
+                "required": [
+                    "as_of",
+                    "changed_since_submit",
+                    "enabled",
+                    "range_minutes",
+                    "skipped_issues",
+                    "source",
+                    "status"
                 ]
             },
             "ExternalWorkItem": {
@@ -95832,6 +97509,20 @@
                     "velocity"
                 ]
             },
+            "MeRecentTasksResponse": {
+                "type": "object",
+                "properties": {
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RecentTask"
+                        }
+                    }
+                },
+                "required": [
+                    "results"
+                ]
+            },
             "MeReportsResponse": {
                 "type": "object",
                 "properties": {
@@ -95871,6 +97562,27 @@
                     "submission": {
                         "$ref": "#/components/schemas/MeTimeEntriesWeeklySubmission"
                     },
+                    "external": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ExternalTimeSummary"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Time read from another system, such as Jira. Null when the person never turned it on."
+                    },
+                    "double_counted": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DoubleCounted"
+                        },
+                        "nullable": true,
+                        "description": "Tasks and days with time both here and in the other system. Both are in the totals. Null when `external` is null. At most 500."
+                    },
+                    "timer_max_minutes": {
+                        "type": "integer",
+                        "description": "The length at which this server cuts a stopped timer. The start of a timer entry this long or longer cannot be worked out from `created_at` and `minutes`."
+                    },
                     "truncated": {
                         "type": "boolean",
                         "description": "Agent tokens only: true when the range holds more entries than `results` and `totals.by_cell` carry. The other totals still cover the whole range."
@@ -95881,6 +97593,8 @@
                     }
                 },
                 "required": [
+                    "double_counted",
+                    "external",
                     "results",
                     "submission",
                     "totals"
@@ -95955,6 +97669,30 @@
                     "by_day",
                     "today_minutes",
                     "week_minutes"
+                ]
+            },
+            "MeTimeEntryChangesResponse": {
+                "type": "object",
+                "properties": {
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TimeEntryChange"
+                        }
+                    },
+                    "truncated": {
+                        "type": "boolean",
+                        "description": "True when there are more changes than `results` carries."
+                    },
+                    "total_count": {
+                        "type": "integer",
+                        "description": "Changes that match, returned or not."
+                    }
+                },
+                "required": [
+                    "results",
+                    "total_count",
+                    "truncated"
                 ]
             },
             "MeTimerResponse": {
@@ -98815,6 +100553,11 @@
             "NonProjectTimeEntryCreateRequest": {
                 "type": "object",
                 "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Optional id for the new entry, made by the client. Sending the same id and body again returns the saved entry with 200."
+                    },
                     "minutes": {
                         "type": "integer",
                         "maximum": 1440,
@@ -117858,6 +119601,46 @@
                     "visited_at"
                 ]
             },
+            "RecentTask": {
+                "type": "object",
+                "description": "A task the caller logged to lately and still can. Describes the schema only.",
+                "properties": {
+                    "task": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "ref": {
+                        "type": "string",
+                        "description": "The task's citable reference, such as `PLAT-T-10`."
+                    },
+                    "project": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "project_name": {
+                        "type": "string"
+                    },
+                    "last_minutes": {
+                        "type": "integer"
+                    },
+                    "last_entry_date": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                "required": [
+                    "last_entry_date",
+                    "last_minutes",
+                    "name",
+                    "project",
+                    "project_name",
+                    "ref",
+                    "task"
+                ]
+            },
             "ReconfirmHealthRequest": {
                 "type": "object",
                 "properties": {
@@ -135656,7 +137439,8 @@
                                 "$ref": "#/components/schemas/TimeEntrySourceEnum"
                             }
                         ],
-                        "readOnly": true
+                        "readOnly": true,
+                        "description": "Where the time came from. An open list: expect values not named here.\n\n* `manual` - Manual\n* `timer` - Timer\n* `jira` - Jira"
                     },
                     "category": {
                         "$ref": "#/components/schemas/TimeEntryCategoryEnum"
@@ -135669,16 +137453,62 @@
                         "type": "string",
                         "format": "date-time",
                         "readOnly": true
+                    },
+                    "edited_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "When the entry was last edited. Null if it never was."
+                    },
+                    "written_by": {
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Who created the entry. Null on entries from before this was recorded.\n\n* `person` - Person\n* `token` - API token\n* `system` - System",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/TimeEntryWriterEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "written_by_token_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The name the API token had when it created the entry. Null for any other writer, and always null when an agent token is reading."
+                    },
+                    "original": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TimeEntryOriginal"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "What the entry was first saved with. Null if it was never edited."
+                    },
+                    "read_only": {
+                        "type": "boolean",
+                        "description": "True on a row that cannot be edited or deleted here.",
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "created_at",
+                    "edited_at",
                     "id",
                     "minutes",
+                    "original",
+                    "read_only",
                     "server_version",
                     "source",
                     "task",
-                    "user"
+                    "user",
+                    "written_by",
+                    "written_by_token_name"
                 ]
             },
             "TimeEntryCategoryEnum": {
@@ -135692,10 +137522,238 @@
                 "description": "* `task` - Task work\n* `pto` - Paid time off\n* `admin` - Admin\n* `training` - Training",
                 "x-trueppm-enum": "open"
             },
+            "TimeEntryChange": {
+                "type": "object",
+                "description": "One change to a time entry of the caller's own: an edit or a deletion.\n\nThe view puts three things in the context, each read once for the whole list:\n``first_submissions`` (week to first submission), ``for_agent``, and for an agent token\n``personal_entries``, the entries whose notes it is not given.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "entry": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/TimeEntryChangeKindEnum"
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "task": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "project": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "old": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TimeEntryChangeSide"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "The entry before the change."
+                    },
+                    "new": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TimeEntryChangeSide"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The entry after the change. Null if it was deleted."
+                    },
+                    "written_by": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TimeEntryWriterEnum"
+                            }
+                        ],
+                        "description": "Who made the change.\n\n* `person` - Person\n* `token` - API token\n* `system` - System"
+                    },
+                    "token_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The name the API token had when it made the change. Null for any other writer, and always null when an agent token is reading."
+                    },
+                    "after_first_submit": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "True when the change was made after a week it touches was first submitted. Your reviewer can see only these."
+                    },
+                    "note_withheld": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "True when both notes were left out because the reader is an agent token and the entry is, or was, not project work. It does not say whether there was a note."
+                    }
+                },
+                "required": [
+                    "after_first_submit",
+                    "at",
+                    "entry",
+                    "id",
+                    "kind",
+                    "new",
+                    "note_withheld",
+                    "old",
+                    "project",
+                    "task",
+                    "token_name",
+                    "written_by"
+                ]
+            },
+            "TimeEntryChangeKindEnum": {
+                "enum": [
+                    "edited",
+                    "deleted"
+                ],
+                "type": "string",
+                "description": "* `edited` - Edited\n* `deleted` - Deleted",
+                "x-trueppm-enum": "open"
+            },
+            "TimeEntryChangeSide": {
+                "type": "object",
+                "description": "What an entry said on one side of a change. Describes the schema only.",
+                "properties": {
+                    "minutes": {
+                        "type": "integer"
+                    },
+                    "entry_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "note": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Null only when `note_withheld` is true."
+                    },
+                    "category": {
+                        "$ref": "#/components/schemas/TimeEntryCategoryEnum"
+                    }
+                },
+                "required": [
+                    "category",
+                    "entry_date",
+                    "minutes",
+                    "note"
+                ]
+            },
+            "TimeEntryDeleted": {
+                "type": "object",
+                "properties": {
+                    "detail": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "$ref": "#/components/schemas/TimeEntryDeletedCodeEnum"
+                    }
+                },
+                "required": [
+                    "code",
+                    "detail"
+                ]
+            },
+            "TimeEntryDeletedCodeEnum": {
+                "enum": [
+                    "entry_deleted"
+                ],
+                "type": "string",
+                "description": "* `entry_deleted` - entry_deleted",
+                "x-trueppm-enum": "open"
+            },
+            "TimeEntryEditConflict": {
+                "type": "object",
+                "properties": {
+                    "current": {
+                        "$ref": "#/components/schemas/TimeEntry"
+                    },
+                    "detail": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "$ref": "#/components/schemas/TimeEntryEditConflictCodeEnum"
+                    }
+                },
+                "required": [
+                    "code",
+                    "detail"
+                ]
+            },
+            "TimeEntryEditConflictCodeEnum": {
+                "enum": [
+                    "entry_changed",
+                    "time_week_locked"
+                ],
+                "type": "string",
+                "description": "* `entry_changed` - entry_changed\n* `time_week_locked` - time_week_locked",
+                "x-trueppm-enum": "open"
+            },
+            "TimeEntryIdConflict": {
+                "type": "object",
+                "properties": {
+                    "detail": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "$ref": "#/components/schemas/TimeEntryIdConflictCodeEnum"
+                    }
+                },
+                "required": [
+                    "code",
+                    "detail"
+                ]
+            },
+            "TimeEntryIdConflictCodeEnum": {
+                "enum": [
+                    "entry_id_conflict"
+                ],
+                "type": "string",
+                "description": "* `entry_id_conflict` - entry_id_conflict",
+                "x-trueppm-enum": "open"
+            },
+            "TimeEntryOriginal": {
+                "type": "object",
+                "description": "What an edited entry was first saved with (ADR-1810 §3). Describes the schema only.",
+                "properties": {
+                    "minutes": {
+                        "type": "integer"
+                    },
+                    "entry_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "note": {
+                        "type": "string"
+                    },
+                    "note_withheld": {
+                        "type": "boolean",
+                        "description": "True when the original note was left out because the reader is an agent token and the entry is, or was, not project work."
+                    }
+                },
+                "required": [
+                    "entry_date",
+                    "minutes",
+                    "note",
+                    "note_withheld"
+                ]
+            },
             "TimeEntryRequest": {
                 "type": "object",
-                "description": "Read/write serializer for a single :class:`TimeEntry` (create + author-only PATCH).\n\n``task``, ``user``, ``source``, ``server_version`` and ``created_at`` are read-only:\nthe task comes from the nested route (not the body), the owner is server-set\n(IDOR-safe), and provenance is server-decided. Only ``minutes``/``entry_date``/\n``note`` are writable. ``validate_entry_date`` enforces the no-future / backdate-\nwindow rule (ADR-0185 §Consequences) — it applies only to manual writes, since timer\nentries set ``entry_date`` in the service and never pass through this serializer.",
+                "description": "The body of a create that may carry its own ``id`` (ADR-1810 §5).\n\nChecks the **shape** only. Whether the date is still inside the logging window is asked\nafter the id is looked up (:meth:`check_date_window`), so a repeat that arrives late\ngets its entry instead of a refusal.",
                 "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Optional id for the new entry, made by the client. Sending the same id and body again returns the saved entry with 200 instead of logging it twice."
+                    },
                     "minutes": {
                         "type": "integer",
                         "maximum": 1440,
@@ -135720,15 +137778,39 @@
             "TimeEntrySourceEnum": {
                 "enum": [
                     "manual",
-                    "timer"
+                    "timer",
+                    "jira"
                 ],
                 "type": "string",
-                "description": "* `manual` - Manual\n* `timer` - Timer",
+                "description": "* `manual` - Manual\n* `timer` - Timer\n* `jira` - Jira",
+                "x-trueppm-enum": "open"
+            },
+            "TimeEntryWeekLocked": {
+                "type": "object",
+                "properties": {
+                    "detail": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "$ref": "#/components/schemas/TimeEntryWeekLockedCodeEnum"
+                    }
+                },
+                "required": [
+                    "code",
+                    "detail"
+                ]
+            },
+            "TimeEntryWeekLockedCodeEnum": {
+                "enum": [
+                    "time_week_locked"
+                ],
+                "type": "string",
+                "description": "* `time_week_locked` - time_week_locked",
                 "x-trueppm-enum": "open"
             },
             "TimeEntryWeekly": {
                 "type": "object",
-                "description": "Enriched read serializer for the weekly cross-project grid (ADR-0185 §4).\n\nCarries the task and project labels the grid renders so the client needs no second\nround-trip. The viewset ``select_related(\"task\", \"task__project\")``, so these nested\nreads add no per-row query (N+1-safe — asserted by ``assertNumQueries``).\n\nWith ``withhold_personal_notes`` in the context (an agent token's read), the note on\nany entry that is not project work is blanked and ``note_withheld`` is set.",
+                "description": "Enriched read serializer for the weekly cross-project grid (ADR-0185 §4).\n\nCarries the task and project labels the grid renders so the client needs no second\nround-trip. The viewset ``select_related(\"task\", \"task__project\")``, so these nested\nreads add no per-row query (N+1-safe — asserted by ``assertNumQueries``).\n\nWith ``withhold_personal_notes`` in the context (an agent token's read), the note on\nany entry that is, or ever was, not project work is blanked and ``note_withheld`` is set.",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -135774,8 +137856,7 @@
                     },
                     "minutes": {
                         "type": "integer",
-                        "maximum": 1440,
-                        "minimum": 1
+                        "readOnly": true
                     },
                     "entry_date": {
                         "type": "string",
@@ -135787,10 +137868,15 @@
                     },
                     "note_withheld": {
                         "type": "boolean",
-                        "description": "Agent tokens only: true when this PTO, admin or training entry has a note that was left out. Otherwise absent."
+                        "description": "Agent tokens only: true when this entry has a note that was left out because it is, or was, PTO, admin or training time. Otherwise absent."
                     },
                     "source": {
-                        "$ref": "#/components/schemas/TimeEntrySourceEnum"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TimeEntrySourceEnum"
+                            }
+                        ],
+                        "description": "Where the time came from. An open list: expect values not named here.\n\n* `manual` - Manual\n* `timer` - Timer\n* `jira` - Jira"
                     },
                     "category": {
                         "$ref": "#/components/schemas/TimeEntryCategoryEnum"
@@ -135803,20 +137889,87 @@
                         "type": "string",
                         "format": "date-time",
                         "readOnly": true
+                    },
+                    "edited_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "When the entry was last edited. Null if it never was."
+                    },
+                    "written_by": {
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Who created the entry. Null on entries from before this was recorded.\n\n* `person` - Person\n* `token` - API token\n* `system` - System",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/TimeEntryWriterEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "written_by_token_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The name the API token had when it created the entry. Null for any other writer, and always null when an agent token is reading."
+                    },
+                    "original": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TimeEntryOriginal"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "What the entry was first saved with. Null if it was never edited."
+                    },
+                    "read_only": {
+                        "type": "boolean",
+                        "description": "True on a row that cannot be edited or deleted here.",
+                        "readOnly": true
+                    },
+                    "external": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ExternalTimeRow"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "On a row read from another system (`source` is `jira`): the issue it was logged on. Such a row has `read_only: true`, no task when the issue matches none, and can be longer than a day. Null on a time entry."
                     }
                 },
                 "required": [
                     "created_at",
+                    "edited_at",
+                    "external",
                     "id",
                     "minutes",
+                    "original",
                     "project",
                     "project_code",
                     "project_name",
+                    "read_only",
                     "server_version",
                     "task_name",
                     "task_qualified_id",
-                    "task_short_id"
+                    "task_short_id",
+                    "written_by",
+                    "written_by_token_name"
                 ]
+            },
+            "TimeEntryWriterEnum": {
+                "enum": [
+                    "person",
+                    "token",
+                    "system"
+                ],
+                "type": "string",
+                "description": "* `person` - Person\n* `token` - API token\n* `system` - System",
+                "x-trueppm-enum": "open"
             },
             "TimerStartRequest": {
                 "type": "object",
@@ -135836,6 +137989,15 @@
                     "task"
                 ]
             },
+            "TimesheetChangeMovedEnum": {
+                "enum": [
+                    "in",
+                    "out"
+                ],
+                "type": "string",
+                "description": "* `in` - in\n* `out` - out",
+                "x-trueppm-enum": "open"
+            },
             "TimesheetPerson": {
                 "type": "object",
                 "properties": {
@@ -135853,6 +138015,106 @@
                     "id",
                     "name",
                     "username"
+                ]
+            },
+            "TimesheetReportChange": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "entry": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/TimeEntryChangeKindEnum"
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "restricted": {
+                        "type": "boolean",
+                        "description": "True when the time is on a project you cannot open."
+                    },
+                    "task": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "task_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "project": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "project_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "moved": {
+                        "nullable": true,
+                        "description": "`in` or `out` when the change moved the entry into or out of this week. Only this week's side is given; the other side is null.\n\n* `in` - in\n* `out` - out",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/TimesheetChangeMovedEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "old": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TimeEntryChangeSide"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Null when the entry came from another week."
+                    },
+                    "new": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TimeEntryChangeSide"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Null when the entry was deleted or went to another week."
+                    },
+                    "written_by": {
+                        "$ref": "#/components/schemas/TimeEntryWriterEnum"
+                    },
+                    "after_first_submit": {
+                        "type": "boolean",
+                        "description": "Always true here."
+                    },
+                    "note_withheld": {
+                        "type": "boolean",
+                        "description": "True when both notes were left out: the change is `restricted`, or the entry is, or was, not project work. It does not say whether there was a note."
+                    }
+                },
+                "required": [
+                    "after_first_submit",
+                    "at",
+                    "entry",
+                    "id",
+                    "kind",
+                    "moved",
+                    "new",
+                    "note_withheld",
+                    "old",
+                    "project",
+                    "project_name",
+                    "restricted",
+                    "task",
+                    "task_name",
+                    "written_by"
                 ]
             },
             "TimesheetReportEntry": {
@@ -135910,6 +138172,106 @@
                     "task_name"
                 ]
             },
+            "TimesheetReportExternalTime": {
+                "type": "object",
+                "properties": {
+                    "source": {
+                        "type": "string",
+                        "description": "Where it was logged: `jira`. An open list: accept values you do not know."
+                    },
+                    "entry_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "minutes": {
+                        "type": "integer",
+                        "description": "Can be more than a day: it is kept as Jira states it."
+                    },
+                    "restricted": {
+                        "type": "boolean",
+                        "description": "True for the day's time on projects you cannot open, as one row. When this is false and `project` is null, the time is on issues that match no task here."
+                    },
+                    "task": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "task_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "project": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "project_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "may_double_count": {
+                        "type": "boolean",
+                        "description": "True when a task has time both here and in Jira on the same day. Both are counted: it may be the same work entered twice, or two sessions."
+                    }
+                },
+                "required": [
+                    "entry_date",
+                    "may_double_count",
+                    "minutes",
+                    "project",
+                    "project_name",
+                    "restricted",
+                    "source",
+                    "task",
+                    "task_name"
+                ]
+            },
+            "TimesheetReportProject": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "description": "`project`, `other_projects` (all projects you cannot open, as one line), `non_project` (paid time off, admin and training) or `external_unmatched` (time in Jira on issues that match no task here). An open list: accept values you do not know."
+                    },
+                    "project": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "Null unless `project`."
+                    },
+                    "name": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Null unless `project`."
+                    },
+                    "planned_minutes": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Minutes booked for them in the schedule as it stands now. Null when the person has no linked resource, so nothing could be planned for them; 0 when they have one and nothing is booked."
+                    },
+                    "logged_minutes": {
+                        "type": "integer",
+                        "description": "Time logged here."
+                    },
+                    "external_minutes": {
+                        "type": "integer",
+                        "description": "Time the person logged in Jira, as it was when they submitted the week. Not part of `logged_minutes`."
+                    },
+                    "may_double_count": {
+                        "type": "boolean",
+                        "description": "True when a task has time both here and in Jira on the same day. Both are counted: it may be the same work entered twice, or two sessions."
+                    }
+                },
+                "required": [
+                    "external_minutes",
+                    "kind",
+                    "logged_minutes",
+                    "may_double_count",
+                    "name",
+                    "planned_minutes",
+                    "project"
+                ]
+            },
             "TimesheetReportRow": {
                 "type": "object",
                 "properties": {
@@ -135930,10 +138292,55 @@
                     },
                     "week_minutes": {
                         "type": "integer",
-                        "nullable": true
+                        "nullable": true,
+                        "description": "All time in the week, logged here and in Jira. Null for a draft."
+                    },
+                    "logged_minutes": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Time logged here. Null for a draft."
+                    },
+                    "external_minutes": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Time the person logged in Jira, as it was when they submitted the week. Not part of `logged_minutes`. Null for a draft."
+                    },
+                    "may_double_count": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "description": "True when a task has time both here and in Jira on the same day. Both are counted: it may be the same work entered twice, or two sessions. Null for a draft."
+                    },
+                    "planned_minutes": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Minutes booked for them in the schedule as it stands now. Null when the person has no linked resource, so nothing could be planned for them; 0 when they have one and nothing is booked. Also null for a draft."
+                    },
+                    "planned_includes_estimate": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "description": "True when the planned time includes a full-time estimate for an open task they are the assignee of without a resource assignment. Null for a draft."
+                    },
+                    "changed_after_submit": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "description": "True when an entry was edited or deleted after the week was first submitted. The week's detail lists the changes. Null for a draft."
+                    },
+                    "projects": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TimesheetReportProject"
+                        },
+                        "description": "The same figures by project. Empty for a draft."
                     }
                 },
                 "required": [
+                    "changed_after_submit",
+                    "external_minutes",
+                    "logged_minutes",
+                    "may_double_count",
+                    "planned_includes_estimate",
+                    "planned_minutes",
+                    "projects",
                     "status",
                     "submitted_at",
                     "user",
@@ -135968,17 +138375,44 @@
                         "type": "string"
                     },
                     "week_minutes": {
-                        "type": "integer"
+                        "type": "integer",
+                        "description": "All time in the week, logged here and in Jira."
+                    },
+                    "logged_minutes": {
+                        "type": "integer",
+                        "description": "Time logged here."
+                    },
+                    "external_minutes": {
+                        "type": "integer",
+                        "description": "Time the person logged in Jira, as it was when they submitted the week. Not part of `logged_minutes`."
                     },
                     "entries": {
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/TimesheetReportEntry"
                         }
+                    },
+                    "external_time": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TimesheetReportExternalTime"
+                        },
+                        "description": "Time logged in Jira, one row per day and task, apart from `entries`. The issue's key and title are never given."
+                    },
+                    "changes_after_submit": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TimesheetReportChange"
+                        },
+                        "description": "Edits and deletions made after the week was first submitted, newest first."
                     }
                 },
                 "required": [
+                    "changes_after_submit",
                     "entries",
+                    "external_minutes",
+                    "external_time",
+                    "logged_minutes",
                     "return_reason",
                     "reviewed_at",
                     "status",
@@ -137060,14 +139494,20 @@
                         "format": "uuid",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Set when the webhook fires for events on a single project. Exactly one of project/program is non-null (DB constraint)."
+                        "description": "Set when the webhook fires for events on a single project. Exactly one of project/program/user is non-null (DB constraint)."
                     },
                     "program": {
                         "type": "string",
                         "format": "uuid",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Set when the webhook fires for events on any project within this program. Exactly one of project/program is non-null (DB constraint)."
+                        "description": "Set when the webhook fires for events on any project within this program. Exactly one of project/program/user is non-null (DB constraint)."
+                    },
+                    "user": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Set when the webhook belongs to a person and fires for their own time and the time they review. Exactly one of project/program/user is non-null (DB constraint)."
                     },
                     "url": {
                         "type": "string",
@@ -137141,7 +139581,8 @@
                     "program",
                     "project",
                     "secret_set",
-                    "url"
+                    "url",
+                    "user"
                 ]
             },
             "WebhookCreateResponse": {
@@ -137158,14 +139599,20 @@
                         "format": "uuid",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Set when the webhook fires for events on a single project. Exactly one of project/program is non-null (DB constraint)."
+                        "description": "Set when the webhook fires for events on a single project. Exactly one of project/program/user is non-null (DB constraint)."
                     },
                     "program": {
                         "type": "string",
                         "format": "uuid",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Set when the webhook fires for events on any project within this program. Exactly one of project/program is non-null (DB constraint)."
+                        "description": "Set when the webhook fires for events on any project within this program. Exactly one of project/program/user is non-null (DB constraint)."
+                    },
+                    "user": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Set when the webhook belongs to a person and fires for their own time and the time they review. Exactly one of project/program/user is non-null (DB constraint)."
                     },
                     "url": {
                         "type": "string",
@@ -137245,7 +139692,8 @@
                     "project",
                     "secret",
                     "secret_set",
-                    "url"
+                    "url",
+                    "user"
                 ]
             },
             "WebhookDelivery": {

@@ -208,12 +208,14 @@ vi.mock('@/stores/themeStore', () => ({
 vi.mock('@/stores/shellStore', () => ({
   useShellStore: (sel: (s: unknown) => unknown) => sel({ toggleSidebar: vi.fn() }),
 }));
-const setLogTimeTarget = vi.fn();
+const setOpen = vi.fn();
 vi.mock('@/stores/commandPaletteStore', () => ({
-  useCommandPaletteStore: (sel: (s: unknown) => unknown) =>
-    sel({ setOpen: vi.fn(), setLogTimeTarget, openQuickLog }),
+  useCommandPaletteStore: (sel: (s: unknown) => unknown) => sel({ setOpen }),
 }));
-const openQuickLog = vi.fn();
+const openNew = vi.fn();
+vi.mock('@/features/timeentry/timeEditStore', () => ({
+  useTimeEditStore: (sel: (s: unknown) => unknown) => sel({ openNew }),
+}));
 // Role in the LAST task's project (#1211). A spy so the gate argument is assertable.
 let lastTaskRole: number | null = 100;
 const roleFor = vi.fn((_pid?: string) => ({ role: lastTaskRole }));
@@ -1007,13 +1009,16 @@ describe('useCommandItems — tier assembly', () => {
       expect(roleFor).toHaveBeenCalledWith('p2');
     });
 
-    it('starts the inline form instead of closing the palette', () => {
+    it('closes the palette and opens the log time form on that task (AC4.1)', () => {
       recordLastTask('u1', LAST);
       const { result } = renderHook(() => useCommandItems(true, ''));
       byId(result.current).get(ID)?.run();
-      expect(setLogTimeTarget).toHaveBeenCalledWith({
-        taskId: 't9',
-        taskLabel: 'HD-T-9 · Pour footing',
+      expect(setOpen).toHaveBeenCalledWith(false);
+      expect(openNew).toHaveBeenCalledWith({
+        id: 't9',
+        name: 'Pour footing',
+        ref: 'HD-T-9',
+        projectId: 'p2',
       });
     });
 
@@ -1089,7 +1094,7 @@ describe('useCommandItems — task search with Agile off (ADR-1460)', () => {
 describe('"Log time…" (shell v2)', () => {
   afterEach(() => localStorage.removeItem('trueppm.featureFlags'));
 
-  it('is offered only under shell v2, and opens the full quick-log form', () => {
+  it('is offered only under shell v2, and opens the log time form with its picker', () => {
     localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: false }));
     const off = renderHook(() => useCommandItems(true));
     expect(off.result.current.find((i) => i.id === 'action:log-time')).toBeUndefined();
@@ -1097,7 +1102,9 @@ describe('"Log time…" (shell v2)', () => {
     localStorage.setItem('trueppm.featureFlags', JSON.stringify({ shell_v2: true }));
     const { result } = renderHook(() => useCommandItems(true));
     result.current.find((i) => i.id === 'action:log-time')?.run();
-    expect(openQuickLog).toHaveBeenCalled();
+    expect(setOpen).toHaveBeenCalledWith(false);
+    // No task: the form offers the picker.
+    expect(openNew).toHaveBeenCalledWith();
   });
 });
 

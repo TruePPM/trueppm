@@ -10,6 +10,7 @@ import { useHelpShortcut } from '@/hooks/useHelpShortcut';
 import { useResetScrollOnPathname } from '@/hooks/useResetScrollOnPathname';
 import { useBlockerOffline } from '@/features/blocker/offline/useBlockerOffline';
 import { ToastHost } from '@/components/Toast';
+import { TimeEditHost } from '@/features/timeentry/TimeEditHost';
 import { TaskTrashHost } from '@/features/taskDelete/TaskTrashHost';
 import { SlipReasonDialog } from '@/components/dialog/SlipReasonDialog';
 import { EmptyStateAnnouncer } from '@/components/EmptyStateAnnouncer';
@@ -141,7 +142,7 @@ export function AppShell2() {
       </div>
 
       <PendingWritesGuard />
-      {/* Drains the persistent offline outbox (ADR-1523 §6): the quick-log sheet queues
+      {/* Drains the persistent offline outbox (ADR-1523 §6): the whole-day list queues
           into it, so a shell without a replayer would leave those entries pending. */}
       <OutboxReplayer />
       <SessionExpiredBanner />
@@ -154,6 +155,7 @@ export function AppShell2() {
       <GlobalTaskDrawer />
       {shortcutsModalOpen && <KeyboardShortcutsModal onClose={closeShortcutsModal} />}
       <ToastHost />
+      <TimeEditHost />
       <TaskTrashHost />
       <SlipReasonDialog />
       {import.meta.env.DEV && import.meta.env.VITE_REACT_QUERY_DEVTOOLS === 'true' && (

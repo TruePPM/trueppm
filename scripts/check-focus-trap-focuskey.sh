@@ -42,8 +42,8 @@
 # NOT A CLAIM OF EXHAUSTIVE RECALL — two known blind spots, both deliberate:
 #   1. Indirection. `disabled={!canLog}` where `canLog` is derived from
 #      `create.isPending` does not match, because the attribute does not name a
-#      pending flag. `QuickLogTime.tsx` and `LogTimePopover.tsx` are exactly
-#      that shape; #3352 fixed both by hand, and this script does not see them.
+#      pending flag. The two log time forms of 0.4 were exactly that shape; #3352
+#      fixed both by hand, and this script did not see them.
 #      `controlsDisabled` IS in the pattern below — an alias that folds a pending
 #      flag in is worth naming once it is known. `canLog` is not, because its
 #      negation reads as validation and adding it would flag every form.

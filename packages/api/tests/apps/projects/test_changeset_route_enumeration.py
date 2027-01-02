@@ -90,6 +90,7 @@ UNRELATED: dict[str, str] = {
     "views.CreateProjectFromMsProjectView.post": "a new project is a draft",
     "views.WebhookViewSet.replay": "re-sends a stored webhook delivery, no task write",
     "views.ProgramWebhookViewSet.replay": "re-sends a stored webhook delivery, no task write",
+    "views.PersonalWebhookViewSet.replay": "re-sends a stored webhook delivery, no task write",
     "views.MyPinnedReorderView.post": "the caller's own pin order, no task write",
     "views.SprintTaskOutcomeViewSet.flag_for_backlog": "program BacklogItem, not a Task",
     "views.CommentReactionViewSet.create": "reactions",

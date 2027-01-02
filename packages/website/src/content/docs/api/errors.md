@@ -205,6 +205,7 @@ the envelope uses; every other field key is unambiguous.
 | `weak_password` | The new password failed validation | `messages` |
 | `last_plan_layout` | Ships in 0.5. A write to `/api/v1/projects/{id}/views/` (hiding a view, `apply-seed/` or `reset/`) would leave the Plan tab with no layout. Nothing was saved; show another Plan layout first | — |
 | `pin_limit_reached` | Pinning this project/program would exceed the account's configured pin cap | — |
+| `webhook_limit_reached` | You already have five [personal webhooks](/features/webhooks/#personal-webhooks), the most one person can have. Delete one first (ships in 0.5) | — |
 | `invalid_graph_input` | The submitted dependency graph is malformed and cannot be interpreted | — |
 | `self_reference` | A task in the graph depends on itself. Restoring a task from the trash (`POST /tasks/{id}/restore/`) also returns it, in 400 form, when the restored rows would link a summary to its own subtask; nothing is restored. A whole-project restore (`POST /projects/{id}/restore/`) does not refuse for that: it leaves that link deleted and lists it under `skipped_links`, and answers this code only when the cause is not a link the restore brings back (ships in 0.5) | `offending` |
 | `cross_project_dependencies` | Ships in 0.5. `PATCH /projects/{id}/` changing `program`, or `POST /programs/{id}/split/`, would put the two ends of a dependency in different programs. Answered with `409`; nothing is changed | `count`, `dependencies` (at most 50) |
@@ -449,6 +450,7 @@ When one request trips several of these, `code` names the first.
 | `phase_estimate_rollup_locked` | `400` | A phase has no three-point estimate of its own (clearing a leftover one is allowed from 0.5) |
 | `assignee_on_phase` | `400` | A phase cannot be assigned (clearing a leftover assignee is allowed from 0.5) |
 | `phase_in_sprint_forbidden` | `400` | A phase cannot be placed in a sprint |
+| `range_too_long` | `400` | Ships in 0.5. `GET /me/reports/export/`: the days asked for touch more than 13 weeks |
 | `time_log_on_phase` | `400` | Time cannot be logged against a phase. From 0.5, starting a timer answers this as an object (`detail` and `code`) where 0.4 answered a bare array |
 | `invalid_filter_value` | `400` | On `GET /tasks/`, from 0.5: a shared filter key carries a value it does not take. The body is keyed by the parameter ([Task filters](/api/reference/tasks/#filters)) |
 | `invalid_three_point_estimate` | `400` | The three-point estimates are out of order |
@@ -768,19 +770,45 @@ While a slip is pending, the task read will report it in `pending_commitment_sli
 
 The bulk task endpoint will report the same code on the rejected row, and the sync push will report it as an entry in `conflicts.tasks`; keep the local edit pending. `structure_role` (`work` or `container`) is on the `409` and the sync entry, not the bulk row. A caller who *can* accept scope changes and sends no `slip_reason` will get a field error keyed `slip_reason`, with `code: "commitment_slip_reason_required"` beside it.
 
-### 409 — timesheet review
+### 409 — time entries and timesheet review
 
 :::note[Ships in 0.5]
-These three codes ship with timesheet review in 0.5; the current release has no reviewer and never emits them.
+These codes ship in 0.5; the current release never emits them.
 :::
 
 Each arrives in the body as `{"detail": "...", "code": "..."}`.
 
 | Code | Status | Meaning |
 |------|--------|---------|
-| `timesheet_week_approved` | 409 | A time-entry write (create, edit, delete, or moving an entry out) lands in a week whose timesheet is approved. Approved weeks are read-only. |
+| `time_week_locked` | 409 | A time-entry write (create, edit, delete, or moving an entry out) lands in a week whose timesheet is approved. Approved weeks are read-only. The 0.5 alphas called this code `timesheet_week_approved`. |
+| `entry_changed` | 409 | `PATCH /me/time-entries/{id}/` sent an `X-Base-Version` that is not the entry's current `server_version`. Nothing was written. `current` in the body is the entry as it is now; show both values, then send the edit again with its `server_version`. |
 | `timesheet_state_conflict` | 409 | The week is not in a state that allows the transition: resubmitting or withdrawing an approved week, or approving or returning a week that is not submitted. |
 | `timesheet_changed_since_submit` | 409 | Approve was refused because the week's entries changed after it was submitted. The submitter resubmits. |
+
+### 403 — time read from Jira
+
+:::note[Ships in 0.5]
+This code ships in 0.5; the current release never emits it.
+:::
+
+| Code | Status | Meaning |
+|------|--------|---------|
+| `entry_read_only` | 403 | `PATCH` or `DELETE /me/time-entries/{id}/` named a row that was read from your Jira worklogs (`read_only: true`, `source: "jira"`). Change it in Jira. Anyone else gets `404`. |
+
+### 410 and 422 — a time entry id that cannot be used
+
+:::note[Ships in 0.5]
+The current release ignores an `id` in a create body and never emits these codes.
+:::
+
+Both create routes, `POST /tasks/{task_id}/time-entries/` and `POST /me/time-entries/`, will take an
+optional `id` (see [Time tracking](/api/reference/resources/#sending-a-time-entry-once)). Each refusal
+arrives as `{"detail": "...", "code": "..."}`, and repeating the request gives the same answer.
+
+| Code | Status | Meaning |
+|------|--------|---------|
+| `entry_deleted` | 410 | The `id` belongs to an entry you deleted. It stays refused for good. Drop the request, or send it with a new `id` to log the time again. |
+| `entry_id_conflict` | 422 | The `id` is in use: it was first saved with another task, time, date, note or category, or it is not yours. The answer does not say which. |
 
 ### 413 — request body too large
 

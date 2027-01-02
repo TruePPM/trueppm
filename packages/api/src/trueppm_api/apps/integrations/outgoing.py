@@ -72,6 +72,8 @@ _SLACK_EVENT_META: dict[str, tuple[str, str]] = {
     "decision.recorded": ("Decision recorded", _SLACK_COLOR),
     "backlog_item.status_changed": ("Backlog item status changed", _SLACK_COLOR_NEUTRAL),
     "capabilities.changed": ("Workspace areas changed", _SLACK_COLOR_NEUTRAL),
+    "time_entry.changed": ("Time entry changed", _SLACK_COLOR_NEUTRAL),
+    "timesheet.status_changed": ("Timesheet status changed", _SLACK_COLOR_NEUTRAL),
     # Reserved, non-domain: the "Send test" ping now renders through this provider
     # like any other delivery (#2884), so it needs a title an admin recognizes in
     # the channel rather than a bare "ping".
@@ -115,6 +117,7 @@ _SLACK_FIELDS_BY_FAMILY: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "capabilities": (("Changes", "summary"),),
     "time_entry": (("Task", "task"),),
+    "timesheet": (("Week of", "week_start"),),
     "resource": (("Task", "task"), ("Resource", "resource")),
     "decision": (("Task", "task"),),
     "backlog_item": (("Status", "status"), ("Previous status", "previous_status")),
@@ -140,6 +143,7 @@ _SLACK_FIELDS_BY_EVENT: dict[str, tuple[tuple[str, str], ...]] = {
         ("Closed by", "closed_by"),
         ("Goal impact", "goal_impact"),
     ),
+    "time_entry.changed": (("Change", "change"),),
     # No item name: the event is new under ADR-1485 D6 ("no names beyond the
     # actor"), so it carries ids only and the title falls back to the row id.
     "sprint.scope_change_requested": (

@@ -40,8 +40,15 @@ export function CardPopoverShell({
   const [measuredHeight, setMeasuredHeight] = useState(0);
 
   useLayoutEffect(() => {
-    if (!popoverRef.current || isMobile) return;
-    setMeasuredHeight(popoverRef.current.offsetHeight);
+    const popover = popoverRef.current;
+    if (!popover || isMobile) return undefined;
+    const measure = () => setMeasuredHeight(popover.offsetHeight);
+    measure();
+    // The log time form grows from inside (a notice, a question) without this re-rendering.
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(popover);
+    return () => observer.disconnect();
   }, [isMobile, children]);
 
   const position = useCardPopoverPosition(isMobile ? null : anchor, measuredHeight);
@@ -95,7 +102,7 @@ export function CardPopoverShell({
       role="dialog"
       aria-modal="false"
       aria-labelledby={titleId}
-      className="hidden md:block fixed z-50 w-[360px] bg-neutral-surface border border-neutral-border rounded-card overflow-hidden motion-safe:transition-opacity motion-safe:duration-150"
+      className="hidden md:block fixed z-50 w-[360px] max-h-[calc(100vh-16px)] bg-neutral-surface border border-neutral-border rounded-card overflow-x-hidden overflow-y-auto motion-safe:transition-opacity motion-safe:duration-150"
       style={{
         left: position?.left ?? 0,
         top: position?.top ?? 0,

@@ -372,6 +372,7 @@ describe('NotificationRow', () => {
 
   it.each([
     ['timesheet.returned', 'Check Monday.', '/me/timesheet'],
+    ['timesheet.external_changed', 'The approved week keeps the hours.', '/me/timesheet'],
     ['timesheet.resubmitted', 'Ada resubmitted her week', '/people?view=timesheets'],
   ])('sends a project-less %s row to %s, not the app root', (eventType, body, to) => {
     renderWithRouter(
@@ -388,5 +389,25 @@ describe('NotificationRow', () => {
     );
     fireEvent.click(screen.getByText('Timesheet'));
     expect(navigateMock).toHaveBeenCalledWith(to);
+  });
+
+  // The subjects `timetracking/review.py` writes; the API's timetracking tests pin the shape.
+  it.each([
+    ['timesheet.returned', 'Ada returned your week of 2026-11-23'],
+    ['timesheet.external_changed', 'Jira no longer matches your approved week of 2026-11-23'],
+  ])('opens the week a %s row names', (eventType, subject) => {
+    renderWithRouter(
+      <NotificationRow
+        notification={row({
+          mention: null,
+          event_type: eventType,
+          subject,
+          project: null,
+          task_id: null,
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByText(subject));
+    expect(navigateMock).toHaveBeenCalledWith('/me/timesheet?week=2026-11-23');
   });
 });

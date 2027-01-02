@@ -74,13 +74,13 @@ vi.mock('./HealthCluster', () => ({
     );
   },
 }));
-vi.mock('@/features/timeentry/QuickLogTime', () => ({
-  QuickLogTime: () => <button type="button">Quick log stub</button>,
+vi.mock('@/features/timeentry/LogTimeButton', () => ({
+  LogTimeButton: () => <button type="button">Quick log stub</button>,
 }));
 vi.mock('./CreateMenu', () => ({ CreateMenu: () => null }));
 // The running-timer chip owns its own /me/timer/ query (covered by its own spec);
 // stub it so the structural TopBar tests don't fire that XHR (#1415).
-vi.mock('@/features/timer/TimerChip', () => ({ TimerChip: () => null }));
+vi.mock('@/features/timeentry/TimerChip', () => ({ TimerChip: () => null }));
 vi.mock('@/features/programs/ProgramIdentitySquare', () => ({
   ProgramIdentitySquare: () => <span data-testid="identity-square" aria-hidden="true" />,
 }));

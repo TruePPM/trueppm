@@ -170,6 +170,8 @@ def import_jira(
                 tracker=tracker,
                 source_kind=TaskSource.JIRA_IMPORT,
                 source_id=import_request_id or None,
+                # The source a task push names for the same issues, so the two share links.
+                link_source="jira",
             )
             # ADR-1477 §2: an import into a committed plan is one `add` act.
             from trueppm_api.apps.projects import amend

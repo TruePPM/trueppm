@@ -166,6 +166,25 @@ Every task row carries a **Log time** action — click it, or press **L** while 
 
 Each row shows what you've already **logged today**, and the page header keeps a running **today · this week** total, so a full day of logging takes seconds without leaving My Work. For the whole-week view — filling gaps and submitting — use the [Timesheet](/features/timesheet/). A running [timer](/features/timesheet/) is available too when you'd rather track live than log after the fact.
 
+:::note[Ships in 0.5]
+In 0.5, every place that logs time will use the same form: a task row, the top bar, **Cmd+K**, the account menu, a board card, the task drawer and **Log time · saves offline**. A plain number will be hours everywhere (`2` is 2:00), `1:30`, `1.5`, `90m` and `1h 30m` will also work, and a plain number over 10 will ask whether you mean hours or minutes before it can be logged. Opened without a task, the form will list up to five tasks you recently logged to and search every project you are in. You will be able to start a timer from it; if another timer is running, it will name that task and the time it will log. On a phone it will open as a bottom sheet.
+:::
+
+### The whole day on a phone *(ships in 0.5)*
+
+:::note[Ships in 0.5]
+In 0.5, the **Log time** button in the phone's bottom bar will open the whole day: your tasks that are due today or overdue, and those in progress, each with a time field and one **Save**.
+
+- Step a row by half an hour with **−** and **+**, or type the time. `1:30`, `1.5` and `90m` all work, and a bare number over 10 will ask whether you meant hours or minutes before it can be saved.
+- Each row will say what is already logged on that day, stopped timers included, and what you add will be a new entry on top of it. **Last 1:30** will fill in the time you last logged on that task; nothing counts until you press **Save**.
+- Choose **Today** or **Yesterday**. Tap a task's name for the full form, with the note and the timer, or **Another task…** to log to a task that is not listed.
+- A row the server refuses will stay, with the reason, while the others are saved.
+- Offline, every row will be saved on the device and sent when you reconnect, for up to 7 days.
+- From the Friday of a week, the sheet will also offer **Submit week**, with the week's total.
+
+The current release has no whole-day sheet.
+:::
+
 ## Working offline
 
 The page is cacheable in the browser. Status taps queue while you're offline and replay when the connection comes back. **Flagging a task blocked works offline too** — open a task with no signal, flag it blocked with a reason and type (or clear the flag), and the write is saved to a durable on-device queue and replays automatically when you reconnect. While it is queued the blocker shows a **Pending** cloud-off badge so you can see it hasn't reached the server yet, and it syncs on reconnect even if you've moved on to another screen. A banner at the top of the page tells you when you're working offline so changes aren't a surprise.
@@ -175,7 +194,7 @@ In 0.5, an offline blocker change will be sent only for the person who queued it
 :::
 
 :::note[Ships in 0.5]
-In 0.5, status taps (including checking a task off) and time you log while you're offline will be saved on the device and sent when the connection comes back, even if you close the tab or app first. A task with a change still waiting will show a **Pending** badge, which turns to **Synced** for a moment once the server has it, and while you're offline a **Log time · saves offline** button will log time to any task on the list. **Undo** on a time entry saved this way will delete it from the server too if it was already sent, and if the app can't tell whether it was, Undo will say so rather than report it removed. Elsewhere, pressing **Undo** while offline in a pop-up notification, on an undo that would have to reach the server, will change nothing and say so, and the notification will come back when the connection does. Undo from the Schedule's session trail or with Ctrl+Z (⌘Z) will likewise change nothing and say so; press it again once you are back online. This will not yet cover the Undo buttons that stay on the page, such as the ones offered after a paste or a CSV import. A change that can't be applied when it is sent (someone else changed the status first, the server refused it, or a time entry saved more than a day earlier, which is held back so it can't be logged twice) will wait under **Offline changes that weren't saved**, where **Try again** or **Send anyway** sends it at once and **Discard** drops it. Signing out will delete changes that have not been sent; if your session expires and you sign back in, they are kept and sent as you, and if someone else signs in on the device they are deleted unsent. Each change will be sent only with a sign-in the server has confirmed is yours, even if another tab signs in as someone else. In 0.4, a status tap or time entry made offline waits only in the open tab: it is sent on reconnect, but closing or reloading the tab loses it.
+In 0.5, status taps (including checking a task off) and time you log while you're offline will be saved on the device and sent when the connection comes back, even if you close the tab or app first. A task with a change still waiting will show a **Pending** badge, which turns to **Synced** for a moment once the server has it, and while you're offline a **Log time · saves offline** button will log time to any task on the list. **Undo** on a time entry saved this way will delete it from the server too if it was already sent. Elsewhere, pressing **Undo** while offline in a pop-up notification, on an undo that would have to reach the server, will change nothing and say so, and the notification will come back when the connection does. Undo from the Schedule's session trail or with Ctrl+Z (⌘Z) will likewise change nothing and say so; press it again once you are back online. This will not yet cover the Undo buttons that stay on the page, such as the ones offered after a paste or a CSV import. A change that can't be applied when it is sent (someone else changed the status first, the server refused it, or time that waited on the device for more than 7 days) will wait under **Offline changes that weren't saved**, where **Try again** or **Send anyway** sends it at once and **Discard** drops it. Signing out will delete changes that have not been sent; if your session expires and you sign back in, they are kept and sent as you, and if someone else signs in on the device they are deleted unsent. Each change will be sent only with a sign-in the server has confirmed is yours, even if another tab signs in as someone else. In 0.4, a status tap or time entry made offline waits only in the open tab: it is sent on reconnect, but closing or reloading the tab loses it.
 :::
 
 ## Where tasks come from

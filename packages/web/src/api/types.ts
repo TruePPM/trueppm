@@ -2014,6 +2014,109 @@ export type TimesheetStatus = 'draft' | 'submitted' | 'approved' | 'returned';
 /** What kind of time an entry is (ADR-1495 §4). Only `task` is costed to a project. */
 export type TimeEntryCategory = 'task' | 'pto' | 'admin' | 'training';
 
+/** Who wrote a time entry (ADR-1810 §3). An open list: tolerate a value not named here. */
+export type TimeEntryWriter = 'person' | 'token' | 'system';
+
+/** What an edited time entry was first saved with (ADR-1810 §3). */
+export interface TimeEntryOriginal {
+  minutes: number;
+  entry_date: string;
+  note: string;
+  note_withheld: boolean;
+}
+
+/** The provenance fields every time entry carries; optional because 0.4 does not send them. */
+export interface TimeEntryProvenance {
+  /** When it was last edited; null if it never was (ADR-1810). */
+  edited_at?: string | null;
+  /** Who created it. An open list; null on entries from before this was recorded. */
+  written_by?: TimeEntryWriter | null;
+  written_by_token_name?: string | null;
+  /** What it was first saved with; null if it was never edited. */
+  original?: TimeEntryOriginal | null;
+  /** True on a row that cannot be edited or deleted here. */
+  read_only?: boolean;
+}
+
+/** The Jira issue a read-only row of the week was logged on (ADR-1813 §4). */
+export interface ExternalTimeRow {
+  key: string;
+  /** Other people's words. Empty when withheld, and possibly in a submitted week. */
+  title: string;
+  /** True only for an agent token. */
+  title_withheld: boolean;
+  /** May be empty. */
+  url: string;
+}
+
+/** `external` on `GET /me/time-entries/`; null when reading was never turned on. */
+export interface ExternalTimeSummary {
+  /** `jira`. An open list. */
+  source: string;
+  enabled: boolean;
+  /** Open list: ok, partial, rate_limited, auth_failed, unavailable, tracking_off. Null before the first read. */
+  status: string | null;
+  as_of: string | null;
+  skipped_issues: number;
+  /** Already part of the totals. */
+  range_minutes: number;
+  /** Jira differs from a submitted or approved week in the range. Its hours did not move. */
+  changed_since_submit: boolean;
+}
+
+/** One task and day with time both here and in Jira. Both are in the totals. */
+export interface DoubleCounted {
+  task: string;
+  entry_date: string;
+  entries: string[];
+  entry_minutes: number;
+  external_minutes: number;
+}
+
+/** What a time entry said on one side of a change. `note` is null only when `note_withheld`. */
+export interface TimeEntryChangeSide {
+  minutes: number;
+  entry_date: string;
+  note: string | null;
+  category: TimeEntryCategory;
+}
+
+/** One step of the caller's own history: `GET /me/time-entry-changes/` (ADR-1810 §4). */
+export interface TimeEntryChange {
+  id: string;
+  entry: string;
+  /** An open list: tolerate a value not named here. */
+  kind: 'edited' | 'deleted';
+  at: string;
+  task: string | null;
+  project: string | null;
+  old: TimeEntryChangeSide;
+  /** Null for a deletion. */
+  new: TimeEntryChangeSide | null;
+  written_by: TimeEntryWriter;
+  token_name: string | null;
+  after_first_submit: boolean;
+  note_withheld: boolean;
+}
+
+/** `GET /me/time-entry-changes/` — newest first, at most 500. */
+export interface MeTimeEntryChangesResponse {
+  results: TimeEntryChange[];
+  truncated: boolean;
+  total_count: number;
+}
+
+/** `GET /me/time-entries/recent-tasks/` row — a task the caller logged to and still can. */
+export interface RecentTask {
+  task: string;
+  name: string;
+  ref: string;
+  project: string;
+  project_name: string;
+  last_minutes: number;
+  last_entry_date: string;
+}
+
 /** `TimesheetPerson` — a report as the manager's queue names them. */
 export interface TimesheetPerson {
   id: number;
@@ -2021,13 +2124,41 @@ export interface TimesheetPerson {
   name: string;
 }
 
-/** `GET /me/reports/?week=` row — one direct report's week. `week_minutes` is null for a draft. */
+/** One line of a report's week: a project you can open, or a lump of the rest. */
+export interface TimesheetReportProject {
+  /**
+   * An open list (`project`, `other_projects`, `non_project`, `external_unmatched`): tolerate a
+   * value not named here. `external_unmatched` is Jira time on issues that match no task.
+   */
+  kind: string;
+  /** Null, with `name`, for every kind but `project`. */
+  project: string | null;
+  name: string | null;
+  /** Null when the person has no linked resource: not the same as 0. */
+  planned_minutes: number | null;
+  logged_minutes: number;
+  /** Logged in Jira, as submitted. Not part of `logged_minutes`. */
+  external_minutes: number;
+  /** A task has time both here and in Jira on one day. Both are counted. */
+  may_double_count: boolean;
+}
+
+/** `GET /me/reports/?week=` row — one direct report's week. For a draft every figure is null. */
 export interface TimesheetReportRow {
   user: TimesheetPerson;
   week_start: string;
   status: TimesheetStatus;
   submitted_at: string | null;
+  /** Logged here plus logged in Jira. */
   week_minutes: number | null;
+  logged_minutes: number | null;
+  external_minutes: number | null;
+  may_double_count: boolean | null;
+  /** Also null on a submitted week when the person has no linked resource. */
+  planned_minutes: number | null;
+  planned_includes_estimate: boolean | null;
+  changed_after_submit: boolean | null;
+  projects: TimesheetReportProject[];
 }
 
 /** One entry of a report's week; `restricted` entries hide task, project and note. */
@@ -2044,6 +2175,42 @@ export interface TimesheetReportEntry {
   note: string;
 }
 
+/** A report's Jira time on one day and task (ADR-1813). The issue is never named. */
+export interface TimesheetReportExternalTime {
+  /** An open list (`jira`): tolerate a value not named here. */
+  source: string;
+  entry_date: string;
+  minutes: number;
+  /** True for projects the reviewer cannot open. False with a null `project`: no matching task. */
+  restricted: boolean;
+  task: string | null;
+  task_name: string | null;
+  project: string | null;
+  project_name: string | null;
+  may_double_count: boolean;
+}
+
+/** One change to a report's entry, made after the week was first submitted (ADR-1810 §4). */
+export interface TimesheetReportChange {
+  id: string;
+  entry: string;
+  /** An open list: tolerate a value not named here. */
+  kind: 'edited' | 'deleted';
+  at: string;
+  restricted: boolean;
+  task: string | null;
+  task_name: string | null;
+  project: string | null;
+  project_name: string | null;
+  /** Set when the change moved the entry into or out of this week; the other side is null. */
+  moved: 'in' | 'out' | null;
+  old: TimeEntryChangeSide | null;
+  new: TimeEntryChangeSide | null;
+  written_by: TimeEntryWriter;
+  after_first_submit: boolean;
+  note_withheld: boolean;
+}
+
 /** `GET /me/reports/{user_id}/timesheets/{week_start}/` and the approve / return responses. */
 export interface TimesheetReportWeek {
   user: TimesheetPerson;
@@ -2052,8 +2219,14 @@ export interface TimesheetReportWeek {
   submitted_at: string | null;
   reviewed_at: string | null;
   return_reason: string;
+  /** Logged here plus logged in Jira. */
   week_minutes: number;
+  logged_minutes: number;
+  external_minutes: number;
   entries: TimesheetReportEntry[];
+  external_time: TimesheetReportExternalTime[];
+  /** Newest first. */
+  changes_after_submit: TimesheetReportChange[];
 }
 
 /** Workspace role ordinals an invite may carry (`WorkspaceRole` on the server). */

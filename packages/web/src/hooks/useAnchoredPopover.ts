@@ -81,6 +81,8 @@ export interface AnchoredPopoverOptions {
    * references do NOT return focus to the trigger here.
    */
   onDismiss?: () => void;
+  /** An anchor the caller already holds a ref to; otherwise attach `triggerRef`. */
+  anchorRef?: RefObject<HTMLElement | null>;
 }
 
 export interface AnchoredPopover<T extends HTMLElement, P extends HTMLElement> {
@@ -122,8 +124,10 @@ export function useAnchoredPopover<
   gap = 4,
   margin = 8,
   onDismiss,
+  anchorRef,
 }: AnchoredPopoverOptions): AnchoredPopover<T, P> {
-  const triggerRef = useRef<T>(null);
+  const ownTriggerRef = useRef<T>(null);
+  const triggerRef = (anchorRef as RefObject<T | null> | undefined) ?? ownTriggerRef;
   const popoverRef = useRef<P>(null);
   const [style, setStyle] = useState<CSSProperties | null>(null);
 
@@ -173,7 +177,7 @@ export function useAnchoredPopover<
     const left = Math.max(margin, Math.min(rawLeft, vw - resolvedWidth - margin));
 
     setStyle({ position: 'fixed', top, left, width: resolvedWidth, maxHeight });
-  }, [width, estimatedHeight, align, gap, margin]);
+  }, [width, estimatedHeight, align, gap, margin, triggerRef]);
 
   // Measure when opening; clear when closed so the portal unmounts.
   useLayoutEffect(() => {
@@ -206,7 +210,7 @@ export function useAnchoredPopover<
     }
     document.addEventListener('pointerdown', onDown);
     return () => document.removeEventListener('pointerdown', onDown);
-  }, [open, onDismiss]);
+  }, [open, onDismiss, triggerRef]);
 
   // Non-null from the first render when open (OFFSCREEN until measured), so the
   // portal mounts immediately; null when closed so it unmounts.

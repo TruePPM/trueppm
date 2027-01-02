@@ -1,0 +1,1 @@
+- **One way to log time**: My Work, the board card, the task drawer, the top bar, Cmd+K and My Work offline now show the same log time form. A plain number is hours everywhere (2 is 2:00, never 2 minutes), a number over 10 asks whether you mean hours or minutes, and a timer starts from the same form.

@@ -11,7 +11,7 @@ Polling that starts on for a new external connection also ships in 0.5. In 0.4 i
 
 ## Webhooks
 
-Webhooks are scoped to a project or a program:
+Webhooks are scoped to a project or a program, and from 0.5 also to a person:
 
 | Method | Path | Description |
 |--------|------|-------------|
@@ -24,6 +24,14 @@ Webhooks are scoped to a project or a program:
 | GET | `/api/v1/projects/{id}/webhooks/{wid}/deliveries/` | Delivery history, cursor-paginated (**Admin**, session or full-access token; a `webhooks:manage`-only token is refused, so it can replay a dead letter by id but cannot list them) |
 | POST | `/api/v1/projects/{id}/webhooks/{wid}/deliveries/{delivery_id}/replay/` | Replay a `failed` delivery (**Admin**, session or `webhooks:manage` token; ships in 0.5) |
 | POST | `/api/v1/programs/{id}/webhooks/{wid}/deliveries/{delivery_id}/replay/` | The same, for a program webhook; registrant only (ships in 0.5) |
+| GET | `/api/v1/me/webhooks/` | List your own [personal webhooks](/features/webhooks/#personal-webhooks) (signed-in session only, like the rest of these; ships in 0.5) |
+| POST | `/api/v1/me/webhooks/` | Create one, five at most (ships in 0.5) |
+| GET | `/api/v1/me/webhooks/{wid}/` | Retrieve one (ships in 0.5) |
+| PUT / PATCH | `/api/v1/me/webhooks/{wid}/` | Update one (ships in 0.5) |
+| DELETE | `/api/v1/me/webhooks/{wid}/` | Delete one (ships in 0.5) |
+| POST | `/api/v1/me/webhooks/{wid}/test/` | Send a test ping (ships in 0.5) |
+| GET | `/api/v1/me/webhooks/{wid}/deliveries/` | Delivery history (ships in 0.5) |
+| POST | `/api/v1/me/webhooks/{wid}/deliveries/{delivery_id}/replay/` | Replay a `failed` delivery (ships in 0.5) |
 
 On a **closed program**, creating or updating a program webhook returns `403`.
 Deleting one still works: the program's projects keep accepting writes, so its
@@ -34,7 +42,7 @@ replay a dead letter on a closed program's webhook and on an archived project's
 (the webhook may keep failing after close, and those failures stay recoverable).
 
 TruePPM emits **19 event types** across tasks, dependencies, schedule, projects,
-sprints, risks, baselines, and comments (0.5 will add fifteen more, for 34: `task.restored`, `schedule.finish_changed`, `schedule.change_undone`, `sprint.scope_change_requested`, `sprint.commitment_at_risk`, `changeset.opened`, `changeset.entry_added`, `changeset.entry_reasoned`, `baseline.kept`, `time_entry.logged`, `resource.assigned`, `resource.unassigned`, `decision.recorded`, `backlog_item.status_changed` and `capabilities.changed`). The full catalog — every event name, what
+sprints, risks, baselines, and comments (0.5 will add seventeen more, for 36: `task.restored`, `schedule.finish_changed`, `schedule.change_undone`, `sprint.scope_change_requested`, `sprint.commitment_at_risk`, `changeset.opened`, `changeset.entry_added`, `changeset.entry_reasoned`, `baseline.kept`, `time_entry.logged`, `resource.assigned`, `resource.unassigned`, `decision.recorded`, `backlog_item.status_changed`, `capabilities.changed`, `time_entry.changed` and `timesheet.status_changed`). The full catalog — every event name, what
 triggers it, the payload shape, HMAC signature verification, request headers,
 delivery ordering and gap detection, and the retry schedule — is documented in
 [Webhooks](/features/webhooks/). Start there before subscribing:
@@ -120,7 +128,7 @@ rules:
 (`/me/credentials/{provider}/`) is a token you store so TruePPM can link tasks to an
 external system on your behalf, such as Git commit links. A connection
 (`/me/connections/{source}/`) is a read-only pull of your own assigned items into My
-Work. The path names differ (`provider` and `source`) because they key two registries,
+Work. From 0.5 a Jira connection will also be able to read your own worklogs. The path names differ (`provider` and `source`) because they key two registries,
 and so do the upsert verbs (`POST` and `PUT`). Connecting a Jira source creates no
 credential, and a credential does not create a connection.
 
@@ -140,8 +148,10 @@ pull; `stored` is what survived the cache cap and de-duplication, and is
 therefore the "first N" a user is shown. `total_available` is the provider's own
 count of everything matching your filter, or `null` when it did not report one —
 `null` means *unknown*, never zero, so do not render it as a denominator.
-`truncated` means the source had more than this pull carried (a pull is one page
-— 100 items for Jira — and the cache is capped at 500 rows per source), so the
+From 0.5 it will be `null` for a cut Jira Cloud pull, because Jira Cloud's search no
+longer reports a total. `truncated` means the source had more than this pull carried (a
+pull carries at most 100 items for Jira, and the cache is capped at 500 rows per source),
+so the
 items you see are the first `stored` of your assigned work. On a failure `reason`
 is a token from a fixed set — `auth_failed`, `invalid_filter`, `unreachable`,
 `rate_limited`, `credential_unreadable` — deliberately never a formatted message,
@@ -158,9 +168,16 @@ that no longer applies. `PUT` returns the same summary object as `GET`.
 The same `last_sync` object rides on each `external_sources` row of
 `GET /api/v1/me/work/`.
 
-`PATCH /api/v1/me/connections/{source}/` takes exactly one field,
-`poll_enabled`, and turns the background poll (ADR-0097 §4) on or off for your
-connection. It is a separate verb from `PUT` because `PUT` requires `secret`,
+`PATCH /api/v1/me/connections/{source}/` takes `poll_enabled`, and turns the
+background poll (ADR-0097 §4) on or off for your connection. From 0.5 it will also take
+`read_time`, and a body needs at least one of the two; the one you leave out keeps its
+value. `read_time` (default `false`, `jira` only, `400` for another source) turns on
+reading your own Jira worklogs into your timesheet. Turning it on queues a pull. Turning it
+off deletes the time read so far, except in submitted and approved weeks. `PUT` ignores
+`read_time` and keeps the stored value. The summary will return `read_time` and
+`time_status`, which says how the last read ended: `ok`, `partial`, `rate_limited`,
+`auth_failed`, `unavailable` or `tracking_off`. Expect values that are not in this list. It
+is `null` while `read_time` is off and before the first read. `PATCH` is a separate verb from `PUT` because `PUT` requires `secret`,
 which is write-only and can never be read back — reusing it would make
 re-entering your API token the price of changing one boolean. Anything else in
 the body is ignored, so this endpoint cannot rewrite a host, a token, or a

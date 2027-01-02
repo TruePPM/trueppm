@@ -103,6 +103,12 @@ _GRANDFATHERED_ENVELOPES: dict[str, str] = {
     # `submission` are per-week aggregates alongside the entry list. Declared
     # free-form until #3684 typed it for the first time.
     "/api/v1/me/time-entries/": "week-scoped rollup + aggregates, not paginated (ADR-0185/#3684)",
+    # The caller's own edit history (ADR-1810 §4): one bounded range or one entry, read from
+    # the newest. Past 500 rows `truncated` says to ask for a shorter range, as the weekly
+    # read above does; there is no page 2 to promise.
+    "/api/v1/me/time-entry-changes/": "capped range read, not paginated (ADR-1810/#3358)",
+    # At most `limit` (50) tasks for a picker, never the whole list.
+    "/api/v1/me/time-entries/recent-tasks/": "short picker list, not paginated (ADR-1810/#3358)",
     # Task-level history (#3683) is the task-scoped counterpart to the already-
     # grandfathered project-level history feed — same pre-0.3 keyset-paging shape
     # (#1882): `next`/`next_until` carry the keyset cursor, `count_truncated` flags

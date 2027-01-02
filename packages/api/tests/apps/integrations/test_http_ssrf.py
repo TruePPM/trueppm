@@ -8,9 +8,10 @@ reserved). Literal IPs are used so ``getaddrinfo`` resolves them without DNS.
 
 from __future__ import annotations
 
+import io
 import socket
 import urllib.error
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -342,3 +343,24 @@ def test_get_blocks_before_opening_socket(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(http._opener, "open", _should_not_run)
     with pytest.raises(http.EgressBlocked):
         http.get("http://169.254.169.254/")
+
+
+@pytest.mark.parametrize(("size", "cut"), [(10, False), (11, True)])
+def test_get_says_when_it_cut_the_body(
+    monkeypatch: pytest.MonkeyPatch, size: int, cut: bool
+) -> None:
+    """A body of exactly the limit is whole; one byte more is cut, and flagged."""
+
+    class _Response(io.BytesIO):
+        status = 200
+        headers: ClassVar[dict[str, str]] = {}
+
+    class _Opener:
+        def open(self, *args: object, **kwargs: object) -> _Response:
+            return _Response(b"x" * size)
+
+    monkeypatch.setattr(http, "assert_url_allowed", lambda *a, **k: None)
+    monkeypatch.setattr(http, "_opener_for", lambda purpose: _Opener())
+    response = http.get("https://acme.atlassian.net/x", max_bytes=10)
+    assert response.body == b"x" * 10
+    assert response.truncated is cut

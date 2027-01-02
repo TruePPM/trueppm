@@ -39,6 +39,7 @@ const WEBHOOK = {
   id: 'wh-1',
   project: PROJECT_ID,
   program: null,
+  user: null,
   url: 'https://hooks.slack.com/services/X/Y/Z',
   events: ['task.created'],
   format: 'slack',

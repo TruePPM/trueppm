@@ -1,0 +1,1 @@
+- **Running timer**: the timer chip now turns amber with "Still running?" when a timer has run too long, instead of red, and pressing it opens the log time form on its task. The message after a timer stops offers **Edit** beside **Undo**. Pressing Stop or Start twice sends one request, and offline a timer press is refused with a message instead of being sent later.

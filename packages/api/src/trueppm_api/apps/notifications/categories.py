@@ -101,6 +101,7 @@ _EVENT_TYPE_CATEGORY: dict[str, str] = {
     # returned) or work they review (my report resubmitted), not a project lifecycle.
     NotificationEventType.TIMESHEET_RETURNED.value: CATEGORY_TASKS,
     NotificationEventType.TIMESHEET_RESUBMITTED.value: CATEGORY_TASKS,
+    NotificationEventType.TIMESHEET_EXTERNAL_CHANGED.value: CATEGORY_TASKS,
 }
 
 

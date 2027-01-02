@@ -15,6 +15,10 @@
  * Adding an event is therefore two edits, and the pytest gate is what tells you
  * about the second one.
  *
+ * `time_entry.changed` and `timesheet.status_changed` are left out on purpose: only a
+ * personal webhook (`/me/webhooks/`, API only) takes them, and the API refuses them on the
+ * project and program webhooks this picker edits. The same test checks that.
+ *
  * `isNew` marks the most recently added cohort (the sprint / risk / baseline /
  * comment events). It is a "look here" badge, not a version claim — retire it from
  * a cohort once a later one lands.

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from datetime import date
 from typing import TYPE_CHECKING, Any
+from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.db import transaction
@@ -18,7 +19,9 @@ from django.utils import timezone
 
 from trueppm_api.apps.scheduling.services import project_today, project_zone
 from trueppm_api.apps.timetracking.models import (
+    SYSTEM_AUTHOR,
     ActiveTimer,
+    EntryAuthor,
     TimeEntry,
     TimeEntryCategory,
     TimeEntrySource,
@@ -34,6 +37,15 @@ if TYPE_CHECKING:
 def _timer_max_minutes() -> int:
     """The stale-timer ceiling (settings ``TIMETRACKING_TIMER_MAX_MINUTES``, default 600)."""
     return int(getattr(settings, "TIMETRACKING_TIMER_MAX_MINUTES", 600))
+
+
+def timer_limit_minutes() -> int:
+    """The length a stopped timer is cut to: the stale ceiling, never more than a day.
+
+    Sent with the weekly read, because a client cannot work out when a timer started from
+    an entry that was cut to this length.
+    """
+    return min(_timer_max_minutes(), 1440)
 
 
 def _member_can_still_log_time(user: _User, project_id: Any) -> bool:
@@ -85,6 +97,8 @@ def log_time(
     note: str = "",
     source: str = TimeEntrySource.MANUAL,
     category: str = TimeEntryCategory.TASK,
+    author: EntryAuthor = SYSTEM_AUTHOR,
+    entry_id: UUID | None = None,
 ) -> TimeEntry:
     """Create a logged :class:`TimeEntry`.
 
@@ -92,9 +106,12 @@ def log_time(
     from ``request.user``. ``entry_date`` defaults to "today" on the task's project clock
     (the workspace's for non-project time), matching ``/me/work``'s buckets. ``task`` is
     ``None`` only for non-project time; the serializer has already required a
-    non-project ``category`` for it.
+    non-project ``category`` for it. ``author`` is who made the write (ADR-1810 §3).
+    ``entry_id`` is an id the caller's device made; call through
+    ``entry_ids.create_once``, which answers a repeat of it.
     """
-    entry = TimeEntry.objects.create(
+    entry = TimeEntry(
+        id=entry_id or uuid4(),
         user=user,
         task=task,
         minutes=minutes,
@@ -103,6 +120,8 @@ def log_time(
         source=source,
         category=category,
     )
+    entry.set_author(author)
+    entry.save(force_insert=True)
     if task is not None:
         _announce_logged(entry, task.project_id)
     return entry
@@ -143,7 +162,9 @@ def _lock_running_timer(user: _User) -> ActiveTimer | None:
 
 
 @transaction.atomic
-def start_timer(*, user: _User, task: Task, note: str = "") -> tuple[ActiveTimer, TimeEntry | None]:
+def start_timer(
+    *, user: _User, task: Task, note: str = "", author: EntryAuthor = SYSTEM_AUTHOR
+) -> tuple[ActiveTimer, TimeEntry | None]:
     """Start a running timer for ``user``.
 
     Second-start (#1415): if a timer is already running it is atomically stopped and
@@ -178,7 +199,7 @@ def start_timer(*, user: _User, task: Task, note: str = "") -> tuple[ActiveTimer
         ):
             existing.delete()
         else:
-            finalized = _finalize(existing)
+            finalized = _finalize(existing, author)
     timer = ActiveTimer.objects.create(
         user=user,
         task=task,
@@ -194,7 +215,7 @@ TIMER_DISCARDED_APPROVED_WEEK = "approved_week"
 
 
 @transaction.atomic
-def stop_timer(*, user: _User) -> TimeEntry | str | None:
+def stop_timer(*, user: _User, author: EntryAuthor = SYSTEM_AUTHOR) -> TimeEntry | str | None:
     """Stop ``user``'s running timer, finalize it into a :class:`TimeEntry`, delete the row.
 
     Returns ``None`` when no timer is running (or when the timer is discarded —
@@ -243,7 +264,7 @@ def stop_timer(*, user: _User) -> TimeEntry | str | None:
         # tell the view so it can say why instead of "no active timer".
         timer.delete()
         return TIMER_DISCARDED_APPROVED_WEEK
-    return _finalize(timer)
+    return _finalize(timer, author)
 
 
 def _timer_date(timer: ActiveTimer) -> date:
@@ -251,7 +272,7 @@ def _timer_date(timer: ActiveTimer) -> date:
     return timezone.localdate(timer.started_at, timezone=project_zone(timer.task.project))
 
 
-def _finalize(timer: ActiveTimer) -> TimeEntry:
+def _finalize(timer: ActiveTimer, author: EntryAuthor) -> TimeEntry:
     """Convert a running timer into a logged ``TimeEntry`` and delete the timer row.
 
     Elapsed seconds are rounded to the nearest minute (floored at 1 so a sub-minute
@@ -264,8 +285,8 @@ def _finalize(timer: ActiveTimer) -> TimeEntry:
     """
     elapsed_seconds = (timezone.now() - timer.started_at).total_seconds()
     minutes = max(1, round(elapsed_seconds / 60))
-    minutes = min(minutes, _timer_max_minutes(), 1440)
-    entry = TimeEntry.objects.create(
+    minutes = min(minutes, timer_limit_minutes())
+    entry = TimeEntry(
         user_id=timer.user_id,
         task_id=timer.task_id,
         minutes=minutes,
@@ -273,6 +294,8 @@ def _finalize(timer: ActiveTimer) -> TimeEntry:
         note=timer.note,
         source=TimeEntrySource.TIMER,
     )
+    entry.set_author(author)
+    entry.save(force_insert=True)
     _announce_logged(entry, timer.task.project_id)
     timer.delete()
     return entry

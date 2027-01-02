@@ -1,0 +1,1 @@
+- **Timesheet cells**: a cell with several entries now opens them as a list, where each can be edited or deleted and shows whether it came from a timer and what it was before an edit. Cells read typed time like the log time form does (`90m`, `1h 30m`), ask hours or minutes for a number over 10, and the page has a **Log time** button.

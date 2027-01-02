@@ -243,6 +243,12 @@ class NotificationEventType(models.TextChoices):
     # channel renders it (ADR-1495 threat model).
     TIMESHEET_RETURNED = "timesheet.returned", "My timesheet week was returned"
     TIMESHEET_RESUBMITTED = "timesheet.resubmitted", "A returned timesheet week was resubmitted"
+    # Jira no longer matches a week that was approved (ADR-1813 §5). To the person whose
+    # week it is, once per week, and never to the reviewer: the approved hours did not move.
+    TIMESHEET_EXTERNAL_CHANGED = (
+        "timesheet.external_changed",
+        "Jira no longer matches my approved timesheet week",
+    )
 
 
 class NotificationChannel(models.TextChoices):
@@ -639,6 +645,8 @@ DEFAULT_PREFERENCES: list[tuple[str, str, bool]] = [
     (NotificationEventType.TIMESHEET_RETURNED, NotificationChannel.EMAIL, False),
     (NotificationEventType.TIMESHEET_RESUBMITTED, NotificationChannel.IN_APP, True),
     (NotificationEventType.TIMESHEET_RESUBMITTED, NotificationChannel.EMAIL, False),
+    (NotificationEventType.TIMESHEET_EXTERNAL_CHANGED, NotificationChannel.IN_APP, True),
+    (NotificationEventType.TIMESHEET_EXTERNAL_CHANGED, NotificationChannel.EMAIL, False),
 ]
 
 

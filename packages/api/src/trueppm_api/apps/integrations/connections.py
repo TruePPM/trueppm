@@ -49,6 +49,7 @@ from rest_framework.views import APIView
 
 from trueppm_api.apps.access.permissions import IsNotTokenAuthenticated
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
+from trueppm_api.apps.timetracking.external_time import set_reading
 from trueppm_api.core.openapi import state_refusal_400
 from trueppm_api.core.pagination import TotalOrderPageMixin
 from trueppm_api.core.schema_fields import open_object_field
@@ -64,6 +65,7 @@ from .external_sources import (
     JqlNotWellFormed,
     scan_jql,
 )
+from .jira_worklogs import TIME_SOURCES, TIME_STATUSES
 from .models import CredentialKind, ExternalWorkItem, IntegrationCredential
 from .services import SyncCooldownActive, enqueue_external_sync
 
@@ -358,22 +360,44 @@ class ExternalConnectionSummarySerializer(serializers.Serializer[Any]):
     # row has a status but no outcome yet, which is a different thing from a pull
     # that returned nothing.
     last_sync = ExternalConnectionLastSyncSerializer(allow_null=True)
+    read_time = serializers.BooleanField(
+        help_text=(
+            "Whether the person's own time logged in the source is read into their "
+            "timesheet. Off until they turn it on."
+        )
+    )
+    time_status = serializers.CharField(
+        allow_null=True,
+        help_text=(
+            "How the last read of that time ended: `ok`, `partial` (some of it could not be "
+            "read yet), `rate_limited`, `auth_failed`, `unavailable` or `tracking_off` (time "
+            "tracking is switched off in the source). Expect values that are not listed here. "
+            "Null while `read_time` is off and before the first read."
+        ),
+    )
     config = ExternalConnectionConfigField()
 
 
-class ExternalConnectionPollSerializer(serializers.Serializer[Any]):
-    """Payload for ``PATCH /me/connections/{source}/`` — the poll switch, alone.
+class ExternalConnectionSwitchesSerializer(serializers.Serializer[Any]):
+    """Payload for ``PATCH /me/connections/{source}/`` — the connection's two switches.
 
-    A separate, one-field serializer rather than a partial
-    :class:`ExternalConnectionUpsertSerializer`: flipping the background-poll
-    switch must not require the owner to re-enter their API token (``secret`` is
-    required on the upsert and is never readable back), and a partial upsert would
-    also make every other connection field silently writable from a control whose
-    entire job is one boolean. Anything else in the body is ignored, so this
-    endpoint can never rewrite a credential, host, or filter.
+    A separate serializer rather than a partial
+    :class:`ExternalConnectionUpsertSerializer`: flipping a switch must not require
+    the owner to re-enter their API token (``secret`` is required on the upsert and
+    is never readable back), and a partial upsert would also make every other
+    connection field silently writable from a control whose entire job is one
+    boolean. Anything else in the body is ignored, so this endpoint can never
+    rewrite a credential, host, or filter.
     """
 
-    poll_enabled = serializers.BooleanField()
+    poll_enabled = serializers.BooleanField(required=False)
+    read_time = serializers.BooleanField(required=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Refuse a body that sets nothing, which would otherwise look like a success."""
+        if not attrs:
+            raise serializers.ValidationError("Send poll_enabled, read_time or both.")
+        return attrs
 
 
 class ExternalConnectionErrorSerializer(serializers.Serializer[Any]):
@@ -437,6 +461,31 @@ def _as_count(value: Any) -> int:
     return max(int(value), 0)
 
 
+def reads_time(config: dict[str, Any] | None) -> bool:
+    """Whether the owner turned on reading their time through this connection.
+
+    Only a stored ``true`` counts. Time is read by consent, so a missing or malformed
+    value must mean no.
+    """
+    return (config or {}).get("read_time") is True
+
+
+def _time_status(config: dict[str, Any]) -> str | None:
+    """The stored time status if it is one we wrote, else ``None`` (see ``last_sync``)."""
+    value = config.get("time_status")
+    known = isinstance(value, str) and value in TIME_STATUSES
+    return value if known and reads_time(config) else None
+
+
+def _points_elsewhere(row: IntegrationCredential, base_url: str, config: dict[str, Any]) -> bool:
+    """Whether new settings name another address or account than the stored ones."""
+    old = row.config or {}
+    return row.base_url != base_url or any(
+        old.get(key, default) != config[key]
+        for key, default in (("deployment", DEPLOYMENT_CLOUD), ("account_email", ""))
+    )
+
+
 def _summary(label: str, row: IntegrationCredential | None) -> dict[str, Any]:
     """Build the owner-facing summary dict for one source (secret excluded)."""
     cfg = (row.config if row else None) or {}
@@ -462,6 +511,8 @@ def _summary(label: str, row: IntegrationCredential | None) -> dict[str, Any]:
         "poll_enabled": cfg.get("poll_enabled") is True,
         # What the last pull did — counts, and whether a cap truncated it (#2925).
         "last_sync": last_sync_summary(cfg),
+        "read_time": reads_time(cfg),
+        "time_status": _time_status(cfg),
     }
     # The source-specific keys, nested (#4292); the top-level copies above are the
     # deprecated spelling and carry the same values.
@@ -476,7 +527,7 @@ class ExternalConnectionView(IdempotencyMixin, APIView):
     Routes (``<source>`` is an ``EXTERNAL_TASK_SOURCES`` key, e.g. ``jira``):
         GET    /api/v1/me/connections/{source}/   summary (exists / status / config)
         PUT    /api/v1/me/connections/{source}/   connect or update (verify then store)
-        PATCH  /api/v1/me/connections/{source}/   turn the background poll on or off
+        PATCH  /api/v1/me/connections/{source}/   turn the background poll or time reading on or off
         DELETE /api/v1/me/connections/{source}/   disconnect (hard-remove ciphertext)
 
     All actions require authentication and are self-scoped to ``request.user`` —
@@ -662,6 +713,16 @@ class ExternalConnectionView(IdempotencyMixin, APIView):
                 # was told it was.
                 if "poll_enabled" not in data:
                     config["poll_enabled"] = (row.config or {}).get("poll_enabled") is True
+                # Kept for the same reason. The payload does not carry it: turning it on is
+                # its own act, never a side effect of connecting.
+                if reads_time(row.config):
+                    config["read_time"] = True
+                    if _points_elsewhere(row, base_url, config):
+                        # Off and on again, which clears the time of the other account. A
+                        # token of another account at the same address is found at the
+                        # next pull, which asks Jira whose it is.
+                        for enabled in (False, True):
+                            set_reading(user_id=row.user_id, source=source, enabled=enabled)
                 for name, value in values.items():
                     setattr(row, name, value)
                 row.save(update_fields=[*values, "updated_at"])
@@ -671,10 +732,9 @@ class ExternalConnectionView(IdempotencyMixin, APIView):
         )
 
     @extend_schema(
-        # A raw schema, not ``ExternalConnectionPollSerializer``: drf-spectacular
-        # rewrites any serializer on a PATCH into a ``Patched…`` component with
-        # every field optional, which would document ``poll_enabled`` as omittable
-        # when the handler answers 400 without it. The serializer still does the
+        # A raw schema, not ``ExternalConnectionSwitchesSerializer``: drf-spectacular
+        # rewrites any serializer on a PATCH into a ``Patched…`` component, which
+        # cannot say that an empty body is refused. The serializer still does the
         # validating — this only stops the schema from describing a shape the
         # endpoint rejects. (``COMPONENT_SPLIT_PATCH`` is the global lever and is
         # deliberately left alone; this is one endpoint, not a project-wide policy.)
@@ -686,24 +746,36 @@ class ExternalConnectionView(IdempotencyMixin, APIView):
                         "type": "boolean",
                         "description": (
                             "Whether the background poll (ADR-0097 §4) should pick this "
-                            "connection up. Required — there is no partial form of this "
-                            "request."
+                            "connection up. Left as it is when omitted."
                         ),
-                    }
+                    },
+                    "read_time": {
+                        "type": "boolean",
+                        "description": (
+                            "Whether to read the time you logged in the source into your "
+                            "timesheet. Only for `jira`. Turning it on queues a pull. Turning "
+                            "it off deletes the time read so far, except in submitted and "
+                            "approved weeks. Left as it is when omitted."
+                        ),
+                    },
                 },
-                "required": ["poll_enabled"],
+                "minProperties": 1,
+                "description": "At least one of the two switches.",
             }
         },
         responses={
             200: ExternalConnectionSummarySerializer,
             400: OpenApiResponse(
-                description="Unknown source, or poll_enabled missing / not a boolean."
+                description=(
+                    "Unknown source, neither switch sent, a value that is not a boolean, or "
+                    "read_time for a source whose time cannot be read."
+                )
             ),
             404: OpenApiResponse(description="No connection to this source for this user."),
         },
     )
     def patch(self, request: Request, source: str) -> Response:
-        """Turn the background poll on or off for this connection (ADR-0097 §4).
+        """Turn the background poll or time reading on or off for this connection.
 
         The only mutation on a *stored* connection that does not go through the
         connect wizard, because it is the only one that needs no credential. The
@@ -722,8 +794,13 @@ class ExternalConnectionView(IdempotencyMixin, APIView):
                 {"detail": f"Unknown external task source {source!r}."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        serializer = ExternalConnectionPollSerializer(data=request.data)
+        serializer = ExternalConnectionSwitchesSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        switches = serializer.validated_data
+        if switches.get("read_time") and source not in TIME_SOURCES:
+            raise serializers.ValidationError(
+                {"read_time": ["Time cannot be read from this source."]}
+            )
         with transaction.atomic():
             # Locked because the save rewrites the whole ``config`` column: from an
             # unlocked copy it would revert a filter or a sync outcome saved since.
@@ -734,11 +811,22 @@ class ExternalConnectionView(IdempotencyMixin, APIView):
                     status=status.HTTP_404_NOT_FOUND,
                 )
             config = dict(row.config or {})
-            config["poll_enabled"] = bool(serializer.validated_data["poll_enabled"])
+            started_reading = bool(switches.get("read_time")) and not reads_time(config)
+            config.update(switches)
+            if "read_time" in switches and source in TIME_SOURCES:
+                if not switches["read_time"]:
+                    config.pop("time_status", None)
+                # In this transaction, so time cannot stay behind after the switch is off.
+                set_reading(user_id=row.user_id, source=source, enabled=bool(switches["read_time"]))
             row.config = config
             # ``updated_at`` is ``auto_now``; naming it keeps the stamp truthful, which
             # an ``update_fields`` list omitting it would silently skip.
             row.save(update_fields=["config", "updated_at"])
+        if started_reading:
+            # After the commit: queueing takes the outbox row, and the worker takes that
+            # row before the connection. Without the cooldown, which would otherwise refuse
+            # someone who has just connected and leave them with no time and no reason.
+            enqueue_external_sync(row.user_id, source, ignore_cooldown=True)
         payload = _summary(getattr(source_cls, "label", source), row)
         return Response(ExternalConnectionSummarySerializer(payload).data)
 
@@ -756,7 +844,8 @@ class ExternalConnectionView(IdempotencyMixin, APIView):
         """Disconnect: hard-remove the ciphertext, config, and cached items.
 
         Idempotent — a 204 whether or not a row existed (ADR-0097 §Resolution #2:
-        "owner-only delete hard-removes ciphertext"). ``ExternalWorkItem`` FKs to
+        "owner-only delete hard-removes ciphertext"). The time read through the
+        connection goes in the same transaction. ``ExternalWorkItem`` FKs to
         ``user`` (not the credential), so deleting the credential does not cascade
         the cache — the cached items are removed explicitly here so a disconnect
         leaves no residual external data in My Work.
@@ -769,10 +858,13 @@ class ExternalConnectionView(IdempotencyMixin, APIView):
             )
         user = self._user(request)
         self._purge_stray_rows(request, source)
-        IntegrationCredential.objects.filter(
-            user=user, kind=CredentialKind.EXTERNAL_SOURCE, provider=source
-        ).delete()
-        ExternalWorkItem.objects.filter(user=user, source=source).delete()
+        with transaction.atomic():
+            row = self._row(request, source, lock=True)
+            if row is not None:
+                if reads_time(row.config):
+                    set_reading(user_id=user.pk, source=source, enabled=False)
+                row.delete()
+            ExternalWorkItem.objects.filter(user=user, source=source).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
