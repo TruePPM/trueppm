@@ -307,6 +307,7 @@ def _build_task(
         status=mapped_status,
         percent_complete=percent,
         predecessor_links=predecessor_links,
+        external_key=key,
     )
 
 

@@ -7,8 +7,9 @@ Accepted (2027-01-01)
 > **Implementation status (2027-01-01):** Partly built. The Jira client, the worker and the
 > `read_time` option are in `integrations/jira_worklogs.py`, `tasks.py` and `connections.py`, and
 > the Cloud search has moved (§7). The tables, the week over the API, submitting and approving are
-> in `timetracking/external_time.py` and `external_time_models.py`. Matching an issue to a task
-> (§2), the reviewer's figures and the screens are not built. Planned for 0.5, in the same release
+> in `timetracking/external_time.py` and `external_time_models.py`. Matching (§2) is in
+> `external_match.py` and the Jira import, and the reviewer's figures in `report_weeks.py`. The
+> screens are not built. Planned for 0.5, in the same release
 > as ADR-1810.
 
 ## Context
@@ -108,6 +109,11 @@ does not keep the key at all (`jiraimport/parser.py:211`), so it starts to write
 - Matching runs on every pull, so losing access to a project unmatches its time within one poll.
 - A later task push with the same key now updates the imported task, where it used to add a
   second one. That is a behavior change and goes in the changelog.
+- A push without a status used to move an existing task to the backlog. That would now take an
+  imported task out of the schedule, so such a push leaves the status as it is.
+- A project has one live link per key. Importing an issue again leaves the link with the task
+  that has it, unless that task is in the trash.
+- Submitting a week matches its rows again first, so the submitted copy has today's match.
 
 ### 3. What is asked of Jira
 

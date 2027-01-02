@@ -31,6 +31,8 @@ from trueppm_api.apps.timetracking.models import TimesheetStatus
 
 pytestmark = pytest.mark.django_db
 
+NO_JIRA = {"external_minutes": 0, "may_double_count": False}
+
 
 @pytest.fixture
 def boss() -> Any:
@@ -81,6 +83,7 @@ def test_planned_beside_logged(boss: Any, aisha: Any) -> None:
             "name": "Annex",
             "planned_minutes": 1200,
             "logged_minutes": 0,
+            **NO_JIRA,
         },
         {
             "kind": "project",
@@ -88,6 +91,7 @@ def test_planned_beside_logged(boss: Any, aisha: Any) -> None:
             "name": "Riverside",
             "planned_minutes": 3000,
             "logged_minutes": 1800,
+            **NO_JIRA,
         },
         {
             "kind": "non_project",
@@ -95,6 +99,7 @@ def test_planned_beside_logged(boss: Any, aisha: Any) -> None:
             "name": None,
             "planned_minutes": 0,
             "logged_minutes": 480,
+            **NO_JIRA,
         },
     ]
 
@@ -161,6 +166,7 @@ def test_closed_projects_become_other_projects(boss: Any, aisha: Any) -> None:
             "name": None,
             "planned_minutes": 3600,
             "logged_minutes": 300,
+            **NO_JIRA,
         }
     ]
     assert row["planned_minutes"] == 3600
@@ -198,6 +204,8 @@ def test_draft_shows_nothing(boss: Any, aisha: Any, withdrawn: bool) -> None:
         "submitted_at": None,
         "week_minutes": None,
         "logged_minutes": None,
+        "external_minutes": None,
+        "may_double_count": None,
         "planned_minutes": None,
         "planned_includes_estimate": None,
         "changed_after_submit": None,

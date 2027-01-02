@@ -13430,7 +13430,7 @@
                                 }
                             }
                         },
-                        "description": "The week's entries (`record` is `entry`), then the changes made after it was first submitted (`change`): `record`, `change` (`edited`, `deleted`, `moved_in`, `moved_out`), `date`, `project`, `task`, `category`, `minutes`, `note`, `previous_date`, `previous_category`, `previous_minutes`, `previous_note`, `changed_at`, `written_by`. Both `record` and `change` are open lists. Columns may be added at the end."
+                        "description": "The week's entries (`record` is `entry`), then its time logged in Jira (`jira`), then the changes made after it was first submitted (`change`): `record`, `change` (`edited`, `deleted`, `moved_in`, `moved_out`), `date`, `project`, `task`, `category`, `minutes`, `note`, `previous_date`, `previous_category`, `previous_minutes`, `previous_note`, `changed_at`, `written_by`. Both `record` and `change` are open lists. Columns may be added at the end."
                     },
                     "404": {
                         "content": {
@@ -13690,7 +13690,7 @@
                                 }
                             }
                         },
-                        "description": "One row per person, week and project: `person`, `username`, `week_start`, `status`, `project`, `planned_hours`, `logged_hours`. A draft is one row with no project and no figures. `planned_hours` is blank for a person with no linked resource. Columns may be added at the end."
+                        "description": "One row per person, week and project: `person`, `username`, `week_start`, `status`, `project`, `planned_hours`, `logged_hours`, `jira_hours`, `may_double_count` (`yes` or `no`). A draft is one row with no project and no figures. `planned_hours` is blank for a person with no linked resource. Columns may be added at the end."
                     },
                     "400": {
                         "content": {
@@ -138145,12 +138145,66 @@
                     "task_name"
                 ]
             },
+            "TimesheetReportExternalTime": {
+                "type": "object",
+                "properties": {
+                    "source": {
+                        "type": "string",
+                        "description": "Where it was logged: `jira`. An open list: accept values you do not know."
+                    },
+                    "entry_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "minutes": {
+                        "type": "integer",
+                        "description": "Can be more than a day: it is kept as Jira states it."
+                    },
+                    "restricted": {
+                        "type": "boolean",
+                        "description": "True for the day's time on projects you cannot open, as one row. When this is false and `project` is null, the time is on issues that match no task here."
+                    },
+                    "task": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "task_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "project": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "project_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "may_double_count": {
+                        "type": "boolean",
+                        "description": "True when a task has time both here and in Jira on the same day. Both are counted: it may be the same work entered twice, or two sessions."
+                    }
+                },
+                "required": [
+                    "entry_date",
+                    "may_double_count",
+                    "minutes",
+                    "project",
+                    "project_name",
+                    "restricted",
+                    "source",
+                    "task",
+                    "task_name"
+                ]
+            },
             "TimesheetReportProject": {
                 "type": "object",
                 "properties": {
                     "kind": {
                         "type": "string",
-                        "description": "`project`, `other_projects` (all projects you cannot open, as one line) or `non_project` (paid time off, admin and training). An open list: accept values you do not know."
+                        "description": "`project`, `other_projects` (all projects you cannot open, as one line), `non_project` (paid time off, admin and training) or `external_unmatched` (time in Jira on issues that match no task here). An open list: accept values you do not know."
                     },
                     "project": {
                         "type": "string",
@@ -138169,12 +138223,23 @@
                         "description": "Minutes booked for them in the schedule as it stands now. Null when the person has no linked resource, so nothing could be planned for them; 0 when they have one and nothing is booked."
                     },
                     "logged_minutes": {
-                        "type": "integer"
+                        "type": "integer",
+                        "description": "Time logged here."
+                    },
+                    "external_minutes": {
+                        "type": "integer",
+                        "description": "Time the person logged in Jira, as it was when they submitted the week. Not part of `logged_minutes`."
+                    },
+                    "may_double_count": {
+                        "type": "boolean",
+                        "description": "True when a task has time both here and in Jira on the same day. Both are counted: it may be the same work entered twice, or two sessions."
                     }
                 },
                 "required": [
+                    "external_minutes",
                     "kind",
                     "logged_minutes",
+                    "may_double_count",
                     "name",
                     "planned_minutes",
                     "project"
@@ -138201,12 +138266,22 @@
                     "week_minutes": {
                         "type": "integer",
                         "nullable": true,
-                        "description": "All time in the week. Null for a draft."
+                        "description": "All time in the week, logged here and in Jira. Null for a draft."
                     },
                     "logged_minutes": {
                         "type": "integer",
                         "nullable": true,
                         "description": "Time logged here. Null for a draft."
+                    },
+                    "external_minutes": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Time the person logged in Jira, as it was when they submitted the week. Not part of `logged_minutes`. Null for a draft."
+                    },
+                    "may_double_count": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "description": "True when a task has time both here and in Jira on the same day. Both are counted: it may be the same work entered twice, or two sessions. Null for a draft."
                     },
                     "planned_minutes": {
                         "type": "integer",
@@ -138233,7 +138308,9 @@
                 },
                 "required": [
                     "changed_after_submit",
+                    "external_minutes",
                     "logged_minutes",
+                    "may_double_count",
                     "planned_includes_estimate",
                     "planned_minutes",
                     "projects",
@@ -138271,13 +138348,29 @@
                         "type": "string"
                     },
                     "week_minutes": {
-                        "type": "integer"
+                        "type": "integer",
+                        "description": "All time in the week, logged here and in Jira."
+                    },
+                    "logged_minutes": {
+                        "type": "integer",
+                        "description": "Time logged here."
+                    },
+                    "external_minutes": {
+                        "type": "integer",
+                        "description": "Time the person logged in Jira, as it was when they submitted the week. Not part of `logged_minutes`."
                     },
                     "entries": {
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/TimesheetReportEntry"
                         }
+                    },
+                    "external_time": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TimesheetReportExternalTime"
+                        },
+                        "description": "Time logged in Jira, one row per day and task, apart from `entries`. The issue's key and title are never given."
                     },
                     "changes_after_submit": {
                         "type": "array",
@@ -138290,6 +138383,9 @@
                 "required": [
                     "changes_after_submit",
                     "entries",
+                    "external_minutes",
+                    "external_time",
+                    "logged_minutes",
                     "return_reason",
                     "reviewed_at",
                     "status",

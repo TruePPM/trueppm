@@ -220,6 +220,8 @@ What happens to those hours depends on the week:
 
 Submitting a week again takes a fresh copy, and withdrawing it goes back to following Jira. With reading turned off, submitting again leaves the Jira hours out. A week you submitted before you turned reading on, or before you turned it off and on again, is never marked as changed.
 
+An issue counts on a TruePPM task when the project knows the issue: the task came from a [Jira import](/features/jira-import/) in 0.5 or later, or from the project's [task push](/features/inbound-task-sync/), and you are a Team Member or above there. Any other issue keeps its own row under Jira, and so does one that leads to tasks in two of your projects. TruePPM does not guess by title. Issues are matched again on every sync and when you submit the week.
+
 Jira hours are not part of a project's [actual cost](/features/cost-model/), exports, or offline sync.
 
 ## Approving your reports' timesheets
@@ -245,10 +247,11 @@ These figures and exports will be available through the API in 0.5. The current 
 For each submitted week a reviewer will be able to read the hours **planned** for the person beside the hours they **logged**, in total and by project:
 
 - **Planned** is what the schedule books for them in that week, as the schedule stands now. Someone with no [resource](/features/resources/) linked to their account has no planned figure, which is not the same as zero. A figure that includes an estimate, for an open task that names them only as assignee, says so.
+- **Time logged in Jira** is a figure of its own, as it was when the person submitted the week, and the week's total includes it. Hours on issues that match no task are one line, without the issue's key or title. A project with time in both places on the same task and day is marked, because it may be the same work counted twice. Nothing is subtracted.
 - **Projects you can't open** are added together as "other projects". You will see the hours, but not which projects or how many.
 - **A draft week shows nothing** but that it is a draft.
 
-Two CSV files will hold the same information: up to 13 weeks for everyone who reports to you, with one row per person, week, and project, and one submitted week with its entries and the changes made after it was submitted. Both follow the reporting line as it is today: once someone no longer reports to you, you can't export their weeks, including past ones.
+Two CSV files will hold the same information: up to 13 weeks for everyone who reports to you, with one row per person, week, and project, and one submitted week with its entries, its Jira time, and the changes made after it was submitted. Both follow the reporting line as it is today: once someone no longer reports to you, you can't export their weeks, including past ones.
 
 ## Your own time only
 

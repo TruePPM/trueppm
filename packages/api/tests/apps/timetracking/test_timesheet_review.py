@@ -574,6 +574,8 @@ def test_draft_week_is_invisible_to_the_manager(world: dict[str, Any], history: 
         "submitted_at": None,
         "week_minutes": None,
         "logged_minutes": None,
+        "external_minutes": None,
+        "may_double_count": None,
         "planned_minutes": None,
         "planned_includes_estimate": None,
         "changed_after_submit": None,

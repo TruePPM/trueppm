@@ -114,6 +114,7 @@ background. The schedule refreshes once the import finishes.
 | `<timeoriginalestimate seconds="…">` | `Task.duration` | Seconds → whole working days on an 8-hour day (see [Duration mapping](#duration-mapping)) |
 | `<status>` | `Task.status` and `Task.percent_complete` | Recognized status names only; a delivered issue arrives at **100%** (see [Status and progress mapping](#status-and-progress-mapping)) |
 | `Blocks` issue link | Finish-to-Start `Dependency` | Both directions read ("blocks" and "is blocked by"); lag `0`. See [Dependency mapping](#dependency-mapping) |
+| `<key>` | The link between the issue and its task | Ships in 0.5; 0.4 does not keep the key. See [Keeping the issue key](#keeping-the-issue-key) |
 | `<channel><title>` | `Project.name` (on the import summary) | Used to label the imported set; falls back to "Imported from Jira" |
 
 ### Duration mapping
@@ -171,6 +172,25 @@ Because both endpoints of a single link appear in the export, TruePPM normalizes
 and de-duplicates the two halves so a link is imported once. Only the **Blocks**
 link type is read — other Jira link types (Relates, Duplicates, Clones, and any
 custom link types) are ignored.
+
+### Keeping the issue key
+
+:::note[Ships in 0.5]
+0.4 reads the key only to find `Blocks` links and then forgets it.
+:::
+
+Each imported task will keep a link to its Jira issue. Two things will use it:
+
+- **A later [task push](/features/inbound-task-sync/)** with `source: "jira"` and the same key
+  updates the imported task. In 0.4 it adds a second one. The push replaces the task's name, notes
+  and story points, and its status if it sends one. The task keeps its duration, dependencies and
+  place in the plan.
+- **Time people log in Jira** counts on the imported task, for those who
+  [turned on reading it](/features/connected-accounts/#read-the-time-you-log-in-jira).
+
+A project has one linked task per issue. If you import an issue again, the task that already has
+the link keeps it, and the import summary says how many issues that was. If that task is in the
+trash, the new one takes the link over. Tasks imported before 0.5 have no link.
 
 ## What does *not* map
 

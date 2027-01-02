@@ -28,7 +28,14 @@ from trueppm_api.apps.notifications.models import (
     NotificationPreference,
 )
 from trueppm_api.apps.projects.authentication import TOKEN_PREFIX, sha256_hex
-from trueppm_api.apps.projects.models import SCOPE_MCP_READ, ApiToken, Calendar, Project, Task
+from trueppm_api.apps.projects.models import (
+    SCOPE_MCP_READ,
+    ApiToken,
+    Calendar,
+    InboundTaskLink,
+    Project,
+    Task,
+)
 from trueppm_api.apps.timetracking import external_time, views
 from trueppm_api.apps.timetracking.external_time import (
     ExternalWorklog,
@@ -182,7 +189,8 @@ def task(me: Any) -> Task:
 
 
 def _match(task: Task, key: str = "MT-118") -> None:
-    """What matching an issue to a task leaves behind."""
+    """The project's link from the issue, and the match the next read would make of it."""
+    InboundTaskLink.objects.create(project=task.project, task=task, source="jira", external_id=key)
     ExternalTimeEntry.objects.filter(issue_key=key).update(task=task)
 
 

@@ -17,9 +17,10 @@ week they can see, the manager gets totals in full but entry detail (task, proje
 and note) only for projects the manager is a member of: approving someone's hours
 does not grant a read of projects the manager cannot otherwise see.
 
-The same two rules hold for everything added beside the entries (ADR-1810 §4, §8): the
-changes made after the first submission, the planned hours and both CSV exports. They are
-applied in ``changes.reviewer_week_changes`` and ``report_weeks``, not here.
+The same two rules hold for everything added beside the entries (ADR-1810 §4, §8; ADR-1813):
+the changes made after the first submission, the planned hours, the time read from Jira and
+both CSV exports. They are applied in ``changes.reviewer_week_changes`` and ``report_weeks``,
+not here.
 
 Nothing here broadcasts: a timesheet is personal, not board state.
 """
@@ -68,6 +69,7 @@ from trueppm_api.apps.timetracking.models import (
 )
 from trueppm_api.apps.timetracking.report_weeks import (
     ReportWeek,
+    external_week_rows,
     openable_project_ids,
     report_weeks,
 )
@@ -226,20 +228,32 @@ _PLANNED_HELP = (
     "is booked."
 )
 
+_EXTERNAL_HELP = (
+    "Time the person logged in Jira, as it was when they submitted the week. Not part of "
+    "`logged_minutes`."
+)
+_DOUBLE_HELP = (
+    "True when a task has time both here and in Jira on the same day. Both are counted: it may "
+    "be the same work entered twice, or two sessions."
+)
+
 _QUEUE_PROJECT = inline_serializer(
     name="TimesheetReportProject",
     fields={
         "kind": serializers.CharField(
             help_text=(
-                "`project`, `other_projects` (all projects you cannot open, as one line) or "
-                "`non_project` (paid time off, admin and training). An open list: accept "
+                "`project`, `other_projects` (all projects you cannot open, as one line), "
+                "`non_project` (paid time off, admin and training) or `external_unmatched` "
+                "(time in Jira on issues that match no task here). An open list: accept "
                 "values you do not know."
             )
         ),
         "project": serializers.UUIDField(allow_null=True, help_text="Null unless `project`."),
         "name": serializers.CharField(allow_null=True, help_text="Null unless `project`."),
         "planned_minutes": serializers.IntegerField(allow_null=True, help_text=_PLANNED_HELP),
-        "logged_minutes": serializers.IntegerField(),
+        "logged_minutes": serializers.IntegerField(help_text="Time logged here."),
+        "external_minutes": serializers.IntegerField(help_text=_EXTERNAL_HELP),
+        "may_double_count": serializers.BooleanField(help_text=_DOUBLE_HELP),
     },
 )
 
@@ -252,10 +266,17 @@ _QUEUE_ROW = inline_serializer(
         "submitted_at": serializers.DateTimeField(allow_null=True),
         # Null for a draft week: the person has not submitted it, so its time is theirs.
         "week_minutes": serializers.IntegerField(
-            allow_null=True, help_text="All time in the week. Null for a draft."
+            allow_null=True,
+            help_text="All time in the week, logged here and in Jira. Null for a draft.",
         ),
         "logged_minutes": serializers.IntegerField(
             allow_null=True, help_text="Time logged here. Null for a draft."
+        ),
+        "external_minutes": serializers.IntegerField(
+            allow_null=True, help_text=f"{_EXTERNAL_HELP} Null for a draft."
+        ),
+        "may_double_count": serializers.BooleanField(
+            allow_null=True, help_text=f"{_DOUBLE_HELP} Null for a draft."
         ),
         "planned_minutes": serializers.IntegerField(
             allow_null=True, help_text=f"{_PLANNED_HELP} Also null for a draft."
@@ -293,8 +314,10 @@ def _queue_row(week: ReportWeek, changed: set[int]) -> dict[str, Any]:
         "week_start": week.week_start.isoformat(),
         "status": week.status,
         "submitted_at": sub.submitted_at.isoformat() if sub else None,
-        "week_minutes": week.logged_minutes if sub else None,
+        "week_minutes": week.logged_minutes + week.external_minutes if sub else None,
         "logged_minutes": week.logged_minutes if sub else None,
+        "external_minutes": week.external_minutes if sub else None,
+        "may_double_count": week.may_double_count if sub else None,
         "planned_minutes": week.planned_minutes,
         "planned_includes_estimate": week.planned_includes_estimate if sub else None,
         "changed_after_submit": week.user.pk in changed if sub else None,
@@ -305,6 +328,8 @@ def _queue_row(week: ReportWeek, changed: set[int]) -> dict[str, Any]:
                 "name": line.name,
                 "planned_minutes": line.planned_minutes,
                 "logged_minutes": line.logged_minutes,
+                "external_minutes": line.external_minutes,
+                "may_double_count": line.may_double_count,
             }
             for line in week.lines
         ],
@@ -375,9 +400,10 @@ class MeReportsExportView(APIView):
                 response=OpenApiTypes.STR,
                 description=(
                     "One row per person, week and project: `person`, `username`, `week_start`, "
-                    "`status`, `project`, `planned_hours`, `logged_hours`. A draft is one row "
-                    "with no project and no figures. `planned_hours` is blank for a person "
-                    "with no linked resource. Columns may be added at the end."
+                    "`status`, `project`, `planned_hours`, `logged_hours`, `jira_hours`, "
+                    "`may_double_count` (`yes` or `no`). A draft is one row with no project "
+                    "and no figures. `planned_hours` is blank for a person with no linked "
+                    "resource. Columns may be added at the end."
                 ),
             ),
             400: state_refusal_400(
@@ -425,6 +451,30 @@ _REPORT_ENTRY = inline_serializer(
         "project": serializers.UUIDField(allow_null=True),
         "project_name": serializers.CharField(allow_null=True),
         "note": serializers.CharField(allow_blank=True),
+    },
+)
+
+_REPORT_EXTERNAL = inline_serializer(
+    name="TimesheetReportExternalTime",
+    fields={
+        "source": serializers.CharField(
+            help_text="Where it was logged: `jira`. An open list: accept values you do not know."
+        ),
+        "entry_date": serializers.DateField(),
+        "minutes": serializers.IntegerField(
+            help_text="Can be more than a day: it is kept as Jira states it."
+        ),
+        "restricted": serializers.BooleanField(
+            help_text=(
+                "True for the day's time on projects you cannot open, as one row. When this is "
+                "false and `project` is null, the time is on issues that match no task here."
+            )
+        ),
+        "task": serializers.UUIDField(allow_null=True),
+        "task_name": serializers.CharField(allow_null=True),
+        "project": serializers.UUIDField(allow_null=True),
+        "project_name": serializers.CharField(allow_null=True),
+        "may_double_count": serializers.BooleanField(help_text=_DOUBLE_HELP),
     },
 )
 
@@ -477,8 +527,19 @@ _REPORT_WEEK = inline_serializer(
         "submitted_at": serializers.DateTimeField(allow_null=True),
         "reviewed_at": serializers.DateTimeField(allow_null=True),
         "return_reason": serializers.CharField(allow_blank=True),
-        "week_minutes": serializers.IntegerField(),
+        "week_minutes": serializers.IntegerField(
+            help_text="All time in the week, logged here and in Jira."
+        ),
+        "logged_minutes": serializers.IntegerField(help_text="Time logged here."),
+        "external_minutes": serializers.IntegerField(help_text=_EXTERNAL_HELP),
         "entries": _REPORT_ENTRY.__class__(many=True),
+        "external_time": _REPORT_EXTERNAL.__class__(
+            many=True,
+            help_text=(
+                "Time logged in Jira, one row per day and task, apart from `entries`. The "
+                "issue's key and title are never given."
+            ),
+        ),
         "changes_after_submit": _REPORT_CHANGE.__class__(
             many=True,
             help_text=(
@@ -552,6 +613,9 @@ def _report_week_payload(manager: Any, user: Any, monday: Any) -> dict[str, Any]
         if sub.status == TimesheetStatus.RETURNED and sub.reviewer_id == manager.pk
         else ""
     )
+    external = external_week_rows(sub, entries, visible)
+    logged_minutes = sum(e.minutes for e in entries)
+    external_minutes = sum(row["minutes"] for row in external)
     return {
         "user": _person(user),
         "week_start": monday.isoformat(),
@@ -559,8 +623,11 @@ def _report_week_payload(manager: Any, user: Any, monday: Any) -> dict[str, Any]
         "submitted_at": sub.submitted_at.isoformat(),
         "reviewed_at": sub.reviewed_at.isoformat() if sub.reviewed_at else None,
         "return_reason": reason,
-        "week_minutes": sum(e.minutes for e in entries),
+        "week_minutes": logged_minutes + external_minutes,
+        "logged_minutes": logged_minutes,
+        "external_minutes": external_minutes,
         "entries": rows,
+        "external_time": external,
         "changes_after_submit": reviewer_week_changes(sub, visible),
     }
 
@@ -613,8 +680,9 @@ class MeReportWeekExportView(APIView):
             (200, "text/csv"): OpenApiResponse(
                 response=OpenApiTypes.STR,
                 description=(
-                    "The week's entries (`record` is `entry`), then the changes made after it "
-                    "was first submitted (`change`): `record`, `change` (`edited`, `deleted`, "
+                    "The week's entries (`record` is `entry`), then its time logged in Jira "
+                    "(`jira`), then the changes made after it was first submitted (`change`): "
+                    "`record`, `change` (`edited`, `deleted`, "
                     "`moved_in`, `moved_out`), `date`, `project`, `task`, `category`, "
                     "`minutes`, `note`, `previous_date`, `previous_category`, "
                     "`previous_minutes`, `previous_note`, `changed_at`, `written_by`. Both "

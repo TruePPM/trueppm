@@ -25,6 +25,8 @@ function row(id: number, name: string, status: TimesheetReportRow['status'], min
     submitted_at: status === 'draft' ? null : '2026-06-16T10:00:00Z',
     week_minutes: minutes,
     logged_minutes: minutes,
+    external_minutes: minutes === null ? null : 0,
+    may_double_count: minutes === null ? null : false,
     planned_minutes: null,
     planned_includes_estimate: status === 'draft' ? null : false,
     changed_after_submit: status === 'draft' ? null : false,
@@ -41,6 +43,9 @@ function week(id: number, name: string, status: TimesheetReportWeek['status'], e
     reviewed_at: null,
     return_reason: '',
     week_minutes: entries.reduce((s, [m]) => s + m, 0),
+    logged_minutes: entries.reduce((s, [m]) => s + m, 0),
+    external_minutes: 0,
+    external_time: [],
     entries: entries.map(([minutes, category], i) => ({
       id: `e${id}-${i}`,
       entry_date: WEEK,

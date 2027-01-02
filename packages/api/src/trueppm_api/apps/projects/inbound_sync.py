@@ -85,6 +85,8 @@ class _Resolved:
     assignee: Any | None
     pending_email: str | None
     parent_wbs: str | None
+    #: Whether the payload named a status. Without one an existing task keeps its own.
+    has_status: bool
 
 
 def _resolve_payload(
@@ -109,6 +111,7 @@ def _resolve_payload(
         assignee=assignee_user,
         pending_email=pending_email,
         parent_wbs=_resolve_parent_wbs(project, source, parent_external_id),
+        has_status=bool(payload.get("status")),
     )
 
 
@@ -325,7 +328,9 @@ def _update_inbound_task(
     task = Task.objects.select_for_update().get(pk=link.task_id)
     link.task = task
     old_status = task.status
-    new_status = resolved.status
+    # A push that says nothing about the status must not move the task to the backlog, the
+    # default for a new one: an imported task would drop out of the schedule.
+    new_status = resolved.status if resolved.has_status else old_status
     if new_status != old_status and is_feed_eligible(
         old_status, task.type, task.is_recurring
     ) != is_feed_eligible(new_status, task.type, task.is_recurring):

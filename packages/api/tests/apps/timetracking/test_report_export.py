@@ -75,11 +75,30 @@ def test_one_row_per_person_week_and_project(boss: Any, aisha: Any) -> None:
     rows = _weeks(boss, FRIDAY, NEXT + timedelta(days=2))
 
     who = {"person": "Aisha N.", "username": "aisha"}
+    no_jira = {"jira_hours": "0.00", "may_double_count": "no"}
     first = {**who, "week_start": WEEK, "status": "submitted"}
     assert rows == [
-        {**first, "project": "Riverside", "planned_hours": "32.00", "logged_hours": "1.67"},
-        {**first, "project": "Other projects", "planned_hours": "0.00", "logged_hours": "0.50"},
-        {**first, "project": "No project", "planned_hours": "0.00", "logged_hours": "8.00"},
+        {
+            **first,
+            "project": "Riverside",
+            "planned_hours": "32.00",
+            "logged_hours": "1.67",
+            **no_jira,
+        },
+        {
+            **first,
+            "project": "Other projects",
+            "planned_hours": "0.00",
+            "logged_hours": "0.50",
+            **no_jira,
+        },
+        {
+            **first,
+            "project": "No project",
+            "planned_hours": "0.00",
+            "logged_hours": "8.00",
+            **no_jira,
+        },
         {
             **who,
             "week_start": NEXT.isoformat(),
@@ -87,6 +106,8 @@ def test_one_row_per_person_week_and_project(boss: Any, aisha: Any) -> None:
             "project": "",
             "planned_hours": "",
             "logged_hours": "",
+            "jira_hours": "",
+            "may_double_count": "",
         },
     ]
 

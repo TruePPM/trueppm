@@ -6,6 +6,10 @@ One read for the list and its export, so the two cannot disagree. Two rules hold
 - **A project the reviewer cannot open has no name here.** All of them are added into one
   "other projects" line, which does not say how many there are.
 
+Time read from Jira (ADR-1813) is a figure of its own and never part of the logged one. It is
+always what the person submitted. Issues that stand for no task are one line of hours: the
+reviewer may not have access to them in Jira, so not even the key is given.
+
 Planned hours come from the scheduling side (:func:`planned_hours_by_week`) and are never
 worked out here. The number of queries does not depend on how many people, weeks or
 projects are asked for.
@@ -14,7 +18,7 @@ projects are asked for.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any
@@ -28,7 +32,13 @@ from trueppm_api.apps.projects.models import Project
 from trueppm_api.apps.projects.utilization import booking_project_ids, planned_hours_by_week
 from trueppm_api.apps.resources.models import Resource
 from trueppm_api.apps.timetracking.changes import reviewer_visible
+from trueppm_api.apps.timetracking.external_time import (
+    report_double_counts,
+    report_minutes,
+    submitted_rows,
+)
 from trueppm_api.apps.timetracking.models import (
+    COSTED_CATEGORIES,
     TimeEntry,
     TimeEntryCategory,
     TimesheetStatus,
@@ -43,7 +53,9 @@ if TYPE_CHECKING:
 KIND_PROJECT = "project"
 KIND_OTHER_PROJECTS = "other_projects"
 KIND_NON_PROJECT = "non_project"
-_KIND_ORDER = (KIND_PROJECT, KIND_OTHER_PROJECTS, KIND_NON_PROJECT)
+#: Time in another system on issues that stand for no task here.
+KIND_EXTERNAL_UNMATCHED = "external_unmatched"
+_KIND_ORDER = (KIND_PROJECT, KIND_OTHER_PROJECTS, KIND_NON_PROJECT, KIND_EXTERNAL_UNMATCHED)
 
 
 @dataclass
@@ -56,6 +68,9 @@ class WeekLine:
     #: ``None`` when the person has no linked resource, so nothing could be planned.
     planned_minutes: int | None = None
     logged_minutes: int = 0
+    external_minutes: int = 0
+    #: A task and day on this line has time both here and in the other system.
+    may_double_count: bool = False
 
 
 #: A week's lines while they are added up, by kind and named project.
@@ -80,6 +95,14 @@ class ReportWeek:
     @property
     def logged_minutes(self) -> int:
         return sum(line.logged_minutes for line in self.lines)
+
+    @property
+    def external_minutes(self) -> int:
+        return sum(line.external_minutes for line in self.lines)
+
+    @property
+    def may_double_count(self) -> bool:
+        return any(line.may_double_count for line in self.lines)
 
 
 def openable_project_ids(reviewer: Any) -> set[UUID]:
@@ -121,6 +144,12 @@ def _fill(reviewer: _User, mondays: Sequence[date], weeks: list[ReportWeek]) -> 
     user_ids = {week.user.pk for week in weeks}
     logged = _logged_minutes(user_ids, mondays)
     planned, planned_for, estimated = _planned_minutes(user_ids, mondays)
+    external: dict[tuple[int, date], dict[UUID | None, int]] = defaultdict(dict)
+    for (user_id, outside_id, monday), minutes in report_minutes(
+        user_ids=user_ids, week_starts=mondays
+    ).items():
+        external[user_id, monday][outside_id] = minutes
+    doubled = report_double_counts(user_ids=user_ids, week_starts=mondays)
     names = dict(
         Project.objects.filter(pk__in=openable_project_ids(reviewer)).values_list("pk", "name")
     )
@@ -130,6 +159,10 @@ def _fill(reviewer: _User, mondays: Sequence[date], weeks: list[ReportWeek]) -> 
         lines: _Lines = {}
         for project_id, minutes in logged.get(key, {}).items():
             _line(lines, project_id, names, has_plan).logged_minutes += minutes
+        for outside_id, minutes in external.get(key, {}).items():
+            line = _line(lines, outside_id, names, has_plan, KIND_EXTERNAL_UNMATCHED)
+            line.external_minutes += minutes
+            line.may_double_count |= (week.user.pk, outside_id, week.week_start) in doubled
         for planned_id, minutes in planned.get(key, {}).items():
             line = _line(lines, planned_id, names, has_plan)
             line.planned_minutes = (line.planned_minutes or 0) + minutes
@@ -142,11 +175,15 @@ def _fill(reviewer: _User, mondays: Sequence[date], weeks: list[ReportWeek]) -> 
 
 
 def _line(
-    lines: _Lines, project_id: UUID | None, names: dict[UUID, str], has_plan: bool
+    lines: _Lines,
+    project_id: UUID | None,
+    names: dict[UUID, str],
+    has_plan: bool,
+    without_project: str = KIND_NON_PROJECT,
 ) -> WeekLine:
     """The line ``project_id`` counts on: its own only if ``names`` may name it."""
     if project_id is None:
-        line = WeekLine(KIND_NON_PROJECT)
+        line = WeekLine(without_project)
     elif project_id in names:
         line = WeekLine(KIND_PROJECT, project_id, names[project_id])
     else:
@@ -206,3 +243,46 @@ def _planned_minutes(
             if booked.includes_estimate:
                 estimated.add((user_id, monday))
     return out, {user_id for user_id in users.values() if user_id is not None}, estimated
+
+
+def external_week_rows(
+    submission: TimesheetSubmission, entries: Iterable[TimeEntry], visible: Collection[UUID]
+) -> list[dict[str, Any]]:
+    """The time from another system in one submitted week, as its reviewer may see it.
+
+    One row per day and task. Time on projects outside ``visible`` is added into one
+    restricted row a day, and time on unmatched issues into another, so that neither says
+    how many there are.
+    """
+    logged = {
+        (entry.task_id, entry.entry_date)
+        for entry in entries
+        if entry.task_id is not None and entry.category in COSTED_CATEGORIES
+    }
+    rows: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for item in submitted_rows(submission):
+        restricted = item.project is not None and item.project.pk not in visible
+        project = None if restricted else item.project
+        # A task that has moved to a closed project since is not named by the one it left.
+        task = item.task
+        if project is None or (task is not None and task.project_id not in visible):
+            task = None
+        day = item.entry_date
+        row = rows.setdefault(
+            (item.source, day, restricted, project and project.pk, task and task.pk),
+            {
+                "source": item.source,
+                "entry_date": day.isoformat(),
+                "minutes": 0,
+                "restricted": restricted,
+                "task": str(task.pk) if task else None,
+                "task_name": task.name if task else None,
+                "project": str(project.pk) if project else None,
+                "project_name": project.name if project else None,
+                "may_double_count": False,
+            },
+        )
+        row["minutes"] += item.minutes
+        if item.task is not None and (item.task.pk, day) in logged:
+            row["may_double_count"] = True
+    return list(rows.values())

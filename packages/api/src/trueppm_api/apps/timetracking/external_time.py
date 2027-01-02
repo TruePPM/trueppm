@@ -24,12 +24,13 @@ from typing import Any, TypeVar
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from django.db.models import Sum
+from django.db.models import Exists, OuterRef, Sum
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
 from trueppm_api.apps.access.models import ProjectMembership
-from trueppm_api.apps.projects.models import Task, format_qualified_task_ref
+from trueppm_api.apps.projects.models import Project, Task, format_qualified_task_ref
+from trueppm_api.apps.timetracking.external_match import matched_tasks
 from trueppm_api.apps.timetracking.external_time_models import (
     ExternalTimeEntry,
     ExternalTimeState,
@@ -171,7 +172,8 @@ def apply_span(
         ],
         update_conflicts=True,
         unique_fields=["user", "source", "external_id"],
-        # Not ``task``: what an issue is matched to is not something the source says.
+        # Not ``task``: what an issue is matched to is not something the source says. See
+        # :func:`_rematch`.
         update_fields=[
             "issue_key",
             "title",
@@ -186,6 +188,7 @@ def apply_span(
         ExternalTimeEntry.objects.filter(
             user_id=user_id, source=source, entry_date__range=(start, end)
         ).exclude(external_id__in=found).delete()
+    _rematch(state)
     _tell_about(approved, state)
 
 
@@ -248,6 +251,27 @@ def _clear(state: ExternalTimeState) -> None:
     state.skipped_issues = 0
 
 
+def _rematch(state: ExternalTimeState) -> None:
+    """Match the whole live copy to tasks again. Called with ``state`` locked.
+
+    Every row and not only the ones just read: a link, or the person's access to a project,
+    can change while the worklog stays as it is.
+    """
+    rows = list(
+        ExternalTimeEntry.objects.filter(user_id=state.user_id, source=state.source).only(
+            "issue_key", "task_id"
+        )
+    )
+    tasks = matched_tasks(
+        user_id=state.user_id, source=state.source, keys={row.issue_key for row in rows}
+    )
+    changed = [row for row in rows if row.task_id != tasks.get(row.issue_key)]
+    for row in changed:
+        row.task_id = tasks.get(row.issue_key)
+    if changed:
+        ExternalTimeEntry.objects.bulk_update(changed, ["task"], batch_size=500)
+
+
 def _weeks(start: date, end: date) -> list[date]:
     """The Mondays of the weeks that ``start`` to ``end`` touch."""
     first = week_monday(start)
@@ -266,7 +290,8 @@ def copy_for_submission(submission: TimesheetSubmission) -> None:
     """Replace the week's submitted copy with what the live one says now.
 
     Called with the submission locked, before its digest is taken. Sets ``external_as_of``
-    and leaves saving it to the caller. With reading off the copy becomes empty: submitting
+    and leaves saving it to the caller. Issues are matched to tasks again first, because the
+    copy keeps whatever the match is now. With reading off the copy becomes empty: submitting
     again submits what the person sees, and they no longer see those hours.
     """
     drop_submitted_copy(submission)
@@ -276,6 +301,7 @@ def copy_for_submission(submission: TimesheetSubmission) -> None:
     # Before the first read the copy is empty, which is as true as of the moment it was
     # turned on. Hours that arrive later then count as a difference.
     submission.external_as_of = state.as_of or state.enabled_at
+    _rematch(state)
     week = (submission.week_start, _week_end(submission.week_start))
     copies: dict[tuple[str, date], SubmittedExternalTime] = {}
     for row in ExternalTimeEntry.objects.filter(
@@ -402,6 +428,58 @@ def report_minutes(
         .order_by()
     )
     return {(user, project, week): total for user, project, week, total in rows}
+
+
+def report_double_counts(
+    *, user_ids: Collection[int], week_starts: Collection[date]
+) -> set[tuple[int, UUID | None, date]]:
+    """The keys of :func:`report_minutes` that may count the same work twice.
+
+    Those with a task and day that also has project time logged here. One query.
+    """
+    logged_here = TimeEntry.objects.filter(
+        user_id=OuterRef("submission__user_id"),
+        task_id=OuterRef("task_id"),
+        entry_date=OuterRef("entry_date"),
+        category__in=COSTED_CATEGORIES,
+        is_deleted=False,
+    )
+    return set(
+        SubmittedExternalTime.objects.filter(
+            Exists(logged_here),
+            submission__user_id__in=user_ids,
+            submission__week_start__in=week_starts,
+        )
+        .exclude(submission__status=TimesheetStatus.DRAFT)
+        .order_by()
+        .values_list("submission__user_id", "project_id", "submission__week_start")
+        .distinct()
+    )
+
+
+@dataclass(frozen=True)
+class SubmittedRow:
+    """A submitted week's time on one task and day, without the issue it was logged on.
+
+    The reviewer may not have access to the issue, so its key does not leave this module.
+    ``project`` is null when no task was matched; ``task`` also when it was deleted since.
+    """
+
+    source: str
+    entry_date: date
+    minutes: int
+    task: Task | None
+    project: Project | None
+
+
+def submitted_rows(submission: TimesheetSubmission) -> list[SubmittedRow]:
+    """What a submitted week holds from the other system, by day. One query."""
+    return [
+        SubmittedRow(row.source, row.entry_date, row.minutes, row.task, row.project)
+        for row in SubmittedExternalTime.objects.filter(submission=submission)
+        .select_related("task", "project")
+        .order_by("entry_date", "project__name", "task__name", "id")
+    ]
 
 
 # --- the person's own week --------------------------------------------------------

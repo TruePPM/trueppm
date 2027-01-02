@@ -2126,7 +2126,10 @@ export interface TimesheetPerson {
 
 /** One line of a report's week: a project you can open, or a lump of the rest. */
 export interface TimesheetReportProject {
-  /** An open list (`project`, `other_projects`, `non_project`): tolerate a value not named here. */
+  /**
+   * An open list (`project`, `other_projects`, `non_project`, `external_unmatched`): tolerate a
+   * value not named here. `external_unmatched` is Jira time on issues that match no task.
+   */
   kind: string;
   /** Null, with `name`, for every kind but `project`. */
   project: string | null;
@@ -2134,6 +2137,10 @@ export interface TimesheetReportProject {
   /** Null when the person has no linked resource: not the same as 0. */
   planned_minutes: number | null;
   logged_minutes: number;
+  /** Logged in Jira, as submitted. Not part of `logged_minutes`. */
+  external_minutes: number;
+  /** A task has time both here and in Jira on one day. Both are counted. */
+  may_double_count: boolean;
 }
 
 /** `GET /me/reports/?week=` row — one direct report's week. For a draft every figure is null. */
@@ -2142,8 +2149,11 @@ export interface TimesheetReportRow {
   week_start: string;
   status: TimesheetStatus;
   submitted_at: string | null;
+  /** Logged here plus logged in Jira. */
   week_minutes: number | null;
   logged_minutes: number | null;
+  external_minutes: number | null;
+  may_double_count: boolean | null;
   /** Also null on a submitted week when the person has no linked resource. */
   planned_minutes: number | null;
   planned_includes_estimate: boolean | null;
@@ -2163,6 +2173,21 @@ export interface TimesheetReportEntry {
   project: string | null;
   project_name: string | null;
   note: string;
+}
+
+/** A report's Jira time on one day and task (ADR-1813). The issue is never named. */
+export interface TimesheetReportExternalTime {
+  /** An open list (`jira`): tolerate a value not named here. */
+  source: string;
+  entry_date: string;
+  minutes: number;
+  /** True for projects the reviewer cannot open. False with a null `project`: no matching task. */
+  restricted: boolean;
+  task: string | null;
+  task_name: string | null;
+  project: string | null;
+  project_name: string | null;
+  may_double_count: boolean;
 }
 
 /** One change to a report's entry, made after the week was first submitted (ADR-1810 §4). */
@@ -2194,8 +2219,12 @@ export interface TimesheetReportWeek {
   submitted_at: string | null;
   reviewed_at: string | null;
   return_reason: string;
+  /** Logged here plus logged in Jira. */
   week_minutes: number;
+  logged_minutes: number;
+  external_minutes: number;
   entries: TimesheetReportEntry[];
+  external_time: TimesheetReportExternalTime[];
   /** Newest first. */
   changes_after_submit: TimesheetReportChange[];
 }

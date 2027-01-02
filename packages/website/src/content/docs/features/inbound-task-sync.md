@@ -126,6 +126,19 @@ Response on first push:
 
 Same payload re-pushed: `created: false`, same `task_id`. The task name, description, status, and story points are updated; the assignee is **not** overwritten if it was previously resolved (this prevents a compromised token from silently rewriting human ownership decisions).
 
+#### Tasks that came from a Jira import
+
+:::note[Ships in 0.5]
+In the current release a push never finds a task made by the Jira import, and adds a second one.
+It also moves an existing task back to the backlog when it sends no `status`.
+:::
+
+A push with `source: "jira"` will update the task that the [Jira import](/features/jira-import/#keeping-the-issue-key)
+made for the same issue key. An imported issue can be a parent too: a push that names it in
+`parent_external_id` attaches the new task under it. A push without a `status` will leave the status
+of an existing task as it is. Send a `name` with every push: without one the task is named after
+its `external_id`.
+
 #### Parents that cannot take a child
 
 :::note[Ships in 0.5]

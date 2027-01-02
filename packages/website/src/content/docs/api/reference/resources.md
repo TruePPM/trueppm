@@ -961,7 +961,7 @@ will refuse every write into it with `409 time_week_locked`. See
 | GET | `/api/v1/me/reports/` | The caller's direct reports, each with the week's `status` and `week_minutes` (`?week=`, default this week); a draft week reads `status: draft`, no `projects`, and `null` for everything else. A week you can see also has [planned and logged time](#planned-beside-logged) |
 | GET | `/api/v1/me/reports/export/` | The same rows as CSV for the whole weeks that hold `?start=` and `?end=`, 13 at most (`400 range_too_long`); one row per person, week and project, and a draft is one row with no figures; not open to agent tokens |
 | GET | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/` | One direct report's submitted, approved or returned week; entry detail outside the caller's projects is `restricted`; a non-project entry (no task) returns `task`, `task_name`, `project` and `project_name` as `null`, `restricted: false`, its `category` and `minutes`, and a blank `note`; the `note` of any `pto`, `admin` or `training` entry is blank for a reviewer whether or not the entry has a task, because PTO notes can carry health detail, and only a `task` entry shows its note, under the membership rule; `404` for a draft week and for anyone who is not a direct report (the same body). `changes_after_submit` lists [what was changed after submitting](#changes-a-reviewer-can-see) |
-| GET | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/export/` | That week as CSV: its entries, then those changes; `404` as above; not open to agent tokens |
+| GET | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/export/` | That week as CSV: its entries, its Jira time (`record` is `jira`), then those changes; `404` as above; not open to agent tokens |
 | POST | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/approve/` | Approve a submitted week; `409` if not submitted or its entries changed since submit; API tokens `403` |
 | POST | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/return/` | Return a submitted week with a required `{reason}` (blank is `400`); the reason goes to the submitter's Inbox; API tokens `403` |
 
@@ -972,14 +972,22 @@ Each submitted, approved or returned week in `GET /api/v1/me/reports/` will carr
 | Field | Meaning |
 |---|---|
 | `week_minutes`, `logged_minutes` | All time in the week, and the time logged in TruePPM |
+| `external_minutes` | The time logged in Jira, as it was when the person submitted the week. Not part of `logged_minutes` |
+| `may_double_count` | `true` when a task has time both here and in Jira on the same day. Both are counted |
 | `planned_minutes` | Time booked for the person in the schedule as it stands now, not as it stood when they submitted. `null` when the person has no linked resource, `0` when they have one and nothing is booked |
 | `planned_includes_estimate` | `true` when part of it is a full-time estimate for an open task they are only the assignee of |
 | `changed_after_submit` | `true` when the week's detail has changes to show |
-| `projects` | The same figures by project. `kind` is `project`, `other_projects` or `non_project`; accept values you do not know |
+| `projects` | The same figures by project. `kind` is `project`, `other_projects`, `non_project` or `external_unmatched` (Jira time on issues that match no task); accept values you do not know |
 
 Every project the caller cannot open is added into one `other_projects` line, with no name and no
 count. Paid time off, admin and training are `non_project`, even on an entry that names a task.
 Bookings on draft and deleted projects are not counted as planned.
+
+The week's detail will carry `week_minutes`, `logged_minutes` and `external_minutes` too, and the Jira
+time itself in `external_time`, apart from `entries`: one row per day and task with its `minutes`
+and `may_double_count`. Time on projects the caller cannot open is one `restricted` row a day. A row
+that is not restricted and has no `project` is time on issues that match no task. The issue's key and
+title are never given.
 
 #### Changes a reviewer can see
 

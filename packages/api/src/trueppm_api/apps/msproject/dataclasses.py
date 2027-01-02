@@ -92,6 +92,9 @@ class TaskData:
     # adapter's components/labels, dropped since #743, are the obvious next
     # producer.
     labels: list[str] = field(default_factory=list)
+    # The item's identifier in the system the file came from ("PROJ-123"), or None.
+    # Kept as an InboundTaskLink when the caller names a ``link_source``.
+    external_key: str | None = None
 
 
 @dataclass
