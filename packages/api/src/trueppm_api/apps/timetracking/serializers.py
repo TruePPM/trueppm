@@ -63,12 +63,11 @@ class TimeEntryOriginalSerializer(serializers.Serializer[Any]):
     )
 
 
-#: The fields :class:`EntryProvenanceSerializer` adds, for a subclass's ``Meta.fields``.
-PROVENANCE_FIELDS = ["edited_at", "written_by", "written_by_token_name", "original", "read_only"]
-
-
 class EntryProvenanceSerializer(serializers.ModelSerializer[TimeEntry]):
     """Who wrote an entry, and what it first said if it was edited (ADR-1810 §3).
+
+    A subclass lists these fields in ``Meta.fields`` one by one: ``pii-exposure-check``
+    reads a list it cannot evaluate as "every model field", the user ids included.
 
     For the entry's owner only, which is who every subclass serves. With
     ``withhold_personal_notes`` in the context (an agent token's read) the token's name is
@@ -173,7 +172,11 @@ class TimeEntrySerializer(EntryProvenanceSerializer):
             "category",
             "server_version",
             "created_at",
-            *PROVENANCE_FIELDS,
+            "edited_at",
+            "written_by",
+            "written_by_token_name",
+            "original",
+            "read_only",
         ]
         read_only_fields = [
             "id",
@@ -408,7 +411,11 @@ class TimeEntryWeeklySerializer(EntryProvenanceSerializer):
             "category",
             "server_version",
             "created_at",
-            *PROVENANCE_FIELDS,
+            "edited_at",
+            "written_by",
+            "written_by_token_name",
+            "original",
+            "read_only",
             "external",
         ]
         extra_kwargs = {
