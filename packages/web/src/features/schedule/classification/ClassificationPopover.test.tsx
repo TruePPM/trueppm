@@ -159,6 +159,38 @@ describe('ClassificationPopover', () => {
     expect(screen.getByRole('radio', { name: /to Gated/ })).toBeInTheDocument();
   });
 
+  it.each([
+    [1, '(1 stays Hybrid)'],
+    [2, '(2 stay Hybrid)'],
+  ])('agrees the verb when %i row keeps Hybrid', (hybrid, words) => {
+    answer = () => ({
+      data: { ...COUNTED, governance_counts: { flow: 6 - hybrid, gated: 0, hybrid } },
+    });
+    setup();
+    expect(screen.getByRole('radio', { name: new RegExp('current label') })).toHaveAccessibleName(
+      `Keep each row's current label ${words}`,
+    );
+    expect(screen.getByTestId('classification-now')).toHaveTextContent(
+      `Governance of this row and those under it: ${6 - hybrid} Flow · ${hybrid} Hybrid`,
+    );
+  });
+
+  it('does not repeat the label of a Hybrid row that has nothing under it', () => {
+    // The server counts the row itself, so `hybrid` is 1 even with nothing under it.
+    answer = () => ({
+      data: classificationState({
+        governance_class: 'hybrid',
+        governance_counts: { flow: 0, gated: 0, hybrid: 1 },
+        mode_counts: { waterfall: 0, scrum: 0, kanban: 0 },
+        milestones_not_counted: 0,
+      }),
+    });
+    setup({ target: TREE[1] });
+    const now = screen.getByTestId('classification-now');
+    expect(now).toHaveTextContent('Governance: Hybrid');
+    expect(now).not.toHaveTextContent('those under it');
+  });
+
   it('disables the milestone delivery mode — a cascade cannot create gates', () => {
     setup();
     expect(screen.getByRole('radio', { name: 'Milestone' })).toBeDisabled();
@@ -182,7 +214,7 @@ describe('ClassificationPopover', () => {
   it('keeps each axis to its own words', () => {
     setup();
     const mode = screen.getByRole('group', { name: 'Delivery mode' });
-    const governance = screen.getByRole('group', { name: 'Governance' });
+    const governance = screen.getByRole('group', { name: 'Governance label' });
     expect(mode.textContent).not.toMatch(/gated|flow|hybrid/i);
     expect(governance.textContent).not.toMatch(/waterfall|scrum|kanban/i);
   });

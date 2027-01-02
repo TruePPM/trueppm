@@ -33,6 +33,7 @@ function filterView(over: Partial<ViewFilters> = {}): ViewFilters {
     total: 41,
     options: { owner: [], label: [], sprint: [], epic: [] },
     statusCounts: new Map(),
+    governanceCounts: new Map(),
     panelOpen: false,
     setPanelOpen: vi.fn(),
     chipsHidden: false,
@@ -198,7 +199,9 @@ describe('ScheduleToolbarV2 (#4796)', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: 'Owner' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Expand all' })).toBeInTheDocument();
     expect(screen.getByRole('menuitemcheckbox', { name: 'Dependency links' })).toBeInTheDocument();
-    expect(screen.getByRole('menuitemcheckbox', { name: 'All links and labels' })).not.toBeChecked();
+    expect(
+      screen.getByRole('menuitemcheckbox', { name: 'All links and labels' }),
+    ).not.toBeChecked();
     expect(screen.getByRole('menuitem', { name: 'Export PDF…' })).toBeInTheDocument();
   });
 

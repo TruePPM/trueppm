@@ -270,7 +270,7 @@ describe('TaskFormModal (issue #305)', () => {
     renderModal();
     await waitFor(() => {
       expect(
-        screen.getByLabelText<HTMLSelectElement>('Governance class', { exact: true }).value,
+        screen.getByLabelText<HTMLSelectElement>('Governance label', { exact: true }).value,
       ).toBe('gated');
     });
     expect(screen.getByLabelText<HTMLSelectElement>('Delivery mode', { exact: true }).value).toBe(
@@ -284,7 +284,7 @@ describe('TaskFormModal (issue #305)', () => {
     renderModal();
     await waitFor(() => {
       expect(
-        screen.getByLabelText<HTMLSelectElement>('Governance class', { exact: true }).value,
+        screen.getByLabelText<HTMLSelectElement>('Governance label', { exact: true }).value,
       ).toBe('flow');
     });
     expect(screen.getByLabelText<HTMLSelectElement>('Delivery mode', { exact: true }).value).toBe(
@@ -311,7 +311,7 @@ describe('TaskFormModal (issue #305)', () => {
     renderModal();
     await waitFor(() => {
       expect(
-        screen.getByLabelText<HTMLSelectElement>('Governance class', { exact: true }).value,
+        screen.getByLabelText<HTMLSelectElement>('Governance label', { exact: true }).value,
       ).toBe('flow');
     });
     expect(screen.getByLabelText<HTMLSelectElement>('Delivery mode', { exact: true }).value).toBe(
@@ -328,7 +328,7 @@ describe('TaskFormModal (issue #305)', () => {
     const { props } = renderModal();
     await waitFor(() => {
       expect(
-        screen.getByLabelText<HTMLSelectElement>('Governance class', { exact: true }).value,
+        screen.getByLabelText<HTMLSelectElement>('Governance label', { exact: true }).value,
       ).toBe('gated');
     });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -381,7 +381,7 @@ describe('TaskFormModal (issue #305)', () => {
   it('renders the Classification group with server defaults in create mode', () => {
     renderModal();
     expect(screen.getByLabelText<HTMLSelectElement>('Type').value).toBe('task');
-    expect(screen.getByLabelText<HTMLSelectElement>('Governance class').value).toBe('flow');
+    expect(screen.getByLabelText<HTMLSelectElement>('Governance label').value).toBe('flow');
     expect(screen.getByLabelText<HTMLSelectElement>('Delivery mode').value).toBe('waterfall');
   });
 
@@ -389,7 +389,7 @@ describe('TaskFormModal (issue #305)', () => {
     renderModal();
     fireEvent.change(screen.getByLabelText('Task name *'), { target: { value: 'Spike it' } });
     fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'spike' } });
-    fireEvent.change(screen.getByLabelText('Governance class'), { target: { value: 'gated' } });
+    fireEvent.change(screen.getByLabelText('Governance label'), { target: { value: 'gated' } });
     fireEvent.change(screen.getByLabelText('Delivery mode'), { target: { value: 'kanban' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create task' }));
     await Promise.resolve();
@@ -404,7 +404,7 @@ describe('TaskFormModal (issue #305)', () => {
 
   it('does not offer Hybrid governance when creating a task (ADR-1794)', () => {
     renderModal();
-    const select = screen.getByLabelText<HTMLSelectElement>('Governance class', { exact: true });
+    const select = screen.getByLabelText<HTMLSelectElement>('Governance label', { exact: true });
     expect(Array.from(select.options, (o) => o.value).sort()).toEqual(['flow', 'gated']);
   });
 
@@ -490,7 +490,7 @@ describe('TaskFormModal (issue #305)', () => {
       render(<TaskFormModal projectId="p1" isMobile={false} onClose={vi.fn()} />);
       const toggle = screen.getByRole('button', { name: /^Planning details/ });
       expect(toggle).toHaveAttribute('aria-expanded', 'false');
-      expect(screen.queryByLabelText('Governance class')).toBeNull();
+      expect(screen.queryByLabelText('Governance label')).toBeNull();
 
       fireEvent.change(screen.getByLabelText(/Task name/), { target: { value: 'Fix login' } });
       fireEvent.click(screen.getByRole('button', { name: /^(Create|Save)/ }));
@@ -499,7 +499,7 @@ describe('TaskFormModal (issue #305)', () => {
 
       // Folded, never removed.
       fireEvent.click(toggle);
-      expect(screen.getByLabelText('Governance class')).toBeEnabled();
+      expect(screen.getByLabelText('Governance label')).toBeEnabled();
     } finally {
       mockShowsPlanningDetail = undefined;
     }
@@ -509,7 +509,7 @@ describe('TaskFormModal (issue #305)', () => {
     mockShowsPlanningDetail = true;
     try {
       render(<TaskFormModal projectId="p1" isMobile={false} onClose={vi.fn()} />);
-      expect(screen.getByLabelText('Governance class')).toBeInTheDocument();
+      expect(screen.getByLabelText('Governance label')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Planning details/ })).toBeNull();
     } finally {
       mockShowsPlanningDetail = undefined;
@@ -519,7 +519,7 @@ describe('TaskFormModal (issue #305)', () => {
   it('suppresses the Classification group in milestone-create mode', () => {
     renderModal({ isMilestone: true });
     expect(screen.queryByLabelText('Type')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Governance class')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Governance label')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Delivery mode')).not.toBeInTheDocument();
   });
 

@@ -10,7 +10,8 @@ import { useSprints } from '@/hooks/useSprints';
 import { isTypingInInput } from '@/hooks/useGlobalShortcut';
 import { isModalOpen } from '@/lib/dialogKeys';
 import { statusDisplayName } from '@/components/filters/statusFilter';
-import type { Task, TaskStatus } from '@/types';
+import type { GovernanceClass, Task, TaskStatus } from '@/types';
+import { governanceLabel } from '@/lib/taskClassification';
 import {
   OWNER_ME,
   SPRINT_NONE,
@@ -97,6 +98,7 @@ export interface ViewFilters {
     epic: FilterOption[];
   };
   statusCounts: ReadonlyMap<TaskStatus, number>;
+  governanceCounts: ReadonlyMap<GovernanceClass, number>;
   panelOpen: boolean;
   setPanelOpen: (open: boolean) => void;
   chipsHidden: boolean;
@@ -164,7 +166,10 @@ export function useViewFilters({
 
   // The roster, plus anyone still assigned to a loaded row after leaving it.
   const people = useMemo(() => {
-    const byId = new Map<string, { id: string; name: string; isMe: boolean; kind?: ResourceKind }>();
+    const byId = new Map<
+      string,
+      { id: string; name: string; isMe: boolean; kind?: ResourceKind }
+    >();
     for (const r of pool ?? []) {
       byId.set(r.resourceId, {
         id: r.resourceId,
@@ -278,6 +283,8 @@ export function useViewFilters({
             'Label',
             found(labels?.find((l) => l.id === e.value)?.name, labels !== undefined, 'label'),
           ];
+        case 'governance_class':
+          return ['Governance', governanceLabel(e.value)];
         case 'due':
           return [null, 'Overdue'];
         case 'sprint':
@@ -349,6 +356,10 @@ export function useViewFilters({
     };
   }, [drawn, people, labels, sprints, epics, filters.owner]);
   const statusCounts = useMemo(() => countBy(drawn ?? [], (t) => [t.status]), [drawn]);
+  const governanceCounts = useMemo(
+    () => countBy(drawn ?? [], (t) => (t.governanceClass ? [t.governanceClass] : [])),
+    [drawn],
+  );
 
   const removeEntry = useCallback(
     (entry: FilterEntry) => update((current) => withoutEntry(current, entry)),
@@ -449,6 +460,7 @@ export function useViewFilters({
     total,
     options,
     statusCounts,
+    governanceCounts,
     panelOpen,
     setPanelOpen,
     chipsHidden,

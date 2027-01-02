@@ -26,6 +26,7 @@ import {
 } from '@/lib/formatUserDateTime';
 import {
   governanceChoices,
+  governanceCountsText,
   WORK_MODES,
   governanceLabel,
   modeCountsText,
@@ -65,11 +66,19 @@ interface AxisOption<V> {
 function governanceOptions(
   cascade: boolean,
   counts: TaskClassificationState['options']['governance_class'] | undefined,
+  stayHybrid: number,
 ): AxisOption<GovernanceChoice>[] {
+  const keep = cascade ? "Keep each row's current label" : 'Keep the current label';
   return [
-    { value: null, label: cascade ? "Keep each task's current class" : 'Keep the current class' },
+    {
+      value: null,
+      label:
+        cascade && stayHybrid > 0
+          ? `${keep} (${stayHybrid} ${stayHybrid === 1 ? 'stays' : 'stay'} Hybrid)`
+          : keep,
+    },
     // These are writes to apply, so no current value is passed: a `hybrid` task shows it
-    // in the Now block, and "Keep the current class" leaves it alone.
+    // in the Now block, and "Keep the current label" leaves it alone.
     ...governanceChoices().map((g) => ({
       value: g,
       label: `Set ${cascade ? 'all ' : ''}to ${governanceLabel(g)}`,
@@ -365,8 +374,12 @@ export function ClassificationPopover({
 
         <AxisRadioRow
           name="governance_class"
-          label="Governance"
-          options={governanceOptions(cascade, state?.options.governance_class)}
+          label="Governance label"
+          options={governanceOptions(
+            cascade,
+            state?.options.governance_class,
+            state?.governance_counts.hybrid ?? 0,
+          )}
           value={governanceClass}
           onChange={chooseGovernance}
         />
@@ -557,6 +570,13 @@ function NowBlock({
           {gates > 0 && ` (${gates} milestone${pluralSuffix(gates)} not counted)`}
         </p>
       )}
+      {/* Phases and milestones are counted here too, so this does not say "tasks". A row
+          with nothing under it already shows its value on the first line. */}
+      {state && total + gates > 0 && state.governance_counts.hybrid > 0 && (
+        <p>
+          Governance of this row and those under it: {governanceCountsText(state.governance_counts)}
+        </p>
+      )}
       {state ? (
         <p className="text-neutral-text-secondary">
           From the server · as of{' '}
@@ -630,7 +650,7 @@ function IfApplied({
           </div>
         </>
       ) : (
-        <div>Governance is a label, so progress and the forecast stay the same.</div>
+        <div>A label only. Dates, progress and the forecast stay the same.</div>
       )}
     </>
   );

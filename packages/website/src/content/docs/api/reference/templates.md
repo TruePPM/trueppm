@@ -720,14 +720,14 @@ so it could otherwise create rows it was then unable to change. Read
 
 ### Subtree classification
 
-`PATCH /api/v1/projects/{id}/tasks/classification/` declares how a subtree is
-governed and how it is delivered, in one call.
+`PATCH /api/v1/projects/{id}/tasks/classification/` sets a subtree's governance label
+and delivery mode in one call.
 
 **These are two orthogonal fields, not one choice.**
 
 | Field | Values | Means | Inherit bit |
 |---|---|---|---|
-| `governance_class` | `gated` · `flow` · `hybrid` | a label for how the subtree is governed; blocks nothing | **yes** (`parent_governance_inherited`) |
+| `governance_class` | `gated` · `flow` · `hybrid` | a label for which way of working the subtree follows; blocks nothing | **yes** (`parent_governance_inherited`) |
 | `delivery_mode` | `waterfall` · `scrum` · `kanban` · `milestone` | how work is executed, estimated, rolled up | no |
 
 The two are not read to the same depth, and it matters if you are integrating.
@@ -804,9 +804,9 @@ change", read `rows_written`.
 - **Milestones.** A milestone's `delivery_mode` is **never** rewritten, under any
   request. `is_milestone`, `delivery_mode: "milestone"` and `duration: 0` are three
   encodings of one fact, and a cascade that broke them would dissolve every gate in
-  the phase. `skip_milestones` governs the *governance* axis on those rows only:
+  the phase. `skip_milestones` applies to the *governance* axis on those rows only:
   leave it `true` and a milestone is untouched; send `false` and it takes the
-  governance class but still keeps its delivery mode. Either way it appears in
+  governance label but still keeps its delivery mode. Either way it appears in
   `skipped` with the axes that were withheld.
 
 The subtree root itself is written with `parent_governance_inherited: false` —

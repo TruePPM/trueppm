@@ -65,7 +65,7 @@ version 4, which adds:
 | Key | Holds |
 |---|---|
 | `home_view` | `board` (default), `grid`, `schedule` or `backlog`: where it was saved |
-| `filter_q`, `filter_status`, `filter_sprint`, `filter_epic` | the rest of the shared filter |
+| `filter_q`, `filter_status`, `filter_governance`, `filter_sprint`, `filter_epic` | the rest of the shared filter |
 | `filter_critical`, `filter_blocked`, `filter_leaf` | shared yes/no filters |
 | `filter_readiness`, `filter_unestimated` | the Product backlog's own filters |
 

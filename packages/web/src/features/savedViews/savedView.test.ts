@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import {
+  SHARED_FILTER_KEYS,
+  type SharedFilterKey,
+} from '@/components/filters/shared/sharedFilters';
 import type { ApiViewConfig } from '@/hooks/useBoardSavedViews';
 import {
   currentFilterParams,
@@ -14,17 +18,50 @@ const config = (over: Partial<ApiViewConfig>): ApiViewConfig => ({
 });
 const LABEL = '11111111-1111-4111-8111-111111111111';
 
+/** One set value per shared filter key. Typed by the key, so a new key must be added here. */
+const SAMPLE: Record<SharedFilterKey, string> = {
+  q: 'pump',
+  owner: 'me',
+  status: 'REVIEW',
+  label: LABEL,
+  governance_class: 'hybrid',
+  due: 'overdue',
+  sprint: 'none',
+  epic: LABEL,
+  critical: '1',
+  blocked: '1',
+  leaf: '1',
+};
+
 describe('saving and opening', () => {
   it('gives back every filter it saved', () => {
     const url = new URLSearchParams(
-      `q=pump&owner=me&status=REVIEW,IN_PROGRESS&label=${LABEL}&due=overdue&sprint=none&epic=${LABEL}&critical=1&blocked=1&leaf=1`,
+      `q=pump&owner=me&status=REVIEW,IN_PROGRESS&label=${LABEL}&governance_class=hybrid,gated&due=overdue&sprint=none&epic=${LABEL}&critical=1&blocked=1&leaf=1`,
     );
     const filters = currentFilterParams('grid', url);
-    expect(Object.keys(filters)).toHaveLength(10);
+    expect(Object.keys(filters)).toHaveLength(SHARED_FILTER_KEYS.length);
     expect(openSavedView(toSavedConfig('grid', filters), 'schedule')).toEqual({
       applied: filters,
       skipped: [],
     });
+  });
+
+  it.each(SHARED_FILTER_KEYS)('saves and gives back the %s filter', (key) => {
+    const filters = { [key]: SAMPLE[key] };
+    expect(openSavedView(toSavedConfig('grid', filters), 'grid')).toEqual({
+      applied: filters,
+      skipped: [],
+    });
+    expect(describeSavedView(toSavedConfig('grid', filters))).not.toBe('');
+  });
+
+  it('names the governance filter where a view cannot apply it', () => {
+    const saved = config({ filter_governance: ['hybrid'] });
+    expect(openSavedView(saved, 'backlog')).toEqual({
+      applied: {},
+      skipped: ['Governance label'],
+    });
+    expect(describeSavedView(saved)).toBe('Governance label');
   });
 
   it('counts only the backlog values the backlog itself applies', () => {

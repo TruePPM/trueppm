@@ -15,6 +15,8 @@ import { ROLE_ADMIN } from '@/lib/roles';
 import {
   DELIVERY_MODE_DOC,
   GOVERNANCE_HELP,
+  governanceHint,
+  governanceValueText,
   TASK_TYPES,
   WORK_MODES,
   governanceChoices,
@@ -60,7 +62,7 @@ export interface ClassificationFieldsProps {
 }
 
 /**
- * How a task is delivered and which overlay governs it (#3300).
+ * How a task is delivered and how it is labeled for governance (#3300).
  *
  * Two fields, because they are two axes: a governance word never labels a delivery mode.
  * The person who plans the work edits them here. Everyone else gets them last, folded
@@ -118,6 +120,7 @@ function EditableFields({ task, projectId }: ClassificationFieldsProps) {
   const governance: string | undefined = governanceWrite?.value ?? task.governanceClass;
   const isPhase = task.isSummary;
   const counts = state && modeCountsText(state.mode_counts);
+  const hint = governanceHint(governance);
 
   function commit(
     field: 'type' | 'delivery_mode' | 'governance_class',
@@ -237,7 +240,11 @@ function EditableFields({ task, projectId }: ClassificationFieldsProps) {
         input={(described) => (
           <select
             id={`${ids}-governance`}
-            aria-describedby={described}
+            aria-describedby={
+              [described, hint && `${ids}-governance-hint`]
+                .filter(Boolean)
+                .join(' ') || undefined
+            }
             value={governance}
             onChange={(e) =>
               commit(
@@ -251,7 +258,7 @@ function EditableFields({ task, projectId }: ClassificationFieldsProps) {
           >
             {governanceChoices(task.governanceClass, governance).map((g) => (
               <option key={g} value={g}>
-                {governanceLabel(g)}
+                {governanceValueText(g)}
               </option>
             ))}
             <UnknownOption
@@ -261,6 +268,11 @@ function EditableFields({ task, projectId }: ClassificationFieldsProps) {
           </select>
         )}
       >
+        {hint && (
+          <p id={`${ids}-governance-hint`} className="mt-1 text-xs text-neutral-text-secondary">
+            {hint}
+          </p>
+        )}
         <FieldWriteStatus write={governanceWrite} inputId={`${ids}-governance`} className="mt-1" />
         {state && governance === state.governance_class && (
           <LastChange
@@ -387,7 +399,7 @@ function PlanningFacts({ task, projectId }: ClassificationFieldsProps) {
         )}
         <dt className="text-neutral-text-secondary">Governance</dt>
         <dd title={governanceClass}>
-          {governanceClass ? governanceLabel(governanceClass) : 'Loading…'}
+          {governanceClass ? governanceValueText(governanceClass) : 'Loading…'}
         </dd>
       </dl>
       <div className="mt-2">

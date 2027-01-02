@@ -733,6 +733,7 @@ _SHARED_FILTERS = {
     "home_view": "grid",
     "filter_q": "pour footings",
     "filter_status": ["NOT_STARTED", "REVIEW"],
+    "filter_governance": ["hybrid", "flow"],
     "filter_sprint": "none",
     "filter_epic": "0b0e7c2e-7f5c-4f0e-9d0a-3a2b1c4d5e6f",
     "filter_critical": True,
@@ -772,6 +773,7 @@ def test_a_view_saved_before_v4_reads_as_an_unfiltered_board_view(pm_client, pm,
     assert data["config"]["filter_labels"] == ["l1"]
     assert data["config"]["filter_q"] == ""
     assert data["config"]["filter_status"] == []
+    assert data["config"]["filter_governance"] == []
     assert data["config"]["filter_sprint"] is None
     assert data["config"]["filter_critical"] is False
 
@@ -785,6 +787,8 @@ def test_a_view_saved_before_v4_reads_as_an_unfiltered_board_view(pm_client, pm,
         {"filter_q": 7},
         {"filter_status": ["DONE"]},
         {"filter_status": "REVIEW"},
+        {"filter_governance": ["scrum"]},
+        {"filter_governance": "hybrid"},
         {"filter_status": ["REVIEW"] * 201},
         {"filter_sprint": "s" * 129},
         {"filter_epic": {"id": 1}},

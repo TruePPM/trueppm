@@ -90,6 +90,7 @@ from trueppm_api.apps.projects.models import (
     API_READ_TOKEN_MAX_EXPIRY_DAYS,
     API_TOKEN_SCOPES,
     CPM_OUTPUT_HELP,
+    GOVERNANCE_CLASS_HELP,
     MCP_READ_TOKEN_MAX_EXPIRY_DAYS,
     PROJECT_CUSTOM_FIELD_MAX,
     RESERVED_SCRUM_CEREMONY_NAMES,
@@ -1957,7 +1958,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
     @extend_schema_field(
         serializers.BooleanField(
             help_text=(
-                "Whether planning detail (governance class, delivery mode, dependency "
+                "Whether planning detail (governance label, delivery mode, dependency "
                 "links, baselines, critical-path consequences) starts open for the "
                 "requesting user. False for Team Member and Viewer. Read-only, and a "
                 "display default rather than a permission: when false, clients fold the "
@@ -6319,6 +6320,7 @@ class TaskSerializer(serializers.ModelSerializer[Task]):
 
     class Meta:
         model = Task
+        extra_kwargs = {"governance_class": {"help_text": GOVERNANCE_CLASS_HELP}}
         fields = [
             "id",
             "server_version",
@@ -10295,7 +10297,11 @@ class TaskClassificationSerializer(serializers.Serializer[Any]):
         help_text="Include everything beneath the task, not only the task itself.",
     )
     governance_class = serializers.ChoiceField(
-        choices=GovernanceClass.choices, required=False, allow_null=True, default=None
+        choices=GovernanceClass.choices,
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text=GOVERNANCE_CLASS_HELP,
     )
     delivery_mode = serializers.ChoiceField(
         choices=DeliveryMode.choices, required=False, allow_null=True, default=None
@@ -10305,7 +10311,7 @@ class TaskClassificationSerializer(serializers.Serializer[Any]):
     preserve_governance_overrides = serializers.BooleanField(
         required=False,
         default=True,
-        help_text="Leave a governance class that was set on a task directly.",
+        help_text="Leave a governance label that was set on a task directly.",
     )
     #: Governs the GOVERNANCE axis on a milestone row only. ``delivery_mode`` is never
     #: written to a milestone under any value — see ``task_classification._classify_row``.
@@ -10313,7 +10319,7 @@ class TaskClassificationSerializer(serializers.Serializer[Any]):
         required=False,
         default=True,
         help_text=(
-            "Leave the governance class of milestones. Their delivery mode is never changed."
+            "Leave the governance label of milestones. Their delivery mode is never changed."
         ),
     )
 
@@ -10428,8 +10434,16 @@ class TaskModeCountsSerializer(serializers.Serializer[Any]):
     kanban = serializers.IntegerField()
 
 
+class TaskGovernanceCountsSerializer(serializers.Serializer[Any]):
+    """Rows per governance label held now: the row itself and everything under it."""
+
+    flow = serializers.IntegerField()
+    gated = serializers.IntegerField()
+    hybrid = serializers.IntegerField()
+
+
 class TaskGovernanceOptionCountsSerializer(serializers.Serializer[Any]):
-    """Rows a cascade to each governance class would change."""
+    """Rows a cascade to each governance label would change."""
 
     flow = serializers.IntegerField()
     gated = serializers.IntegerField()
@@ -10463,7 +10477,7 @@ class TaskClassificationPreviewSerializer(serializers.Serializer[Any]):
     rows_changed = serializers.IntegerField()
     milestones_skipped = serializers.IntegerField()
     overrides_kept = serializers.IntegerField(
-        help_text="Rows that keep the governance class set on them directly."
+        help_text="Rows that keep the governance label set on them directly."
     )
     rolls_up_as = TaskRollupBasisChangeSerializer()
     velocity_sampled_tasks = TaskCountChangeSerializer(
@@ -10475,7 +10489,7 @@ class TaskClassificationPreviewSerializer(serializers.Serializer[Any]):
 
 
 class TaskClassificationStateSerializer(serializers.Serializer[Any]):
-    """One task's delivery mode and governance class, explained."""
+    """One task's delivery mode and governance label, explained."""
 
     task_id = serializers.UUIDField()
     qualified_id = serializers.CharField(
@@ -10484,7 +10498,7 @@ class TaskClassificationStateSerializer(serializers.Serializer[Any]):
     delivery_mode = serializers.ChoiceField(choices=DeliveryMode.choices)
     governance_class = serializers.ChoiceField(
         choices=GovernanceClass.choices,
-        help_text="Advisory: a label naming which overlay governs the work. Nothing enforces it.",
+        help_text=GOVERNANCE_CLASS_HELP,
     )
     default_delivery_mode = serializers.ChoiceField(choices=DeliveryMode.choices)
     default_governance_class = serializers.ChoiceField(choices=GovernanceClass.choices)
@@ -10497,6 +10511,12 @@ class TaskClassificationStateSerializer(serializers.Serializer[Any]):
     )
     mode_counts = TaskModeCountsSerializer(
         help_text="The tasks inside this row, by mode. Phases are not counted. All zero on a task."
+    )
+    governance_counts = TaskGovernanceCountsSerializer(
+        help_text=(
+            "This row and every row under it, by the governance label each holds now. "
+            "Unlike `mode_counts`, phases and milestones are counted."
+        )
     )
     milestones_not_counted = serializers.IntegerField()
     delivery_mode_changed_by = serializers.CharField(allow_null=True)
@@ -12838,6 +12858,9 @@ class BoardSavedViewSerializer(serializers.ModelSerializer[BoardSavedView]):
             "filter_q": query,
             "filter_status": self._validate_facet_list(
                 value, "filter_status", frozenset(TaskStatus.values)
+            ),
+            "filter_governance": self._validate_facet_list(
+                value, "filter_governance", frozenset(GovernanceClass.values)
             ),
             "filter_sprint": self._validate_optional_id(value, "filter_sprint"),
             "filter_epic": self._validate_optional_id(value, "filter_epic"),
@@ -18445,6 +18468,7 @@ class TaskScheduleRowSerializer(serializers.ModelSerializer[Task]):
             "assignee": {"read_only": True},
             "blocked_by": {"read_only": True},
             "on_behalf_of": {"read_only": True},
+            "governance_class": {"help_text": GOVERNANCE_CLASS_HELP},
         }
 
     def _full(self) -> TaskSerializer:

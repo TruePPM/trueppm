@@ -14460,7 +14460,7 @@ class TaskClassificationView(IdempotencyMixin, APIView):
 
 @extend_schema_view(
     get=extend_schema(
-        summary="A task's delivery mode and governance class, with a dry run of a change",
+        summary="A task's delivery mode and governance label, with a dry run of a change",
         parameters=[TaskClassificationQuerySerializer],
         responses={
             200: TaskClassificationStateSerializer,
@@ -14487,7 +14487,7 @@ class TaskClassificationStateView(McpReadableViewMixin, APIView):
     """Read one task's classification, and preview a cascade without running it.
 
     ``delivery_mode`` decides how progress rolls up and how the forecast samples the
-    work. ``governance_class`` is advisory: nothing enforces it.
+    work. ``governance_class`` is a descriptive label: it blocks nothing and changes no dates.
 
     Naming ``delivery_mode`` or ``governance_class`` in the query fills ``preview`` with
     what ``PATCH /projects/{pk}/tasks/classification/`` would do for the same values.

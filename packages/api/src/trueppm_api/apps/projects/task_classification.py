@@ -4,8 +4,8 @@ ADR-0790, #2735. Applies the two orthogonal hybrid axes — ``governance_class``
 ``delivery_mode`` — across a task subtree in one call.
 
 The two axes are **not** one choice, and the difference is load-bearing rather than
-cosmetic. ``governance_class`` is a label naming which overlay governs the subtree and carries an
-inherit bit (``parent_governance_inherited``); ``delivery_mode`` selects how work is
+cosmetic. ``governance_class`` is a label saying which way of working the subtree follows and
+carries an inherit bit (``parent_governance_inherited``); ``delivery_mode`` selects how work is
 executed, estimated and rolled up, and carries none. ``scrum`` and ``kanban`` are not
 interchangeable either — the rollup engine reads point burndown for one and item
 throughput for the other, and the agile-aware Monte Carlo samples the team velocity
@@ -709,6 +709,11 @@ def describe_task_classification(
         "task_id": str(task.pk),
         "delivery_mode": root.delivery_mode,
         "governance_class": root.governance_class,
+        # Every covered row, not only the tasks `mode_counts` counts: keeping the current
+        # label leaves a Hybrid root, phase or milestone Hybrid too (#5688).
+        "governance_counts": {
+            g: sum(1 for r in rows if r.governance_class == g) for g in GovernanceClass.values
+        },
         "default_delivery_mode": default_delivery,
         "default_governance_class": default_governance,
         "rolls_up_as": _rolls_up_as(leaves),

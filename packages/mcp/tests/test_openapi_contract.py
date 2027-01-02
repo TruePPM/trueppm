@@ -51,6 +51,7 @@ _ARG_VALUES: dict[str, Any] = {
     "q": "pour",
     "owner": "me",
     "label": "123e4567-e89b-12d3-a456-426614174007",
+    "governance_class": "hybrid",
     "due": "overdue",
     "epic": "123e4567-e89b-12d3-a456-426614174008",
     "critical": True,

@@ -2,6 +2,7 @@ import { countRows } from '../../rowVocabulary';
 import { DEFAULT_ITERATION_LABEL } from '@/lib/iterationLabel';
 import type { BulkUpdateOperation, TaskBulkResponse } from '@/hooks/useTaskMutations';
 import type { DeliveryMode, GovernanceClass, Task } from '@/types';
+import { governanceLabel } from '@/lib/taskClassification';
 
 /**
  * The ⌘⇧K bulk-edit sheet's form model and the pure translation from it to the
@@ -310,7 +311,7 @@ export const BULK_FIELD_LABEL: Record<BulkFieldId, string> = {
   duration: 'Duration',
   percentComplete: 'Percent complete',
   sprint: 'Sprint',
-  governanceClass: 'Governance class',
+  governanceClass: 'Governance label',
   deliveryMode: 'Delivery mode',
   owner: 'Owner',
 };
@@ -436,12 +437,6 @@ function numericSentence(choice: NumericChoice, unit: string): string {
   return `Set to ${amount}`;
 }
 
-const GOVERNANCE_LABEL: Record<GovernanceClass, string> = {
-  gated: 'gated',
-  flow: 'flow',
-  hybrid: 'hybrid',
-};
-
 const DELIVERY_LABEL: Record<DeliveryMode, string> = {
   waterfall: 'waterfall',
   scrum: 'scrum',
@@ -543,7 +538,7 @@ function projectGovernanceClass(t: Task, spec: BulkEditSpec, acc: ProjectionAccu
   const target = spec.governanceClass as GovernanceClass;
   acc.byTask[t.id] = (t.governanceClass ?? null) === target ? 'unchanged' : 'updated';
   acc.valueByTask[t.id] = target;
-  return `Governed by ${GOVERNANCE_LABEL[target]}`;
+  return `Labeled ${governanceLabel(target)}`;
 }
 
 function projectDeliveryMode(t: Task, spec: BulkEditSpec, acc: ProjectionAccumulator): string {

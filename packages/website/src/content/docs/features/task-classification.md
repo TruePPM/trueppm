@@ -1,12 +1,12 @@
 ---
 title: Task classification
 documentedFor: "0.5"
-description: Set a task's type, governance class, and delivery mode — what each field means, which of them the product reads today, and how the defaults follow your project's methodology.
+description: Set a task's type, governance label, and delivery mode — what each field means, which of them the product reads today, and how the defaults follow your project's methodology.
 ---
 
-Every task can be classified along three axes — its **Type**, its **Governance class**, and its **Delivery mode** — that describe *what kind of work it is*, *which governance model applies to it*, and *how it executes and rolls up*. This is for anyone setting up how a task is planned and tracked: a PM laying out a phase-gated plan, a Scrum team running sprints, or a hybrid team mixing both. These three fields have always been part of TruePPM's [unified data model](/features/unified-data-model/) and are set automatically by the demo seeds, but until now there was no way to change them yourself from the task editor.
+Every task can be classified along three axes — its **Type**, its **Governance label**, and its **Delivery mode** — that describe *what kind of work it is*, *which way of working it follows*, and *how it executes and rolls up*. This is for anyone setting up how a task is planned and tracked: a PM laying out a phase-gated plan, a Scrum team running sprints, or a hybrid team mixing both. These three fields have always been part of TruePPM's [unified data model](/features/unified-data-model/) and are set automatically by the demo seeds, but until now there was no way to change them yourself from the task editor.
 
-The three fields are not used to the same depth today. **Type** and **Delivery mode** drive behavior across the product; **Governance class** is stored, carried along when you classify a whole branch of the plan at once, and included in imports and exports, but only one place in the product currently changes what it shows based on this value. Each section below says which.
+The three fields are not used to the same depth today. **Type** and **Delivery mode** drive behavior across the product; **Governance label** is stored, carried along when you classify a whole branch of the plan at once, and included in imports and exports, but only one place in the product currently changes what it shows based on this value. Each section below says which.
 
 :::note[Added in 0.3]
 The **Classification** controls were added in **0.3** (the agile team). The fields were already stored and set by the seeds; 0.3 added the editor. They are purely additive — every existing task keeps its current values (`task` / `flow` / `waterfall`), so nothing changes unless you set them.
@@ -14,7 +14,7 @@ The **Classification** controls were added in **0.3** (the agile team). The fiel
 
 ## Where you will set it
 
-The dialog that creates a task has a **Classification** group with three selects — Type, Governance class, and Delivery mode — each with a one-line description of the selected value. The group is hidden when you create a milestone (a milestone is a zero-duration marker, not typed or governed work — its `is_milestone` flag is what matters there).
+The dialog that creates a task has a **Classification** group with three selects — Type, Governance label, and Delivery mode — each with a one-line description of the selected value. The group is hidden when you create a milestone (a milestone is a zero-duration marker, not work you give a type or a label — its `is_milestone` flag is what matters there).
 
 Since **0.4**, each of the three fields also carries an info (ⓘ) button next to its label. Clicking it opens a short popover that lists *every* option for that field with its one-line meaning — so you can compare all the choices before you pick, rather than selecting each in turn to read its description — plus a **Learn more** link back to the relevant section of this page. The inline description of the current selection stays put; the popover is additive.
 
@@ -46,7 +46,10 @@ including one that is still on the project's default. On a phone they are the sa
   this from the tasks inside it, lists them by mode, and reads *A mix, each task by its own
   mode* when they differ. Its own delivery mode decides nothing
   about its percent.
-- **Governance** is a separate field and a label. It doesn't block anything.
+- **Governance** is a separate field and a label. It doesn't block anything. A line under it
+  will say what the chosen label means: **Flow**, work is pulled as the team is ready;
+  **Gated**, work follows planned phases and gates. A task that still holds Hybrid will read
+  **Hybrid · a label**.
 
 Under each field a line will say who last changed it and when, with a link to the task's
 history. A field nobody has changed since the task was created has no such line.
@@ -86,23 +89,38 @@ Epic is special: it changes hierarchy rather than adding schedulable work, so ch
 
 **Tech Debt** is the deliberate opposite of Epic: it *is* schedulable work that consumes sprint capacity, so it is **not** excluded from velocity — hiding it would understate a team's real throughput. Its only distinct treatment is visibility. A tech-debt card will carry a **Tech Debt** badge on its board face (other types stay unbadged to keep the board calm), the board toolbar will gain a quiet **Tech debt** filter that narrows the board to remediation work, and any client can chart debt distinctly through the `?type=tech_debt` task-list filter. Together these answer the recurring engineering question — *how much of our capacity is going to debt versus features?* — without removing that capacity from the numbers.
 
-## Governance class — which overlay governs the subtree
+## Governance label — which way of working the subtree follows
 
-Governance class is a label that records *which* governance model you mean to apply to a task and everything beneath it in the plan. It does not block or enforce anything. It is distinct from delivery mode: governance is about oversight, delivery is about execution.
+The governance label says which way of working a task, and everything beneath it in the plan, follows. It blocks nothing and changes no dates. It is distinct from delivery mode: the label describes oversight, delivery mode decides execution. A **Gated** label holds nothing back.
 
 **What it affects today.** One thing: a template's **gates** count, which tallies the milestones marked **Gated** in the shape you are about to publish or adopt. Everything else about this field is stored and carried along faithfully — setting it on a whole branch of the plan at once keeps track of any tasks that were deliberately set differently, an MS Project or seed import/export round-trips the value, and it comes back from the API — but no board lane, rollup figure, forecast, or schedule display currently changes just because a task is **Gated** rather than **Flow**. Set it to describe your plan and to drive the template gate count; don't expect a different number to show up anywhere else yet.
 
-| Governance class | Meaning |
+| Governance label | Meaning |
 |------------------|---------|
-| **Flow** | Agile work, governed by the sprint or kanban board. |
-| **Gated** | Phase-gate–governed waterfall work. |
+| **Flow** | Work pulled as the team is ready, on a sprint or kanban board. |
+| **Gated** | Work that follows planned phases and gates. |
 | **Hybrid** | Mixes flow and gated within the same subtree. |
+
+:::note[Ships in 0.5]
+The field will be called **Governance label** in the create form, the classification
+popover's choices and bulk edit. The task drawer, the popover's **Now** block,
+history and the filter chip will shorten it to **Governance**. The API field stays
+`governance_class`. **Filter** on Schedule, Grid and Board will offer **Governance label**,
+and `GET /api/v1/tasks/?governance_class=hybrid` will return the same set. To clear
+**Hybrid** from a plan: on Schedule, filter by **Hybrid**, turn on **Only matching rows**,
+select the rows, and set **Governance label** in bulk edit. The list will still hold the
+phases above each match, for context. Leave those unselected: a phase that is not Hybrid
+itself has no green mark and says how many of its tasks match, such as **1 of 4 match**. Bulk
+edit writes to every selected row, phases included, so selecting everything could relabel a
+**Gated** phase. The API schema will mark `hybrid` as deprecated and name `flow` and `gated`
+as the values to use.
+:::
 
 :::note[Ships in 0.5]
 **Hybrid** will no longer be offered when you create or edit a task. A task that already
 holds it will keep showing **Hybrid** until you choose another value, and the API,
 imports and exports will keep accepting it. A built-in template can still set it: the
-Preparation task in **Regulated release** is **Hybrid**.
+**Preparation** phase in **Regulated release** is **Hybrid**.
 :::
 
 ## Delivery mode — how the work executes and rolls up
@@ -120,15 +138,15 @@ Delivery mode is what the rollup engine reads to interpret a parent's percent-co
 
 ## Defaults follow the project
 
-Creating a task pre-selects Governance class and Delivery mode from the project's [effective methodology](/features/methodology-preset/) *(shipped in 0.4)* — the values a self-managing team would pick anyway, so the dialog never opens on a value that contradicts the project it belongs to:
+Creating a task pre-selects Governance label and Delivery mode from the project's [effective methodology](/features/methodology-preset/) *(shipped in 0.4)* — the values a self-managing team would pick anyway, so the dialog never opens on a value that contradicts the project it belongs to:
 
-| Project methodology | Governance class default | Delivery mode default |
+| Project methodology | Governance label default | Delivery mode default |
 |---|---|---|
 | **Waterfall** | Gated | Waterfall |
 | **Agile** | Flow | Scrum — or **Kanban** if the project's board already runs continuous flow with no sprint cadence |
 | **Hybrid** | Flow | Waterfall (unchanged — Hybrid is the preset that deliberately mixes both models) |
 
-The picker does not narrow its choices by methodology. In 0.5 it will offer every delivery mode, and the **Flow** and **Gated** governance classes, on every methodology; **Hybrid** will show only on a task that already holds it. The taxonomy stays additive, so a Waterfall program can mark one compliance-sensitive subtree `flow` / `scrum` without losing anything, and a Hybrid program can mix freely as before. The methodology-consistent value(s) are simply listed first; the rest sit under an "Other" group in the same select, one click away.
+The picker does not narrow its choices by methodology. In 0.5 it will offer every delivery mode, and the **Flow** and **Gated** governance labels, on every methodology; **Hybrid** will show only on a task that already holds it. The taxonomy stays additive, so a Waterfall program can mark one compliance-sensitive subtree `flow` / `scrum` without losing anything, and a Hybrid program can mix freely as before. The methodology-consistent value(s) are simply listed first; the rest sit under an "Other" group in the same select, one click away.
 
 The default is resolved **server-side**, in the task-create request, so web, mobile, and the MCP server agree — none of them re-implements the rule. It is a *create-time* default only: switching a project's methodology later never rewrites the stored `governance_class` / `delivery_mode` on its existing tasks, and editing an existing task always shows what is actually stored, never a re-derived value.
 
@@ -148,13 +166,18 @@ different places:
   backlog, so a compliance subtree can be declared without going to the Schedule first.
 
 In 0.5 the popover will open with a **Now** block: the row's own delivery mode and
-governance, then its tasks counted by mode, with milestones left out of the count.
+governance, then its tasks counted by mode, with milestones left out of the count. Where
+**Hybrid** is held anywhere in a branch, the block will also count the row and everything
+under it by governance label, phases and milestones included, and **Keep each row's current
+label** will say how many stay **Hybrid**.
 
 Below it are three choices:
 
 - **Preset** — *Gated*, *Scrum*, or *Flow*. Each writes **both** fields, which covers the
   common case in one click.
-- **Governance** — the `governance_class` values above.
+- **Governance** — `governance_class`. In 0.5 it will be headed **Governance label** and
+  offer **Flow** and **Gated** only. A row that holds **Hybrid** will keep it unless you
+  choose one of those.
 - **Delivery mode** — the `delivery_mode` values above.
 
 Each value will say how many tasks it changes, and **Apply** will stay off until something
@@ -162,7 +185,9 @@ would change.
 
 The two axis rows stay visible under the presets, so a blended team can say
 *flow + kanban* without being routed through Scrum vocabulary. Either axis can be left
-on **Keep each task's current mode** (or class) — the cascade writes only what you name.
+alone, and the cascade writes only what you name: delivery mode on **Keep each task's
+current mode**, and governance on its keep choice, which in 0.5 will read **Keep each row's
+current label**.
 
 ### The footer says what will happen before it happens
 
@@ -176,11 +201,11 @@ understanding:
 - **Milestones are never re-typed.** `is_milestone`, `delivery_mode = milestone`, and
   `duration = 0` are three encodings of one fact. Cascading an agile delivery mode across
   a phase skips every gate inside it and says so — a gate is not a delivery mode.
-- **Your per-task edits survive by default.** A task whose governance class was set
+- **Your per-task edits survive by default.** A task whose governance label was set
   explicitly (rather than inherited from its parent) keeps it, and the footer counts how
   many were kept. Clear **Keep explicit governance overrides** to cascade over them.
 - **"Overrides kept" is a governance-only number.** TruePPM only tracks whether a task
-  inherited its **governance class** or was set explicitly; it doesn't track that for
+  inherited its **governance label** or was set explicitly; it doesn't track that for
   **delivery mode**, so there's no override count for delivery mode.
 
 After the cascade lands, a receipt names what the **server** actually wrote — not what the
@@ -196,13 +221,13 @@ that changed nothing says *"0 of 10 rows reclassified"* rather than going quiet.
 
 Which axes moved is stated separately, at the front of the same sentence
 (*"governance → gated, delivery → scrum"*). Nothing in the receipt counts fields or
-database columns: setting a task's governance class writes two columns rather than one
-(the class, plus whether the task still inherits it), so a column count would be a number
+database columns: setting a task's governance label writes two columns rather than one
+(the label, plus whether the task still inherits it), so a column count would be a number
 you could not check against anything on screen.
 
 ### An inherit-only cascade still leaves a record
 
-Declaring a governance class on a subtree that already holds it is not a no-op. The root
+Declaring a governance label on a subtree that already holds it is not a no-op. The root
 of a subtree is the *declaration point*, so cascading `gated` onto a root already set to
 `gated` still changes one thing: that root stops inheriting its governance from its parent
 and starts asserting it. That is a real write — it counts toward the rows in the receipt,
@@ -212,7 +237,7 @@ It also appears on the task's **Activity** tab, as a **Governance source** entry
 *Inherited from parent → Set on this task*. Previously such a cascade left no entry
 anywhere, because the inherit flag was treated as internal bookkeeping and an entry with
 nothing else to show was dropped — it was the one classification write with no visible
-record. The flag is still hidden when it moves alongside a governance-class change, where
+record. The flag is still hidden when it moves alongside a governance-label change, where
 it would only repeat what the *Governance* entry beside it already says.
 
 ### When the cascade is refused
@@ -329,7 +354,7 @@ who last changed each value. Add `delivery_mode` or `governance_class` to the qu
 `preview` of the cascade that writes nothing. Any project member can read it.
 
 `rolls_up_as` is `entered_percent`, `burndown`, `throughput`, `gate`, or, for a phase whose
-tasks differ, `mixed`. `governance_class` is advisory: nothing enforces it. The project
+tasks differ, `mixed`. `governance_class` is a descriptive label: it blocks nothing. The project
 payload will carry `default_delivery_mode` and `default_governance_class`. The MCP server's
 `get_task_classification` tool will read the same endpoint.
 

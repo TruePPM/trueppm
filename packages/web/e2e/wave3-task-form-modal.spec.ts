@@ -45,8 +45,11 @@ interface SetupOptions {
 }
 
 async function setup(page: import('@playwright/test').Page, options: SetupOptions = {}) {
-  const { effectiveMethodology = 'HYBRID', boardCadence = 'sprint', agileFeatures = false } =
-    options;
+  const {
+    effectiveMethodology = 'HYBRID',
+    boardCadence = 'sprint',
+    agileFeatures = false,
+  } = options;
   const planningDetail =
     options.showsPlanningDetail === undefined
       ? {}
@@ -88,7 +91,11 @@ async function setup(page: import('@playwright/test').Page, options: SetupOption
     }),
   );
   await page.route('**/api/v1/edition/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ edition: 'community' }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ edition: 'community' }),
+    }),
   );
   // Current-user role (#2145): the Schedule "+ Item" button is now gated on
   // Member+ (pessimistic while the role loads). Without this the ?self=true
@@ -99,13 +106,19 @@ async function setup(page: import('@playwright/test').Page, options: SetupOption
       contentType: 'application/json',
       body: route.request().url().includes('self=true')
         ? JSON.stringify([{ id: 'mem-self', role: 300, role_label: 'Project Manager' }])
-        : JSON.stringify({ count: 1, next: null, previous: null, results: [{ id: 'mem-self', role: 300, role_label: 'Project Manager' }] }),
+        : JSON.stringify({
+            count: 1,
+            next: null,
+            previous: null,
+            results: [{ id: 'mem-self', role: 300, role_label: 'Project Manager' }],
+          }),
     }),
   );
 
   await page.route('**/api/v1/projects/', (route) =>
     route.fulfill({
-      status: 200, contentType: 'application/json',
+      status: 200,
+      contentType: 'application/json',
       body: JSON.stringify({ count: 1, next: null, previous: null, results: FIXTURE_PROJECTS }),
     }),
   );
@@ -116,17 +129,33 @@ async function setup(page: import('@playwright/test').Page, options: SetupOption
   // out — a flaky teardown that fails whichever assertion is in flight (#2262).
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/`, (route) =>
     route.fulfill({
-      status: 200, contentType: 'application/json',
+      status: 200,
+      contentType: 'application/json',
       body: JSON.stringify({
-        id: FIXTURE_PROJECT_ID, name: 'Task Modal Project', description: '',
-        start_date: '2026-04-01', calendar: 'default', estimation_mode: 'open',
+        id: FIXTURE_PROJECT_ID,
+        name: 'Task Modal Project',
+        description: '',
+        start_date: '2026-04-01',
+        calendar: 'default',
+        estimation_mode: 'open',
         agile_features: agileFeatures,
-        methodology: effectiveMethodology, effective_methodology: effectiveMethodology,
-        board_cadence: boardCadence, code: '', health: 'AUTO',
-        visibility: 'WORKSPACE', timezone: '', default_view: 'BOARD',
-        lead: null, lead_detail: null, iteration_label: 'Sprint',
-        is_archived: false, archived_at: null, archived_by: null,
-        recalculated_at: null, is_sample: false, program_detail: null,
+        methodology: effectiveMethodology,
+        effective_methodology: effectiveMethodology,
+        board_cadence: boardCadence,
+        code: '',
+        health: 'AUTO',
+        visibility: 'WORKSPACE',
+        timezone: '',
+        default_view: 'BOARD',
+        lead: null,
+        lead_detail: null,
+        iteration_label: 'Sprint',
+        is_archived: false,
+        archived_at: null,
+        archived_by: null,
+        recalculated_at: null,
+        is_sample: false,
+        program_detail: null,
         server_version: 1,
         ...planningDetail,
       }),
@@ -134,52 +163,88 @@ async function setup(page: import('@playwright/test').Page, options: SetupOption
   );
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/overview/`, (route) =>
     route.fulfill({
-      status: 200, contentType: 'application/json',
+      status: 200,
+      contentType: 'application/json',
       body: JSON.stringify({
-        schedule_health: 'unknown', spi: null, tasks_late_count: 0,
-        critical_task_count: 0, total_tasks: 0, complete_tasks: 0,
-        next_milestone: null, team_utilization_pct: null, owner_name: null,
+        schedule_health: 'unknown',
+        spi: null,
+        tasks_late_count: 0,
+        critical_task_count: 0,
+        total_tasks: 0,
+        complete_tasks: 0,
+        next_milestone: null,
+        team_utilization_pct: null,
+        owner_name: null,
         start_date: '2026-04-01',
       }),
     }),
   );
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/attention/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: [] }),
+    }),
   );
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/my-tasks/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tasks: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ tasks: [] }),
+    }),
   );
   await page.route('**/api/v1/projects/*/presence/', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) }),
   );
   await page.route('**/api/v1/projects/*/status-summary/', (route) =>
     route.fulfill({
-      status: 200, contentType: 'application/json',
+      status: 200,
+      contentType: 'application/json',
       body: JSON.stringify({
-        task_count: tasks.length, health_band: 'on_track', monte_carlo_p80: null,
-        at_risk_count: 0, critical_count: 0, at_risk_tasks: [], critical_tasks: [],
-        last_saved: null, recalculated_at: null,
+        task_count: tasks.length,
+        health_band: 'on_track',
+        monte_carlo_p80: null,
+        at_risk_count: 0,
+        critical_count: 0,
+        at_risk_tasks: [],
+        critical_tasks: [],
+        last_saved: null,
+        recalculated_at: null,
       }),
     }),
   );
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/sprints/`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+    }),
   );
   await page.route('**/api/v1/tasks/**', (route) =>
     route.fulfill({
-      status: 200, contentType: 'application/json',
+      status: 200,
+      contentType: 'application/json',
       body: JSON.stringify({ count: tasks.length, next: null, previous: null, results: tasks }),
     }),
   );
   await page.route('**/api/v1/dependencies/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+    }),
   );
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/risks/**`, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+    }),
   );
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/resource-allocation/**`, (route) =>
     route.fulfill({
-      status: 200, contentType: 'application/json',
+      status: 200,
+      contentType: 'application/json',
       body: JSON.stringify({
         project_id: FIXTURE_PROJECT_ID,
         window_start: '2026-04-01',
@@ -193,14 +258,27 @@ async function setup(page: import('@playwright/test').Page, options: SetupOption
   );
   await page.route(`**/api/v1/projects/${FIXTURE_PROJECT_ID}/board-config/`, (route) =>
     route.fulfill({
-      status: 200, contentType: 'application/json',
+      status: 200,
+      contentType: 'application/json',
       body: JSON.stringify({
         columns: [
-          { status: 'BACKLOG',     label: 'Backlog',     visible: true, wip_limit: null, color: '#94A3B8' },
-          { status: 'NOT_STARTED', label: 'To Do',       visible: true, wip_limit: null, color: '#64748B' },
-          { status: 'IN_PROGRESS', label: 'In Progress', visible: true, wip_limit: null, color: '#3B82F6' },
-          { status: 'REVIEW',      label: 'Review',      visible: true, wip_limit: null, color: '#A855F7' },
-          { status: 'COMPLETE',    label: 'Done',        visible: true, wip_limit: null, color: '#22C55E' },
+          { status: 'BACKLOG', label: 'Backlog', visible: true, wip_limit: null, color: '#94A3B8' },
+          {
+            status: 'NOT_STARTED',
+            label: 'To Do',
+            visible: true,
+            wip_limit: null,
+            color: '#64748B',
+          },
+          {
+            status: 'IN_PROGRESS',
+            label: 'In Progress',
+            visible: true,
+            wip_limit: null,
+            color: '#3B82F6',
+          },
+          { status: 'REVIEW', label: 'Review', visible: true, wip_limit: null, color: '#A855F7' },
+          { status: 'COMPLETE', label: 'Done', visible: true, wip_limit: null, color: '#22C55E' },
         ],
       }),
     }),
@@ -236,7 +314,9 @@ test.describe('Task create modal (#305)', () => {
     await expect(dialog.getByText(/to save/)).toBeVisible();
   });
 
-  test('Classification group exposes the type / governance / delivery taxonomy with server defaults', async ({ page }) => {
+  test('Classification group exposes the type / governance / delivery taxonomy with server defaults', async ({
+    page,
+  }) => {
     await setup(page);
     const dialog = await openCreateModal(page);
     // The taxonomy editor (previously: stored + seeded but unreachable from the UI).
@@ -245,7 +325,7 @@ test.describe('Task create modal (#305)', () => {
     // ("About the <field> options") contains the field name, so a substring
     // getByLabel would match both the select and the help button (#1975).
     await expect(dialog.getByLabel('Type', { exact: true })).toHaveValue('task');
-    await expect(dialog.getByLabel('Governance class', { exact: true })).toHaveValue('flow');
+    await expect(dialog.getByLabel('Governance label', { exact: true })).toHaveValue('flow');
     await expect(dialog.getByLabel('Delivery mode', { exact: true })).toHaveValue('waterfall');
 
     // Switching delivery mode updates the grounded helper caption.
@@ -261,10 +341,10 @@ test.describe('Task create modal (#305)', () => {
     await expect(dialog.getByLabel('Task name *')).toBeVisible();
     const toggle = dialog.getByRole('button', { name: /^Planning details/ });
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(dialog.getByLabel('Governance class', { exact: true })).toHaveCount(0);
+    await expect(dialog.getByLabel('Governance label', { exact: true })).toHaveCount(0);
 
     await toggle.click();
-    await expect(dialog.getByLabel('Governance class', { exact: true })).toHaveValue('flow');
+    await expect(dialog.getByLabel('Governance label', { exact: true })).toHaveValue('flow');
     await toggle.click();
 
     await dialog.getByLabel('Task name *').fill('Fix the login page');
@@ -355,25 +435,25 @@ test.describe('Task create modal (#305)', () => {
     await expect(dialog).not.toBeVisible();
   });
 
-  test('Governance class field-help popover lists all options and deep-links to the docs (#1975)', async ({
+  test('Governance label field-help popover lists all options and deep-links to the docs (#1975)', async ({
     page,
   }) => {
     await setup(page);
     const dialog = await openCreateModal(page);
 
-    // The "?" info affordance sits in the Governance class label row.
-    await dialog.getByRole('button', { name: 'About the Governance class options' }).click();
+    // The "?" info affordance sits in the Governance label label row.
+    await dialog.getByRole('button', { name: 'About the Governance label options' }).click();
 
     // The popover portals OUT of the modal (role="dialog" is scoped by name to
     // disambiguate from the modal itself).
-    const help = page.getByRole('dialog', { name: 'Governance class' });
+    const help = page.getByRole('dialog', { name: 'Governance label' });
     await expect(help).toBeVisible();
     // Every offered option is visible at once, not just the selected one. Hybrid is
     // no longer offered, and the intro says the label blocks nothing (ADR-1794).
     await expect(help.getByText('Flow', { exact: true })).toBeVisible();
     await expect(help.getByText('Gated', { exact: true })).toBeVisible();
     await expect(help.getByText('Hybrid', { exact: true })).toHaveCount(0);
-    await expect(help).toContainText("It doesn't block anything.");
+    await expect(help).toContainText('It blocks nothing and changes no dates.');
     // The default (Flow) is marked as current.
     await expect(help.getByText('Current')).toBeVisible();
 
@@ -381,7 +461,7 @@ test.describe('Task create modal (#305)', () => {
     const learnMore = help.getByRole('link', { name: /Learn more/ });
     await expect(learnMore).toHaveAttribute(
       'href',
-      'https://docs.trueppm.com/features/task-classification/#governance-class--which-overlay-governs-the-subtree',
+      'https://docs.trueppm.com/features/task-classification/#governance-label--which-way-of-working-the-subtree-follows',
     );
     await expect(learnMore).toHaveAttribute('target', '_blank');
 

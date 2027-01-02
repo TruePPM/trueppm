@@ -54,6 +54,7 @@ import {
   governanceClassGroups,
   type TaxonomyGroups,
 } from '@/lib/taskClassificationDefaults';
+import { GOVERNANCE_DESCRIPTION, GOVERNANCE_HELP } from '@/lib/taskClassification';
 
 export interface TaskFormModalProps {
   /** Project the task is created in. */
@@ -125,8 +126,8 @@ const TYPE_OPTIONS: Array<TaxonomyOption<TaskType>> = [
 // groups the methodology-consistent value(s) first instead (see
 // `governanceClassGroups` / `deliveryModeGroups`).
 const GOVERNANCE_OPTIONS: Array<TaxonomyOption<GovernanceClass>> = [
-  { value: 'flow', label: 'Flow', desc: 'A label for agile, sprint or kanban work.' },
-  { value: 'gated', label: 'Gated', desc: 'A label for phase-gated waterfall work.' },
+  { value: 'flow', label: 'Flow', desc: GOVERNANCE_DESCRIPTION.flow },
+  { value: 'gated', label: 'Gated', desc: GOVERNANCE_DESCRIPTION.gated },
 ];
 
 const DELIVERY_OPTIONS: Array<TaxonomyOption<DeliveryMode>> = [
@@ -197,7 +198,7 @@ function renderTaxonomyOptions<V extends string>(
 // in sync if those headings are renamed.
 const CLASSIFICATION_DOC = 'features/task-classification/';
 const TYPE_DOC = `${CLASSIFICATION_DOC}#type--what-kind-of-work-this-is`;
-const GOVERNANCE_DOC = `${CLASSIFICATION_DOC}#governance-class--which-overlay-governs-the-subtree`;
+const GOVERNANCE_DOC = `${CLASSIFICATION_DOC}#governance-label--which-way-of-working-the-subtree-follows`;
 const DELIVERY_DOC = `${CLASSIFICATION_DOC}#delivery-mode--how-the-work-executes-and-rolls-up`;
 
 interface FormState {
@@ -776,11 +777,11 @@ export function TaskFormModal({
               htmlFor="task-governance"
               className="text-xs font-medium text-neutral-text-secondary"
             >
-              Governance class
+              Governance label
             </label>
             <FieldHelp
-              label="Governance class"
-              intro="A label for how this task's branch is overseen. It doesn't block anything."
+              label="Governance label"
+              intro={GOVERNANCE_HELP}
               options={GOVERNANCE_OPTIONS.map((o) => ({
                 label: o.label,
                 desc: o.desc,
@@ -803,7 +804,7 @@ export function TaskFormModal({
             {renderTaxonomyOptions(
               GOVERNANCE_OPTIONS,
               governanceOptionGroups,
-              'Other governance classes',
+              'Other governance labels',
             )}
           </select>
           <p id="task-governance-hint" className="mt-1 text-xs text-neutral-text-secondary">

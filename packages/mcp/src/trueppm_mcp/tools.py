@@ -636,6 +636,7 @@ def _task_params(
     q: str | None = None,
     owner: str | None = None,
     label: str | None = None,
+    governance_class: str | None = None,
     due: str | None = None,
     epic: str | None = None,
     critical: bool | None = None,
@@ -648,7 +649,14 @@ def _task_params(
     ``critical`` and ``blocked`` only ever narrow, so ``False`` means "not filtering".
     """
     params: dict[str, Any] = {"project": project_id}
-    shared = {"q": q, "owner": owner, "label": label, "due": due, "epic": epic}
+    shared = {
+        "q": q,
+        "owner": owner,
+        "label": label,
+        "governance_class": governance_class,
+        "due": due,
+        "epic": epic,
+    }
     params.update({key: value for key, value in shared.items() if value is not None})
     params.update({key: "1" for key, on in (("critical", critical), ("blocked", blocked)) if on})
     if status is not None:
@@ -705,7 +713,7 @@ async def _get_task(client: TruePPMClient, task_id: str) -> dict[str, Any]:
 async def _get_task_classification(
     client: TruePPMClient, project_id: str, task_id: str
 ) -> dict[str, Any]:
-    """One task's delivery mode and governance class, as the server explains them.
+    """One task's delivery mode and governance label, as the server explains them.
 
     ``preview`` is dropped: it is null unless a change is named, and this tool names none.
     """
@@ -1701,15 +1709,17 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         epic: str | None = None,
         critical: bool | None = None,
         blocked: bool | None = None,
+        governance_class: str | None = None,
     ) -> dict[str, Any]:
         """List a project's tasks, optionally filtered.
 
-        Filters combine: a task must match every one given. ``status``, ``owner`` and
-        ``label`` take several comma-separated values and match any of them.
+        Filters combine: a task must match every one given. ``status``, ``owner``,
+        ``label`` and ``governance_class`` take several comma-separated values and
+        match any of them.
 
-        ``q``, ``owner``, ``label``, ``due``, ``epic``, ``critical`` and ``blocked``
-        need a TruePPM server from the release that ships them. An older server
-        ignores them and returns unfiltered results.
+        ``q``, ``owner``, ``label``, ``governance_class``, ``due``, ``epic``,
+        ``critical`` and ``blocked`` need a TruePPM server from the release that ships
+        them. An older server ignores them and returns unfiltered results.
 
         Returns an ``{items, total_count}`` envelope; ``truncated: true`` is added
         when more tasks match than were returned — narrow with a filter to see the
@@ -1734,6 +1744,9 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
             owner: ``me`` or resource UUIDs (``resource_id`` in ``assignments``).
                 Anyone other than ``me`` needs Resources read.
             label: Label UUIDs.
+            governance_class: Governance label, one of ``flow``, ``gated``, ``hybrid``.
+                A label only: it blocks nothing. ``hybrid`` is deprecated as a value to
+                set; filter by it to find the tasks that still hold it.
             due: ``overdue``: finish before today in the project, and not complete.
             epic: UUID of the epic the tasks belong to.
             critical: Only critical-path tasks when true.
@@ -1749,6 +1762,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
             q=q,
             owner=owner,
             label=label,
+            governance_class=governance_class,
             due=due,
             epic=epic,
         )
@@ -1762,6 +1776,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
             q=q,
             owner=owner,
             label=label,
+            governance_class=governance_class,
             due=due,
             epic=epic,
             critical=critical,
@@ -1788,7 +1803,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
 
     @tool()
     async def get_task_classification(project_id: str, task_id: str) -> dict[str, Any]:
-        """How one task is delivered and governed, and how its progress rolls up.
+        """One task's delivery mode and governance label, and how its progress rolls up.
 
         ``delivery_mode`` decides how progress is worked out and how the forecast samples
         the work; ``rolls_up_as`` names the result. A phase rolls up from the tasks inside
@@ -1797,8 +1812,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         A task has no "inherited" flag for its mode: compare ``delivery_mode`` with
         ``default_delivery_mode``.
 
-        ``governance_class`` is advisory. Nothing enforces it, so do not tell a user that
-        ``gated`` work is blocked. Carries a ``_provenance`` stamp.
+        ``governance_class`` is a descriptive label. It blocks nothing and changes no dates,
+        so do not tell a user that ``gated`` work is blocked. Carries a ``_provenance`` stamp.
 
         Args:
             project_id: The project's UUID.

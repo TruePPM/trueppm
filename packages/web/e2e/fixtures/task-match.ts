@@ -30,6 +30,7 @@ export function taskMatchBody(
         name: str(row.name),
         owners: ((row.assignments ?? []) as { resource_id: string }[]).map((a) => a.resource_id),
         status: str(row.status),
+        governance: str(row.governance_class) || 'flow',
         labels: ((row.labels ?? []) as { id: string }[]).map((l) => l.id),
         overdue: row.status !== 'COMPLETE' && finish !== '' && finish < today,
         sprint: str(row.sprint) || null,

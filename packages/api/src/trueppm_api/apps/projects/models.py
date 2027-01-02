@@ -3725,7 +3725,7 @@ class DorState(models.TextChoices):
 
 
 class GovernanceClass(models.TextChoices):
-    """A label naming which overlay governs a task's subtree (ADR-0036, ADR-1794).
+    """A label saying which way of working a task's subtree follows (ADR-0036, ADR-1794).
 
     It is descriptive and blocks nothing: no gate, sprint or workflow code reads
     it. ``FLOW`` (the default) labels sprint or kanban work; ``GATED`` labels
@@ -3738,6 +3738,14 @@ class GovernanceClass(models.TextChoices):
     GATED = "gated", "Gated"
     FLOW = "flow", "Flow"
     HYBRID = "hybrid", "Hybrid"
+
+
+#: Published on every ``governance_class`` field in the API schema (ADR-1794). Passed as
+#: serializer ``help_text``, not model ``help_text``, so it needs no migration.
+GOVERNANCE_CLASS_HELP = (
+    "A descriptive label. It blocks nothing and changes no dates. `hybrid` is deprecated: "
+    "use `flow` or `gated`. The API still accepts it, and no removal is planned."
+)
 
 
 class DeliveryMode(models.TextChoices):
@@ -7143,6 +7151,7 @@ class BoardSavedView(models.Model):
         home_view:        "board" | "grid" | "schedule" | "backlog"  -- where it was saved
         filter_q:         str
         filter_status:    list[TaskStatus]
+        filter_governance: list["flow" | "gated" | "hybrid"]
         filter_sprint:    str | None  -- sprint id or "none"
         filter_epic:      str | None
         filter_critical, filter_blocked, filter_leaf: bool

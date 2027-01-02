@@ -11,6 +11,7 @@ export function classificationState(
     default_delivery_mode: 'waterfall',
     default_governance_class: 'flow',
     rolls_up_as: 'entered_percent',
+    governance_counts: { flow: 1, gated: 0, hybrid: 0 },
     mode_counts: { waterfall: 0, scrum: 0, kanban: 0 },
     milestones_not_counted: 0,
     delivery_mode_changed_by: null,

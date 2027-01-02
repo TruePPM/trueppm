@@ -423,7 +423,14 @@ async def test_list_tasks_tool_forwards_the_shared_filter_keys(settings: Setting
         return _json(_page([]))
 
     project = "123e4567-e89b-12d3-a456-426614174001"
-    given = {"q": "pour", "owner": "me,r-1", "label": "l-1", "due": "overdue", "epic": "e-1"}
+    given = {
+        "q": "pour",
+        "owner": "me,r-1",
+        "label": "l-1",
+        "governance_class": "hybrid,gated",
+        "due": "overdue",
+        "epic": "e-1",
+    }
     async with _client(settings, {"tasks/": handler}) as client:
         server = build_server(client)
         await server.call_tool(
@@ -2742,7 +2749,10 @@ _BLANK_UUID = "123e4567-e89b-12d3-a456-426614174000"
 
 
 @pytest.mark.parametrize("value", ["", " \t"])
-@pytest.mark.parametrize("name", ["status", "sprint", "type", "q", "owner", "label", "due", "epic"])
+@pytest.mark.parametrize(
+    "name",
+    ["status", "sprint", "type", "q", "owner", "label", "governance_class", "due", "epic"],
+)
 async def test_list_tasks_refuses_a_blank_filter_before_any_request(
     settings: Settings, name: str, value: str
 ) -> None:

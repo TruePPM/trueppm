@@ -57,6 +57,7 @@ the match (any of them), and keys combined narrow it (all of them).
 | `owner` | `me`, a resource UUID, or a user id; several, comma-separated | are assigned to any of them. Another person's user id needs a workspace Admin (`403` otherwise); use the `resource_id` from the task's `assignments` instead |
 | `status` | One or more of `BACKLOG`, `NOT_STARTED`, `IN_PROGRESS`, `REVIEW`, `ON_HOLD`, `COMPLETE`, comma-separated | are in any of those statuses |
 | `label` | Label UUIDs, comma-separated | carry any of them. `labels` is the older spelling |
+| `governance_class` | One or more of `flow`, `gated`, `hybrid`, comma-separated | hold any of those governance labels. `hybrid` is deprecated as a value to set; filter by it to find the tasks that still hold it |
 | `due` | `overdue` | have a computed finish before today on the project's own clock and are not `COMPLETE` |
 | `sprint` | A sprint UUID, or `none` | are in that sprint, or in no sprint |
 | `epic` | An epic's task UUID | have it as their `parent_epic` |

@@ -9,6 +9,7 @@ export interface MatchRow {
   owners: string[];
   status: string;
   labels: string[];
+  governance?: string;
   overdue: boolean;
   sprint: string | null;
   epic: string | null;
@@ -32,6 +33,7 @@ export function matchingIds(
   const owners = list('owner')?.flatMap((v) => (v === 'me' ? me : [v])) ?? null;
   const status = list('status');
   const label = list('label');
+  const governance = list('governance_class');
   const q = params.q?.toLowerCase();
   return rows
     .filter(
@@ -40,6 +42,7 @@ export function matchingIds(
         (owners === null || r.owners.some((o) => owners.includes(o))) &&
         (status === null || status.includes(r.status)) &&
         (label === null || r.labels.some((l) => label.includes(l))) &&
+        (governance === null || governance.includes(r.governance ?? 'flow')) &&
         (params.due === undefined || r.overdue) &&
         (params.sprint === undefined || (r.sprint ?? 'none') === params.sprint) &&
         (params.epic === undefined || r.epic === params.epic) &&
@@ -65,6 +68,7 @@ export function fakeTaskMatch(
       owners: t.assignees.map((a) => a.resourceId),
       status: t.status,
       labels: (t.labels ?? []).map((l) => l.id),
+      governance: t.governanceClass,
       overdue: t.status !== 'COMPLETE' && Boolean(t.finish) && t.finish < today,
       sprint: t.sprintId ?? null,
       epic: null,

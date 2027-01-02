@@ -76,6 +76,7 @@ export interface ApiViewConfig {
   home_view?: SavedViewHome;
   filter_q?: string;
   filter_status?: string[];
+  filter_governance?: string[];
   filter_sprint?: string | null;
   filter_epic?: string | null;
   filter_critical?: boolean;

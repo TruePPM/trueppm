@@ -181,6 +181,7 @@ const BOARD_VIEW_V4_DEFAULTS: Record<string, unknown> = {
   home_view: 'board',
   filter_q: '',
   filter_status: [],
+  filter_governance: [],
   filter_sprint: null,
   filter_epic: null,
   filter_critical: false,

@@ -177,7 +177,7 @@ See [Methodology preset](/features/methodology-preset/) for the tab visibility m
 
 ## Related
 
-- [Task classification](/features/task-classification/) — set a task's type, governance class, and delivery mode
+- [Task classification](/features/task-classification/) — set a task's type, governance label, and delivery mode
 - [Scheduler](/features/scheduler/) — how CPM and Monte Carlo consume the task fields
 - [Methodology preset](/features/methodology-preset/) — which views are shown per methodology
 - [The Story](/the-story/) — the eight-step hybrid flow, end-to-end
