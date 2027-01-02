@@ -1,0 +1,1 @@
+- **Notes on time off stay private from agents**: a note written on paid time off, admin or training is no longer given to your AI assistant after you change that entry to task work.

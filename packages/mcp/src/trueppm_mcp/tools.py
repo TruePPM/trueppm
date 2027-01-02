@@ -2836,7 +2836,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         containing ``start``). Ask one week at a time to check several.
 
         Paid time off, admin and training have no project. Their hours are here but
-        their notes are not: ``note_withheld: true`` says one exists. A returned week's
+        their notes are not, not even once such an entry became task work:
+        ``note_withheld: true`` says one exists. A returned week's
         reason is left out the same way (``return_reason_withheld``); the person can
         read both on their timesheet. Time on a project closed to agents is missing from
         the items and the totals, and the result does not say so.

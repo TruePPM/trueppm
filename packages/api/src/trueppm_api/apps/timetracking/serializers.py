@@ -72,7 +72,8 @@ class EntryProvenanceSerializer(serializers.ModelSerializer[TimeEntry]):
 
     For the entry's owner only, which is who every subclass serves. With
     ``withhold_personal_notes`` in the context (an agent token's read) the token's name is
-    null, and the original note is withheld by the rule in :meth:`get_original`.
+    null, and both notes are withheld by :meth:`_notes_withheld`. Such a read also puts
+    ``personal_entries`` there, the listed entries that were once not project work.
     """
 
     edited_at = serializers.DateTimeField(
@@ -108,21 +109,11 @@ class EntryProvenanceSerializer(serializers.ModelSerializer[TimeEntry]):
 
     @extend_schema_field(TimeEntryOriginalSerializer(allow_null=True))
     def get_original(self, obj: TimeEntry) -> dict[str, Any] | None:
-        """The old side of the entry's first step, or null.
-
-        An agent gets no note from a step that touched non-project time on either side, or
-        when the entry is non-project time now: moving a PTO entry to project work must
-        not hand over the health detail it was written with (ADR-1495 §4).
-        """
+        """The old side of the entry's first step, or null."""
         step = self._first_step(obj)
         if step is None:
             return None
-        categories = {step.old_category, step.new_category or step.old_category, obj.category}
-        withheld = bool(
-            self.context.get("withhold_personal_notes")
-            and step.old_note
-            and categories != {TimeEntryCategory.TASK}
-        )
+        withheld = bool(step.old_note) and self._notes_withheld(obj)
         return {
             "minutes": step.old_minutes,
             "entry_date": step.old_date.isoformat(),
@@ -133,6 +124,18 @@ class EntryProvenanceSerializer(serializers.ModelSerializer[TimeEntry]):
     def get_read_only(self, obj: TimeEntry) -> bool:
         """Every row of this table is the owner's to edit."""
         return False
+
+    def _notes_withheld(self, obj: TimeEntry) -> bool:
+        """Whether this reader gets no note of ``obj``: an agent, and personal time.
+
+        PTO notes carry health detail (ADR-1495 §4), and an agent may repeat what it reads.
+        An entry that is, **or ever was**, not project work counts: moving it to project
+        work leaves the note it was written with. Tested as "not project work" so that a
+        category added later is withheld until someone decides otherwise.
+        """
+        if not self.context.get("withhold_personal_notes"):
+            return False
+        return obj.category != TimeEntryCategory.TASK or obj.pk in self.context["personal_entries"]
 
     def _first_step(self, obj: TimeEntry) -> TimeEntryChange | None:
         """``obj``'s first step, read for the whole list at once when there is one."""
@@ -284,7 +287,7 @@ class TimeEntryWeeklySerializer(EntryProvenanceSerializer):
     reads add no per-row query (N+1-safe — asserted by ``assertNumQueries``).
 
     With ``withhold_personal_notes`` in the context (an agent token's read), the note on
-    any entry that is not project work is blanked and ``note_withheld`` is set.
+    any entry that is, or ever was, not project work is blanked and ``note_withheld`` is set.
     """
 
     # Null on a non-project entry with no task (ADR-1495 §4 amendment).
@@ -304,8 +307,8 @@ class TimeEntryWeeklySerializer(EntryProvenanceSerializer):
     note_withheld = serializers.BooleanField(
         required=False,
         help_text=(
-            "Agent tokens only: true when this PTO, admin or training entry has a note "
-            "that was left out. Otherwise absent."
+            "Agent tokens only: true when this entry has a note that was left out because "
+            "it is, or was, PTO, admin or training time. Otherwise absent."
         ),
     )
 
@@ -332,18 +335,9 @@ class TimeEntryWeeklySerializer(EntryProvenanceSerializer):
         ]
 
     def to_representation(self, instance: TimeEntry) -> dict[str, Any]:
-        """Withhold a personal note by **category**, whether or not the entry has a task.
-
-        PTO notes carry health detail (ADR-1495 §4), and an agent may repeat what it
-        reads. Tested as "not project work" so a category added later is withheld until
-        someone decides otherwise.
-        """
+        """Blank a personal note, whether or not the entry has a task, and say so."""
         data = super().to_representation(instance)
-        if (
-            self.context.get("withhold_personal_notes")
-            and instance.category != TimeEntryCategory.TASK
-            and data["note"]
-        ):
+        if data["note"] and self._notes_withheld(instance):
             data["note"] = ""
             data["note_withheld"] = True
         return data

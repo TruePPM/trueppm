@@ -8,7 +8,7 @@ week (:func:`reviewer_week_changes`). Nobody else has one.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
@@ -80,19 +80,20 @@ def own_changes(request: Request) -> QuerySet[TimeEntryChange]:
     return steps.filter(Q(task_id__isnull=True) | Q(project_id__in=readable.values("pk")))
 
 
-def personal_entry_ids(steps: Sequence[TimeEntryChange]) -> set[UUID]:
-    """The entries among ``steps`` that are, or ever were, not project work.
+def personal_entry_ids(entry_ids: Iterable[UUID]) -> set[UUID]:
+    """Which of ``entry_ids`` have a history step that was not project work, in one query.
 
-    An agent gets no note from **any** step of these. Judging each step by its own two
-    categories is not enough: a note written on paid time off is still there after the
-    entry became project work, and the next edit then holds it as the old note of a step
-    that is project work on both sides.
+    An agent gets no note from these: not from the entry, and not from **any** of its
+    steps. Judging by one category is not enough: a note written on paid time off is still
+    there after the entry became project work, and the next edit then holds it as the old
+    note of a step that is project work on both sides. An entry that never changed has no
+    step, so a reader of entries also checks the category the entry has now.
     """
     personal = ~Q(old_category=TimeEntryCategory.TASK) | (
         Q(new_category__isnull=False) & ~Q(new_category=TimeEntryCategory.TASK)
     )
     return set(
-        TimeEntryChange.objects.filter(personal, entry_id__in={step.entry_id for step in steps})
+        TimeEntryChange.objects.filter(personal, entry_id__in=set(entry_ids))
         .values_list("entry_id", flat=True)
         .distinct()
     )

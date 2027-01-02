@@ -507,7 +507,8 @@ class MeTimeEntryWeeklyView(McpReadableViewMixin, IdempotencyMixin, APIView):
 
     * time on a project that opted out of agent reads is filtered **in the query**, so
       it is missing from the rows and from every total alike;
-    * the note on a PTO, admin or training entry is withheld by category (ADR-1495 §4);
+    * the note is withheld on an entry that is, or ever was, PTO, admin or training time
+      (ADR-1495 §4): switching the entry to project work does not rewrite its note;
     * the reviewer's ``return_reason`` is withheld (:func:`_agent_submission_payload`);
     * the rows and ``by_cell`` stop at :data:`AGENT_TIME_ENTRY_ROWS`, flagged by
       ``truncated``; the other totals still cover the whole range.
@@ -692,7 +693,14 @@ class MeTimeEntryWeeklyView(McpReadableViewMixin, IdempotencyMixin, APIView):
         submission_payload = _own_submission_payload(week_start, submission)
         payload: dict[str, Any] = {
             "results": TimeEntryWeeklySerializer(
-                returned, many=True, context={"withhold_personal_notes": for_agent}
+                returned,
+                many=True,
+                context={
+                    "withhold_personal_notes": for_agent,
+                    "personal_entries": (
+                        personal_entry_ids(e.pk for e in returned) if for_agent else set()
+                    ),
+                },
             ).data,
             "totals": {
                 "by_day": by_day,
@@ -838,7 +846,9 @@ class MeTimeEntryChangesView(McpReadableViewMixin, APIView):
         for_agent = is_agent_token(request.auth)
         context = {
             "for_agent": for_agent,
-            "personal_entries": personal_entry_ids(steps) if for_agent else set(),
+            "personal_entries": personal_entry_ids(s.entry_id for s in steps)
+            if for_agent
+            else set(),
             "first_submissions": first_submissions(user.pk, steps),
         }
         return Response(
