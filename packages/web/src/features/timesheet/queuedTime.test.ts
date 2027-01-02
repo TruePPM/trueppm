@@ -85,6 +85,25 @@ describe('a queued move to another week (#3358)', () => {
     },
   );
 
+  it.each(['conflict', 'expired', 'failed'] as const)(
+    'notes only the new day when a move within the week stops as %s',
+    (state) => {
+      const WED = '2026-04-08';
+      const rows = planEdit(
+        [],
+        '7',
+        { ...move, entryDate: WED, changes: { entry_date: WED } },
+        { now: 1 },
+      ).put.map((row) => ({ ...row, state }));
+      expect(rows).toMatchObject([{ payload: { fromDate: OLD, entryDate: WED } }]);
+      expect(drawn(applyQueuedTime(week([serverEntry]), rows, OLD_WEEK))).toEqual([[WED, 60]]);
+      expect(Object.keys(unsentCellNotes(rows, OLD_WEEK))).toEqual([
+        cellKeyOf({ taskId: 't1' }, WED),
+      ]);
+      expect(unsentSubmitHold(rows, OLD_WEEK)).toBe(SUBMIT_WAITS_FOR_STOPPED);
+    },
+  );
+
   it('keeps the first date and the note when a cell edit merges into the move', () => {
     const typed: EditTimePayload = {
       ...target,

@@ -12,6 +12,7 @@ import {
   cellKeyOf,
   computeTotals,
   localTodayIso,
+  mondayOf,
   type WeeklyEntry,
   type WeeklyResponse,
 } from './weekModel';
@@ -20,10 +21,16 @@ function inWeek(date: string, mondayIso: string): boolean {
   return date >= mondayIso && date <= addDaysIso(mondayIso, 6);
 }
 
-/** The days a queued change is about: where it puts the time and, for a move, where from. */
+/**
+ * The days a queued change is about: where it puts the time and, for a move from another
+ * week, where from. A move within one week is drawn on its new day only, so its old day is
+ * empty there and has nothing to note.
+ */
 function datesOf(e: TimeRow): string[] {
   const from = e.kind === 'edit_time' ? e.payload.fromDate : undefined;
-  return from === undefined ? [e.payload.entryDate] : [e.payload.entryDate, from];
+  return from === undefined || mondayOf(from) === mondayOf(e.payload.entryDate)
+    ? [e.payload.entryDate]
+    : [e.payload.entryDate, from];
 }
 
 function touchesWeek(e: TimeRow, mondayIso: string): boolean {
@@ -62,8 +69,9 @@ export function entryFromPayload(
  *
  * `unsent` also draws changes that stopped and wait for the person, so the cell keeps
  * what they typed; leave it off for a total that says "logged". A delete that stopped is
- * never drawn: the entry is still there. For the same reason a stopped move also stays on
- * the day it came from.
+ * never drawn: the entry is still there. For the same reason a stopped move to another week
+ * also stays on the day it came from. A stopped move within the week is drawn once, on its
+ * new day, although the server still holds it on the old one.
  */
 export function applyQueuedTime(
   week: WeeklyResponse,
