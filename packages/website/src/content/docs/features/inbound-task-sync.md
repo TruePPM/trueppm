@@ -136,8 +136,9 @@ It also moves an existing task back to the backlog when it sends no `status`.
 A push with `source: "jira"` will update the task that the [Jira import](/features/jira-import/#keeping-the-issue-key)
 made for the same issue key. An imported issue can be a parent too: a push that names it in
 `parent_external_id` attaches the new task under it. A push without a `status` will leave the status
-of an existing task as it is. Send a `name` with every push: without one the task is named after
-its `external_id`.
+of an existing task as it is. The other fields will be replaced, on an imported task too, so send
+`name`, `description` and `story_points` with every push: without a `name` the task is named after
+its `external_id`, and a push without a `description` or `story_points` clears that field.
 
 #### Parents that cannot take a child
 
