@@ -116,7 +116,6 @@ from trueppm_api.apps.workspace.settings_write import (
 from trueppm_api.core.credential_cutoff import lock_and_recheck_credential_cutoff
 from trueppm_api.core.dateparse import parse_date, parse_datetime
 from trueppm_api.core.export_downloads import stream_export_job_or_error
-from trueppm_api.core.extension_signals import dispatch_extension_signal
 from trueppm_api.core.image_metadata import ImageFormatError, clean_uploaded_image
 from trueppm_api.core.openapi import (
     CURSOR_PAGINATION_PARAMETERS,
