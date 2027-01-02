@@ -166,6 +166,10 @@ Every task row carries a **Log time** action — click it, or press **L** while 
 
 Each row shows what you've already **logged today**, and the page header keeps a running **today · this week** total, so a full day of logging takes seconds without leaving My Work. For the whole-week view — filling gaps and submitting — use the [Timesheet](/features/timesheet/). A running [timer](/features/timesheet/) is available too when you'd rather track live than log after the fact.
 
+:::note[Ships in 0.5]
+In 0.5, every place that logs time will use the same form: a task row, the top bar, **Cmd+K**, the account menu, a board card, the task drawer and **Log time · saves offline**. A plain number will be hours everywhere (`2` is 2:00), `1:30`, `1.5`, `90m` and `1h 30m` will also work, and a plain number over 10 will ask whether you mean hours or minutes before it can be logged. Opened without a task, the form will list up to five tasks you recently logged to and search every project you are in. You will be able to start a timer from it; if another timer is running, it will name that task and the time it will log. On a phone it will open as a bottom sheet.
+:::
+
 ## Working offline
 
 The page is cacheable in the browser. Status taps queue while you're offline and replay when the connection comes back. **Flagging a task blocked works offline too** — open a task with no signal, flag it blocked with a reason and type (or clear the flag), and the write is saved to a durable on-device queue and replays automatically when you reconnect. While it is queued the blocker shows a **Pending** cloud-off badge so you can see it hasn't reached the server yet, and it syncs on reconnect even if you've moved on to another screen. A banner at the top of the page tells you when you're working offline so changes aren't a surprise.
