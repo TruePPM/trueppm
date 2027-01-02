@@ -52,6 +52,7 @@ teams.0002_default_teams  harmless  Adds missing default-team rows and changes n
 teams.0004_backfill_default_teams_on_upgrade  harmless  Adds missing default-team rows and changes none that exist.
 timetracking.0006_timesheet_review  harmless  Fills only the entries_digest column it adds.
 timetracking.0007_sync_project  harmless  Fills only the sync_project column it adds.
+timetracking.0009_time_entry_history  harmless  Fills only the first_submitted_at column it adds.
 webhooks.0009_encrypt_webhook_secret_and_failure_counters  listed  The reverse decrypts secrets, and leaves one blank if the encryption key has changed.
 webhooks.0018_webhook_secret_present  listed  Webhooks it deactivated stay inactive with a placeholder secret.
 workspace.0002_remove_workspace_fiscal_year_start_and_more  listed  The typed fiscal year text; the reverse writes it from the parsed month and day.

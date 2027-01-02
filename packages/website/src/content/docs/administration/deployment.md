@@ -1385,6 +1385,7 @@ that while a row breaks it, and `migrate` will stop there. From 0.5, these will 
 | `projects.0162` | A deleted label and another label in the same project have the same name. |
 | `projects.0188` | A deleted link and another link have the same predecessor, successor and type. |
 | `timetracking.0008` | A time entry has no task. |
+| `webhooks.0022` | A personal webhook exists, one that belongs to a person instead of a project or program. |
 
 In 0.4, `projects.0108` is refused once a personal API token exists, and
 `notifications.0011` once a notification with no project exists. Restore the backup
