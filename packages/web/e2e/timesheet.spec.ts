@@ -100,6 +100,8 @@ interface MockEntry {
 interface TimesheetOpts {
   /** Seed the week's entries (default true). False = a week with nothing logged yet. */
   seedEntries?: boolean;
+  /** A second entry on Foundation pour's Tuesday, so that cell holds two. */
+  secondEntry?: boolean;
   /** Entries on any week before the pinned one: 'task-c' (default none) — drives copy-last-week (#1950). */
   lastWeek?: 'roofing' | 'none';
   /** Tasks `/me/work/` reports as assigned (default all three). */
@@ -112,7 +114,12 @@ interface TimesheetOpts {
   >;
 }
 
-function seedFor(monday: string, seedEntries: boolean, lastWeek?: 'roofing' | 'none'): MockEntry[] {
+function seedFor(
+  monday: string,
+  seedEntries: boolean,
+  lastWeek?: 'roofing' | 'none',
+  secondEntry = false,
+): MockEntry[] {
   if (lastWeek !== undefined && monday < mondayOf('2026-06-19')) {
     if (lastWeek === 'none') return [];
     return [
@@ -130,7 +137,8 @@ function seedFor(monday: string, seedEntries: boolean, lastWeek?: 'roofing' | 'n
     ];
   }
   if (!seedEntries) return [];
-  return SEED.map((s) => ({
+  const second = { id: 'ts-a-tue-2', task: TASK_A, offset: 1, minutes: 45 };
+  return (secondEntry ? [...SEED, second] : SEED).map((s) => ({
     id: s.id,
     task: s.task.id,
     task_short_id: s.task.short_id,
@@ -144,7 +152,7 @@ function seedFor(monday: string, seedEntries: boolean, lastWeek?: 'roofing' | 'n
 }
 
 async function setupTimesheet(page: Page, opts: TimesheetOpts = {}): Promise<void> {
-  const { seedEntries = true, assigned = TASKS, lastWeek } = opts;
+  const { seedEntries = true, assigned = TASKS, lastWeek, secondEntry } = opts;
   // Pin the wall-clock before any navigation so "today" (and therefore which day-columns are
   // future/inert, #1926) is reproducible on any machine, any calendar day.
   await page.clock.setFixedTime(CLOCK);
@@ -159,7 +167,7 @@ async function setupTimesheet(page: Page, opts: TimesheetOpts = {}): Promise<voi
   function ensureWeek(from: string) {
     if (state.from !== from) {
       state.from = from;
-      state.entries = seedFor(from, seedEntries, lastWeek);
+      state.entries = seedFor(from, seedEntries, lastWeek, secondEntry);
     }
   }
 
@@ -284,10 +292,22 @@ async function setupTimesheet(page: Page, opts: TimesheetOpts = {}): Promise<voi
       const body = JSON.parse(req.postData() ?? '{}');
       const e = state.entries.find((x) => x.id === id);
       if (e && typeof body.minutes === 'number') e.minutes = body.minutes;
+      // The PATCH returns the plain TimeEntry shape, without the weekly read's labels.
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(e ?? {}),
+        body: JSON.stringify({
+          id,
+          task: e?.task ?? null,
+          user: 1,
+          minutes: e?.minutes ?? 0,
+          entry_date: e?.entry_date,
+          note: '',
+          source: 'manual',
+          category: e?.category ?? 'task',
+          server_version: 1,
+          created_at: '2026-01-01T00:00:00Z',
+        }),
       });
       return;
     }
@@ -414,6 +434,58 @@ test.describe('Timesheet — weekly grid (#1435, ADR-0224)', () => {
 
     // A past/today cell in the same row stays editable (Wednesday, 3rd column).
     await expect(row.getByRole('gridcell').nth(2).locator('input')).toHaveCount(1);
+  });
+
+  test('a cell with two entries lists them, 15 asks, 0 clears, and the header logs time', async ({
+    page,
+  }) => {
+    await setupTimesheet(page, { secondEntry: true });
+    await page.route('**/api/v1/me/time-entries/recent-tasks/**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ results: [] }),
+      }),
+    );
+    await page.goto('/me/timesheet');
+
+    const grid = page.getByRole('grid', { name: 'Weekly timesheet' });
+    const row = grid.getByRole('row').filter({ hasText: 'Foundation pour' });
+    await row.getByRole('button', { name: /Tue 16, 2:45, 2 entries — open the list/ }).click();
+
+    const list = page.getByRole('dialog', { name: 'Foundation pour' });
+    await expect(list.getByRole('status')).toContainText('2 entries · 2:45');
+    await expect(list.getByRole('button', { name: 'Add time to this day' })).toBeVisible();
+
+    // 15 is not saved until its unit is picked (AC4.4).
+    const second = list.getByRole('textbox', { name: 'Time of entry 2' });
+    await second.fill('15');
+    await second.press('Enter');
+    await expect(list.getByRole('status')).toContainText('2:45');
+    await list.getByRole('button', { name: '15 minutes' }).click();
+    await expect(list.getByRole('status')).toContainText('2 entries · 2:15');
+
+    await list.getByRole('button', { name: 'Delete entry 1, 2:00' }).click();
+    await expect(list.getByRole('status')).toContainText('1 entry · 0:15');
+    await page.keyboard.press('Escape');
+    await expect(list).toHaveCount(0);
+    await expect(page.getByLabel('Week total 9:15')).toBeVisible();
+
+    // A cell asks the same question, and 0 clears one.
+    const wed = row.getByRole('textbox', { name: /Foundation pour, Wed 17/ });
+    await wed.fill('15');
+    await wed.press('Enter');
+    await expect(row.getByRole('button', { name: '15 hours' })).toBeVisible();
+    await row.getByRole('button', { name: '15 minutes' }).click();
+    await expect(page.getByLabel('Week total 9:30')).toBeVisible();
+
+    const monday = grid.getByRole('textbox', { name: /Framing, Mon 15/ });
+    await monday.fill('0');
+    await monday.press('Enter');
+    await expect(page.getByLabel('Week total 5:30')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Log time', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Log time' })).toBeVisible();
   });
 
   test('the week stepper re-reads a different week', async ({ page }) => {
