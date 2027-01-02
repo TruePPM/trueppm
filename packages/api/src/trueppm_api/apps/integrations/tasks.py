@@ -266,6 +266,7 @@ def _do_sync(request_id: str) -> None:
         outcome = exc
 
     read_time = False
+    items_error = ""  # why the items were not read, when the pull goes on to the time
     with transaction.atomic():
         locked = _lock_live_pull(request_id)
         if locked is None:
@@ -273,6 +274,12 @@ def _do_sync(request_id: str) -> None:
         req, cred = locked
         if not inputs.still_match(cred):
             _supersede(req, cred, inputs, outcome, now)
+        elif isinstance(outcome, ExternalSourceConfigError):
+            # The stored filter picks the items and the time search never uses it (ADR-1813
+            # §3), so a refused one flags the connection and the pull goes on to the time.
+            read_time = _time_is_due(req, cred, now)
+            items_error = STATUS_INVALID_FILTER
+            _record_fetch_error(req, cred, outcome, now, keep_row=read_time)
         elif isinstance(outcome, ExternalSourceError):
             _record_fetch_error(req, cred, outcome, now)
         else:
@@ -285,31 +292,42 @@ def _do_sync(request_id: str) -> None:
                 last_sync=_successful_outcome(outcome, stored, now),
                 extra_save_fields=["last_used_at"],
             )
-            read_time = (
-                req.source in TIME_SOURCES
-                and reads_time(cred.config)
-                and not (
-                    req.reason == ExternalSyncRequestReason.POLL
-                    and read_since(
-                        user_id=req.user_id, source=req.source, moment=now - _POLL_TIME_FLOOR
-                    )
-                )
-            )
+            read_time = _time_is_due(req, cred, now)
             if not read_time:
                 _retire(req, ExternalSyncRequestStatus.DONE)
     if read_time:
-        _pull_time(request_id, inputs, now, deadline)
+        _pull_time(request_id, inputs, now, deadline, items_error=items_error)
 
 
-def _pull_time(request_id: str, inputs: _PullInputs, now: datetime, deadline: float) -> None:
+def _time_is_due(req: ExternalSyncRequest, cred: IntegrationCredential, now: datetime) -> bool:
+    """Whether this pull reads the owner's time after its items (ADR-1813 §3)."""
+    return (
+        req.source in TIME_SOURCES
+        and reads_time(cred.config)
+        and not (
+            req.reason == ExternalSyncRequestReason.POLL
+            and read_since(user_id=req.user_id, source=req.source, moment=now - _POLL_TIME_FLOOR)
+        )
+    )
+
+
+def _pull_time(
+    request_id: str,
+    inputs: _PullInputs,
+    now: datetime,
+    deadline: float,
+    *,
+    items_error: str = "",
+) -> None:
     """Read the owner's own logged time and end the pull (ADR-1813 §3).
 
     Runs after the items are stored, so a slow or failing read of time costs My Work
-    nothing. Each span of days is stored as soon as it is read, which is why running out
-    of time loses only what was not reached.
+    nothing. It also runs when Jira refused the item filter: ``items_error`` then says so,
+    and the row retires ``DEAD`` with it. Each span of days is stored as soon as it is
+    read, which is why running out of time loses only what was not reached.
 
-    A failure here never touches the connection's own status. The items were read with the
-    same token a moment ago, so "reconnect" would be the wrong advice; the next pull flags a
+    A failure here never touches the connection's own status. The item pull used the same
+    token a moment ago, so "reconnect" would be the wrong advice; the next pull flags a
     token that has really died. A 429 is the exception that does reach the row: the source
     asked for a pause, and it means every request, so the whole pull waits.
     """
@@ -348,7 +366,9 @@ def _pull_time(request_id: str, inputs: _PullInputs, now: datetime, deadline: fl
             return
         _record_time_status(cred, time_status_for(stopped, partial=partial), skipped=skipped)
         if isinstance(stopped, ExternalSourceRateLimited):
-            _requeue_rate_limited(req, stopped.retry_after, now, cred=cred, items_stored=True)
+            _requeue_rate_limited(req, stopped.retry_after, now, cred=cred, items_recorded=True)
+        elif items_error:
+            _mark_dead(req, items_error)
         else:
             _retire(req, ExternalSyncRequestStatus.DONE)
 
@@ -512,13 +532,18 @@ def _record_fetch_error(
     cred: IntegrationCredential,
     error: ExternalSourceError,
     now: datetime,
+    *,
+    keep_row: bool = False,
 ) -> None:
     """Write a failed fetch to the connection and retire or re-queue the row.
 
     The specific errors are tested first because they subclass the generic one.
+    ``keep_row`` leaves the row of a refused filter live, for the read of time that follows.
     """
-    # The owner's time was not read either, for the same reason.
-    _record_time_status(cred, time_status_for(error))
+    # The owner's time was not read either, for the same reason. A refused filter is not a
+    # reason: time does not use it, so only a read of time says how time went.
+    if not isinstance(error, ExternalSourceConfigError):
+        _record_time_status(cred, time_status_for(error))
     if isinstance(error, ExternalSourceAuthError):
         # 401/403: the token is dead. Flip the connection to auth_failed so My
         # Work shows "Reconnect", stop using the token, keep the last-good
@@ -546,7 +571,8 @@ def _record_fetch_error(
             STATUS_INVALID_FILTER,
             last_sync=_failed_outcome(SYNC_REASON_INVALID_FILTER, now),
         )
-        _mark_dead(req, "invalid_filter")
+        if not keep_row:
+            _mark_dead(req, STATUS_INVALID_FILTER)
         logger.info(
             "external_sync: stored filter unusable for user=%s source=%s — connection flagged",
             req.user_id,
@@ -774,7 +800,7 @@ def _requeue_rate_limited(
     now: datetime,
     *,
     cred: IntegrationCredential,
-    items_stored: bool = False,
+    items_recorded: bool = False,
 ) -> None:
     """Put a rate-limited pull back in the PENDING pool behind a retry clock.
 
@@ -793,16 +819,16 @@ def _requeue_rate_limited(
     Only that terminal give-up is recorded as a failed outcome on the connection
     (#2925). A re-queue is not an outcome — the pull is still in flight, and
     writing "last pull: rate limited" for a request that succeeds forty seconds
-    later would show the owner a failure that did not happen. ``items_stored`` says that
-    this pull did store the items and only reading time was refused, so even then the
-    items' outcome stays the success it was.
+    later would show the owner a failure that did not happen. ``items_recorded`` says the items
+    already have their outcome on the connection (stored, or refused for their filter) and
+    only reading time was rate limited, so that outcome stays.
     """
     backoff = _rate_limit_backoff(retry_after)
     req.next_attempt_at = now + backoff
     req.attempt_count += 1
 
     if req.attempt_count >= _MAX_RATE_LIMIT_ATTEMPTS:
-        if not items_stored:
+        if not items_recorded:
             _record_failed_pull(cred, SYNC_REASON_RATE_LIMITED, now)
         _hold_waiting_pull(req, attempt_count=0)
         _mark_dead(req, f"rate_limited: retry budget spent after {req.attempt_count} attempt(s)")

@@ -120,7 +120,8 @@ does not keep the key at all (`jiraimport/parser.py:211`), so it starts to write
 2. A search for `worklogAuthor = currentUser()` in a span of days, asking for the title only. A
    day is added on each side, because Jira compares days in the server's time zone. If the
    connection names projects, the search is limited to them: the person chose which projects may
-   leave Jira. The connection's own JQL is not used, because it selects assigned work.
+   leave Jira. The connection's own JQL is not used, because it selects assigned work. So a filter Jira Cloud
+   refuses stops the items only: the pull flags the connection and still reads time.
 3. The worklogs of each issue found. On Cloud the request names the span. Data Center cannot, so
    the whole list of the issue arrives there. Rows whose author is not that account are dropped
    before anything is stored, logged or put in an error.

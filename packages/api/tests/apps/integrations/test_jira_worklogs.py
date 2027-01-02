@@ -618,16 +618,59 @@ def test_an_issue_that_vanished_is_skipped(
 
 
 @pytest.mark.parametrize(
-    ("code", "expected"), [(401, "auth_failed"), (500, "unavailable"), (429, "rate_limited")]
+    ("code", "expected", "reads"),
+    [
+        # A refused filter: the time search does not use it, so time is still read.
+        (400, "ok", True),
+        (401, "auth_failed", False),
+        (500, "unavailable", False),
+        (429, "rate_limited", False),
+    ],
 )
 def test_a_failed_item_pull_says_so_for_time(
-    user: AbstractBaseUser, jira: FakeJira, stored: Recorder, code: int, expected: str
+    user: AbstractBaseUser,
+    jira: FakeJira,
+    stored: Recorder,
+    code: int,
+    expected: str,
+    reads: bool,
 ) -> None:
-    _connect(user)
+    cred = _connect(user)
     jira.override["/search"] = _status(code)
-    _pull(user)
+    req = _pull(user)
     assert stored.statuses == [(expected, 0)]
+    assert bool(stored.spans) is reads
+    if reads:
+        cred.refresh_from_db()
+        assert cred.config["status"] == "invalid_filter"
+        assert (req.status, req.last_error) == (ExternalSyncRequestStatus.DEAD, "invalid_filter")
+
+
+def test_a_rate_limit_on_time_after_a_refused_filter_keeps_the_filter_outcome(
+    user: AbstractBaseUser, jira: FakeJira, stored: Recorder
+) -> None:
+    cred = _connect(user)
+    jira.override["/search"] = _status(400)
+    jira.override["time-search"] = _status(429)
+    req = _pull(user)
+    cred.refresh_from_db()
+    assert stored.statuses == [("rate_limited", 0)]
+    assert req.status == ExternalSyncRequestStatus.PENDING
+    assert cred.config["status"] == "invalid_filter"
+    assert cred.config["last_sync"]["reason"] == "invalid_filter"
+
+
+def test_a_refused_filter_leaves_a_fresh_time_status_alone(
+    user: AbstractBaseUser, jira: FakeJira, stored: Recorder, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A poll inside the hour reads no time, and must not call the last read unavailable."""
+    _connect(user)
+    jira.override["/search"] = _status(400)
+    monkeypatch.setattr(tasks, "read_since", lambda **_: True)
+    req = _pull(user, reason="poll")
+    assert stored.statuses == []
     assert stored.spans == []
+    assert req.status == ExternalSyncRequestStatus.DEAD
 
 
 @pytest.mark.parametrize(

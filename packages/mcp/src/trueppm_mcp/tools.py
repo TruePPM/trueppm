@@ -1465,6 +1465,10 @@ def _time_entry_result(row: Mapping[str, Any]) -> dict[str, Any]:
         version = row.get(side)
         if isinstance(version, Mapping):
             out[side] = _time_entry_result(version)
+    external = out.get("external")
+    if isinstance(external, dict) and "title" in external:
+        # An agent token is sent no title. A full-scope one is, and other people wrote it.
+        external["title"] = f"{_UNTRUSTED_OPEN}{external['title']}{_UNTRUSTED_CLOSE}"
     return out
 
 
@@ -1474,7 +1478,9 @@ async def _list_my_time_entries(
     """The caller's own logged time in a date range, with the server's totals.
 
     One request and no arithmetic: every total is the server's, renamed only to say it
-    is minutes. ``total_count`` and ``truncated`` are the server's too.
+    is minutes. ``total_count`` and ``truncated`` are the server's too. The totals include
+    time read from Jira, so ``external`` (how old and how complete it is) and
+    ``double_counted`` go with them (ADR-1813).
     """
     params = {} if start is None or end is None else {"start": start, "end": end}
     payload = await client.get("me/time-entries/", params=params)
@@ -1493,6 +1499,14 @@ async def _list_my_time_entries(
     submission = data.get("submission")
     if isinstance(submission, Mapping):
         result["submission"] = _compact_mapping(submission)
+    # Both are null for someone who never had time read from Jira. Nulls inside
+    # ``external`` are kept: a null ``as_of`` says Jira has never been read.
+    external = data.get("external")
+    if isinstance(external, Mapping):
+        result["external"] = dict(external)
+    double_counted = data.get("double_counted")
+    if isinstance(double_counted, list):
+        result["double_counted"] = double_counted
     return result
 
 
@@ -2830,10 +2844,22 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         ``totals`` are the server's; quote them rather than adding up ``items``.
         ``week_minutes`` covers the whole range asked for, whatever its length.
         ``minutes_by_day`` is keyed by date and ``minutes_by_cell`` by
-        ``<task id>|<date>``, with nothing before the ``|`` for time with no task.
+        ``<task id>|<date>``, with nothing before the ``|`` for time with no task and
+        ``jira:<issue key>`` there for Jira time that matches no task.
         ``submission.status`` is ``draft``, ``submitted``, ``approved`` or ``returned``,
         and describes only the week starting ``submission.week_start`` (the one
         containing ``start``). Ask one week at a time to check several.
+
+        Totals include time the person had read from Jira. Those ``items`` carry
+        ``source: jira``, ``read_only: true`` and the issue in their own ``external``,
+        without its title (``title_withheld: true``), because other people wrote it.
+        Before quoting a total, check the top-level ``external``: ``status`` other than
+        ``ok``, or ``skipped_issues`` above 0, means Jira time may be missing; ``as_of``
+        is how old it is (null: never read); ``enabled: false`` means reading is off and
+        only submitted or approved weeks keep Jira rows; ``changed_since_submit`` means
+        Jira no longer matches what was submitted. ``double_counted`` lists tasks and days
+        with time both here and in Jira. Both are in the totals, so say it may be one
+        session counted twice. Neither key is there if Jira time was never read.
 
         Paid time off, admin and training have no project. Their hours are here but
         their notes are not, not even once such an entry became task work:

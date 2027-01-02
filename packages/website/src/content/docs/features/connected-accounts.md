@@ -278,7 +278,9 @@ and title, and the day and minutes of your worklogs. Worklog comments will not b
 Jira cannot be asked for one person's worklogs only. Its answer for an issue holds
 everyone's, and TruePPM will drop the others in memory, before anything is stored or
 logged. If you limited the connection to some **projects**, only time on those projects will
-be read. Your own JQL will not apply to time.
+be read. Your own JQL will not apply to time. If Jira Cloud refuses it, your items will
+stop updating until you fix the filter, but a sync that you or an opening page asks for
+will still read your time. The automatic check stays paused until then.
 
 **Which day.** The day a worklog starts in the time zone of your Jira profile, as you see it
 in Jira.
