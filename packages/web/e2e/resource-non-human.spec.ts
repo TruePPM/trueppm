@@ -276,6 +276,8 @@ for (const width of [1280, 390]) {
     await page.getByRole('button', { name: 'Create resource' }).click();
     const verdict = page.getByRole('listitem').filter({ hasText: REVIEWING.name });
     await expect(verdict).toContainText('limits the effective rate to 4.00 units a day');
+    // The preview already shows that sentence, so wait for the save itself.
+    await expect.poll(() => saves.length).toBe(2);
     expect(saves[1].task_kinds).toEqual([
       { name: REVIEWING.name, throughput: '5', review_minutes_per_unit: '30' },
     ]);
