@@ -552,7 +552,7 @@ const TRUST_GUARANTEES = ['Read-only', 'One-way into My Work', 'Never writes bac
 
 function AvailableSourcesSection() {
   return (
-    <section
+    <section data-settings-field="Available sources"
       aria-labelledby="available-sources-heading"
       className="flex flex-col gap-4 border-t border-neutral-border pt-6"
     >

@@ -76,7 +76,7 @@ export function ViewVisibilitySection() {
   );
 
   return (
-    <section
+    <section data-settings-field="Views"
       aria-labelledby="view-visibility-heading"
       className="flex flex-col gap-3 rounded-card border border-neutral-border p-4"
     >

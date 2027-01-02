@@ -74,6 +74,11 @@ export default defineConfig({
       // its reason. The package floor (`WEB_COVERAGE_MIN`, .gitlab-ci.yml) is
       // re-baselined against a full run of this denominator and then only moves up:
       // 93.72% of lines over 1,695 files, measured 2026-12-28.
+      // Measured limit (2027-01-01, CI coverage at b6801ec139, 56,103 of 59,699
+      // lines): 582 covered lines must be lost before 93 fails, and one mid-sized
+      // test file alone covers 0 to 44 lines nothing else does (3 to 106 for four
+      // of the largest tenth). The floor catches losing many test files, not one;
+      // `web:diff-coverage` is what guards changed lines.
       include: ['src/**/*.{ts,tsx}'],
       // 'text' prints to stdout for the package-total CI gate; 'lcov' writes
       // coverage/lcov.info which `diff-cover` consumes for the diff-coverage

@@ -635,7 +635,7 @@ function PhasesSection({
   };
 
   return (
-    <section
+    <section data-settings-field="Phases"
       aria-labelledby="phases-heading"
       className="bg-neutral-surface-raised border border-neutral-border rounded-card overflow-hidden"
     >
@@ -1197,6 +1197,7 @@ function FieldsSection({
 
   return (
     <section
+      data-settings-field="Fields"
       aria-labelledby="fields-heading"
       className="bg-neutral-surface-raised border border-neutral-border rounded-card overflow-hidden"
     >

@@ -78,7 +78,7 @@ export function ProgramDigestRecipients({ programId, isAdmin, canEdit }: Props) 
   }
 
   return (
-    <section aria-labelledby={headingId} className="mt-6" data-testid="digest-recipients">
+    <section data-settings-field="Weekly email" aria-labelledby={headingId} className="mt-6" data-testid="digest-recipients">
       <h2
         id={headingId}
         ref={headingRef}

@@ -115,7 +115,7 @@ export function WorkspaceCalendarPage() {
 
       <div className="px-6 pb-8 max-w-[720px] space-y-6">
         {/* Default calendar picker */}
-        <section aria-labelledby="calendar-heading">
+        <section data-settings-field="Default calendar" aria-labelledby="calendar-heading">
           <div className="flex items-center gap-1.5 mb-3">
             <h2
               id="calendar-heading"
@@ -173,7 +173,7 @@ export function WorkspaceCalendarPage() {
         </section>
 
         {/* Override policy */}
-        <section
+        <section data-settings-field="Program & project override policy"
           id="workspace-calendar-override-policy"
           aria-labelledby="calendar-policy-heading"
           className="rounded-card border border-neutral-border bg-neutral-surface-raised overflow-hidden"

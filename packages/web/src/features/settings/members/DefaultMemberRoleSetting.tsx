@@ -52,7 +52,7 @@ export function DefaultMemberRoleSetting({ projectId }: Props) {
       ) : isLoading || !project ? (
         <div className="h-8 w-48 rounded bg-neutral-surface-raised motion-safe:animate-pulse" />
       ) : (
-        <div className="flex items-center gap-3">
+        <div data-settings-field="Default role for new members" className="flex items-center gap-3">
           <RolePicker
             id="default-member-role"
             ariaLabel="Default role for new members"

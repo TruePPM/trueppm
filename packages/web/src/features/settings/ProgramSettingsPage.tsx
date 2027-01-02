@@ -75,6 +75,7 @@ export function ProgramSettingsPage() {
   return (
     <SettingsShell
       scope="program"
+      fieldRole={program?.my_role}
       scopeLinks={[
         {
           scope: 'workspace',

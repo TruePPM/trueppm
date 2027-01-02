@@ -119,7 +119,7 @@ function ExportBundleCard({ projectId, code }: { projectId: string; code?: strin
   };
 
   return (
-    <div className="rounded-card border border-neutral-border bg-neutral-surface-raised p-4">
+    <div data-settings-field="Export bundle" className="rounded-card border border-neutral-border bg-neutral-surface-raised p-4">
       <h2 className="text-[13px] font-semibold text-neutral-text-primary mb-1">Export bundle</h2>
       <p className="text-[12px] text-neutral-text-secondary mb-2 leading-relaxed">
         A complete, portable archive of this project as a downloadable .tar.gz — the JSON seed, an
@@ -216,7 +216,7 @@ function DeleteProjectCard({
   // Shell v2 phone pass (#5102): the code input and the destructive button stack full width.
   const v2 = useFeatureFlag('shell_v2');
   return (
-    <div className="rounded-card border border-semantic-critical bg-semantic-critical-bg p-4">
+    <div data-settings-field="Delete project — permanent" className="rounded-card border border-semantic-critical bg-semantic-critical-bg p-4">
       <h2 className="text-[13px] font-bold text-semantic-critical mb-1">
         Delete project — permanent
       </h2>

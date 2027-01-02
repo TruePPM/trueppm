@@ -68,6 +68,7 @@ Thumbs.db
 test-results/
 packages/web/test-results/
 packages/web/playwright-report/
+packages/web/playwright-report-visual/
 
 # Rendered by init-prod.sh from one of the nginx/*.conf.template files at first
 # run (#3189). A generated artifact, never committed.

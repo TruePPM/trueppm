@@ -45,6 +45,7 @@ export function LifecycleCard({
   const v2 = useFeatureFlag('shell_v2');
   return (
     <div
+      data-settings-field={title}
       className={[
         'rounded-card border p-4',
         // Warning tone uses the adaptive semantic-warning tokens (amber wash +

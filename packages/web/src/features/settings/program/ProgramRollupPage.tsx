@@ -452,7 +452,7 @@ export function ProgramRollupPage() {
 
       <div className="px-6 pb-8 max-w-[720px] space-y-6">
         {/* KPI toggles */}
-        <section
+        <section data-settings-field="Enabled KPIs"
           aria-labelledby="kpi-heading"
           className="bg-neutral-surface-raised border border-neutral-border rounded-card overflow-hidden"
         >
@@ -565,7 +565,7 @@ export function ProgramRollupPage() {
         </section>
 
         {/* Aggregation policy */}
-        <section
+        <section data-settings-field="Health aggregation policy"
           aria-labelledby="policy-heading"
           className="bg-neutral-surface-raised border border-neutral-border rounded-card overflow-hidden"
         >

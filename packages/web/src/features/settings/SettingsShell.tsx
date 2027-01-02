@@ -135,6 +135,8 @@ export interface SettingsScopeLink {
 }
 
 interface SettingsShellProps {
+  /** The caller's role on the project or program in view, for role-gated field matches. */
+  fieldRole?: number | null;
   /** Which scope tab is active in the switcher */
   scope: 'workspace' | 'project' | 'program';
   /** Scope switcher destinations */
@@ -311,6 +313,7 @@ export function SettingsSubHeading({
  */
 export function SettingsShell({
   scope,
+  fieldRole = null,
   scopeLinks,
   contextName,
   contextHealth,
@@ -620,11 +623,11 @@ export function SettingsShell({
     (itemId: string): SettingsField[] => {
       const q = railFilter.trim();
       if (!q) return [];
-      return settingsFieldsFor(scope, itemId, visibleSectionIds).filter((f) =>
+      return settingsFieldsFor(scope, itemId, visibleSectionIds, fieldRole).filter((f) =>
         settingsFieldMatches(f, q),
       );
     },
-    [railFilter, scope, visibleSectionIds],
+    [railFilter, scope, visibleSectionIds, fieldRole],
   );
 
   const goToField = useCallback(

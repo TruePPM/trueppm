@@ -126,7 +126,7 @@ export function ProjectNotificationsPage() {
             isn't ready to dial in their routing has a one-click opt-out. The
             matrix below remains fully editable while paused — toggling cells
             updates stored preferences for when pause is released. */}
-        <div className="bg-neutral-surface-raised border border-neutral-border rounded-card p-4 flex items-start gap-4">
+        <div data-settings-field="Pause all notifications" className="bg-neutral-surface-raised border border-neutral-border rounded-card p-4 flex items-start gap-4">
           <Toggle
             on={preferences.paused}
             onToggle={togglePaused}
@@ -288,7 +288,7 @@ export function ProjectNotificationsPage() {
           </div>
           )}
 
-          <div className="bg-neutral-surface-raised border border-neutral-border rounded-card p-4">
+          <div data-settings-field="Quiet hours" className="bg-neutral-surface-raised border border-neutral-border rounded-card p-4">
             <div className="flex items-center gap-1.5 mb-3">
               <h2 className="text-[13px] font-semibold text-neutral-text-primary">Quiet hours</h2>
               <FieldHelp

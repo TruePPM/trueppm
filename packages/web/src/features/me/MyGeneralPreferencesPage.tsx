@@ -138,7 +138,7 @@ export function MyGeneralPreferencesPage() {
         <MeSettingsSubNav />
       </header>
 
-      <section
+      <section data-settings-field="Default landing screen"
         aria-labelledby="default-landing-heading"
         className="flex flex-col gap-3 rounded-card border border-neutral-border p-4"
       >
@@ -186,7 +186,7 @@ export function MyGeneralPreferencesPage() {
             : 'Changes save automatically.'}
       </p>
 
-      <section
+      <section data-settings-field="View focus"
         aria-labelledby="view-focus-heading"
         className="flex flex-col gap-3 rounded-card border border-neutral-border p-4"
       >

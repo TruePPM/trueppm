@@ -49,7 +49,7 @@ function DeleteProgramCard({
   // Shell v2 phone pass (#5102): the code input and the destructive button stack full width.
   const v2 = useFeatureFlag('shell_v2');
   return (
-    <div className="rounded-card border border-semantic-critical bg-semantic-critical-bg p-4">
+    <div data-settings-field="Delete program" className="rounded-card border border-semantic-critical bg-semantic-critical-bg p-4">
       <h2 className="text-[13px] font-bold text-semantic-critical mb-1">
         Delete program
       </h2>

@@ -1,3 +1,5 @@
+import { ROLE_ADMIN, ROLE_MEMBER, ROLE_SCHEDULER } from '@/lib/roles';
+
 /**
  * The declarative settings-field registry (#2324): one row per control that the
  * rail filter and the ⌘K palette can find and deep-link to. It feeds both, so
@@ -6,18 +8,17 @@
  * `label` is also the DOM anchor: `FieldRow` stamps `data-settings-field={label}`
  * on its row, and any other control carries the attribute by hand.
  * `settingsFields.test.ts` fails when a row no longer matches its source file, or
- * a new literal `FieldRow` label is missing here.
+ * a settings control is neither anchored to a row here nor listed, with a
+ * reason, in `settingsFieldExclusions.ts`.
  *
  * Gating is the section's: a field is offered only when its section is in the
  * caller's rail (role and methodology already applied there). `requiresSection`
- * covers a field rendered only when another section is (agile-only fields).
- *
- * A control that only renders for some saved state (an email provider's host or
- * region, the SSO drawer) is deliberately left out; its words are keywords on the
- * control that reveals it. So is one that renders for some roles only (project
- * Budget, Admin+): the section's keywords still find the page.
+ * covers a field rendered only when another section is (agile-only fields), and
+ * `minRole` one the page renders only from that role up on the entity in view;
+ * an unknown role withholds it, since a result that opens nothing is worse than
+ * a section-level one.
  */
-export type SettingsFieldScope = 'workspace' | 'project' | 'program';
+export type SettingsFieldScope = 'workspace' | 'project' | 'program' | 'personal';
 
 export interface SettingsField {
   scope: SettingsFieldScope;
@@ -29,9 +30,11 @@ export interface SettingsField {
   /** Source file that renders the label, relative to `src/features/settings`. */
   source: string;
   requiresSection?: string;
+  /** Lowest role on the project or program that gets this control rendered. */
+  minRole?: number;
 }
 
-type Row = [SettingsFieldScope, string, string, string, string, string?];
+type Row = [SettingsFieldScope, string, string, string, string, string?, number?];
 
 const ROWS: Row[] = [
   ['workspace', 'general', 'Workspace name', '', 'workspace/WorkspaceGeneralPage.tsx'],
@@ -461,16 +464,408 @@ const ROWS: Row[] = [
     'risk escalation threshold slip policy cross-project',
     'program/ProgramRiskPolicyPage.tsx',
   ],
+  ['workspace', 'members', 'Email', 'invite member address', 'workspace/WorkspaceMembersPage.tsx'],
+  ['workspace', 'members', 'Role', 'invite workspace role', 'workspace/WorkspaceMembersPage.tsx'],
+  [
+    'workspace',
+    'members',
+    'Search members by name or email',
+    'find person',
+    'workspace/WorkspaceMembersPage.tsx',
+  ],
+  ['workspace', 'members', 'Filter by role', 'member list', 'workspace/WorkspaceMembersPage.tsx'],
+  [
+    'workspace',
+    'methodology',
+    'Default methodology',
+    'agile waterfall hybrid delivery model',
+    'workspace/WorkspaceMethodologyPage.tsx',
+  ],
+  [
+    'workspace',
+    'methodology',
+    'Default estimation scale',
+    'story points fibonacci t-shirt',
+    'workspace/WorkspaceMethodologyPage.tsx',
+  ],
+  [
+    'workspace',
+    'methodology',
+    'Program & project override policy',
+    'inheritance lock methodology',
+    'workspace/WorkspaceMethodologyPage.tsx',
+  ],
+  [
+    'workspace',
+    'calendar',
+    'Default calendar',
+    'working days holidays',
+    'workspace/WorkspaceCalendarPage.tsx',
+  ],
+  [
+    'workspace',
+    'calendar',
+    'Program & project override policy',
+    'inheritance lock calendar',
+    'workspace/WorkspaceCalendarPage.tsx',
+  ],
+  [
+    'workspace',
+    'danger',
+    'Export all data',
+    'download backup',
+    'workspace/WorkspaceDangerPage.tsx',
+  ],
+  ['workspace', 'danger', 'Transfer ownership', 'new owner', 'workspace/WorkspaceDangerPage.tsx'],
+  [
+    'workspace',
+    'danger',
+    'Delete workspace — permanent',
+    'destroy remove',
+    'workspace/WorkspaceDangerPage.tsx',
+  ],
+  [
+    'workspace',
+    'retention',
+    'Frequency',
+    'purge schedule daily weekly off day of week',
+    'workspace/systemHealth/RetentionPurgePage.tsx',
+  ],
+  [
+    'workspace',
+    'retention',
+    'Time of day',
+    'purge schedule utc cron',
+    'workspace/systemHealth/RetentionPurgePage.tsx',
+  ],
+  [
+    'workspace',
+    'retention',
+    'On failure',
+    'purge schedule error stop continue',
+    'workspace/systemHealth/RetentionPurgePage.tsx',
+  ],
+  [
+    'workspace',
+    'retention',
+    'Event history',
+    'retention days keep purge audit',
+    'workspace/systemHealth/RetentionPurgePage.tsx',
+  ],
+  [
+    'workspace',
+    'retention',
+    'Task runs',
+    'retention days keep purge background jobs',
+    'workspace/systemHealth/RetentionPurgePage.tsx',
+  ],
+  [
+    'workspace',
+    'retention',
+    'Webhook deliveries',
+    'retention days keep purge integration log',
+    'workspace/systemHealth/RetentionPurgePage.tsx',
+  ],
+  [
+    'workspace',
+    'retention',
+    'Import requests',
+    'retention days keep purge ms project upload',
+    'workspace/systemHealth/RetentionPurgePage.tsx',
+  ],
+  [
+    'workspace',
+    'retention',
+    'Sync batches',
+    'retention days keep purge offline hours',
+    'workspace/systemHealth/RetentionPurgePage.tsx',
+  ],
+  [
+    'workspace',
+    'retention',
+    'Soft-deleted projects',
+    'retention days keep purge trash recover',
+    'workspace/systemHealth/RetentionPurgePage.tsx',
+  ],
+  [
+    'project',
+    'how-this-team-works',
+    'Methodology',
+    'agile waterfall hybrid kanban',
+    'project/ProjectMethodologyPage.tsx',
+  ],
+  [
+    'project',
+    'how-this-team-works',
+    'Estimation scale',
+    'story points',
+    'project/ProjectMethodologyPage.tsx',
+  ],
+  [
+    'project',
+    'how-this-team-works',
+    'Estimate governance',
+    'three-point pert approval',
+    'project/ProjectMethodologyPage.tsx',
+  ],
+  [
+    'project',
+    'how-this-team-works',
+    'Phases',
+    'wbs summary color',
+    'project/ProjectWorkflowPage.tsx',
+  ],
+  [
+    'project',
+    'calendars',
+    'Working calendar override',
+    'base calendar holidays',
+    'project/ProjectCalendarsPage.tsx',
+    undefined,
+    ROLE_SCHEDULER,
+  ],
+  [
+    'project',
+    'access',
+    'Default role for new members',
+    'permission',
+    'members/DefaultMemberRoleSetting.tsx',
+    undefined,
+    ROLE_ADMIN,
+  ],
+  [
+    'project',
+    'labels',
+    'New label name',
+    'create tag chip',
+    'project/ProjectLabelsPage.tsx',
+    undefined,
+    ROLE_MEMBER,
+  ],
+  [
+    'project',
+    'notifications',
+    'Pause all notifications',
+    'mute disable project',
+    'project/ProjectNotificationsPage.tsx',
+  ],
+  [
+    'project',
+    'notifications',
+    'Quiet hours',
+    'do not disturb from until timezone',
+    'project/ProjectNotificationsPage.tsx',
+  ],
+  [
+    'project',
+    'budget',
+    'Budget',
+    'cost bac money',
+    'project/ProjectBudgetPage.tsx',
+    undefined,
+    ROLE_ADMIN,
+  ],
+  [
+    'project',
+    'budget',
+    'Actual cost',
+    'spend',
+    'project/ProjectBudgetPage.tsx',
+    undefined,
+    ROLE_ADMIN,
+  ],
+  [
+    'project',
+    'budget',
+    'Currency',
+    'money iso',
+    'project/ProjectBudgetPage.tsx',
+    undefined,
+    ROLE_ADMIN,
+  ],
+  [
+    'project',
+    'budget',
+    'Who sees cost',
+    'cost visibility privacy',
+    'project/ProjectBudgetPage.tsx',
+    undefined,
+    ROLE_ADMIN,
+  ],
+  [
+    'project',
+    'budget',
+    'Show cost on share links',
+    'public link money',
+    'project/ProjectBudgetPage.tsx',
+    undefined,
+    ROLE_ADMIN,
+  ],
+  [
+    'project',
+    'integrations',
+    'Git-event automation',
+    'github gitlab webhook secret branch commit',
+    'components/integrations/GitAutomationManager.tsx',
+    undefined,
+    ROLE_ADMIN,
+  ],
+  [
+    'project',
+    'integrations',
+    'Inbound API tokens',
+    'api key ci task push',
+    'components/integrations/ApiTokensManager.tsx',
+  ],
+  [
+    'project',
+    'integrations',
+    'Outbound webhooks',
+    'event delivery endpoint url signing secret',
+    'components/integrations/WebhooksManager.tsx',
+  ],
+  [
+    'program',
+    'integrations',
+    'Program API tokens',
+    'api key ci task push',
+    'components/integrations/ApiTokensManager.tsx',
+  ],
+  [
+    'program',
+    'integrations',
+    'Program webhooks',
+    'event delivery endpoint url signing secret',
+    'components/integrations/WebhooksManager.tsx',
+  ],
+  [
+    'project',
+    'lifecycle',
+    'Transfer ownership',
+    'new project admin',
+    'project/ProjectArchivePage.tsx',
+  ],
+  [
+    'project',
+    'lifecycle',
+    'Export project',
+    'download json seed',
+    'project/ProjectArchivePage.tsx',
+  ],
+  [
+    'project',
+    'lifecycle',
+    'Export bundle',
+    'download backup attachments encryption passphrase',
+    'project/ProjectArchivePage.tsx',
+  ],
+  [
+    'project',
+    'lifecycle',
+    'Move to Trash',
+    'delete remove restore',
+    'project/ProjectArchivePage.tsx',
+  ],
+  [
+    'project',
+    'lifecycle',
+    'Delete project — permanent',
+    'destroy remove',
+    'project/ProjectArchivePage.tsx',
+  ],
+  [
+    'program',
+    'lifecycle',
+    'Transfer sponsorship',
+    'new program admin owner',
+    'program/ProgramArchivePage.tsx',
+  ],
+  ['program', 'lifecycle', 'Split into sub-programs', 'divide', 'program/ProgramArchivePage.tsx'],
+  ['program', 'lifecycle', 'Delete program', 'destroy remove', 'program/ProgramArchivePage.tsx'],
+  [
+    'program',
+    'risk',
+    'Cross-project dependency slip',
+    'propagation policy',
+    'program/ProgramRiskPolicyPage.tsx',
+  ],
+  ['program', 'rollup', 'Enabled KPIs', 'health signals metrics', 'program/ProgramRollupPage.tsx'],
+  [
+    'program',
+    'rollup',
+    'Health aggregation policy',
+    'worst average status',
+    'program/ProgramRollupPage.tsx',
+  ],
+  [
+    'program',
+    'cadence',
+    'Weekly email',
+    'digest recipients program member',
+    'program/ProgramDigestRecipients.tsx',
+    undefined,
+    ROLE_ADMIN,
+  ],
+  [
+    'personal',
+    'general',
+    'Default landing screen',
+    'home start page',
+    '../me/MyGeneralPreferencesPage.tsx',
+  ],
+  ['personal', 'general', 'View focus', 'role context', '../me/MyGeneralPreferencesPage.tsx'],
+  ['personal', 'general', 'Home screen', 'resource manager heat map', '../me/RmHomeToggle.tsx'],
+  ['personal', 'general', 'Views', 'hide show tabs visibility', '../me/ViewVisibilitySection.tsx'],
+  [
+    'personal',
+    'general',
+    'Timezone & date format',
+    'time zone locale',
+    '../me/TimezoneFormatSection.tsx',
+  ],
+  ['personal', 'general', 'Date format', 'iso day month year', '../me/TimezoneFormatSection.tsx'],
+  [
+    'personal',
+    'notifications',
+    'Do Not Disturb',
+    'mute pause snooze',
+    '../me/NotificationPreferencesPage.tsx',
+  ],
+  [
+    'personal',
+    'connected-accounts',
+    'Available sources',
+    'jira external task token host url',
+    '../me/ConnectedAccountsPage.tsx',
+  ],
+  ['project', 'general', 'Project key', 'code identifier url', '../keys/KeySettingsRow.tsx'],
+  ['program', 'general', 'Program key', 'code identifier url', '../keys/KeySettingsRow.tsx'],
+  [
+    'project',
+    'how-this-team-works',
+    'Fields',
+    'custom fields required show on card',
+    'project/ProjectWorkflowPage.tsx',
+  ],
+  [
+    'project',
+    'lifecycle',
+    'Archive project',
+    'unarchive close out',
+    'project/ProjectArchivePage.tsx',
+  ],
+  ['program', 'lifecycle', 'Close program', 'reopen archive', 'program/ProgramArchivePage.tsx'],
 ];
 
 export const SETTINGS_FIELDS: readonly SettingsField[] = ROWS.map(
-  ([scope, section, label, keywords, source, requiresSection]) => ({
+  ([scope, section, label, keywords, source, requiresSection, minRole]) => ({
     scope,
     section,
     label,
     keywords,
     source,
     requiresSection,
+    minRole,
   }),
 );
 
@@ -479,12 +874,14 @@ export function settingsFieldsFor(
   scope: SettingsFieldScope,
   sectionId: string,
   visibleSectionIds: ReadonlySet<string>,
+  role: number | null = null,
 ): SettingsField[] {
   if (!visibleSectionIds.has(sectionId)) return [];
   return SETTINGS_FIELDS.filter(
     (f) =>
       f.scope === scope &&
       f.section === sectionId &&
+      (f.minRole === undefined || (role !== null && role >= f.minRole)) &&
       (f.requiresSection === undefined || visibleSectionIds.has(f.requiresSection)),
   );
 }
@@ -510,6 +907,8 @@ const HIGHLIGHT_CLASSES = [
   'rounded-control',
 ];
 const HIGHLIGHT_MS = 2500;
+const FOCUSABLE_CONTROL =
+  'input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [role=switch]:not([disabled]), [role=radio][tabindex="0"]';
 /** After the shell's own section scroll, which runs on the next animation frame. */
 const FIRST_LOOK_MS = 150;
 const GIVE_UP_MS = 8000;
@@ -562,11 +961,12 @@ function showField(el: HTMLElement): void {
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   el.scrollIntoView?.({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
-  // The control first: a row's label column can hold a help button.
-  const control =
-    el.querySelector<HTMLElement>(
-      'input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [role=switch]:not([disabled]), [role=radio][tabindex="0"]',
-    ) ?? el.querySelector<HTMLElement>('button:not([disabled]), a[href]');
+  // The anchor may be the control itself. Otherwise the control first: a row's
+  // label column can hold a help button.
+  const control = el.matches(FOCUSABLE_CONTROL)
+    ? el
+    : (el.querySelector<HTMLElement>(FOCUSABLE_CONTROL) ??
+      el.querySelector<HTMLElement>('button:not([disabled]), a[href]'));
   if (control) {
     control.focus({ preventScroll: true });
   } else {

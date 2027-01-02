@@ -53,7 +53,11 @@ async function setupProjectSettings(page: Page) {
 
   await setupCatchAll(page);
   await page.route('**/api/v1/projects/', (r) =>
-    r.fulfill({ status: 200, contentType: 'application/json', body: pj({ count: 1, next: null, previous: null, results: [FIXTURE_PROJECT] }) }),
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: pj({ count: 1, next: null, previous: null, results: [FIXTURE_PROJECT] }),
+    }),
   );
   await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (r) =>
     r.fulfill({ status: 200, contentType: 'application/json', body: pj(FIXTURE_PROJECT) }),
@@ -181,7 +185,7 @@ test.describe('Field-level search and deep link (#2324)', () => {
     await paletteSearch(page).fill('time zone');
     await page
       .getByRole('dialog', { name: 'Command palette' })
-      .getByRole('option', { name: /^Timezone/ })
+      .getByRole('option', { name: /^Timezone Project/ })
       .click();
 
     const row = page.locator('[data-settings-section="general"] [data-settings-field="Timezone"]');
@@ -191,17 +195,132 @@ test.describe('Field-level search and deep link (#2324)', () => {
   });
 });
 
+async function openPaletteAndPick(page: Page, query: string, option: RegExp) {
+  await page.keyboard.press('Control+k');
+  await paletteSearch(page).fill(query);
+  await page
+    .getByRole('dialog', { name: 'Command palette' })
+    .getByRole('option', { name: option })
+    .click();
+}
+
+test.describe('Field deep links in the other scopes (#2324)', () => {
+  async function setup(page: Page, role: number): Promise<void> {
+    await setupAuth(page);
+    await setupCatchAll(page);
+    await setupApiMocks(page, {
+      projects: [{ id: PROJECT_ID, name: 'Atlas Migration' }],
+      projectId: PROJECT_ID,
+    });
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (r) =>
+      r.fulfill({ json: { ...FIXTURE_PROJECT, my_role: role } }),
+    );
+    await page.route('**/api/v1/auth/me/', (r) =>
+      r.fulfill({ json: { ...FIXTURE_ME, workspace_role: role } }),
+    );
+  }
+
+  test('personal: ⌘K focuses a control on a personal page', async ({ page }) => {
+    await setup(page, 300);
+    await page.goto('/me/work');
+    await expect(searchButton(page)).toBeVisible();
+    await openPaletteAndPick(page, 'date format', /^Date format/);
+
+    const field = page.locator('[data-settings-field="Date format"]');
+    await expect(field).toBeInViewport();
+    await expect(field.locator(':focus')).toHaveCount(1);
+    await expect(page).toHaveURL(/\/me\/settings\/general$/);
+  });
+
+  test('workspace: ⌘K focuses a retention schedule control', async ({ page }) => {
+    await setup(page, 300);
+    await page.route('**/api/v1/health/retention/', (r) =>
+      r.fulfill({
+        json: {
+          policies: [
+            {
+              key: 'TRUEPPM_HISTORY_RETENTION_DAYS',
+              label: 'Event history',
+              note: 'Change history',
+              unit: 'days',
+              value: 90,
+              enabled: true,
+              row_count: 0,
+              bytes: 0,
+            },
+          ],
+          schedule: {
+            frequency: 'daily',
+            day_of_week: null,
+            time_of_day_utc: '02:00:00',
+            on_failure: 'continue',
+          },
+          runs: [],
+        },
+      }),
+    );
+    await page.goto('/me/work');
+    await expect(searchButton(page)).toBeVisible();
+    await openPaletteAndPick(page, 'time of day', /^Time of day/);
+
+    const field = page.locator('[data-settings-field="Time of day"]');
+    await expect(field).toBeInViewport();
+    await expect(field.locator('input')).toBeFocused();
+    await expect(page).toHaveURL(/\/settings#retention$/);
+  });
+
+  test('program: the rail filter focuses a control', async ({ page }) => {
+    await setup(page, 300);
+    await page.route('**/api/v1/programs/prog-1/', (r) =>
+      r.fulfill({
+        json: { id: 'prog-1', name: 'Apollo', code: 'APL', my_role: 300, project_count: 0 },
+      }),
+    );
+    await page.goto('/programs/prog-1/settings');
+    const filter = page.getByRole('searchbox', { name: 'Filter settings sections' });
+    await filter.fill('target date');
+    await page.getByRole('button', { name: 'Target date' }).click();
+
+    await expect(page.locator('[data-settings-field="Target date"] input')).toBeFocused();
+    await expect(page).toHaveURL(/#general$/);
+  });
+
+  test('a role-gated control is not offered below its role', async ({ page }) => {
+    // Workspace admin with no project membership: admin rail, but no Budget rows.
+    await setup(page, 300);
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/`, (r) =>
+      r.fulfill({ json: { ...FIXTURE_PROJECT, my_role: null } }),
+    );
+    await page.goto(`/projects/${PROJECT_ID}/settings`);
+    const filter = page.getByRole('searchbox', { name: 'Filter settings sections' });
+    await expect(page.getByRole('button', { name: 'General', exact: true })).toBeVisible();
+
+    // The section still answers; the control inside it is withheld.
+    await filter.fill('who sees cost');
+    await expect(page.getByText(/No settings match/)).toBeVisible();
+    await filter.fill('stale-task');
+    await expect(
+      page.getByRole('button', { name: 'Stale-task nudge after', exact: true }),
+    ).toBeVisible();
+  });
+});
+
 // ── Feature B: ⌘K settings-section indexing ──────────────────────────────────
 
 test.describe('Command palette settings sections (#2319)', () => {
   async function setup(page: Page): Promise<void> {
     await setupAuth(page);
     await setupCatchAll(page);
-    await setupApiMocks(page, { projects: [{ id: 'find-proj', name: 'Apollo' }], projectId: 'find-proj' });
+    await setupApiMocks(page, {
+      projects: [{ id: 'find-proj', name: 'Apollo' }],
+      projectId: 'find-proj',
+    });
     await page.goto('/me/work');
   }
 
-  test('indexes a personal settings section under a query-only Settings group', async ({ page }) => {
+  test('indexes a personal settings section under a query-only Settings group', async ({
+    page,
+  }) => {
     await setup(page);
     await expect(searchButton(page)).toBeVisible();
     await page.keyboard.press('Control+k');
