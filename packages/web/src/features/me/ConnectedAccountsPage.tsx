@@ -613,6 +613,11 @@ function SourceCard({ source }: { source: ExternalTaskSourceEntry }) {
   // The items list is cross-source; the connected card previews only this
   // source's rows (ordered by the backend's bucket ordering).
   const sourceItems = items.filter((it) => it.source_key === source.provider);
+  // Until Jira is connected there is no time switch, so settings search lands on Connect.
+  const timeSearchAnchor =
+    source.provider === 'jira' && !isLoading && !isConnected
+      ? 'Show the time you log in Jira'
+      : undefined;
 
   return (
     <li
@@ -632,7 +637,7 @@ function SourceCard({ source }: { source: ExternalTaskSourceEntry }) {
             {isConnected && connection ? <ConnectionDetailLine connection={connection} /> : null}
           </div>
         </div>
-        <div className="sm:shrink-0">
+        <div className="sm:shrink-0" data-settings-field={timeSearchAnchor}>
           <SourceAction
             available={available}
             isConnected={isConnected}
@@ -1140,7 +1145,10 @@ function ReadTimeToggle({
         : 'Your worklogs are being read. They show in your timesheet after the first read.'));
 
   return (
-    <div className="flex flex-col gap-2 border-t border-neutral-border pt-3">
+    <div
+      data-settings-field="Show the time you log in Jira"
+      className="flex flex-col gap-2 border-t border-neutral-border pt-3"
+    >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <p className="text-[13px] font-medium text-neutral-text-primary">

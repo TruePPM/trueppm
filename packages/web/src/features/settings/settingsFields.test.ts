@@ -51,6 +51,7 @@ function rendersAnchor(text: string, label: string): boolean {
  * label the expression can produce. Each must be registered.
  */
 const DYNAMIC_ANCHORS: Record<string, string[]> = {
+  '../me/ConnectedAccountsPage.tsx|{timeSearchAnchor}': ['Show the time you log in Jira'],
   '../keys/KeySettingsRow.tsx|{label}': ['Project key', 'Program key'],
   "components/integrations/ApiTokensManager.tsx|{scope.kind === 'program' ? 'Program API tokens' : 'Inbound API tokens'}":
     ['Program API tokens', 'Inbound API tokens'],

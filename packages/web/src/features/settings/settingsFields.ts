@@ -838,6 +838,13 @@ const ROWS: Row[] = [
     'jira external task token host url',
     '../me/ConnectedAccountsPage.tsx',
   ],
+  [
+    'personal',
+    'connected-accounts',
+    'Show the time you log in Jira',
+    'worklog hours timesheet',
+    '../me/ConnectedAccountsPage.tsx',
+  ],
   ['project', 'general', 'Project key', 'code identifier url', '../keys/KeySettingsRow.tsx'],
   ['program', 'general', 'Program key', 'code identifier url', '../keys/KeySettingsRow.tsx'],
   [

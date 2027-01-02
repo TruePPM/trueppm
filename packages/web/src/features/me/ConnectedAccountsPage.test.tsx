@@ -485,6 +485,23 @@ describe('ConnectedAccountsPage — Available sources (#1420)', () => {
     };
     const toggle = { name: 'Show the time you log in Jira' };
 
+    const searchAnchors = () =>
+      document.querySelectorAll('[data-settings-field="Show the time you log in Jira"]');
+
+    it('lets settings search land on Connect before Jira is connected', () => {
+      const jiraCard = card(NOT_CONNECTED);
+      expect(searchAnchors()).toHaveLength(1);
+      expect(searchAnchors()[0]).toContainElement(
+        jiraCard.getByRole('button', { name: /^Connect/ }),
+      );
+    });
+
+    it('moves that landing place onto the switch once Jira is connected', () => {
+      const jiraCard = card(jira({ read_time: false, time_status: null }));
+      expect(searchAnchors()).toHaveLength(1);
+      expect(searchAnchors()[0]).toContainElement(jiraCard.getByRole('switch', toggle));
+    });
+
     it('offers nothing on a server that does not send the field', () => {
       expect(card(CONNECTED_JIRA).queryByRole('switch', toggle)).not.toBeInTheDocument();
     });

@@ -88,6 +88,7 @@ export const CONTROL_EXCLUSIONS: Readonly<Record<string, Readonly<Record<string,
     '<input> url': ROW,
     '<BackgroundPollToggle>': ROW,
     '<Toggle> {`Check ${sourceName} for new items automatically`}': ROW,
+    '<ReadTimeToggle>': ANCHORS_ITSELF,
   },
   '../me/MyGeneralPreferencesPage.tsx': {
     '<RmHomeToggle>': ANCHORS_ITSELF,

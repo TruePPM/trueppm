@@ -1,6 +1,8 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupAuth } from './fixtures/auth';
 import { setupApiMocks, setupCatchAll } from './fixtures/api-mocks';
+import { paletteSearch } from './fixtures';
+import { searchButton } from './fixtures/shell2';
 
 /**
  * E2E for time read from Jira on screen (#5673, ADR-1813): turning it on, the rows marked
@@ -214,7 +216,23 @@ test.describe('time from Jira', () => {
 
     await expect(list).not.toContainText('entered here');
     await expect(grid.getByRole('button', { name: /also in Jira/ })).toHaveCount(0);
-    expect(state.mine).toBe(false);
+    // The row leaves the screen before the request arrives.
+    await expect.poll(() => state.mine).toBe(false);
+  });
+
+  test('is found from settings search, which lands on the switch', async ({ page }) => {
+    await setup(page, { reading: false });
+    await page.goto('/me/timesheet');
+    await expect(searchButton(page)).toBeVisible();
+    await page.keyboard.press('Control+k');
+    await paletteSearch(page).fill('jira');
+    await page
+      .getByRole('dialog', { name: 'Command palette' })
+      .getByRole('option', { name: /^Show the time you log in Jira/ })
+      .click();
+
+    await expect(page).toHaveURL(/\/me\/settings\/connected-accounts$/);
+    await expect(page.getByRole('switch', { name: 'Show the time you log in Jira' })).toBeFocused();
   });
 
   test('flags a change after approval', async ({ page }) => {
