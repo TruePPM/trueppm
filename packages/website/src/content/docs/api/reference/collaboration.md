@@ -128,7 +128,7 @@ rules:
 (`/me/credentials/{provider}/`) is a token you store so TruePPM can link tasks to an
 external system on your behalf, such as Git commit links. A connection
 (`/me/connections/{source}/`) is a read-only pull of your own assigned items into My
-Work. The path names differ (`provider` and `source`) because they key two registries,
+Work. From 0.5 a Jira connection will also be able to read your own worklogs. The path names differ (`provider` and `source`) because they key two registries,
 and so do the upsert verbs (`POST` and `PUT`). Connecting a Jira source creates no
 credential, and a credential does not create a connection.
 

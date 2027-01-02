@@ -20,6 +20,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.access.services import hard_delete_projects
 from trueppm_api.apps.integrations.jira_worklogs import TIME_STATUS_OK, TIME_STATUS_PARTIAL
 from trueppm_api.apps.notifications.models import (
     Notification,
@@ -661,6 +662,58 @@ def test_agent_is_not_given_time_on_a_closed_project(me: Any, task: Task, submit
     assert body["double_counted"] == []
     assert "MT-7" not in str(body)
     assert _read(_client(me))["totals"]["week_minutes"] == 130
+
+
+def _pull_linked(user: Any) -> None:
+    """An hour on MT-1, which the tests below link to a project, and 90 minutes on MT-118."""
+    _pull(user, _log(1, 60, key="MT-1"), _log(2, 90))
+
+
+@pytest.mark.parametrize("submitted", [False, True])
+@pytest.mark.parametrize("how", ["left", "demoted", "trashed", "purged"])
+def test_agent_is_not_given_time_once_the_match_is_lost(
+    me: Any, task: Task, how: str, submitted: bool
+) -> None:
+    InboundTaskLink.objects.create(
+        project=task.project, task=task, source="jira", external_id="MT-1"
+    )
+    _pull_linked(me)
+    if submitted:
+        _submit(me)
+    Project.objects.update(mcp_enabled=False)
+    if how == "left":
+        ProjectMembership.objects.filter(user=me).update(is_deleted=True)
+    elif how == "demoted":
+        ProjectMembership.objects.filter(user=me).update(role=Role.VIEWER)
+    elif how == "trashed":
+        Project.objects.update(is_deleted=True)
+    else:
+        # The only closed project: afterwards nothing on the instance is opted out.
+        hard_delete_projects([task.project_id])
+    _pull_linked(me)  # the next pull, which drops the match
+
+    body = _read(_agent(me))
+
+    assert "MT-1'" not in str(body)
+    assert body["totals"]["week_minutes"] == body["external"]["range_minutes"] == 90
+    # Still the person's own time.
+    assert _read(_client(me))["totals"]["week_minutes"] == 150
+
+
+@pytest.mark.parametrize("closed", [False, True])
+def test_agent_and_an_issue_linked_by_a_project_the_person_is_not_in(me: Any, closed: bool) -> None:
+    """Never matched, so only the link says which project the issue belongs to."""
+    other = Project.objects.create(
+        name="Elsewhere", start_date=date(2026, 1, 1), mcp_enabled=not closed
+    )
+    InboundTaskLink.objects.create(
+        project=other,
+        task=Task.objects.create(project=other, name="Pour", duration=1),
+        source="jira",
+        external_id="MT-1",
+    )
+    _pull_linked(me)
+    assert _read(_agent(me))["totals"]["week_minutes"] == (90 if closed else 150)
 
 
 def test_an_agents_rows_are_cut_with_the_entries(

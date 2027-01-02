@@ -17,7 +17,7 @@ its submission when it locks the state, so a read locks the weeks it may flag fi
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, TypeVar
@@ -30,7 +30,7 @@ from rest_framework.exceptions import PermissionDenied
 
 from trueppm_api.apps.access.models import ProjectMembership
 from trueppm_api.apps.projects.models import Project, Task, format_qualified_task_ref
-from trueppm_api.apps.timetracking.external_match import matched_tasks
+from trueppm_api.apps.timetracking.external_match import linked_projects, matched_tasks
 from trueppm_api.apps.timetracking.external_time_models import (
     ExternalTimeEntry,
     ExternalTimeState,
@@ -270,17 +270,23 @@ def _rematch(state: ExternalTimeState) -> None:
     """
     rows = list(
         ExternalTimeEntry.objects.filter(user_id=state.user_id, source=state.source).only(
-            "issue_key", "task_id"
+            "issue_key", "task_id", "matched_project_id"
         )
     )
     tasks = matched_tasks(
         user_id=state.user_id, source=state.source, keys={row.issue_key for row in rows}
     )
-    changed = [row for row in rows if row.task_id != tasks.get(row.issue_key)]
-    for row in changed:
-        row.task_id = tasks.get(row.issue_key)
+    changed = []
+    for row in rows:
+        # A row that loses its match keeps the project it had: see :func:`_agent_filter`.
+        task_id, project_id = tasks.get(row.issue_key, (None, row.matched_project_id))
+        if (row.task_id, row.matched_project_id) != (task_id, project_id):
+            row.task_id, row.matched_project_id = task_id, project_id
+            changed.append(row)
     if changed:
-        ExternalTimeEntry.objects.bulk_update(changed, ["task"], batch_size=500)
+        ExternalTimeEntry.objects.bulk_update(
+            changed, ["task", "matched_project_id"], batch_size=500
+        )
 
 
 def _weeks(start: date, end: date) -> list[date]:
@@ -332,6 +338,7 @@ def copy_for_submission(submission: TimesheetSubmission) -> None:
             ),
         )
         copy.minutes += row.minutes
+        copy.matched_project_id = copy.matched_project_id or row.matched_project_id
     SubmittedExternalTime.objects.bulk_create(copies.values())
 
 
@@ -623,8 +630,52 @@ class ExternalWeek:
         ][:DOUBLE_COUNTED_ROWS]
 
 
+def _projects_now(row: ExternalTimeEntry | SubmittedExternalTime) -> list[UUID]:
+    """The projects a row is matched to: its task's, and the one it was submitted on."""
+    on_task = row.task.project_id if row.task is not None else None
+    submitted_on = row.project_id if isinstance(row, SubmittedExternalTime) else None
+    return [project for project in (on_task, submitted_on) if project is not None]
+
+
+def _agent_filter(
+    source: str,
+    rows: Sequence[ExternalTimeEntry | SubmittedExternalTime],
+    visible_projects: Collection[UUID] | None,
+) -> Callable[[ExternalTimeEntry | SubmittedExternalTime], bool]:
+    """Which of ``rows`` an agent token may read. Two queries, whatever their number.
+
+    Time on a project closed to agents must stay out after its row has lost the match, which
+    happens when the person leaves the project or is made a Viewer, or when the task or the
+    project is deleted. An unmatched row is therefore judged by its issue: by every project
+    that links it, whatever the person's role there, and by every project a row of it was
+    last matched to. A project that no longer exists counts as closed, because nothing is
+    left to say that it was open.
+    """
+    known = linked_projects(source=source, keys={row.issue_key for row in rows})
+    known += [(row.issue_key, row.matched_project_id) for row in rows if row.matched_project_id]
+    named = {project for _, project in known}
+    named.update(project for row in rows for project in _projects_now(row))
+    open_projects = set(Project.objects.filter(pk__in=named).values_list("pk", flat=True))
+    if visible_projects is not None:
+        open_projects &= set(visible_projects)
+    closed_keys = {key for key, project in known if project not in open_projects}
+
+    def readable(row: ExternalTimeEntry | SubmittedExternalTime) -> bool:
+        now = _projects_now(row)
+        if now:
+            return open_projects.issuperset(now)
+        return row.issue_key not in closed_keys
+
+    return readable
+
+
 def read_week(
-    *, user_id: int, start: date, end: date, visible_projects: Collection[UUID] | None
+    *,
+    user_id: int,
+    start: date,
+    end: date,
+    for_agent: bool,
+    visible_projects: Collection[UUID] | None,
 ) -> ExternalWeek | None:
     """The person's own rows from ``start`` to ``end``, or ``None`` if they never had any.
 
@@ -634,8 +685,10 @@ def read_week(
         user_id: Whose time. Only ever the caller's own.
         start: First day.
         end: Last day.
-        visible_projects: For an agent token, the projects open to agents. Time matched to
-            any other is left out of the rows, and so of every total. ``None`` for no limit.
+        for_agent: Whether an agent token asks. Time on a project closed to agents is then
+            left out of the rows, and so of every total (:func:`_agent_filter`).
+        visible_projects: For an agent token, the projects open to agents, or ``None`` when
+            no project is closed.
     """
     state = ExternalTimeState.objects.filter(user_id=user_id, source=TimeEntrySource.JIRA).first()
     if state is None:
@@ -668,8 +721,12 @@ def read_week(
         ).values_list("project_id", flat=True)
     )
 
-    def visible(project_id: UUID | None) -> bool:
-        return visible_projects is None or project_id is None or project_id in visible_projects
+    def everything(row: ExternalTimeEntry | SubmittedExternalTime) -> bool:
+        return True
+
+    readable = (
+        _agent_filter(state.source, [*live, *fixed], visible_projects) if for_agent else everything
+    )
 
     def shown(task: Task | None) -> Task | None:
         if task is None or task.is_deleted or task.project_id not in openable:
@@ -682,7 +739,7 @@ def read_week(
     for row in live:
         if week_monday(row.entry_date) in submissions or not start <= row.entry_date <= end:
             continue
-        if not visible(row.task.project_id if row.task is not None else None):
+        if not readable(row):
             continue
         rows.append(
             ExternalRow(
@@ -697,7 +754,7 @@ def read_week(
             )
         )
     for copy in fixed:
-        if not start <= copy.entry_date <= end or not visible(copy.project_id):
+        if not start <= copy.entry_date <= end or not readable(copy):
             continue
         title, url = titles.get(copy.issue_key, ("", ""))
         rows.append(

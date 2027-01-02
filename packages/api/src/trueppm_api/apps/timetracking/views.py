@@ -707,6 +707,7 @@ class MeTimeEntryWeeklyView(McpReadableViewMixin, IdempotencyMixin, APIView):
             user_id=user.pk,
             start=start,
             end=end,
+            for_agent=for_agent,
             visible_projects=None if visible is None else set(visible),
         )
         # Stable, so that within a day the person's own entries come first.

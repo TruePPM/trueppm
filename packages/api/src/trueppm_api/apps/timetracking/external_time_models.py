@@ -41,6 +41,9 @@ class ExternalTimeEntry(models.Model):
         "projects.Task", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
     fetched_at = models.DateTimeField()
+    # The project of the last match, kept when the match is lost. A plain id so that a purge
+    # cannot blank it. It only decides what an agent may read.
+    matched_project_id = models.UUIDField(null=True, blank=True, editable=False)
 
     class Meta:
         db_table = "timetracking_external_time_entry"
@@ -114,6 +117,8 @@ class SubmittedExternalTime(models.Model):
     project = models.ForeignKey(
         "projects.Project", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
+    # As on the live copy: ``project`` is blanked by a purge, and this is not.
+    matched_project_id = models.UUIDField(null=True, blank=True, editable=False)
 
     class Meta:
         db_table = "timetracking_submitted_external_time"

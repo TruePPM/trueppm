@@ -171,6 +171,12 @@ task has the cell key `jira:<key>|<date>`. Changing or deleting one answers 403
 An agent token gets the hours and the key with `title_withheld: true`, because a title is text
 that someone else wrote. Rows on a project closed to agents are left out, as entries are.
 
+A row loses its match when the person leaves the project or is made a Viewer, and when the task
+or the project is deleted. It must not reach an agent that way, so an unmatched row is left out
+when any project that links its issue is closed to agents, whatever the person's role there, or
+the project it was last matched to is. Both copies keep that project as a plain id,
+`matched_project_id`, which a purge cannot blank, and a project that is gone counts as closed.
+
 **Freshness.** Opening My Work, the timesheet or the phone's day list asks for a refresh when the
 copy is more than 5 minutes old, through the existing `POST /me/connections/jira/sync/`. Reading
 never starts a pull. Each place shows how old the copy is.
