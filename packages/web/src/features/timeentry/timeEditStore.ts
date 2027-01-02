@@ -27,17 +27,24 @@ interface TimeEditTarget {
 }
 
 interface TimeEditState {
+  /** The entry being changed, or null. */
   target: TimeEditTarget | null;
+  /** A new entry asked for from somewhere with nothing to hang the form on, such as Cmd+K. */
+  adding: { initialTask?: LogTimeTask } | null;
   open: (target: TimeEditTarget) => void;
+  openNew: (initialTask?: LogTimeTask) => void;
   close: () => void;
 }
 
 /**
- * The entry being changed from a toast's Edit. By then the form that logged it is gone, and
- * often its page too, so the shell holds the popover (`TimeEditHost`).
+ * The popover the shell itself holds (`TimeEditHost`), for a request whose surface is gone
+ * by the time the form shows: a toast's Edit, whose form and often page have closed, and
+ * the command palette and account menu, which close as they ask.
  */
 export const useTimeEditStore = create<TimeEditState>((set) => ({
   target: null,
-  open: (target) => set({ target }),
-  close: () => set({ target: null }),
+  adding: null,
+  open: (target) => set({ target, adding: null }),
+  openNew: (initialTask) => set({ adding: { initialTask }, target: null }),
+  close: () => set({ target: null, adding: null }),
 }));

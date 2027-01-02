@@ -1,6 +1,5 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { pressOffline } from '@/test/pressOffline';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Task } from '@/types';
@@ -16,7 +15,14 @@ const { postMock, deleteMock, toastAction } = vi.hoisted(() => ({
 }));
 vi.mock('@/api/client', () => ({
   apiClient: {
-    get: vi.fn().mockResolvedValue({ data: { count: 0, next: null, previous: null, results: [] } }),
+    get: vi.fn((url: string) =>
+      Promise.resolve({
+        data:
+          url === '/me/timer/'
+            ? { active: false }
+            : { count: 0, next: null, previous: null, results: [] },
+      }),
+    ),
     post: postMock,
     delete: deleteMock,
   },
@@ -308,7 +314,7 @@ describe('BoardCardPopover (issue #304)', () => {
   });
 });
 
-describe('BoardCardPopover — Log time (#609)', () => {
+describe('BoardCardPopover — Log time (#609, ADR-1810 §1)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     offlineState.offline = false;
@@ -327,6 +333,16 @@ describe('BoardCardPopover — Log time (#609)', () => {
     });
   });
 
+  const open = (over: Partial<Task> = {}) => {
+    const rendered = renderPopover(baseTask({ canLogTime: true, ...over }));
+    const trigger = screen.getByRole('button', { name: 'Log time' });
+    fireEvent.click(trigger);
+    return { ...rendered, trigger };
+  };
+  const type = (value: string) =>
+    fireEvent.change(screen.getByRole('textbox', { name: 'Time' }), { target: { value } });
+  const form = () => screen.getByRole('group', { name: /^Log time on/ });
+
   it('hides the action unless the server says the user can log time (fails closed)', () => {
     renderPopover(baseTask());
     expect(screen.queryByRole('button', { name: 'Log time' })).not.toBeInTheDocument();
@@ -334,176 +350,59 @@ describe('BoardCardPopover — Log time (#609)', () => {
     expect(screen.queryByRole('button', { name: 'Log time' })).not.toBeInTheDocument();
   });
 
-  it('expands the form with Hours focused, and Cancel returns focus to the trigger', async () => {
-    renderPopover(baseTask({ canLogTime: true }));
-    const trigger = screen.getByRole('button', { name: 'Log time' });
-    expect(trigger).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(trigger);
-    expect(screen.getByLabelText('Hours')).toHaveFocus();
+  it('shows the one log time form for this task, with no picker, and toggles it (AC4.1)', () => {
+    const { trigger } = open({ qualifiedId: 'PLAT-T-10', shortId: '00A1' });
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByLabelText('Hours')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Time' })).toHaveFocus();
+    expect(screen.queryByRole('combobox', { name: 'Task' })).not.toBeInTheDocument();
+    // The citable reference, never the raw short id (#2671).
+    expect(form()).toHaveTextContent('PLAT-T-10');
+    expect(form()).not.toHaveTextContent('00A1');
+    fireEvent.click(trigger);
+    expect(screen.queryByRole('textbox', { name: 'Time' })).not.toBeInTheDocument();
+  });
+
+  it('Escape collapses the form, keeps the popover and returns focus to the trigger', async () => {
+    const { props, trigger } = open();
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Time' }), { key: 'Escape' });
+    expect(screen.queryByRole('textbox', { name: 'Time' })).not.toBeInTheDocument();
+    expect(props.onClose).not.toHaveBeenCalled();
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
-  it('Escape collapses the form without closing the popover', () => {
-    const { props } = renderPopover(baseTask({ canLogTime: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Log time' }));
-    fireEvent.keyDown(screen.getByLabelText('Hours'), { key: 'Escape' });
-    expect(screen.queryByLabelText('Hours')).not.toBeInTheDocument();
-    expect(props.onClose).not.toHaveBeenCalled();
-  });
-
-  it('validates hours: submit disabled when empty, flags junk, accepts 1:30', () => {
-    renderPopover(baseTask({ canLogTime: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Log time' }));
-    const form = screen.getByRole('form', { name: /Log time on/ });
-    const submit = () => form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-    expect(submit()).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: 'abc' } });
-    expect(screen.getByText('Enter hours like 1.5 or 1:30.')).toBeInTheDocument();
-    expect(submit()).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '1:30' } });
-    expect(submit()).toBeEnabled();
-  });
-
-  it('submits once, announces "{hours}h logged on {task}", and closes', async () => {
-    const { props } = renderPopover(baseTask({ canLogTime: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Log time' }));
-    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '1.5' } });
+  it('logs once to this task and closes the popover', async () => {
+    const { props } = open();
+    type('1:30');
     fireEvent.change(screen.getByLabelText(/Note/), { target: { value: ' pairing ' } });
-    fireEvent.submit(screen.getByRole('form', { name: /Log time on/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Log 1:30' }));
     await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
     expect(postMock).toHaveBeenCalledTimes(1);
     expect(postMock.mock.calls[0][0]).toBe('/tasks/t1/time-entries/');
     expect(postMock.mock.calls[0][1]).toMatchObject({ minutes: 90, note: 'pairing' });
     expect(toastAction).toHaveBeenCalledWith(
-      '1.5h logged on Design review with stakeholders',
+      'Logged 1:30 to Design review with stakeholders',
       expect.objectContaining({ label: 'Undo' }),
-      { variant: 'success' },
+      expect.objectContaining({ variant: 'success' }),
     );
   });
 
-  it('shows a server refusal inline and keeps the form open with its input', async () => {
+  it('keeps the form open with its input when the server refuses (AC4.8)', async () => {
     postMock.mockRejectedValue({ response: { status: 400 } });
-    const { props } = renderPopover(baseTask({ canLogTime: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Log time' }));
-    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '2' } });
-    fireEvent.submit(screen.getByRole('form', { name: /Log time on/ }));
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't log time");
-    expect(screen.getByLabelText('Hours')).toHaveValue('2');
+    const { props } = open();
+    type('2');
+    fireEvent.click(screen.getByRole('button', { name: 'Log 2:00' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your time wasn’t saved.');
+    expect(screen.getByRole('textbox', { name: 'Time' })).toHaveValue('2');
     expect(props.onClose).not.toHaveBeenCalled();
   });
 
-  it('blocks submit and shows a hint for a cleared or out-of-window date', () => {
-    renderPopover(baseTask({ canLogTime: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Log time' }));
-    const form = screen.getByRole('form', { name: /Log time on/ });
-    const submit = () => form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '1' } });
-    expect(submit()).toBeEnabled();
-    const date = screen.getByLabelText('Date');
-    fireEvent.change(date, { target: { value: '' } });
-    expect(submit()).toBeDisabled();
-    expect(date).toHaveAttribute('aria-describedby', 'card-log-date-error');
-    expect(screen.getByText(/Pick a date within the last 60 days/)).toBeInTheDocument();
-    fireEvent.change(date, { target: { value: '2000-01-01' } });
-    expect(submit()).toBeDisabled();
-    fireEvent.change(date, { target: { value: '2999-01-01' } });
-    expect(submit()).toBeDisabled();
-    fireEvent.submit(form);
-    expect(postMock).not.toHaveBeenCalled();
-  });
-
-  it('still announces when the popover unmounts before the POST resolves', async () => {
-    let resolvePost: (v: unknown) => void = () => {};
-    postMock.mockReturnValue(
-      new Promise((r) => {
-        resolvePost = r;
-      }),
-    );
-    const { unmount } = renderPopover(baseTask({ canLogTime: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Log time' }));
-    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '1.5' } });
-    fireEvent.submit(screen.getByRole('form', { name: /Log time on/ }));
-    await waitFor(() => expect(postMock).toHaveBeenCalledTimes(1));
-    unmount();
-    resolvePost({
-      data: {
-        id: 'e1',
-        task: 't1',
-        user: 1,
-        minutes: 90,
-        entry_date: '2026-05-04',
-        note: '',
-        source: 'manual',
-        server_version: 1,
-        created_at: '2026-05-04T00:00:00Z',
-      },
-    });
-    await waitFor(() =>
-      expect(toastAction).toHaveBeenCalledWith(
-        '1.5h logged on Design review with stakeholders',
-        expect.objectContaining({ label: 'Undo' }),
-        { variant: 'success' },
-      ),
-    );
-  });
-
-  it('logs under the qualified id, never the raw short id', () => {
-    postMock.mockReturnValue(new Promise(() => {}));
-    const { qc } = renderPopover(
-      baseTask({ canLogTime: true, shortId: '00A1', qualifiedId: 'PLAT-T-10' }),
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Log time' }));
-    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '1' } });
-    fireEvent.submit(screen.getByRole('form', { name: /Log time on/ }));
-    // The short id rides the optimistic timesheet row, not the request body.
-    expect(qc.getMutationCache().getAll()[0]?.state.variables).toMatchObject({
-      taskShortId: 'PLAT-T-10',
-    });
-  });
-
-  it('words an offline-queued entry as queued, not logged', async () => {
+  it('offline, queues the entry on the device and says so (AC4.7)', async () => {
     offlineState.offline = true;
-    const { props } = renderPopover(baseTask({ canLogTime: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Log time' }));
-    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '2' } });
-    fireEvent.submit(screen.getByRole('form', { name: /Log time on/ }));
+    const { props } = open();
+    type('2');
+    fireEvent.click(screen.getByRole('button', { name: /^(Log|Save) 2:00/ }));
     await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
-    offlineState.offline = false;
     expect(postMock).not.toHaveBeenCalled();
-    expect(toastAction).toHaveBeenCalledWith(
-      "2h queued on Design review with stakeholders — will sync when you're back online",
-      expect.objectContaining({ label: 'Undo' }),
-      { variant: 'success' },
-    );
-  });
-
-  it('Undo on the toast deletes the logged entry, even after the popover closed', async () => {
-    postMock.mockResolvedValue({
-      data: {
-        id: 'e1',
-        task: 't1',
-        user: 1,
-        minutes: 60,
-        entry_date: '2026-05-04',
-        note: '',
-        source: 'manual',
-        server_version: 1,
-        created_at: '2026-05-04T00:00:00Z',
-      },
-    });
-    deleteMock.mockResolvedValue({});
-    const { props } = renderPopover(baseTask({ canLogTime: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Log time' }));
-    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '1' } });
-    fireEvent.submit(screen.getByRole('form', { name: /Log time on/ }));
-    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
-    const undo = toastAction.mock.calls[0][1] as { onClick: () => void };
-    await pressOffline(undo.onClick);
-    expect(deleteMock).not.toHaveBeenCalled();
-    undo.onClick();
-    await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('/me/time-entries/e1/', {}));
+    expect(toastAction.mock.calls[0][0]).toMatch(/on this device/);
   });
 });

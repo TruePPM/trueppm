@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { CardPopoverLogTime } from '@/features/board/BoardCardPopover/CardPopoverLogTime';
+import { InlineLogTimeForm } from '@/features/timeentry/InlineLogTimeForm';
 import { useDemoMode } from '@/hooks/useDemoMode';
 import { useProject } from '@/hooks/useProject';
 import { useScheduleTasks } from '@/hooks/useScheduleTasks';
@@ -7,8 +7,8 @@ import type { DrawerSectionProps } from '@/lib/widget-registry';
 import { DEMO_DISABLED_NOTE } from '@/lib/demoReadOnly';
 
 /**
- * "Log time" on the task focus view and drawer (#1669). The form is the board
- * card's, so there is one write path for time entries. Registration gates the
+ * "Log time" on the task focus view and drawer (#1669). The form is the one every
+ * surface uses (ADR-1810 §1), so there is one write path for time entries. Registration gates the
  * section on the server's `can_log_time` verdict; the read-only demo disables the
  * button up front rather than letting the write 403.
  */
@@ -46,15 +46,17 @@ export function LogTimeSection({ taskId, projectId }: DrawerSectionProps) {
         <p className="text-xs text-neutral-text-secondary">{DEMO_DISABLED_NOTE}</p>
       )}
       {open && !isDemoReadOnly && (
-        <CardPopoverLogTime
-          // Remount per task so typed hours never carry over to another one.
+        <InlineLogTimeForm
+          // Remount per task so typed time never carries over to another one.
           key={taskId}
-          taskId={taskId}
-          taskName={task.name}
-          taskShortId={task.qualifiedId ?? task.shortIdDisplay ?? ''}
-          projectId={projectId}
-          projectName={project?.name ?? ''}
-          onLogged={collapse}
+          task={{
+            id: taskId,
+            name: task.name,
+            ref: task.qualifiedId ?? task.shortIdDisplay,
+            projectId,
+            projectName: project?.name,
+          }}
+          onClose={collapse}
           onCancel={collapse}
         />
       )}

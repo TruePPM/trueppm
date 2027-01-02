@@ -538,11 +538,6 @@ export async function pruneSynced(now: number = Date.now()): Promise<void> {
   if (changed) await refreshOutbox();
 }
 
-/** All entries, oldest first (storage read, not the mirror). */
-export async function listOutbox(): Promise<OutboxEntry[]> {
-  return (await storage.getAll()).sort(byAge);
-}
-
 export async function removeOutboxEntries(ids: string[]): Promise<void> {
   for (const id of ids) await storage.remove(id);
 }

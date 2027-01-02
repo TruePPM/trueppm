@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState, type KeyboardEvent, type RefObject } from 'react';
 import { SearchIcon } from '@/components/Icons';
 import { FOCUS_RING } from '@/components/page2/classes';
-import { useMyWork } from '@/hooks/useMyWork';
+import { useMyWorkWithOfflineSnapshot } from '@/features/pwa/useMyWorkWithOfflineSnapshot';
 import { useOmniSearch } from '@/hooks/useOmniSearch';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useRecentTasks } from '@/hooks/useRecentTasks';
@@ -16,7 +16,8 @@ const SEARCH_MIN_CHARS = 2;
 /** Shown before anything is typed: recent tasks, or assigned ones for a first entry. */
 function useKnownTasks(): { suggested: LogTimeTask[]; known: LogTimeTask[]; loading: boolean } {
   const recent = useRecentTasks();
-  const work = useMyWork();
+  // With the saved copy, so a cold offline launch still has tasks to log to.
+  const work = useMyWorkWithOfflineSnapshot();
   const recentTasks = useMemo(
     () =>
       (recent.data ?? []).map((t) => ({

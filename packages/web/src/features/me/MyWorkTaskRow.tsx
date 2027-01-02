@@ -21,7 +21,7 @@ import { blockerTypeLabel, formatBlockedAge } from '@/lib/blocker';
 import { formatElapsed } from '@/lib/formatElapsed';
 import { formatMinutesAsHm } from '@/lib/parseHours';
 import { formatDueLabel } from './dueLabel';
-import { LogTimePopover } from './LogTimePopover';
+import { LogTimePopover } from '@/features/timeentry/LogTimePopover';
 import { StatusPicker } from './StatusPicker';
 import { OutboxBadge, useTaskOutbox } from '@/features/pwa/OutboxBadge';
 import {
@@ -131,6 +131,7 @@ function TaskTimerControl({ task }: Props) {
 export function MyWorkTaskRow({ task }: Props) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
+  const logButtonRef = useRef<HTMLButtonElement>(null);
   // One-shot flag that plays the checkpop spring on the checkbox when this task
   // is marked complete (cleared on animationend). v2 fluidity, rule 181/184.
   const [justCompleted, setJustCompleted] = useState(false);
@@ -367,10 +368,9 @@ export function MyWorkTaskRow({ task }: Props) {
         )}
       </div>
 
-      {/* Time cluster — logged-today chip (#1234), manual quick-log popover (#1234),
-          and the running-timer control (#1415). The wrapper is the popover's
-          positioning context (anchored right). */}
-      <div className="relative flex shrink-0 items-center gap-1">
+      {/* Time cluster — logged-today chip (#1234), the log time popover (ADR-1810 §1),
+          and the running-timer control (#1415). */}
+      <div className="flex shrink-0 items-center gap-1">
         {loggedToday > 0 && (
           <span
             role="img"
@@ -382,6 +382,7 @@ export function MyWorkTaskRow({ task }: Props) {
           </span>
         )}
         <button
+          ref={logButtonRef}
           type="button"
           onClick={() => setLogOpen((v) => !v)}
           aria-haspopup="dialog"
@@ -411,7 +412,20 @@ export function MyWorkTaskRow({ task }: Props) {
           </svg>
         </button>
         <TaskTimerControl task={task} />
-        {logOpen && <LogTimePopover task={task} onClose={() => setLogOpen(false)} />}
+        {logOpen && (
+          <LogTimePopover
+            task={{
+              id: task.id,
+              name: task.name,
+              // Never the raw `short_id`, a hex internal identifier (#2671).
+              ref: task.qualified_id ?? task.short_id_display,
+              projectId: task.project_id,
+              projectName: task.project_name,
+            }}
+            anchorRef={logButtonRef}
+            onClose={() => setLogOpen(false)}
+          />
+        )}
       </div>
 
       {/* Status chip — opens StatusPicker popover on tap. */}

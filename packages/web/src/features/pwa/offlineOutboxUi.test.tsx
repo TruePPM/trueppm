@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { postMock, getMock, toastAction } = vi.hoisted(() => ({
@@ -226,22 +227,40 @@ describe('OfflineLogTimeCta', () => {
     project_name: 'Riverside',
   } as MyWorkTask;
 
+  /** With the My Work list the page had loaded before the connection went. */
+  function renderCta() {
+    const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    qc.setQueryData(['current-user'], { id: 7 });
+    qc.setQueryData(['me', 'work'], { pages: [{ results: [task] }], pageParams: [null] });
+    return render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <OfflineLogTimeCta tasks={[task]} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
   it('is hidden while online', () => {
-    const { container } = render(withClient(<OfflineLogTimeCta tasks={[task]} />));
+    const { container } = renderCta();
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('offline, logs time to a cached task into the outbox', async () => {
+  it('offline, logs time through the one form into the outbox (AC4.7)', async () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    render(withClient(<OfflineLogTimeCta tasks={[task]} />));
+    renderCta();
 
     expect(screen.getByText(/Log time and check off tasks offline/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Log time · saves offline' }));
-    const save = screen.getByRole('button', { name: 'Save' });
-    expect(save).toBeDisabled();
+    expect(screen.getByRole('dialog', { name: 'Log time' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start timer' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    fireEvent.click(await screen.findByRole('option', { name: /Pour slab/ }));
     fireEvent.click(screen.getByRole('button', { name: '1h' }));
     act(() => {
-      fireEvent.click(screen.getByRole('button', { name: /^Save \S/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save 1:00' }));
     });
 
     await waitFor(() => expect(store.rows.size).toBe(1));
@@ -251,7 +270,9 @@ describe('OfflineLogTimeCta', () => {
       userId: '7',
       payload: { taskId: 't1', minutes: 60 },
     });
-    expect(toastAction.mock.calls[0][0]).toMatch(/on this device for Pour slab/);
+    await waitFor(() =>
+      expect(toastAction.mock.calls[0]?.[0]).toMatch(/on this device for Pour slab/),
+    );
 
     // Its Undo needs no connection: the entry is discarded on the device (#5618).
     const undo = toastAction.mock.calls[0][1] as { onClick: () => void };

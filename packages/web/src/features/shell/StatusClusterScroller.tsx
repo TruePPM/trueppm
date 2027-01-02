@@ -44,8 +44,8 @@ const NUDGE_PX = 140;
  * - **Overlays must escape.** `overflow-x: auto` establishes a clipping context on
  *   *both* axes, and `z-index` does not defeat it. Only children whose popovers
  *   portal to `document.body` or are `position: fixed` may live here. The bar's
- *   in-flow `absolute` panels (`QuickLogTime`, `CreateMenu`) deliberately stay
- *   outside, in the pinned group.
+ *   in-flow `absolute` panel (`CreateMenu`) deliberately stays outside, in the
+ *   pinned group.
  * - **Focus rings are not sheared.** The symmetric `p-* -m-*` pair gives the
  *   clipping box headroom for the children's outset `focus:ring-*` shadows while
  *   leaving the painted position of the content exactly where it was.

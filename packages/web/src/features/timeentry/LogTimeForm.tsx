@@ -13,6 +13,7 @@ import { Link } from 'react-router';
 import { BanIcon, ClockIcon } from '@/components/Icons';
 import { FOCUS_RING } from '@/components/page2/classes';
 import { toast } from '@/components/Toast';
+import { useReportComposerDirty } from '@/features/schedule/ComposerDirtyContext';
 import {
   addDaysIso,
   localTodayIso,
@@ -152,6 +153,10 @@ export function LogTimeForm({
     // Once, on opening.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Typed text holds up a close or task swap in the task drawer, and "Back to schedule"
+  // in the focus view (#2153). A no-op anywhere without that guard.
+  useReportComposerDirty(!entry && (text.trim() !== '' || note.trim() !== ''));
 
   const task = fixedTask ?? picked;
   const typed = parseTypedTime(text);

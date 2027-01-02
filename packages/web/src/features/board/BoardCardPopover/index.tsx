@@ -6,7 +6,7 @@ import { useProject } from '@/hooks/useProject';
 import { CardPopoverShell } from './CardPopoverShell';
 import { CardPopoverBodyA } from './CardPopoverBodyA';
 import { CardPopoverFooter } from './CardPopoverFooter';
-import { CardPopoverLogTime } from './CardPopoverLogTime';
+import { InlineLogTimeForm } from '@/features/timeentry/InlineLogTimeForm';
 
 export interface BoardCardPopoverProps {
   task: Task;
@@ -89,18 +89,24 @@ export function BoardCardPopover({
     <CardPopoverShell anchor={anchor} isMobile={isMobile} titleId={titleId} onClose={onClose}>
       <CardPopoverBodyA task={task} sprintName={sprintName} />
       {canLogTime && logOpen && (
-        <CardPopoverLogTime
-          taskId={task.id}
-          taskName={task.name}
-          taskShortId={task.qualifiedId ?? task.shortIdDisplay ?? ''}
-          projectId={projectId}
-          projectName={project?.name ?? ''}
-          onLogged={onClose}
-          onCancel={collapseLog}
-        />
+        <div className="border-t border-neutral-border px-4 py-3">
+          <InlineLogTimeForm
+            task={{
+              id: task.id,
+              name: task.name,
+              ref: task.qualifiedId ?? task.shortIdDisplay,
+              projectId,
+              projectName: project?.name,
+            }}
+            // Logged, started a timer, or left for the timesheet: the popover is done.
+            onClose={onClose}
+            onCancel={collapseLog}
+          />
+        </div>
       )}
       <CardPopoverFooter
-        onLogTime={canLogTime ? () => setLogOpen(true) : undefined}
+        // A toggle: a pointer or touch user has no Escape to collapse the form with.
+        onLogTime={canLogTime ? () => setLogOpen((open) => !open) : undefined}
         logTimeExpanded={logOpen}
         logTimeRef={logTimeRef}
         onOpenDetail={onOpenDetail}
