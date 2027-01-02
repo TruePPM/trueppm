@@ -292,8 +292,10 @@ needs *Browse projects* on the issue's project, and access to the issue if it ha
 level. On Cloud, a token with scopes needs `read:jira-work` and `read:jira-user`. On Data
 Center and Server, a personal access token already has your permissions.
 
-**How fresh it will be.** Time will be read on every sync, after your items: first the last
-15 days, then older days while there is time. A sync stops after about 45 seconds, and the
+**How fresh it will be.** Time will be read after your items: first the last 15 days, then
+older days while there is time. A sync that you or an opening page asks for will read it. The
+automatic check will read it only when the last successful read is at least an hour old, or
+the last read failed. A sync stops after about 45 seconds, and the
 connection will then say that some time is still missing. Later syncs fetch the rest. If Jira
 limits requests, both your items and your time will wait as long as Jira asks for. If time
 tracking is switched off in Jira, the connection will say so.

@@ -696,3 +696,13 @@ def test_only_listed_modules_read_these_tables() -> None:
         "apps/timetracking/external_time_models.py",
         "apps/timetracking/models.py",
     }
+
+
+def test_a_range_that_ends_on_the_last_day_of_all_is_answered(me: Any) -> None:
+    """The last week of the year 9999 has no Sunday, which was a 500."""
+    _pull(me, _log(1))
+
+    response = _client(me).get(URL, {"start": MONDAY.isoformat(), "end": "9999-12-31"})
+
+    assert response.status_code == 200
+    assert response.json()["external"]["range_minutes"] == 90

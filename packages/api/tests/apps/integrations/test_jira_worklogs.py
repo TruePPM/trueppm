@@ -38,6 +38,7 @@ from trueppm_api.apps.integrations.models import (
     ExternalWorkItem,
     IntegrationCredential,
 )
+from trueppm_api.apps.timetracking.external_time_models import ExternalTimeState
 
 User = get_user_model()
 
@@ -197,11 +198,12 @@ def _connect(user: AbstractBaseUser, **config: Any) -> IntegrationCredential:
     )
 
 
-def _pull(user: AbstractBaseUser) -> ExternalSyncRequest:
+def _pull(user: AbstractBaseUser, reason: str = "manual") -> ExternalSyncRequest:
     """Run one pull as the worker does, and return its row."""
     req = ExternalSyncRequest.objects.create(
         user=user,
         source="jira",
+        reason=reason,
         status=ExternalSyncRequestStatus.DISPATCHED,
         dispatched_at=timezone.now(),
     )
@@ -493,6 +495,38 @@ def test_orphan_window_exceeds_the_hard_limit() -> None:
 
 
 # --- Failures -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("reason", "minutes_old", "status", "reads"),
+    [
+        ("poll", 59, "ok", False),
+        ("poll", 59, "partial", False),
+        ("poll", 61, "ok", True),
+        ("poll", 59, "unavailable", True),
+        ("on_open", 1, "ok", True),
+        ("manual", 1, "ok", True),
+    ],
+)
+def test_the_automatic_check_leaves_recently_read_time_alone(
+    user: AbstractBaseUser, jira: FakeJira, reason: str, minutes_old: int, status: str, reads: bool
+) -> None:
+    """A read can hold a worker slot for a minute, and the chart has two (ADR-1813)."""
+    credential = _connect(user)
+    ExternalTimeState.objects.create(
+        user=user,
+        source="jira",
+        enabled_at=timezone.now(),
+        as_of=timezone.now() - timedelta(minutes=minutes_old),
+        status=status,
+    )
+
+    req = _pull(user, reason)
+
+    assert req.status == ExternalSyncRequestStatus.DONE
+    assert any("/myself" in url for url in jira.urls) is reads
+    credential.refresh_from_db()
+    assert credential.last_used_at is not None  # the items were pulled either way
 
 
 @pytest.mark.parametrize("refused", ["/search", "/worklog"])

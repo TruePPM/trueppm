@@ -13208,6 +13208,17 @@
                         },
                         "description": ""
                     },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
                     "404": {
                         "content": {
                             "application/json": {
@@ -13431,6 +13442,17 @@
                             }
                         },
                         "description": "The week's entries (`record` is `entry`), then its time logged in Jira (`jira`), then the changes made after it was first submitted (`change`): `record`, `change` (`edited`, `deleted`, `moved_in`, `moved_out`), `date`, `project`, `task`, `category`, `minutes`, `note`, `previous_date`, `previous_category`, `previous_minutes`, `previous_note`, `changed_at`, `written_by`. Both `record` and `change` are open lists. Columns may be added at the end."
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                }
+                            }
+                        },
+                        "description": ""
                     },
                     "404": {
                         "content": {
@@ -137417,7 +137439,8 @@
                                 "$ref": "#/components/schemas/TimeEntrySourceEnum"
                             }
                         ],
-                        "readOnly": true
+                        "readOnly": true,
+                        "description": "Where the time came from. An open list: expect values not named here.\n\n* `manual` - Manual\n* `timer` - Timer\n* `jira` - Jira"
                     },
                     "category": {
                         "$ref": "#/components/schemas/TimeEntryCategoryEnum"

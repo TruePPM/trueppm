@@ -35,7 +35,7 @@ from celery.exceptions import SoftTimeLimitExceeded
 from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
-from trueppm_api.apps.timetracking.external_time import apply_span, record_status
+from trueppm_api.apps.timetracking.external_time import apply_span, read_since, record_status
 from trueppm_api.core.idempotent import idempotent_task
 
 from .connections import (
@@ -121,6 +121,11 @@ _DRAIN_PENDING_FLOOR = timedelta(minutes=2)
 # Hard limit of one pull. Reading a person's time takes many requests, so it is well above
 # MAX_PULL_SECONDS: a request under way when that runs out may still finish.
 _SYNC_TIME_LIMIT = 60
+
+# How old the copy of a person's time is before the background poll reads it again. A read
+# can hold a worker slot for the whole pull, and the shipped chart has two for both queues.
+# A pull someone asked for reads every time.
+_POLL_TIME_FLOOR = timedelta(hours=1)
 
 # Orphan recovery: a DISPATCHED row this old outlived any real pull (which is killed at
 # _SYNC_TIME_LIMIT), so its worker died — reset it to PENDING for re-dispatch. Must stay
@@ -225,6 +230,7 @@ def _do_sync(request_id: str) -> None:
        and an outcome of the old settings says nothing about the new ones.
     4. If the owner also has their time read, :func:`_pull_time` repeats steps 2 and 3 for
        it before the row is retired, so no second pull of the connection runs beside it.
+       A background poll leaves out time read within :data:`_POLL_TIME_FLOOR`.
 
     Lock order is outbox row, then connection, then cached items. Disconnecting takes
     the connection before the items too, so it either runs first (and step 3 finds no
@@ -279,7 +285,16 @@ def _do_sync(request_id: str) -> None:
                 last_sync=_successful_outcome(outcome, stored, now),
                 extra_save_fields=["last_used_at"],
             )
-            read_time = req.source in TIME_SOURCES and reads_time(cred.config)
+            read_time = (
+                req.source in TIME_SOURCES
+                and reads_time(cred.config)
+                and not (
+                    req.reason == ExternalSyncRequestReason.POLL
+                    and read_since(
+                        user_id=req.user_id, source=req.source, moment=now - _POLL_TIME_FLOOR
+                    )
+                )
+            )
             if not read_time:
                 _retire(req, ExternalSyncRequestStatus.DONE)
     if read_time:
@@ -484,12 +499,8 @@ def _supersede(
         req.user_id,
         req.source,
     )
-    enqueue_external_sync(
-        req.user_id,
-        req.source,
-        reason=ExternalSyncRequestReason(req.reason),
-        ignore_cooldown=True,
-    )
+    # Not POLL, whatever the dropped pull was: this one answers the edit, so it reads time.
+    enqueue_external_sync(req.user_id, req.source, ignore_cooldown=True)
     if isinstance(outcome, ExternalSourceRateLimited) and cred.base_url == inputs.base_url:
         # Set before the commit, so the dispatch queued above finds a pull that is not ready.
         req.next_attempt_at = now + _rate_limit_backoff(outcome.retry_after)

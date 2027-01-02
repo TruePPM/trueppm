@@ -103,7 +103,8 @@ does not keep the key at all (`jiraimport/parser.py:211`), so it starts to write
 - No link, or links to more than one task: the time is unmatched and has its own row. We do not
   guess by title.
 - Tasks imported before this change have no link and stay unmatched.
-- Matching runs on every pull, so losing access to a project unmatches its time within one poll.
+- Matching runs on every read of time, so losing access to a project unmatches its time at the
+  next one.
 - A later task push with the same key now updates the imported task, where it used to add a
   second one. That is a behavior change and goes in the changelog.
 - A push without a status used to move an existing task to the backlog. That would now take an
@@ -137,7 +138,12 @@ time tracking is off.
 **The day** is the worklog's start in the time zone of the Jira profile, so it is the day the
 person sees in Jira. If Jira names no zone we know, it is the UTC day.
 
-**Limits.** Each pull reads the last 15 days, then older 15-day spans in turn while time allows,
+**How often.** A pull that a person or an opening page asks for reads time. The background poll
+reads it only when the last successful read is an hour old or more, or the last read failed. A
+read can hold a worker slot for up to 60 seconds, and the shipped chart has two slots for both
+queues.
+
+**Limits.** Each read covers the last 15 days, then older 15-day spans in turn while time allows,
 back to 60 days, which is also how far back TruePPM accepts time by default. The order of the older
 spans changes every quarter of an hour, so a pull that always runs out of time still reaches them
 all. It stops at 100 issues per span or 45 seconds. A span read to the end removes rows that are gone from Jira. An interrupted one
@@ -264,7 +270,7 @@ cannot change them. Titles are withheld. No finding is left open.
 - Jira time and TruePPM time are two sources that reports have to add up, and the API shows both.
 - Actual cost does not include Jira hours.
 - The worker asks for the account, then makes up to four more searches and one request per issue
-  found on each poll.
+  found on each read of time.
 - Matching is only as good as the links. Projects imported earlier show their time under "Jira".
 
 ## Implementation notes

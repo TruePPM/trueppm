@@ -39,7 +39,7 @@ from trueppm_api.apps.integrations.models import (
     ExternalWorkItem,
     IntegrationCredential,
 )
-from trueppm_api.apps.integrations.services import dispatch_external_sync
+from trueppm_api.apps.integrations.services import dispatch_external_sync, enqueue_external_sync
 
 User = get_user_model()
 
@@ -339,6 +339,28 @@ def test_a_dropped_pull_is_replaced_even_when_automatic_checks_are_now_off(
     _pull(monkeypatch, req, _OUTCOMES["success"], lambda: _put(client, **change))
     replacement = _assert_dropped_and_replaced(client, req)
     assert replacement.status == ExternalSyncRequestStatus.PENDING
+    assert replacement.reason == ExternalSyncRequestReason.MANUAL  # an edit, not a check
+
+
+@pytest.mark.parametrize(
+    ("first", "then", "kept"),
+    [
+        ("poll", "manual", "manual"),
+        ("poll", "on_open", "on_open"),
+        ("on_open", "poll", "on_open"),
+    ],
+)
+def test_a_request_that_joins_a_waiting_poll_is_no_longer_a_poll(
+    user: AbstractBaseUser, first: str, then: str, kept: str
+) -> None:
+    """A poll reads time less often, which must not happen to what someone asked for."""
+    _connect(user)
+    for reason in (first, then):
+        enqueue_external_sync(
+            user.pk, "jira", reason=ExternalSyncRequestReason(reason), ignore_cooldown=True
+        )
+
+    assert ExternalSyncRequest.objects.get().reason == kept
 
 
 @each_outcome

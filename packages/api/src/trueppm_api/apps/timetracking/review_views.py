@@ -646,7 +646,9 @@ class MeReportWeekView(APIView):
 
     permission_classes = (IsAuthenticated,)
 
-    @extend_schema(responses={200: _REPORT_WEEK, 404: OpenApiTypes.OBJECT})
+    @extend_schema(
+        responses={200: _REPORT_WEEK, 400: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT}
+    )
     def get(self, request: Request, user_id: int, week_start: str) -> Response:
         user = _report_or_404(request, user_id)
         monday = _monday_of(_day(week_start, "week_start"))
@@ -692,6 +694,7 @@ class MeReportWeekExportView(APIView):
                     "`record` and `change` are open lists. Columns may be added at the end."
                 ),
             ),
+            400: OpenApiTypes.OBJECT,
             404: OpenApiTypes.OBJECT,
         },
     )

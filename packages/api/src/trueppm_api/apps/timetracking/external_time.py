@@ -237,6 +237,17 @@ def record_status(*, user_id: int, source: str, status: str, skipped: int = 0) -
     state.save(update_fields=["status", "skipped_issues", "as_of"])
 
 
+def read_since(*, user_id: int, source: str, moment: datetime) -> bool:
+    """Whether the live copy was read after ``moment`` and that read is the latest word.
+
+    False after a read that failed, even if an older one was recent, so that the next pull
+    reads again and replaces the failed status.
+    """
+    return ExternalTimeState.objects.filter(
+        user_id=user_id, source=source, as_of__gt=moment, status__in=_FRESH_STATUSES
+    ).exists()
+
+
 def _locked_state(user_id: int, source: str) -> ExternalTimeState | None:
     return (
         ExternalTimeState.objects.select_for_update().filter(user_id=user_id, source=source).first()
@@ -280,7 +291,8 @@ def _weeks(start: date, end: date) -> list[date]:
 
 
 def _week_end(monday: date) -> date:
-    return monday + timedelta(days=6)  # engine-boundary-ok: calendar bookkeeping
+    # A caller may name any last day, and the final week of the year 9999 has no Sunday.
+    return monday + timedelta(days=min(6, (date.max - monday).days))  # engine-boundary-ok: calendar
 
 
 # --- submitting and approving -----------------------------------------------------

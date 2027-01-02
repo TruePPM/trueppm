@@ -145,8 +145,9 @@ def _shift(day: date, days: int) -> date:
 def spans_to_read(account: JiraAccount, now: datetime) -> list[tuple[date, date]]:
     """The spans of days to read, the last 15 days first.
 
-    The older ones start from a different one each quarter of an hour, the interval of the
-    background poll. Someone whose pull runs out of time every time still gets all of them.
+    The older ones start from a different one each quarter of an hour. Someone whose pull
+    runs out of time every time still gets all of them: the background poll reads time four
+    or five quarters apart, which steps through all three.
     """
     today = now.astimezone(account.time_zone).date()
     spans = [

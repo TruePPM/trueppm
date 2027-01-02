@@ -148,6 +148,9 @@ class EntryProvenanceSerializer(serializers.ModelSerializer[TimeEntry]):
         return self._list_steps.get(obj.pk)
 
 
+_SOURCE_HELP = "Where the time came from. An open list: expect values not named here."
+
+
 class TimeEntrySerializer(EntryProvenanceSerializer):
     """Read/write serializer for a single :class:`TimeEntry` (create + author-only PATCH).
 
@@ -186,6 +189,7 @@ class TimeEntrySerializer(EntryProvenanceSerializer):
             "server_version",
             "created_at",
         ]
+        extra_kwargs = {"source": {"help_text": _SOURCE_HELP}}
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         """Reject logging time against a *phase* (ADR-0293) — code ``time_log_on_phase``.
@@ -418,11 +422,7 @@ class TimeEntryWeeklySerializer(EntryProvenanceSerializer):
             "read_only",
             "external",
         ]
-        extra_kwargs = {
-            "source": {
-                "help_text": "Where the time came from. An open list: expect values not named here."
-            }
-        }
+        extra_kwargs = {"source": {"help_text": _SOURCE_HELP}}
 
     @extend_schema_field(ExternalTimeRowSerializer(allow_null=True))
     def get_external(self, obj: TimeEntry) -> None:
