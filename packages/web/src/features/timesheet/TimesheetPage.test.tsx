@@ -1051,6 +1051,89 @@ describe('TimesheetPage, a value waiting for hours or minutes', () => {
       expect(button(name)).toHaveAttribute('aria-disabled', 'true');
       expect(submitMutate).not.toHaveBeenCalled();
     });
+
+    const stoppedRow = (state: 'failed' | 'expired' | 'conflict', entryDate = THIS_MONDAY) =>
+      useOutboxStore.setState({
+        entries: [
+          {
+            id: 's1',
+            kind: 'log_time',
+            userId: '7',
+            createdAt: 1,
+            state,
+            attempts: 1,
+            error: 'That week is approved.',
+            payload: {
+              entryId: 's1',
+              taskId: 't1',
+              taskName: 'Build the grid',
+              minutes: 60,
+              entryDate,
+              note: '',
+              idempotencyKey: 'k1',
+            },
+          },
+        ],
+      });
+
+    describe.each(['failed', 'expired', 'conflict'] as const)('a %s row', (state) => {
+      it.each([
+        ['Submit week', () => undefined],
+        ['Resubmit', returned],
+        ['Retry', refused],
+      ])('holds %s and points to My Work', (name, arrange) => {
+        arrange();
+        stoppedRow(state);
+        render(<TimesheetPage />);
+        fireEvent.click(button(name));
+        expect(hold()).toHaveTextContent('was not saved. Settle it on My Work');
+        expect(button(name)).toHaveAttribute('aria-disabled', 'true');
+        expect(submitMutate).not.toHaveBeenCalled();
+      });
+    });
+
+    it('holds nothing for a stopped row of another week', () => {
+      stoppedRow('failed', '2026-06-01');
+      render(<TimesheetPage />);
+      fireEvent.click(button('Submit week'));
+      expect(submitMutate).toHaveBeenCalledWith(true);
+    });
+
+    it.each(['submitted', 'approved'] as const)(
+      'keeps the reason on the cell of a %s week',
+      (status) => {
+        const data = weekData(true, [weekEntry(120)]);
+        setWeek({ data: { ...data, submission: { ...data.submission, status } } });
+        useOutboxStore.setState({
+          entries: [
+            {
+              id: 's2',
+              kind: 'edit_time',
+              userId: '7',
+              createdAt: 1,
+              state: 'failed',
+              attempts: 1,
+              error: 'That week is approved.',
+              payload: {
+                entryId: weekEntry(120).id,
+                taskId: 't1',
+                taskName: 'Build the grid',
+                minutes: 60,
+                entryDate: THIS_MONDAY,
+                changes: { minutes: 60 },
+                baseVersion: 1,
+              },
+            },
+          ],
+        });
+        render(<TimesheetPage />);
+        const reason = screen.getByText('Not saved: That week is approved.');
+        const cell = reason.closest('[role="gridcell"]') as HTMLElement;
+        expect(cell).toHaveAttribute('aria-readonly', 'true');
+        expect(cell).toHaveAccessibleDescription('Not saved: That week is approved.');
+        expect(cell).toHaveAttribute('tabindex', '0');
+      },
+    );
   });
 });
 

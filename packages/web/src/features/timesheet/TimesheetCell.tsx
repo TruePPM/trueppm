@@ -139,6 +139,7 @@ function SubmittedCell({
   surface,
   approved,
   editedNote,
+  errorText,
   cellKey,
 }: {
   minutes: number;
@@ -147,9 +148,13 @@ function SubmittedCell({
   /** An approved week has no withdraw: the server refuses every write into it (ADR-1495 §3). */
   approved: boolean;
   editedNote?: string;
+  /** A change that stopped can do so after the submit: its reason stays on the cell. */
+  errorText?: string;
   cellKey?: string;
 }) {
+  const errorId = useId();
   const hasValue = minutes > 0;
+  const reachable = hasValue || Boolean(errorText);
   const remedy = approved
     ? 'week approved, read-only'
     : 'week submitted, withdraw to edit (Withdraw, in the banner above)';
@@ -161,7 +166,8 @@ function SubmittedCell({
       role="gridcell"
       data-cell={cellKey}
       aria-readonly="true"
-      tabIndex={hasValue ? 0 : undefined}
+      aria-describedby={errorText ? errorId : undefined}
+      tabIndex={reachable ? 0 : undefined}
       aria-label={
         hasValue
           ? [`${ariaLabel}, ${formatMinutesAsHm(minutes)} — ${remedy}`, editedNote]
@@ -171,10 +177,11 @@ function SubmittedCell({
       }
       title={[title, editedNote].filter(Boolean).join(' · ')}
       className={`${CELL_BASE} flex items-center justify-end px-2 ${
-        hasValue ? `text-neutral-text-primary ${CELL_FOCUS}` : 'text-neutral-text-disabled'
-      } ${surface}`}
+        reachable ? CELL_FOCUS : ''
+      } ${hasValue ? 'text-neutral-text-primary' : 'text-neutral-text-disabled'} ${surface}`}
     >
       {hasValue ? formatMinutesAsHm(minutes) : '·'}
+      {errorText && <CellError id={errorId} text={errorText} />}
     </div>
   );
 }
@@ -408,6 +415,7 @@ export function TimesheetCell({
         surface={surface}
         approved={readOnlyReason === 'approved'}
         editedNote={editedNote}
+        errorText={errorText}
         cellKey={cellKey}
       />
     );

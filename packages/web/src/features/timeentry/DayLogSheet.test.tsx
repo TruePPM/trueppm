@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { auditDialogsAfterEach } from '@/test/a11y';
 import { axiosNetworkError, axiosRefusal } from '@/test/axiosError';
+import { useOutboxStore } from '@/lib/pwa/outbox';
 import { DayLogSheet } from './DayLogSheet';
 import { goOffline, onPhone, renderLogTime, setUpLogTime, tearDownLogTime } from './logTimeTestKit';
 import { entryPosts, PERMIT_TIMER, postsTo, server, TODAY } from './logTimeTestServer';
@@ -388,6 +389,62 @@ describe('DayLogSheet, submitting the week', () => {
     expect(screen.getByText('Save what you typed before submitting.')).toBeInTheDocument();
     await user.click(button);
     expect(server.post).not.toHaveBeenCalled();
+  });
+
+  afterEach(() => act(() => useOutboxStore.setState({ entries: [] })));
+
+  const queuedRow = (state: 'pending' | 'failed' | 'expired' | 'conflict') =>
+    useOutboxStore.setState({
+      entries: [
+        {
+          id: 'q1',
+          kind: 'log_time',
+          userId: '7',
+          createdAt: 1,
+          state,
+          attempts: 1,
+          error: 'That week is approved.',
+          payload: {
+            entryId: 'q1',
+            taskId: 'permit',
+            taskName: 'Permit submission',
+            minutes: 60,
+            entryDate: '2026-04-10',
+            note: '',
+            idempotencyKey: 'k1',
+          },
+        },
+      ],
+    });
+
+  it.each([
+    ['pending', 'still syncing'],
+    ['failed', 'Settle it on My Work'],
+    ['expired', 'Settle it on My Work'],
+    ['conflict', 'Settle it on My Work'],
+  ] as const)('holds Submit while time on this device is %s', async (state, why) => {
+    vi.setSystemTime(FRIDAY);
+    serveWeek({});
+    queuedRow(state);
+    const { user } = renderSheet();
+    await ready();
+    const button = await screen.findByRole('button', { name: /^Submit week/ });
+    expect(screen.getByText(new RegExp(why))).toBeInTheDocument();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    await user.click(button);
+    expect(server.post).not.toHaveBeenCalled();
+  });
+
+  it('does not count refused time as logged', async () => {
+    vi.setSystemTime(FRIDAY);
+    serveWeek({});
+    queuedRow('failed');
+    renderSheet();
+    await ready();
+    // The server's figures stand: drawn as logged, the refused hour would replace both.
+    expect(await screen.findByRole('button', { name: 'Submit week · 11:45' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('daylog-totals')).toHaveTextContent('11:45'));
+    expect(row('permit').queryByText(/1:00 logged/)).not.toBeInTheDocument();
   });
 
   it('offers last week when yesterday was last week', async () => {

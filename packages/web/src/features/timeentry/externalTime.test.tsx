@@ -3,6 +3,7 @@ import { render, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { apiClient } from '@/api/client';
 import type { ExternalTimeSummary } from '@/api/types';
 import { TimesheetGrid } from '@/features/timesheet/TimesheetGrid';
 import {
@@ -218,5 +219,28 @@ describe('time from Jira, the age on a header', () => {
     expect(age(null)).toBeNull();
     expect(age({ ...SUMMARY, as_of: null, status: 'auth_failed' })).toBeNull();
     expect(age({ ...SUMMARY, enabled: false })).toBeNull();
+  });
+});
+
+describe('time from Jira, asking for a fresh read', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Opens a surface on a copy from April, and answers what it posted. */
+  function open(status: string) {
+    const post = vi.spyOn(apiClient, 'post').mockRejectedValue(new Error('cooldown'));
+    renderHook(() => useJiraTimeAge({ ...SUMMARY, status }), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+      ),
+    });
+    return post;
+  }
+
+  it('asks when the copy is stale', () => {
+    expect(open('ok')).toHaveBeenCalledWith('/me/connections/jira/sync/');
+  });
+
+  it('asks nothing once Jira refused the token: every pull stops until a reconnect', () => {
+    expect(open('auth_failed')).not.toHaveBeenCalled();
   });
 });

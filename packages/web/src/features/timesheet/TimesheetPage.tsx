@@ -68,8 +68,8 @@ import { useSavedMyWork } from '@/features/pwa/useMyWorkWithOfflineSnapshot';
 import {
   queuedInWeek,
   SUBMIT_NEEDS_CONNECTION,
-  SUBMIT_WAITS_FOR_SYNC,
   unsentCellNotes,
+  unsentSubmitHold,
 } from './queuedTime';
 
 const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -287,7 +287,7 @@ export function TimesheetPage() {
   }, [rows, days, unanswered, submitted]);
   // Submitting now would leave out what is typed and unanswered, or not yet sent.
   const questionHold = question ? `Choose hours or minutes for ${question.label} first.` : null;
-  const syncHold = !online ? SUBMIT_NEEDS_CONNECTION : waiting > 0 ? SUBMIT_WAITS_FOR_SYNC : null;
+  const syncHold = !online ? SUBMIT_NEEDS_CONNECTION : unsentSubmitHold(outbox, monday);
   const offersSubmit =
     returned || submitFailed || (!submitted && (weekTotal > 0 || question !== null));
   const held = offersSubmit && (questionHold !== null || syncHold !== null);

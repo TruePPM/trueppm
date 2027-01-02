@@ -110,10 +110,12 @@ export function unsentCellNotes(entries: OutboxEntry[], mondayIso: string): Reco
   return notes;
 }
 
-/** Why a week can't be submitted yet: the submit would leave out what hasn't arrived. */
+/** Why a week can't be submitted yet: the server would not hold what the week shows. */
 export const SUBMIT_NEEDS_CONNECTION = 'Submitting needs a connection.';
 export const SUBMIT_WAITS_FOR_SYNC =
   'Time saved on this device is still syncing. Submit once it has.';
+export const SUBMIT_WAITS_FOR_STOPPED =
+  'Some time in this week was not saved. Settle it on My Work, then submit.';
 
 /** How many of the week's changes still wait to be sent. */
 export function queuedInWeek(entries: OutboxEntry[], mondayIso: string): number {
@@ -124,4 +126,17 @@ export function queuedInWeek(entries: OutboxEntry[], mondayIso: string): number 
       !needsAttention(e) &&
       inWeek(e.payload.entryDate, mondayIso),
   ).length;
+}
+
+/**
+ * Why the week's queued changes hold its submit, or null. A change still to be sent and one
+ * that stopped (refused, expired or in conflict) both leave the server without what the week
+ * shows, and only the person can settle a stopped one.
+ */
+export function unsentSubmitHold(entries: OutboxEntry[], mondayIso: string): string | null {
+  if (queuedInWeek(entries, mondayIso) > 0) return SUBMIT_WAITS_FOR_SYNC;
+  const stopped = entries.some(
+    (e) => isTimeRow(e) && needsAttention(e) && inWeek(e.payload.entryDate, mondayIso),
+  );
+  return stopped ? SUBMIT_WAITS_FOR_STOPPED : null;
 }

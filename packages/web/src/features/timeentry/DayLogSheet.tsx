@@ -5,11 +5,7 @@ import { FOCUS_RING } from '@/components/page2/classes';
 import { toast } from '@/components/Toast';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { useSavedMyWork } from '@/features/pwa/useMyWorkWithOfflineSnapshot';
-import {
-  queuedInWeek,
-  SUBMIT_NEEDS_CONNECTION,
-  SUBMIT_WAITS_FOR_SYNC,
-} from '@/features/timesheet/queuedTime';
+import { SUBMIT_NEEDS_CONNECTION, unsentSubmitHold } from '@/features/timesheet/queuedTime';
 import { mondayOf, submissionStatus } from '@/features/timesheet/weekModel';
 import { useCreateTimeEntry, type LoggedTimeEntry } from '@/hooks/useCreateTimeEntry';
 import { useMyWork, type MyWorkTask } from '@/hooks/useMyWork';
@@ -422,9 +418,7 @@ export function DayLogSheet({ onClose }: DayLogSheetProps) {
     ? SUBMIT_NEEDS_CONNECTION
     : entries.length > 0 || blockedId !== undefined
       ? 'Save what you typed before submitting.'
-      : queuedInWeek(outbox, monday) > 0
-        ? SUBMIT_WAITS_FOR_SYNC
-        : null;
+      : unsentSubmitHold(outbox, monday);
 
   // The Submit button goes once the week is submitted, so focus follows the press to the
   // line that replaces it, and back to the button if the server refuses.
