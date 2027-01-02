@@ -116,7 +116,7 @@ class TimesheetWeekLocked(APIException):
 
     status_code = 409
     default_detail = "This week's timesheet is approved and is read-only."
-    default_code = "timesheet_week_approved"
+    default_code = "time_week_locked"
 
     def __init__(self, detail: str | None = None, code: str | None = None) -> None:
         # ``code`` in the body, not only on the ErrorDetail: DRF's handler sends just

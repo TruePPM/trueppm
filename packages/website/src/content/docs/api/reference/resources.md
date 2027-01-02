@@ -809,12 +809,12 @@ cross-contributor rollup in the community edition.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/api/v1/tasks/{task_pk}/time-entries/` | Log time against a task (`minutes` 1–1440, optional `entry_date`, `note`); Member+ |
+| POST | `/api/v1/tasks/{task_pk}/time-entries/` | Log time against a task (`minutes` 1–1440, optional `entry_date`, `note`); Member+. From 0.5 it also takes an optional [`id`](#sending-a-time-entry-once) |
 | GET | `/api/v1/tasks/{task_pk}/time-entries/` | The caller's own entries on the task plus `total_logged_minutes`; Viewer+ (theirs may be empty) |
-| PATCH | `/api/v1/me/time-entries/{id}/` | Edit `minutes` / `entry_date` / `note` — author only (others get `404`) |
+| PATCH | `/api/v1/me/time-entries/{id}/` | Edit `minutes` / `entry_date` / `note` — author only (others get `404`). From 0.5 an optional `X-Base-Version` header refuses the edit with `409 entry_changed` if the entry changed since that `server_version` |
 | DELETE | `/api/v1/me/time-entries/{id}/` | Soft-delete an entry — author only |
 | GET | `/api/v1/me/time-entries/?start=&end=` | Weekly cross-project rollup (`results` + `totals.by_day` / `by_cell` / `today_minutes` / `week_minutes`); defaults to the current week. From 0.5 the range parameters are `start` and `end`; `from` and `to` will keep working with `Deprecation` and `Sunset` headers (no `Link`, there is no other route) until the sunset date. From 0.5 an `mcp:read` token will also be able to read it; see [Reading your time as an agent](#reading-your-time-as-an-agent) |
-| POST | `/api/v1/me/time-entries/` | From 0.5: record the caller's own non-project time with no task. `category` is required and must be `pto`, `admin` or `training` (otherwise `400` with a field error on `category`); `minutes`, optional `entry_date`, `note`. Any authenticated user. The entry has `task: null`, belongs to no project, and is in no project's cost, export or sync; on the weekly read its task and project labels are `null` and its `by_cell` key is `"|<date>"` |
+| POST | `/api/v1/me/time-entries/` | From 0.5: record the caller's own non-project time with no task. `category` is required and must be `pto`, `admin` or `training` (otherwise `400` with a field error on `category`); `minutes`, optional `entry_date`, `note` and [`id`](#sending-a-time-entry-once). Any authenticated user. The entry has `task: null`, belongs to no project, and is in no project's cost, export or sync; on the weekly read its task and project labels are `null` and its `by_cell` key is `"|<date>"` |
 | GET | `/api/v1/me/timer/` | The caller's running timer with server-computed `elapsed_seconds` / `stale`, or `{active: false}` |
 | POST | `/api/v1/me/timer/start/` | Start a timer (`{task, note?}`); Member+ on the task's project, `403` if it's archived. A second start atomically stops and logs the running timer first, returning it as `finalized_entry` — unless *that* timer's own project is archived or your access there has lapsed, in which case it's discarded (`finalized_entry: null`) rather than logged |
 | POST | `/api/v1/me/timer/stop/` | Stop the running timer and log it as a `TimeEntry` (`source: "timer"`); `409` if no timer is running, or if the timer's project is archived or your access there has lapsed — the timer is discarded, never finalized, and never answers `403` (there's no other way to clear a stuck timer) |
@@ -823,6 +823,38 @@ A manual `entry_date` cannot be in the future, nor older than the backdate windo
 (`TRUEPPM_TIMETRACKING_BACKDATE_DAYS`, default 60 days). A timer left running past the stale
 ceiling (`TRUEPPM_TIMETRACKING_TIMER_MAX_MINUTES`, default 600) is flagged `stale: true`, and
 on stop its logged minutes are capped at the ceiling rather than the raw elapsed time. Both settings ship under the `TRUEPPM_` prefix in 0.5; 0.4 reads them without the prefix (`TIMETRACKING_BACKDATE_DAYS`, `TIMETRACKING_TIMER_MAX_MINUTES`).
+
+### Sending a time entry once
+
+:::note[Ships in 0.5]
+The current release ignores an `id` in the body and returns none of the fields below.
+:::
+
+A client that logs time offline cannot tell a lost request from a lost answer. From 0.5 it can make
+the entry's `id` (a UUID) itself and send the same request again, at any later time, without logging
+the time twice:
+
+| The `id` belongs to | Answer |
+|---|---|
+| No entry | `201` and the new entry |
+| Your entry, first saved with the same body | `200` and the entry as it is now, including later edits |
+| Your entry, first saved with another body, or someone else's entry | `422` `entry_id_conflict` |
+| An entry you deleted | `410` `entry_deleted` |
+
+"The same body" means the same task, `minutes`, `entry_date`, `note` and `category`. A body with no
+`entry_date` matches whatever day was saved. The `id` is looked up before the date window, your role
+and the approved week, so a late repeat of a saved entry is answered even if you could no longer log
+it today. `Idempotency-Key` works as before, and forgets a request after 24 hours.
+
+Each entry will also say who wrote it and whether it was edited:
+
+| Field | Meaning |
+|---|---|
+| `edited_at` | When it was last edited, or `null` |
+| `written_by` | `person`, `token` or `system`; `null` on entries from before 0.5. More values may be added |
+| `written_by_token_name` | The API token's name when it created the entry, or `null` |
+| `original` | The `minutes`, `entry_date` and `note` it was first saved with, or `null` if it was never edited |
+| `read_only` | `true` on a row that cannot be edited here |
 
 ### Reading your time as an agent
 
@@ -839,6 +871,8 @@ full-access personal token get the same response as before. For an `mcp:read` to
 |---|---|
 | `results`, `totals` | Time on a project closed to agent reads is left out of both. Time with no project is included. |
 | `results[].note` | Blank on a `pto`, `admin` or `training` entry, with or without a task. `note_withheld: true` is present when there was a note. |
+| `results[].original` | `note` is blank, with `note_withheld: true`, when the entry is or was a `pto`, `admin` or `training` entry and had a note. |
+| `results[].written_by_token_name` | Always `null`. |
 | `submission.return_reason` | Always blank. `return_reason_withheld: true` is present when there was a reason. |
 | `truncated`, `total_count` | At most 500 entries are returned, oldest first. `truncated` says whether the range holds more and `total_count` how many it holds. When cut, `by_cell` covers the returned entries only; `by_day`, `today_minutes` and `week_minutes` cover the whole range. |
 
@@ -852,7 +886,7 @@ lock, entries have no `category`, and none of these routes exist.
 From 0.5 each entry will carry a `category` (`task` by default, `pto`, `admin`, `training`);
 only `task` time counts toward project actual cost. A workspace admin will set each person's
 one direct manager, who reviews that person's submitted weeks. A week in the `approved` state
-will refuse every write into it with `409 timesheet_week_approved`. See
+will refuse every write into it with `409 time_week_locked`. See
 [Timesheet](/features/timesheet/#submitting-your-week) for the state machine.
 
 | Method | Path | Description |

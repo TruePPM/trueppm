@@ -9,12 +9,12 @@
  */
 import { OVER_DAILY_MINUTES } from '@/lib/parseHours';
 import { fmtUtcRange } from '@/lib/formatUtcDate';
-import type { TimeEntryCategory, TimesheetStatus } from '@/api/types';
+import type { TimeEntryCategory, TimesheetStatus, TimeEntryProvenance } from '@/api/types';
 
 export { OVER_DAILY_MINUTES };
 
 /** One entry row from the weekly cross-project read (denormalized task/project labels). */
-export interface WeeklyEntry {
+export interface WeeklyEntry extends TimeEntryProvenance {
   id: string;
   /** Null for non-project time recorded with no task (ADR-1495 §4 amendment); so are the labels. */
   task: string | null;

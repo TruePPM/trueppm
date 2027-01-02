@@ -138,6 +138,7 @@ UNMAPPED: dict[str, str] = {
     "StatusUpdateRisk": "the status-update snapshot (#4803), which the schema declares free-form (StatusUpdate.snapshot / live_diff)",
     "StatusUpdatePhase": "the status-update snapshot (#4803), which the schema declares free-form (StatusUpdate.snapshot / live_diff)",
     "StatusUpdateLiveDiffEntry": "the status-update snapshot (#4803), which the schema declares free-form (StatusUpdate.snapshot / live_diff)",
+    "TimeEntryProvenance": "the fields TimeEntry and TimeEntryWeekly share (ADR-1810); neither schema has a component for them alone",
     "PaginatedResponse": "generic DRF envelope; each concrete list has its own Paginated*List",
     "KeysetPaginatedResponse": "generic keyset envelope (#3381); the concrete schema is the Paginated*List with optional count",
     "PendingInvite": "client view model mapped from WorkspaceInvite (camelCase), not a wire shape",

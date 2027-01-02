@@ -21,6 +21,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
+from uuid import UUID
 
 from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404
@@ -48,7 +49,8 @@ from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects.mcp_settings import mcp_visible_project_ids
 from trueppm_api.apps.projects.models import Task, is_agent_token
 from trueppm_api.apps.scheduling.services import project_today, workspace_clock
-from trueppm_api.apps.timetracking import review, services
+from trueppm_api.apps.sync.conflict import parse_base_version
+from trueppm_api.apps.timetracking import entry_ids, review, services
 from trueppm_api.apps.timetracking.changes import author_from_request
 from trueppm_api.apps.timetracking.models import (
     NON_PROJECT_CATEGORIES,
@@ -57,9 +59,11 @@ from trueppm_api.apps.timetracking.models import (
     TimeEntryCategory,
     TimesheetStatus,
     TimesheetSubmission,
+    TimesheetWeekLocked,
 )
 from trueppm_api.apps.timetracking.serializers import (
     ActiveTimerSerializer,
+    TimeEntryCreateSerializer,
     TimeEntrySerializer,
     TimeEntryWeeklySerializer,
     TimerStartSerializer,
@@ -96,6 +100,109 @@ def _member_task_or_404(request: Request, task_pk: Any) -> Task:
     return get_object_or_404(qs)
 
 
+def _coded_refusal(name: str, description: str, *codes: str, **extra: Any) -> OpenApiResponse:
+    """Declare a ``{"detail", "code"}`` refusal whose ``code`` is one of ``codes``."""
+    return OpenApiResponse(
+        response=inline_serializer(
+            name=name,
+            fields={
+                "detail": serializers.CharField(),
+                "code": serializers.ChoiceField(choices=codes),
+                **extra,
+            },
+        ),
+        description=description,
+    )
+
+
+#: What both create routes answer for an ``id`` the server has seen, and a locked week.
+_CREATE_RESPONSES: dict[int, Any] = {
+    200: OpenApiResponse(
+        response=TimeEntrySerializer,
+        description="This id and body were already saved. The entry as it is now.",
+    ),
+    201: TimeEntrySerializer,
+    409: _coded_refusal(
+        "TimeEntryWeekLocked", "The week's timesheet is approved.", "time_week_locked"
+    ),
+    410: _coded_refusal(
+        "TimeEntryDeleted", "The `id` belongs to an entry you deleted.", "entry_deleted"
+    ),
+    422: _coded_refusal(
+        "TimeEntryIdConflict",
+        "The `id` is in use by another entry, or was first saved with another body.",
+        "entry_id_conflict",
+    ),
+}
+
+
+def _read_sent_entry(
+    request: Request, *, task_id: UUID | None
+) -> tuple[entry_ids.SentEntry | None, TimeEntry | None]:
+    """The create body that carries an ``id``, and the entry an earlier send of it made.
+
+    Both are ``None`` for a body with no ``id``, which is checked as it always was.
+
+    **The order is the contract (ADR-1810 §5).** The body's shape, then the id, and only
+    then whether the entry may be created: the date window here, the role and the approved
+    week in the caller. A person's own saved entry is theirs to hear about even when the
+    week was approved, the date grew too old or their role ended since, and a refusal there
+    would tell the device that time it did log was lost.
+    """
+    if not isinstance(request.data, Mapping) or "id" not in request.data:
+        return None, None
+    body = TimeEntryCreateSerializer(
+        data=request.data, context={"request": request, "non_project": task_id is None}
+    )
+    body.is_valid(raise_exception=True)
+    data = body.validated_data
+    sent = entry_ids.SentEntry(
+        id=data["id"],
+        task_id=task_id,
+        minutes=data["minutes"],
+        entry_date=data.get("entry_date"),
+        note=data.get("note", ""),
+        category=data.get("category", TimeEntryCategory.TASK),
+    )
+    saved = entry_ids.find_saved(cast("_User", request.user), sent)
+    if saved is None:
+        body.check_date_window()
+    return sent, saved
+
+
+def _log_entry(
+    request: Request,
+    *,
+    task: Task | None,
+    data: Mapping[str, Any],
+    sent: entry_ids.SentEntry | None,
+) -> Response:
+    """Create the entry ``data`` describes and answer for it: 201, or 200 for a repeat."""
+    user = cast("_User", request.user)
+    entry, created = entry_ids.create_once(
+        user,
+        sent,
+        lambda: services.log_time(
+            user=user,
+            task=task,
+            minutes=data["minutes"],
+            entry_date=data.get("entry_date"),
+            note=data.get("note", ""),
+            category=data.get("category", TimeEntryCategory.TASK),
+            author=author_from_request(request),
+            entry_id=sent.id if sent is not None else None,
+        ),
+    )
+    return _entry_response(request, entry, created=created)
+
+
+def _entry_response(request: Request, entry: TimeEntry, *, created: bool) -> Response:
+    return Response(
+        TimeEntrySerializer(entry, context={"request": request}).data,
+        status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+    )
+
+
 class TaskTimeEntryView(IdempotencyMixin, APIView):
     """``/api/v1/tasks/{task_pk}/time-entries/`` — create and list caller-scoped entries.
 
@@ -105,7 +212,8 @@ class TaskTimeEntryView(IdempotencyMixin, APIView):
     deliberately not exposed here (no surveillance surface, ADR-0185 §Consequences).
 
     Inherits :class:`IdempotencyMixin` (ADR-0170) so a create honours an
-    ``Idempotency-Key`` and a retried POST never double-logs.
+    ``Idempotency-Key`` and a retried POST never double-logs. The key is remembered for a
+    day; an ``id`` in the body is remembered for good (:func:`_read_sent_entry`).
 
     Carries ``IsProjectNotArchived`` alongside ``CanLogTime`` (#4318) — an archived
     project is hard read-only project-wide, and a time entry is a write like any
@@ -159,10 +267,14 @@ class TaskTimeEntryView(IdempotencyMixin, APIView):
         )
 
     @extend_schema(
-        request=TimeEntrySerializer,
-        responses={201: TimeEntrySerializer, 403: OpenApiTypes.OBJECT},
+        request=TimeEntryCreateSerializer,
+        responses={**_CREATE_RESPONSES, 403: OpenApiTypes.OBJECT},
     )
-    def post(self, request: Request, task_pk: str) -> Response:
+    def post(self, request: Request, task_pk: UUID) -> Response:
+        # Before the task is resolved: see ``_read_sent_entry`` for why this order.
+        sent, saved = _read_sent_entry(request, task_id=task_pk)
+        if saved is not None:
+            return _entry_response(request, saved, created=False)
         task = _member_task_or_404(request, task_pk)
         # Role gate: Member+ may log; Viewer is denied 403 (CanLogTime object check).
         self.check_object_permissions(request, task)
@@ -172,19 +284,7 @@ class TaskTimeEntryView(IdempotencyMixin, APIView):
             data=request.data, context={"request": request, "task": task}
         )
         serializer.is_valid(raise_exception=True)
-        entry = services.log_time(
-            user=cast("_User", request.user),
-            task=task,
-            minutes=serializer.validated_data["minutes"],
-            entry_date=serializer.validated_data.get("entry_date"),
-            note=serializer.validated_data.get("note", ""),
-            category=serializer.validated_data.get("category", TimeEntryCategory.TASK),
-            author=author_from_request(request),
-        )
-        return Response(
-            TimeEntrySerializer(entry, context={"request": request}).data,
-            status=status.HTTP_201_CREATED,
-        )
+        return _log_entry(request, task=task, data=serializer.validated_data, sent=sent)
 
 
 class MeTimeEntryDetailView(IdempotencyMixin, APIView):
@@ -197,7 +297,7 @@ class MeTimeEntryDetailView(IdempotencyMixin, APIView):
     **The approved-week lock is not here, deliberately (ADR-1495 §3).** It lives in
     ``TimeEntry.save()``, so this view, the create path and timer stop share one guard
     and a write into (or out of) an approved week answers 409
-    ``timesheet_week_approved``. A submitted or returned week stays editable.
+    ``time_week_locked``. A submitted or returned week stays editable.
 
     **Re-checks live Member+ and the archived-project gate on every write (#4318).**
     The queryset above only proves the entry is *owned by the caller* — it says
@@ -214,17 +314,47 @@ class MeTimeEntryDetailView(IdempotencyMixin, APIView):
 
     permission_classes = [IsAuthenticated, CanLogTime, IsProjectNotArchived]
 
-    def _own_entry_or_404(self, request: Request, pk: str) -> TimeEntry:
+    def _own_entry_or_404(self, request: Request, pk: str, *, lock: bool = False) -> TimeEntry:
         user = cast("_User", request.user)
         qs = TimeEntry.objects.filter(user=user, is_deleted=False).select_related("task")
+        if lock:
+            # The row only: a lock on the joined task held while the save waits for the
+            # project's sync cursor can deadlock with an edit of that task.
+            qs = qs.select_for_update(of=("self",))
         return get_object_or_404(qs, pk=pk)
 
     @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "X-Base-Version",
+                OpenApiTypes.INT,
+                OpenApiParameter.HEADER,
+                required=False,
+                description=(
+                    "The `server_version` this edit was made against. If the entry has "
+                    "changed since, the edit is refused with `409 entry_changed`. Without "
+                    "it the last write wins."
+                ),
+            )
+        ],
         request=TimeEntrySerializer,
-        responses={200: TimeEntrySerializer, 403: OpenApiTypes.OBJECT},
+        responses={
+            200: TimeEntrySerializer,
+            403: OpenApiTypes.OBJECT,
+            409: _coded_refusal(
+                "TimeEntryEditConflict",
+                "The entry changed since `X-Base-Version` (`current` is the entry now), or "
+                "the week it is in or would move to is approved.",
+                "entry_changed",
+                "time_week_locked",
+                current=TimeEntrySerializer(required=False),
+            ),
+        },
     )
     def patch(self, request: Request, pk: str) -> Response:
-        entry = self._own_entry_or_404(request, pk)
+        # Locked from the read on, or another edit could land between the version check
+        # and the save.
+        entry = self._own_entry_or_404(request, pk, lock=True)
         # Object-level re-check (#4318): resolves the task's live membership role
         # and the project's archive flag, not whatever was true when the entry
         # was logged. A non-project entry has no task and no project, so there is
@@ -232,6 +362,11 @@ class MeTimeEntryDetailView(IdempotencyMixin, APIView):
         # whole rule (ADR-1495 §4 amendment).
         if entry.task is not None:
             self.check_object_permissions(request, entry.task)
+        base_version = parse_base_version(request)
+        if base_version is not None and base_version != entry.server_version:
+            raise entry_ids.EntryChanged(
+                TimeEntrySerializer(entry, context={"request": request}).data
+            )
         serializer = TimeEntrySerializer(
             entry, data=request.data, partial=True, context={"request": request}
         )
@@ -572,6 +707,13 @@ class MeTimeEntryWeeklyView(McpReadableViewMixin, IdempotencyMixin, APIView):
         request=inline_serializer(
             name="NonProjectTimeEntryCreate",
             fields={
+                "id": serializers.UUIDField(
+                    required=False,
+                    help_text=(
+                        "Optional id for the new entry, made by the client. Sending the "
+                        "same id and body again returns the saved entry with 200."
+                    ),
+                ),
                 "minutes": serializers.IntegerField(min_value=1, max_value=1440),
                 "entry_date": serializers.DateField(required=False),
                 "note": serializers.CharField(required=False, allow_blank=True, max_length=500),
@@ -580,26 +722,17 @@ class MeTimeEntryWeeklyView(McpReadableViewMixin, IdempotencyMixin, APIView):
                 ),
             },
         ),
-        responses={201: TimeEntrySerializer, 400: OpenApiTypes.OBJECT},
+        responses={**_CREATE_RESPONSES, 400: OpenApiTypes.OBJECT},
     )
     def post(self, request: Request) -> Response:
+        sent, saved = _read_sent_entry(request, task_id=None)
+        if saved is not None:
+            return _entry_response(request, saved, created=False)
         serializer = TimeEntrySerializer(
             data=request.data, context={"request": request, "non_project": True}
         )
         serializer.is_valid(raise_exception=True)
-        entry = services.log_time(
-            user=cast("_User", request.user),
-            task=None,
-            minutes=serializer.validated_data["minutes"],
-            entry_date=serializer.validated_data.get("entry_date"),
-            note=serializer.validated_data.get("note", ""),
-            category=serializer.validated_data["category"],
-            author=author_from_request(request),
-        )
-        return Response(
-            TimeEntrySerializer(entry, context={"request": request}).data,
-            status=status.HTTP_201_CREATED,
-        )
+        return _log_entry(request, task=None, data=serializer.validated_data, sent=sent)
 
 
 class MeTimesheetSubmitView(APIView):
@@ -843,7 +976,7 @@ class MeTimerStopView(IdempotencyMixin, APIView):
                         "The timer's week is approved and read-only, so its time was "
                         "not logged. The timer was discarded."
                     ),
-                    "code": "timesheet_week_approved",
+                    "code": TimesheetWeekLocked.default_code,
                 },
                 status=status.HTTP_409_CONFLICT,
             )

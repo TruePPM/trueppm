@@ -186,7 +186,7 @@ describe('QuickLogSheet', () => {
       mutateAsync.mockRejectedValue(
         new AxiosError('x', '409', undefined, undefined, {
           status: 409,
-          data: { detail: 'That week is approved.', code: 'timesheet_week_approved' },
+          data: { detail: 'That week is approved.', code: 'time_week_locked' },
         } as never),
       );
       setTasks([task('a', 'Write spec')]);

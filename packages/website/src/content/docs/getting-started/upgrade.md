@@ -264,6 +264,19 @@ image returns `500` for a manager's week detail, approve, or return on a week th
 entry, and for an author's edit or delete of one. Retry the request: it succeeds on a 0.5 pod.
 With two or more API replicas this lasts only until the rollout finishes.
 
+### Time entry ids and a renamed error code
+
+Two changes matter only to your own API clients:
+
+- **An `id` in a create body will no longer be ignored.** From 0.5,
+  `POST /api/v1/tasks/{task_id}/time-entries/` and `POST /api/v1/me/time-entries/` create the entry
+  under that id, answer a repeat with the saved entry (`200`), and refuse an id that is in use or was
+  deleted. A client that already sends an `id` must send a new UUID for each entry, or leave it out.
+  See [Sending a time entry once](/api/reference/resources/#sending-a-time-entry-once).
+- **`timesheet_week_approved` will be `time_week_locked`.** This is the `409` code for a write into an
+  approved week. Only `0.5.0-alpha.1` to `alpha.3` returned the old name, so nothing changes if you
+  upgrade from 0.4.
+
 ### Sprints active during the upgrade that hold an epic
 
 :::note[Ships in 0.5]

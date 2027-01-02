@@ -2896,6 +2896,12 @@ SPECTACULAR_SETTINGS = {
         # ADR-1495: TimeEntry.category is a second `category`; pinned so the existing
         # risk CategoryEnum keeps its name instead of both being hash-suffixed.
         "TimeEntryCategoryEnum": "trueppm_api.apps.timetracking.models.TimeEntryCategory.choices",
+        # ADR-1810: the history publishes `written_by` too.
+        "TimeEntryWriterEnum": "trueppm_api.apps.timetracking.models.TimeEntryWriter.choices",
+        "TimeEntryWeekLockedCodeEnum": ["time_week_locked"],
+        "TimeEntryDeletedCodeEnum": ["entry_deleted"],
+        "TimeEntryIdConflictCodeEnum": ["entry_id_conflict"],
+        "TimeEntryEditConflictCodeEnum": ["entry_changed", "time_week_locked"],
         # #2400: the export-encryption request's `mode` is a second `mode`; pinned so
         # the existing telemetry ModeEnum (pinned too) keeps its name.
         "ExportEncryptionModeEnum": [("passphrase", "passphrase"), ("recipient", "recipient")],

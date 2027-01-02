@@ -13795,6 +13795,25 @@
                     }
                 ],
                 "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TimeEntry"
+                                }
+                            }
+                        },
+                        "description": "This id and body were already saved. The entry as it is now.",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
                     "201": {
                         "content": {
                             "application/json": {
@@ -13813,6 +13832,43 @@
                                 }
                             }
                         }
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TimeEntryWeekLocked"
+                                }
+                            }
+                        },
+                        "description": "The week's timesheet is approved."
+                    },
+                    "410": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TimeEntryDeleted"
+                                }
+                            }
+                        },
+                        "description": "The `id` belongs to an entry you deleted."
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/TimeEntryIdConflict"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "The `id` is in use by another entry, or was first saved with another body."
                     },
                     "400": {
                         "content": {
@@ -13847,9 +13903,6 @@
                                 }
                             }
                         }
-                    },
-                    "422": {
-                        "$ref": "#/components/responses/IdempotencyKeyConflict"
                     },
                     "401": {
                         "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
@@ -13890,8 +13943,16 @@
         "/api/v1/me/time-entries/{id}/": {
             "patch": {
                 "operationId": "v1_me_time_entries_partial_update",
-                "description": "``/api/v1/me/time-entries/{id}/`` — author-only PATCH / DELETE (ADR-0185 §4).\n\nThe queryset is hard-scoped to ``user=request.user``, so PATCH or DELETE on another\nuser's entry returns **404** (existence-oracle close, matches #996) — never 403.\nDELETE is a ``soft_delete`` so the undo toast and mobile sync tombstone both work.\n\n**The approved-week lock is not here, deliberately (ADR-1495 §3).** It lives in\n``TimeEntry.save()``, so this view, the create path and timer stop share one guard\nand a write into (or out of) an approved week answers 409\n``timesheet_week_approved``. A submitted or returned week stays editable.\n\n**Re-checks live Member+ and the archived-project gate on every write (#4318).**\nThe queryset above only proves the entry is *owned by the caller* — it says\nnothing about whether that caller is still a project member, or whether the\nproject has since been archived. A former member who still holds a valid\nsession could otherwise edit or delete their own historical entries in a\nproject they no longer belong to, or one that is now read-only. Both checks run\nagainst the entry's own ``task`` (object-level, via ``CanLogTime`` and\n``IsProjectNotArchived`` on ``permission_classes``) — a revoked member or an\narchived project answers **403**, matching the sibling write paths; this never\nleaks existence (the entry already resolved as the caller's own), so there is\nno 404 case to preserve here.",
+                "description": "``/api/v1/me/time-entries/{id}/`` — author-only PATCH / DELETE (ADR-0185 §4).\n\nThe queryset is hard-scoped to ``user=request.user``, so PATCH or DELETE on another\nuser's entry returns **404** (existence-oracle close, matches #996) — never 403.\nDELETE is a ``soft_delete`` so the undo toast and mobile sync tombstone both work.\n\n**The approved-week lock is not here, deliberately (ADR-1495 §3).** It lives in\n``TimeEntry.save()``, so this view, the create path and timer stop share one guard\nand a write into (or out of) an approved week answers 409\n``time_week_locked``. A submitted or returned week stays editable.\n\n**Re-checks live Member+ and the archived-project gate on every write (#4318).**\nThe queryset above only proves the entry is *owned by the caller* — it says\nnothing about whether that caller is still a project member, or whether the\nproject has since been archived. A former member who still holds a valid\nsession could otherwise edit or delete their own historical entries in a\nproject they no longer belong to, or one that is now read-only. Both checks run\nagainst the entry's own ``task`` (object-level, via ``CanLogTime`` and\n``IsProjectNotArchived`` on ``permission_classes``) — a revoked member or an\narchived project answers **403**, matching the sibling write paths; this never\nleaks existence (the entry already resolved as the caller's own), so there is\nno 404 case to preserve here.",
                 "parameters": [
+                    {
+                        "in": "header",
+                        "name": "X-Base-Version",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "The `server_version` this edit was made against. If the entry has changed since, the edit is refused with `409 entry_changed`. Without it the last write wins."
+                    },
                     {
                         "in": "path",
                         "name": "id",
@@ -13977,6 +14038,16 @@
                         },
                         "description": ""
                     },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TimeEntryEditConflict"
+                                }
+                            }
+                        },
+                        "description": "The entry changed since `X-Base-Version` (`current` is the entry now), or the week it is in or would move to is approved."
+                    },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
                         "content": {
@@ -14044,7 +14115,7 @@
             },
             "delete": {
                 "operationId": "v1_me_time_entries_destroy",
-                "description": "``/api/v1/me/time-entries/{id}/`` — author-only PATCH / DELETE (ADR-0185 §4).\n\nThe queryset is hard-scoped to ``user=request.user``, so PATCH or DELETE on another\nuser's entry returns **404** (existence-oracle close, matches #996) — never 403.\nDELETE is a ``soft_delete`` so the undo toast and mobile sync tombstone both work.\n\n**The approved-week lock is not here, deliberately (ADR-1495 §3).** It lives in\n``TimeEntry.save()``, so this view, the create path and timer stop share one guard\nand a write into (or out of) an approved week answers 409\n``timesheet_week_approved``. A submitted or returned week stays editable.\n\n**Re-checks live Member+ and the archived-project gate on every write (#4318).**\nThe queryset above only proves the entry is *owned by the caller* — it says\nnothing about whether that caller is still a project member, or whether the\nproject has since been archived. A former member who still holds a valid\nsession could otherwise edit or delete their own historical entries in a\nproject they no longer belong to, or one that is now read-only. Both checks run\nagainst the entry's own ``task`` (object-level, via ``CanLogTime`` and\n``IsProjectNotArchived`` on ``permission_classes``) — a revoked member or an\narchived project answers **403**, matching the sibling write paths; this never\nleaks existence (the entry already resolved as the caller's own), so there is\nno 404 case to preserve here.",
+                "description": "``/api/v1/me/time-entries/{id}/`` — author-only PATCH / DELETE (ADR-0185 §4).\n\nThe queryset is hard-scoped to ``user=request.user``, so PATCH or DELETE on another\nuser's entry returns **404** (existence-oracle close, matches #996) — never 403.\nDELETE is a ``soft_delete`` so the undo toast and mobile sync tombstone both work.\n\n**The approved-week lock is not here, deliberately (ADR-1495 §3).** It lives in\n``TimeEntry.save()``, so this view, the create path and timer stop share one guard\nand a write into (or out of) an approved week answers 409\n``time_week_locked``. A submitted or returned week stays editable.\n\n**Re-checks live Member+ and the archived-project gate on every write (#4318).**\nThe queryset above only proves the entry is *owned by the caller* — it says\nnothing about whether that caller is still a project member, or whether the\nproject has since been archived. A former member who still holds a valid\nsession could otherwise edit or delete their own historical entries in a\nproject they no longer belong to, or one that is now read-only. Both checks run\nagainst the entry's own ``task`` (object-level, via ``CanLogTime`` and\n``IsProjectNotArchived`` on ``permission_classes``) — a revoked member or an\narchived project answers **403**, matching the sibling write paths; this never\nleaks existence (the entry already resolved as the caller's own), so there is\nno 404 case to preserve here.",
                 "parameters": [
                     {
                         "in": "path",
@@ -76416,7 +76487,7 @@
         "/api/v1/tasks/{task_pk}/time-entries/": {
             "get": {
                 "operationId": "v1_tasks_time_entries_retrieve",
-                "description": "``/api/v1/tasks/{task_pk}/time-entries/`` — create and list caller-scoped entries.\n\nPOST creates an entry owned by ``request.user`` (server-set; the body can never\nspoof ``user``). GET returns the caller's **own** entries on the task plus their own\n``total_logged_minutes`` — the cross-contributor rollup is Enterprise/#100 and is\ndeliberately not exposed here (no surveillance surface, ADR-0185 §Consequences).\n\nInherits :class:`IdempotencyMixin` (ADR-0170) so a create honours an\n``Idempotency-Key`` and a retried POST never double-logs.\n\nCarries ``IsProjectNotArchived`` alongside ``CanLogTime`` (#4318) — an archived\nproject is hard read-only project-wide, and a time entry is a write like any\nother. Both are object-level checks invoked via ``check_object_permissions``\nafter the task resolves; GET is unaffected (reads always pass both).",
+                "description": "``/api/v1/tasks/{task_pk}/time-entries/`` — create and list caller-scoped entries.\n\nPOST creates an entry owned by ``request.user`` (server-set; the body can never\nspoof ``user``). GET returns the caller's **own** entries on the task plus their own\n``total_logged_minutes`` — the cross-contributor rollup is Enterprise/#100 and is\ndeliberately not exposed here (no surveillance surface, ADR-0185 §Consequences).\n\nInherits :class:`IdempotencyMixin` (ADR-0170) so a create honours an\n``Idempotency-Key`` and a retried POST never double-logs. The key is remembered for a\nday; an ``id`` in the body is remembered for good (:func:`_read_sent_entry`).\n\nCarries ``IsProjectNotArchived`` alongside ``CanLogTime`` (#4318) — an archived\nproject is hard read-only project-wide, and a time entry is a write like any\nother. Both are object-level checks invoked via ``check_object_permissions``\nafter the task resolves; GET is unaffected (reads always pass both).",
                 "parameters": [
                     {
                         "in": "path",
@@ -76495,7 +76566,7 @@
             },
             "post": {
                 "operationId": "v1_tasks_time_entries_create",
-                "description": "``/api/v1/tasks/{task_pk}/time-entries/`` — create and list caller-scoped entries.\n\nPOST creates an entry owned by ``request.user`` (server-set; the body can never\nspoof ``user``). GET returns the caller's **own** entries on the task plus their own\n``total_logged_minutes`` — the cross-contributor rollup is Enterprise/#100 and is\ndeliberately not exposed here (no surveillance surface, ADR-0185 §Consequences).\n\nInherits :class:`IdempotencyMixin` (ADR-0170) so a create honours an\n``Idempotency-Key`` and a retried POST never double-logs.\n\nCarries ``IsProjectNotArchived`` alongside ``CanLogTime`` (#4318) — an archived\nproject is hard read-only project-wide, and a time entry is a write like any\nother. Both are object-level checks invoked via ``check_object_permissions``\nafter the task resolves; GET is unaffected (reads always pass both).",
+                "description": "``/api/v1/tasks/{task_pk}/time-entries/`` — create and list caller-scoped entries.\n\nPOST creates an entry owned by ``request.user`` (server-set; the body can never\nspoof ``user``). GET returns the caller's **own** entries on the task plus their own\n``total_logged_minutes`` — the cross-contributor rollup is Enterprise/#100 and is\ndeliberately not exposed here (no surveillance surface, ADR-0185 §Consequences).\n\nInherits :class:`IdempotencyMixin` (ADR-0170) so a create honours an\n``Idempotency-Key`` and a retried POST never double-logs. The key is remembered for a\nday; an ``id`` in the body is remembered for good (:func:`_read_sent_entry`).\n\nCarries ``IsProjectNotArchived`` alongside ``CanLogTime`` (#4318) — an archived\nproject is hard read-only project-wide, and a time entry is a write like any\nother. Both are object-level checks invoked via ``check_object_permissions``\nafter the task resolves; GET is unaffected (reads always pass both).",
                 "parameters": [
                     {
                         "in": "path",
@@ -76553,6 +76624,25 @@
                     }
                 ],
                 "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TimeEntry"
+                                }
+                            }
+                        },
+                        "description": "This id and body were already saved. The entry as it is now.",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
                     "201": {
                         "content": {
                             "application/json": {
@@ -76571,6 +76661,43 @@
                                 }
                             }
                         }
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TimeEntryWeekLocked"
+                                }
+                            }
+                        },
+                        "description": "The week's timesheet is approved."
+                    },
+                    "410": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TimeEntryDeleted"
+                                }
+                            }
+                        },
+                        "description": "The `id` belongs to an entry you deleted."
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/TimeEntryIdConflict"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "The `id` is in use by another entry, or was first saved with another body."
                     },
                     "403": {
                         "content": {
@@ -76631,9 +76758,6 @@
                                 }
                             }
                         }
-                    },
-                    "422": {
-                        "$ref": "#/components/responses/IdempotencyKeyConflict"
                     },
                     "401": {
                         "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
@@ -98815,6 +98939,11 @@
             "NonProjectTimeEntryCreateRequest": {
                 "type": "object",
                 "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Optional id for the new entry, made by the client. Sending the same id and body again returns the saved entry with 200."
+                    },
                     "minutes": {
                         "type": "integer",
                         "maximum": 1440,
@@ -135669,16 +135798,62 @@
                         "type": "string",
                         "format": "date-time",
                         "readOnly": true
+                    },
+                    "edited_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "When the entry was last edited. Null if it never was."
+                    },
+                    "written_by": {
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Who created the entry. Null on entries from before this was recorded.\n\n* `person` - Person\n* `token` - API token\n* `system` - System",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/TimeEntryWriterEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "written_by_token_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The name the API token had when it created the entry. Null for any other writer, and always null when an agent token is reading."
+                    },
+                    "original": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TimeEntryOriginal"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "What the entry was first saved with. Null if it was never edited."
+                    },
+                    "read_only": {
+                        "type": "boolean",
+                        "description": "True on a row that cannot be edited or deleted here.",
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "created_at",
+                    "edited_at",
                     "id",
                     "minutes",
+                    "original",
+                    "read_only",
                     "server_version",
                     "source",
                     "task",
-                    "user"
+                    "user",
+                    "written_by",
+                    "written_by_token_name"
                 ]
             },
             "TimeEntryCategoryEnum": {
@@ -135692,10 +135867,114 @@
                 "description": "* `task` - Task work\n* `pto` - Paid time off\n* `admin` - Admin\n* `training` - Training",
                 "x-trueppm-enum": "open"
             },
+            "TimeEntryDeleted": {
+                "type": "object",
+                "properties": {
+                    "detail": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "$ref": "#/components/schemas/TimeEntryDeletedCodeEnum"
+                    }
+                },
+                "required": [
+                    "code",
+                    "detail"
+                ]
+            },
+            "TimeEntryDeletedCodeEnum": {
+                "enum": [
+                    "entry_deleted"
+                ],
+                "type": "string",
+                "description": "* `entry_deleted` - entry_deleted",
+                "x-trueppm-enum": "open"
+            },
+            "TimeEntryEditConflict": {
+                "type": "object",
+                "properties": {
+                    "current": {
+                        "$ref": "#/components/schemas/TimeEntry"
+                    },
+                    "detail": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "$ref": "#/components/schemas/TimeEntryEditConflictCodeEnum"
+                    }
+                },
+                "required": [
+                    "code",
+                    "detail"
+                ]
+            },
+            "TimeEntryEditConflictCodeEnum": {
+                "enum": [
+                    "entry_changed",
+                    "time_week_locked"
+                ],
+                "type": "string",
+                "description": "* `entry_changed` - entry_changed\n* `time_week_locked` - time_week_locked",
+                "x-trueppm-enum": "open"
+            },
+            "TimeEntryIdConflict": {
+                "type": "object",
+                "properties": {
+                    "detail": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "$ref": "#/components/schemas/TimeEntryIdConflictCodeEnum"
+                    }
+                },
+                "required": [
+                    "code",
+                    "detail"
+                ]
+            },
+            "TimeEntryIdConflictCodeEnum": {
+                "enum": [
+                    "entry_id_conflict"
+                ],
+                "type": "string",
+                "description": "* `entry_id_conflict` - entry_id_conflict",
+                "x-trueppm-enum": "open"
+            },
+            "TimeEntryOriginal": {
+                "type": "object",
+                "description": "What an edited entry was first saved with (ADR-1810 §3). Describes the schema only.",
+                "properties": {
+                    "minutes": {
+                        "type": "integer"
+                    },
+                    "entry_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "note": {
+                        "type": "string"
+                    },
+                    "note_withheld": {
+                        "type": "boolean",
+                        "description": "True when the original note was left out because the reader is an agent token and the entry is, or was, not project work."
+                    }
+                },
+                "required": [
+                    "entry_date",
+                    "minutes",
+                    "note",
+                    "note_withheld"
+                ]
+            },
             "TimeEntryRequest": {
                 "type": "object",
-                "description": "Read/write serializer for a single :class:`TimeEntry` (create + author-only PATCH).\n\n``task``, ``user``, ``source``, ``server_version`` and ``created_at`` are read-only:\nthe task comes from the nested route (not the body), the owner is server-set\n(IDOR-safe), and provenance is server-decided. Only ``minutes``/``entry_date``/\n``note`` are writable. ``validate_entry_date`` enforces the no-future / backdate-\nwindow rule (ADR-0185 §Consequences) — it applies only to manual writes, since timer\nentries set ``entry_date`` in the service and never pass through this serializer.",
+                "description": "The body of a create that may carry its own ``id`` (ADR-1810 §5).\n\nChecks the **shape** only. Whether the date is still inside the logging window is asked\nafter the id is looked up (:meth:`check_date_window`), so a repeat that arrives late\ngets its entry instead of a refusal.",
                 "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Optional id for the new entry, made by the client. Sending the same id and body again returns the saved entry with 200 instead of logging it twice."
+                    },
                     "minutes": {
                         "type": "integer",
                         "maximum": 1440,
@@ -135724,6 +136003,29 @@
                 ],
                 "type": "string",
                 "description": "* `manual` - Manual\n* `timer` - Timer",
+                "x-trueppm-enum": "open"
+            },
+            "TimeEntryWeekLocked": {
+                "type": "object",
+                "properties": {
+                    "detail": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "$ref": "#/components/schemas/TimeEntryWeekLockedCodeEnum"
+                    }
+                },
+                "required": [
+                    "code",
+                    "detail"
+                ]
+            },
+            "TimeEntryWeekLockedCodeEnum": {
+                "enum": [
+                    "time_week_locked"
+                ],
+                "type": "string",
+                "description": "* `time_week_locked` - time_week_locked",
                 "x-trueppm-enum": "open"
             },
             "TimeEntryWeekly": {
@@ -135803,20 +136105,76 @@
                         "type": "string",
                         "format": "date-time",
                         "readOnly": true
+                    },
+                    "edited_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "When the entry was last edited. Null if it never was."
+                    },
+                    "written_by": {
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Who created the entry. Null on entries from before this was recorded.\n\n* `person` - Person\n* `token` - API token\n* `system` - System",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/TimeEntryWriterEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "written_by_token_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The name the API token had when it created the entry. Null for any other writer, and always null when an agent token is reading."
+                    },
+                    "original": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TimeEntryOriginal"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "What the entry was first saved with. Null if it was never edited."
+                    },
+                    "read_only": {
+                        "type": "boolean",
+                        "description": "True on a row that cannot be edited or deleted here.",
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "created_at",
+                    "edited_at",
                     "id",
                     "minutes",
+                    "original",
                     "project",
                     "project_code",
                     "project_name",
+                    "read_only",
                     "server_version",
                     "task_name",
                     "task_qualified_id",
-                    "task_short_id"
+                    "task_short_id",
+                    "written_by",
+                    "written_by_token_name"
                 ]
+            },
+            "TimeEntryWriterEnum": {
+                "enum": [
+                    "person",
+                    "token",
+                    "system"
+                ],
+                "type": "string",
+                "description": "* `person` - Person\n* `token` - API token\n* `system` - System",
+                "x-trueppm-enum": "open"
             },
             "TimerStartRequest": {
                 "type": "object",

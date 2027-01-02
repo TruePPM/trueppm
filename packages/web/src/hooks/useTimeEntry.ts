@@ -20,6 +20,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
 import { toast } from '@/components/Toast';
 import { apiClient } from '@/api/client';
+import type { TimeEntryProvenance } from '@/api/types';
 import {
   computeTotals,
   localTodayIso,
@@ -75,7 +76,7 @@ export interface LogTimeVars extends LogTimeTaskMeta {
 }
 
 /** The single `TimeEntry` a create returns (ADR-0185 §4 `TimeEntrySerializer`). */
-export interface TimeEntry {
+export interface TimeEntry extends TimeEntryProvenance {
   id: string;
   task: string;
   user: number;

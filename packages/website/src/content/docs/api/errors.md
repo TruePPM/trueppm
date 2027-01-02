@@ -768,19 +768,35 @@ While a slip is pending, the task read will report it in `pending_commitment_sli
 
 The bulk task endpoint will report the same code on the rejected row, and the sync push will report it as an entry in `conflicts.tasks`; keep the local edit pending. `structure_role` (`work` or `container`) is on the `409` and the sync entry, not the bulk row. A caller who *can* accept scope changes and sends no `slip_reason` will get a field error keyed `slip_reason`, with `code: "commitment_slip_reason_required"` beside it.
 
-### 409 — timesheet review
+### 409 — time entries and timesheet review
 
 :::note[Ships in 0.5]
-These three codes ship with timesheet review in 0.5; the current release has no reviewer and never emits them.
+These codes ship in 0.5; the current release never emits them.
 :::
 
 Each arrives in the body as `{"detail": "...", "code": "..."}`.
 
 | Code | Status | Meaning |
 |------|--------|---------|
-| `timesheet_week_approved` | 409 | A time-entry write (create, edit, delete, or moving an entry out) lands in a week whose timesheet is approved. Approved weeks are read-only. |
+| `time_week_locked` | 409 | A time-entry write (create, edit, delete, or moving an entry out) lands in a week whose timesheet is approved. Approved weeks are read-only. The 0.5 alphas called this code `timesheet_week_approved`. |
+| `entry_changed` | 409 | `PATCH /me/time-entries/{id}/` sent an `X-Base-Version` that is not the entry's current `server_version`. Nothing was written. `current` in the body is the entry as it is now; show both values, then send the edit again with its `server_version`. |
 | `timesheet_state_conflict` | 409 | The week is not in a state that allows the transition: resubmitting or withdrawing an approved week, or approving or returning a week that is not submitted. |
 | `timesheet_changed_since_submit` | 409 | Approve was refused because the week's entries changed after it was submitted. The submitter resubmits. |
+
+### 410 and 422 — a time entry id that cannot be used
+
+:::note[Ships in 0.5]
+The current release ignores an `id` in a create body and never emits these codes.
+:::
+
+Both create routes, `POST /tasks/{task_id}/time-entries/` and `POST /me/time-entries/`, will take an
+optional `id` (see [Time tracking](/api/reference/resources/#sending-a-time-entry-once)). Each refusal
+arrives as `{"detail": "...", "code": "..."}`, and repeating the request gives the same answer.
+
+| Code | Status | Meaning |
+|------|--------|---------|
+| `entry_deleted` | 410 | The `id` belongs to an entry you deleted. It stays refused for good. Drop the request, or send it with a new `id` to log the time again. |
+| `entry_id_conflict` | 422 | The `id` is in use: it was first saved with another task, time, date, note or category, or it is not yours. The answer does not say which. |
 
 ### 413 — request body too large
 

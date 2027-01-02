@@ -177,7 +177,7 @@ def test_approved_week_locks_taskless_create(world: dict[str, Any]) -> None:
     )
     resp = _create(world["owner"])
     assert resp.status_code == 409
-    assert resp.json()["code"] == "timesheet_week_approved"
+    assert resp.json()["code"] == "time_week_locked"
 
 
 def test_taskless_time_is_in_no_project_rollup(world: dict[str, Any]) -> None:

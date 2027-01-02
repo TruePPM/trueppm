@@ -223,7 +223,7 @@ function submitErrorMessage(error: unknown, submit: boolean): string {
   const code = axios.isAxiosError<{ code?: string }>(error)
     ? error.response?.data?.code
     : undefined;
-  if (code === 'timesheet_week_approved' || code === 'timesheet_state_conflict') {
+  if (code === 'time_week_locked' || code === 'timesheet_state_conflict') {
     return submit
       ? 'This week is approved, so it cannot be submitted again.'
       : 'This week is approved. An approved week cannot be withdrawn.';

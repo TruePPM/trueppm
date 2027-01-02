@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import date, timedelta
 from typing import Any
+from uuid import UUID
 
 from django.conf import settings
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
 from rest_framework import serializers
 
 from trueppm_api.apps.timetracking.models import (
@@ -14,6 +17,8 @@ from trueppm_api.apps.timetracking.models import (
     ActiveTimer,
     TimeEntry,
     TimeEntryCategory,
+    TimeEntryChange,
+    TimeEntryWriter,
 )
 
 
@@ -26,7 +31,120 @@ def _timer_max_minutes() -> int:
     return int(getattr(settings, "TIMETRACKING_TIMER_MAX_MINUTES", 600))
 
 
-class TimeEntrySerializer(serializers.ModelSerializer[TimeEntry]):
+def first_steps(entries: Iterable[TimeEntry]) -> dict[UUID, TimeEntryChange]:
+    """The earliest history step of each edited entry, by entry id, in one query.
+
+    Its old side is what the entry was first saved with. Entries never edited cost nothing.
+    """
+    edited = [entry.pk for entry in entries if entry.edited_at is not None]
+    if not edited:
+        return {}
+    steps = (
+        TimeEntryChange.objects.filter(entry_id__in=edited)
+        .order_by("entry_id", "entry_version")
+        .distinct("entry_id")
+    )
+    return {step.entry_id: step for step in steps}
+
+
+class TimeEntryOriginalSerializer(serializers.Serializer[Any]):
+    """What an edited entry was first saved with (ADR-1810 §3). Describes the schema only."""
+
+    minutes = serializers.IntegerField()
+    entry_date = serializers.DateField()
+    note = serializers.CharField(allow_blank=True)
+    note_withheld = serializers.BooleanField(
+        help_text=(
+            "True when the original note was left out because the reader is an agent token "
+            "and the entry is, or was, not project work."
+        )
+    )
+
+
+#: The fields :class:`EntryProvenanceSerializer` adds, for a subclass's ``Meta.fields``.
+PROVENANCE_FIELDS = ["edited_at", "written_by", "written_by_token_name", "original", "read_only"]
+
+
+class EntryProvenanceSerializer(serializers.ModelSerializer[TimeEntry]):
+    """Who wrote an entry, and what it first said if it was edited (ADR-1810 §3).
+
+    For the entry's owner only, which is who every subclass serves. With
+    ``withhold_personal_notes`` in the context (an agent token's read) the token's name is
+    null, and the original note is withheld by the rule in :meth:`get_original`.
+    """
+
+    edited_at = serializers.DateTimeField(
+        read_only=True,
+        allow_null=True,
+        help_text="When the entry was last edited. Null if it never was.",
+    )
+    written_by = serializers.ChoiceField(
+        choices=TimeEntryWriter.choices,
+        read_only=True,
+        allow_null=True,
+        help_text="Who created the entry. Null on entries from before this was recorded.",
+    )
+    written_by_token_name = serializers.SerializerMethodField(
+        help_text=(
+            "The name the API token had when it created the entry. Null for any other "
+            "writer, and always null when an agent token is reading."
+        )
+    )
+    original = serializers.SerializerMethodField(
+        help_text="What the entry was first saved with. Null if it was never edited."
+    )
+    # The ignore: a field named like a ``Field`` attribute. DRF moves declared fields off the
+    # class, so the serializer's own ``read_only`` flag is untouched.
+    read_only = serializers.SerializerMethodField(  # type: ignore[assignment]
+        help_text="True on a row that cannot be edited or deleted here."
+    )
+
+    def get_written_by_token_name(self, obj: TimeEntry) -> str | None:
+        if self.context.get("withhold_personal_notes"):
+            return None
+        return obj.written_by_token_name or None
+
+    @extend_schema_field(TimeEntryOriginalSerializer(allow_null=True))
+    def get_original(self, obj: TimeEntry) -> dict[str, Any] | None:
+        """The old side of the entry's first step, or null.
+
+        An agent gets no note from a step that touched non-project time on either side, or
+        when the entry is non-project time now: moving a PTO entry to project work must
+        not hand over the health detail it was written with (ADR-1495 §4).
+        """
+        step = self._first_step(obj)
+        if step is None:
+            return None
+        categories = {step.old_category, step.new_category or step.old_category, obj.category}
+        withheld = bool(
+            self.context.get("withhold_personal_notes")
+            and step.old_note
+            and categories != {TimeEntryCategory.TASK}
+        )
+        return {
+            "minutes": step.old_minutes,
+            "entry_date": step.old_date.isoformat(),
+            "note": "" if withheld else step.old_note,
+            "note_withheld": withheld,
+        }
+
+    def get_read_only(self, obj: TimeEntry) -> bool:
+        """Every row of this table is the owner's to edit."""
+        return False
+
+    def _first_step(self, obj: TimeEntry) -> TimeEntryChange | None:
+        """``obj``'s first step, read for the whole list at once when there is one."""
+        if obj.edited_at is None:
+            return None
+        if not isinstance(self.parent, serializers.ListSerializer):
+            # Never kept: one serializer renders an entry before and after an edit.
+            return first_steps([obj]).get(obj.pk)
+        if not hasattr(self, "_list_steps"):
+            self._list_steps = first_steps(self.parent.instance or [])
+        return self._list_steps.get(obj.pk)
+
+
+class TimeEntrySerializer(EntryProvenanceSerializer):
     """Read/write serializer for a single :class:`TimeEntry` (create + author-only PATCH).
 
     ``task``, ``user``, ``source``, ``server_version`` and ``created_at`` are read-only:
@@ -50,6 +168,7 @@ class TimeEntrySerializer(serializers.ModelSerializer[TimeEntry]):
             "category",
             "server_version",
             "created_at",
+            *PROVENANCE_FIELDS,
         ]
         read_only_fields = [
             "id",
@@ -121,7 +240,41 @@ class TimeEntrySerializer(serializers.ModelSerializer[TimeEntry]):
         return value
 
 
-class TimeEntryWeeklySerializer(serializers.ModelSerializer[TimeEntry]):
+@extend_schema_serializer(component_name="TimeEntry")
+class TimeEntryCreateSerializer(TimeEntrySerializer):
+    """The body of a create that may carry its own ``id`` (ADR-1810 §5).
+
+    Checks the **shape** only. Whether the date is still inside the logging window is asked
+    after the id is looked up (:meth:`check_date_window`), so a repeat that arrives late
+    gets its entry instead of a refusal.
+    """
+
+    id = serializers.UUIDField(
+        required=False,
+        help_text=(
+            "Optional id for the new entry, made by the client. Sending the same id and "
+            "body again returns the saved entry with 200 instead of logging it twice."
+        ),
+    )
+
+    class Meta(TimeEntrySerializer.Meta):
+        pass
+
+    def validate_entry_date(self, value: date) -> date:
+        return value
+
+    def check_date_window(self) -> None:
+        """Refuse a date outside the logging window, as a field error."""
+        value = self.validated_data.get("entry_date")
+        if value is None:
+            return
+        try:
+            super().validate_entry_date(value)
+        except serializers.ValidationError as exc:
+            raise serializers.ValidationError({"entry_date": exc.detail}) from exc
+
+
+class TimeEntryWeeklySerializer(EntryProvenanceSerializer):
     """Enriched read serializer for the weekly cross-project grid (ADR-0185 §4).
 
     Carries the task and project labels the grid renders so the client needs no second
@@ -173,6 +326,7 @@ class TimeEntryWeeklySerializer(serializers.ModelSerializer[TimeEntry]):
             "category",
             "server_version",
             "created_at",
+            *PROVENANCE_FIELDS,
         ]
 
     def to_representation(self, instance: TimeEntry) -> dict[str, Any]:

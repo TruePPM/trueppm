@@ -2014,6 +2014,30 @@ export type TimesheetStatus = 'draft' | 'submitted' | 'approved' | 'returned';
 /** What kind of time an entry is (ADR-1495 §4). Only `task` is costed to a project. */
 export type TimeEntryCategory = 'task' | 'pto' | 'admin' | 'training';
 
+/** Who wrote a time entry (ADR-1810 §3). An open list: tolerate a value not named here. */
+export type TimeEntryWriter = 'person' | 'token' | 'system';
+
+/** What an edited time entry was first saved with (ADR-1810 §3). */
+export interface TimeEntryOriginal {
+  minutes: number;
+  entry_date: string;
+  note: string;
+  note_withheld: boolean;
+}
+
+/** The provenance fields every time entry carries; optional because 0.4 does not send them. */
+export interface TimeEntryProvenance {
+  /** When it was last edited; null if it never was (ADR-1810). */
+  edited_at?: string | null;
+  /** Who created it. An open list; null on entries from before this was recorded. */
+  written_by?: TimeEntryWriter | null;
+  written_by_token_name?: string | null;
+  /** What it was first saved with; null if it was never edited. */
+  original?: TimeEntryOriginal | null;
+  /** True on a row that cannot be edited or deleted here. */
+  read_only?: boolean;
+}
+
 /** `TimesheetPerson` — a report as the manager's queue names them. */
 export interface TimesheetPerson {
   id: number;

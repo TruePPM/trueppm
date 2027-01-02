@@ -346,7 +346,7 @@ def test_approved_week_refuses_every_write_path(world: dict[str, Any]) -> None:
     )
     deleted = c.delete(f"/api/v1/me/time-entries/{entry.pk}/")
     assert deleted.status_code == 409
-    assert deleted.json()["code"] == "timesheet_week_approved"
+    assert deleted.json()["code"] == "time_week_locked"
     # Moving an entry out of the approved week is refused too.
     with pytest.raises(TimesheetWeekLocked):
         entry.entry_date = MONDAY - timedelta(days=7)
@@ -356,7 +356,7 @@ def test_approved_week_refuses_every_write_path(world: dict[str, Any]) -> None:
     stopped = c.post("/api/v1/me/timer/stop")
     assert stopped.status_code == 409
     # Honest: not "no active timer", but why the running time was not logged.
-    assert stopped.json()["code"] == "timesheet_week_approved"
+    assert stopped.json()["code"] == "time_week_locked"
     assert "No active timer" not in stopped.json()["detail"]
     assert not ActiveTimer.objects.filter(user=r).exists()
     assert TimeEntry.objects.filter(user=r, is_deleted=False).count() == 1

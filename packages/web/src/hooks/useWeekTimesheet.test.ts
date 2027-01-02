@@ -369,7 +369,7 @@ describe('useSubmitWeek', () => {
 
   it.each([
     ['timesheet_state_conflict', false, REOPEN],
-    ['timesheet_week_approved', false, REOPEN],
+    ['time_week_locked', false, REOPEN],
     ['timesheet_state_conflict', true, RESUBMIT],
     ['something_else', false, GENERIC],
   ])('reports a %s refusal honestly (submit=%s)', async (code, submit, message) => {

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from datetime import date
 from typing import TYPE_CHECKING, Any
+from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.db import transaction
@@ -88,6 +89,7 @@ def log_time(
     source: str = TimeEntrySource.MANUAL,
     category: str = TimeEntryCategory.TASK,
     author: EntryAuthor = SYSTEM_AUTHOR,
+    entry_id: UUID | None = None,
 ) -> TimeEntry:
     """Create a logged :class:`TimeEntry`.
 
@@ -96,8 +98,11 @@ def log_time(
     (the workspace's for non-project time), matching ``/me/work``'s buckets. ``task`` is
     ``None`` only for non-project time; the serializer has already required a
     non-project ``category`` for it. ``author`` is who made the write (ADR-1810 §3).
+    ``entry_id`` is an id the caller's device made; call through
+    ``entry_ids.create_once``, which answers a repeat of it.
     """
     entry = TimeEntry(
+        id=entry_id or uuid4(),
         user=user,
         task=task,
         minutes=minutes,
