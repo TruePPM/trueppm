@@ -18059,7 +18059,7 @@ class ProjectUtilizationDaySerializer(serializers.Serializer[dict[str, Any]]):
     )
     overallocated = serializers.BooleanField(
         read_only=True,
-        help_text="Over 100% load, or any hours booked on a day with no capacity.",
+        help_text="Over 100% load, or any hours assigned on a day with no capacity.",
     )
     includes_estimate = serializers.BooleanField(
         read_only=True,
@@ -18188,7 +18188,9 @@ class ProjectResourceHeatmapResourceSerializer(serializers.Serializer[dict[str, 
         help_text="Whole percent per week: `util_hours` / `util_capacity_hours` x 100.",
     )
     util_hours = serializers.ListField(
-        child=serializers.FloatField(), read_only=True, help_text="Booked hours, per week."
+        child=serializers.FloatField(),
+        read_only=True,
+        help_text="Assigned task hours, per week. Bookings are not counted.",
     )
     util_capacity_hours = serializers.ListField(
         child=serializers.FloatField(),
@@ -18204,8 +18206,8 @@ class ProjectResourceHeatmapResourceSerializer(serializers.Serializer[dict[str, 
         child=serializers.BooleanField(),
         read_only=True,
         help_text=(
-            "One per entry of `util`: over 100%, or any hours booked in a week with no "
-            "capacity, whose `util` reads 0."
+            "One per entry of `util`: over 100%, or any hours assigned in a week "
+            "with no capacity, whose `util` reads 0."
         ),
     )
     util_includes_estimate = serializers.ListField(
@@ -18246,16 +18248,17 @@ class ProjectResourcesSummarySerializer(serializers.Serializer[dict[str, Any]]):
         help_text=(
             "Resources (people, and any AI agent, machine or crew) whose load on this "
             "project is over 100% in at least one week of the "
-            "8 weeks from this Monday, as the resource heat map computes it: booked "
-            "hours divided by hours per day times the project roster's units override "
+            "8 weeks from this Monday, as the resource heat map computes it: assigned "
+            "task hours divided by hours per day times the project roster's units override "
             "(default units when none) times the working days of the person's calendar "
             "(the project calendar when they have none). A lower workspace availability "
             "baseline replaces those units on the days it covers, and a week with hours "
-            "booked and no capacity counts as over. A task with only an assignee "
-            "counts as a full-time estimate. It can differ from the project Overview's "
-            "over_allocated_count, which divides by default units on each person's own "
-            "calendar (Monday to Friday when none) and reads 0 rather than 409 when no "
-            "schedule has been computed."
+            "assigned and no capacity counts as over. A task with only an assignee "
+            "counts as a full-time estimate. Bookings made on the Team tab are not "
+            "counted. It can differ from the project Overview's "
+            "over_allocated_count, which counts those bookings, divides by default units "
+            "on each person's own calendar (Monday to Friday when none) and reads 0 rather "
+            "than 409 when no schedule has been computed."
         ),
     )
     over_allocated_weeks = serializers.CharField(read_only=True)

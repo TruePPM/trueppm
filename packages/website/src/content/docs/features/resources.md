@@ -285,9 +285,7 @@ allocation view, so you can drill from the Directory straight into the work.
 
 Every row shows the task's status, percent complete, and the resource's allocation
 on that task (the raw `units` fraction of their capacity). A neutral summary — for
-example *"3 tasks across 2 projects"* — sits at the top. The view is **read-only**:
-it projects the assignments that already exist and lets you read the load yourself.
-It does **not** compute a utilization score, flag overallocation, or roll up across
+example *"3 tasks across 2 projects"* — sits at the top. The view does **not** compute a utilization score, flag overallocation, or roll up across
 programs — cross-program resource leveling and portfolio heat maps remain part of
 the Enterprise edition.
 
@@ -298,6 +296,32 @@ still sees the rest of the resource card
 project in the installation, and a project-level role does not carry that far: any
 account can create a project and become its Owner, so a project role cannot stand in
 for installation-wide authority.
+
+### Change several allocations at once
+
+:::note[Ships in 0.5]
+Editing from the Assignments section ships in 0.5. In 0.4 the list is read-only, and each
+allocation is changed on its own task.
+:::
+
+From 0.5 you will be able to give several of a person's assignments the same allocation in
+one save, across projects:
+
+1. Open the person's card in the Directory and select **Edit allocations**.
+2. Select the assignments, or use **Select all**, and enter the new allocation as a percent
+   (1 to 200).
+3. Select **Save**. Every selected assignment changes, or none does.
+
+Only rows on projects where you hold the **Resource Manager** role or above will have a
+checkbox. Seeing the list as a workspace Admin does not let you change work on a project you
+don't staff, and archived projects stay as they are.
+
+Before you can save, the person's load is checked with the whole selection counted, so two
+increases that each fit alone are still caught when they don't fit together. If the change
+takes the person over their ceiling, you will see the
+[same warning as for a single assignment](#checking-load-as-you-assign) for each
+project it breaks on, one after the other. Each needs its own reason, which is kept in the
+activity of that project's tasks. Up to 50 assignments can change at once.
 
 To see what someone is working on **within the projects you are a member of**, read
 `GET /api/v1/task-resources/?resource=<id>`, which is scoped to your own
@@ -467,7 +491,7 @@ example 80% from July to September. That baseline will **cap** the person's capa
   A task before the baseline starts is measured against the usual capacity. Where a view
   shows one percentage for a whole window, it is the lowest in that window.
 - **100% means "not set".** It never lowers a max units value above `1.0`. `0%` is a real
-  value: the person has no capacity on those days, and any work booked on them is over capacity.
+  value: the person has no capacity on those days, and any work assigned on them is over capacity.
 - **It needs a linked person.** A resource with no user account has no baseline.
 - **Not everyone sees it.** On a project, the **Scheduler** role and above will see the capped
   capacity and what it changes. A Viewer or Member will see the usual capacity, with nothing
@@ -566,8 +590,11 @@ project's own resource heatmap, so this view never shows you load you could not
 already see one project at a time. A Member or Viewer role on a project, and a
 program role on its own, adds nothing. Draft projects are left out. A project whose team has not shared its capacity signal with your role band is left out too.
 
-- **Load = booked ÷ capacity, time off removed.** Booked is the person's assigned
-  units on each working day, summed across those projects. Capacity is their
+- **Load = days counted ÷ capacity, time off removed.** On each working day, each project
+  counts the larger of the person's assigned units and their
+  [booking](#booking-people-from-the-team-tab) there, and the projects are added up. Tasks
+  use up a booking and do not add to it: booked at 60% with 40% assigned is 60%, and with
+  90% assigned is 90%. Capacity is their
   default units (the Directory record's capacity, not a per-project override) on each
   working day of their own calendar, or Monday to Friday when they have none.
   Time off on their calendar removes that day's capacity.
@@ -576,13 +603,20 @@ program role on its own, adds nothing. Draft projects are left out. A project wh
   says how many resources are over capacity in the range. That count will include AI agents,
   machines and crews from 0.5.
 - A week with no capacity (all of it time off, or 0% availability) shows a dash, not 0%.
-  If work is booked in it, it is over-allocated and carries the **▲**, and the **≈** when
-  that work is an estimate.
+  If there is any load in it, it is over-allocated and carries the **▲**, and the **≈** when
+  that load is an estimate.
+- A **dotted line** under the figure will mark a week where a booking adds load no task
+  covers yet. Someone booked with no tasks will show at their booked share, not as free.
+- **△** will mark a week that is not over 100% as a whole but is over capacity on its
+  busiest day. The [booking check](#checking-an-allocation-before-you-save-it) judges a week by its busiest day and
+  this grid averages the week, so a week at 90% here can still refuse a booking. Time off
+  counts as load in that check. Only load you can see sets the mark.
 - The grid is keyboard navigable: Tab reaches one cell, and the arrow keys, Home
   and End move from there.
-- **Opening a week.** Click a cell, or press Enter or Space on it, to list the projects
-  and tasks behind its figure, each task linked. A task counts its units on each working
-  day it covers that week, so half-time work on two days is 1 day, and the days booked
+- **Opening a week.** Click a cell, or press Enter or Space on it, to list the projects,
+  bookings and tasks behind its figure, each task linked. A booking shows its share, its dates
+  and the days it adds beyond the project's tasks. A task counts its units on each working
+  day it covers that week, so half-time work on two days is 1 day, and the days of load
   over the days available give the cell's percent. A completed task still counts the units
   assigned on it. A task marked **≈** counts as full time because it has an assignee but
   no resource assignment. The list covers the same projects as the grid. Projects that are
@@ -591,7 +625,7 @@ program role on its own, adds nothing. Draft projects are left out. A project wh
   from the server.
 
 If you hold Scheduler or above on no project, or nobody is on those projects'
-rosters or booked in the range, the view says **No bookings in this range**. If you
+rosters or has work in the range, the view says **No load in this range**. If you
 hold Scheduler or above but every such project's team has not shared its capacity
 signal with your role band, it says **Load is withheld for your projects** and
 counts them. A count of projects withheld for that reason also shows under the grid
@@ -634,7 +668,8 @@ The page will show two heat grids on one week axis, **Before** and **After**, wi
 as an outlined "modeled seat" and their start week marked. On a phone it shows one grid at a
 time, six weeks wide. Two figures sum it up:
 
-- **Person-weeks over 100%**: one person booked past their capacity in one week counts once.
+- **Person-weeks over 100%**: one person with load past their capacity in one week counts
+  once. Bookings count, as on the heat map, so a hire can take over booked time too.
 - **Peak after the start date**: the highest weekly load of any one person with the role
   from the hire's first whole week on. It can't be computed if the hire starts after the 13
   weeks, or if nobody with the role has capacity after the start date (0% availability, or
@@ -707,9 +742,14 @@ includes it (that week's load, the peak, a resolution's peak) is empty and marke
 `withheld`. This is not a privacy guarantee: because the check answers whether a
 booking fits, load you cannot see can be inferred from repeated checks.
 
-Bookings count only in this check, the assignment check and the roster load below. The people load view, project utilization and
-sprint capacity read assigned task units, not bookings, so a booking with no tasks
-behind it does not show there.
+Bookings count in this check, the assignment check, the roster load below,
+[the People capacity grid](#load-across-your-projects-people), the hire model and the
+over-allocated count on a project's Overview. Project and team utilization, the allocation
+timeline, program resource contention, sprint capacity and the weekly over-allocation digest
+read assigned task units only, so a booking with no tasks behind it does not show there. Each
+of those says so beside its figures. So do the over-allocation items in a project's attention
+feed, the warning after an assignment is saved, the warnings at sprint activation, My Work's
+**Load vs target** card, the board card's capacity figure and the task's over-allocated chip.
 
 Saving a booking that is over the ceiling is refused unless you accept the overage
 **with a reason**. The reason, the week it first breaks and who accepted it are kept
@@ -792,7 +832,8 @@ projects cannot be checked. It cannot save a booking or accept an overage.
 7. View project utilization across the team, on the resource heatmap and as a
    this-week percentage on the project Overview.
 8. See, from a resource's card, every task they are assigned to across all
-   projects — grouped by project, read-only (shipped in 0.4).
+   projects — grouped by project (shipped in 0.4, read-only there). Changing
+   [several allocations at once](#change-several-allocations-at-once) from it ships in 0.5.
 9. Deactivate and restore resources — deactivation takes the person off every
    roster and out of every capacity figure while keeping their assignment history,
    and restore reverses both (shipped in 0.4). Remove them from a roster (cascading

@@ -1472,6 +1472,10 @@ function registerMembershipAndBoardHandlers(on: OnFn, deps: WsHandlerDeps): void
   on('roster_changed', () => {
     scheduleInvalidate('tasks');
     invalidateAssignmentReads();
+    // It can also be a booking, which these two count across projects, so they have no
+    // project in their key.
+    void queryClient.invalidateQueries({ queryKey: ['people-load'] });
+    void queryClient.invalidateQueries({ queryKey: ['capacity-what-if'] });
   });
 
   // --- Membership events ---

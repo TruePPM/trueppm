@@ -11,7 +11,8 @@ import { expectNoA11yViolations, setupCatchAll } from './fixtures';
 
 const pj = (v: unknown) => JSON.stringify(v);
 
-const DEFINITION = 'Load = booked ÷ capacity, time off removed: a person’s booked days in a week.';
+const DEFINITION =
+  'Load = days counted ÷ capacity, time off removed: a person’s days counted in a week.';
 
 const LOAD = {
   as_of: '2026-03-02T09:00:00Z',
@@ -138,14 +139,18 @@ const ALICE_WEEK = {
 };
 
 /** Serves the opened week; `fail` answers 500 until it is set to false. */
-async function mockWeek(page: Page, state: { fail: boolean } = { fail: false }) {
+async function mockWeek(
+  page: Page,
+  state: { fail: boolean } = { fail: false },
+  week: unknown = ALICE_WEEK,
+) {
   const urls: string[] = [];
   await page.route('**/api/v1/me/people-load/*-*/**', async (r) => {
     urls.push(r.request().url());
     await r.fulfill({
       status: state.fail ? 500 : 200,
       contentType: 'application/json',
-      body: pj(state.fail ? { detail: 'boom' } : ALICE_WEEK),
+      body: pj(state.fail ? { detail: 'boom' } : week),
     });
   });
   return urls;
@@ -391,7 +396,7 @@ test.describe('shell v2 People destination', () => {
   test('empty range says so, with no upsell', async ({ page }) => {
     await setup(page, { load: EMPTY });
     await page.goto('/people');
-    await expect(page.getByText('No bookings in this range')).toBeVisible();
+    await expect(page.getByText('No load in this range')).toBeVisible();
     await expect(page.getByText(/enterprise|upgrade/i)).toHaveCount(0);
     await expect(page.getByTestId('overalloc-banner')).toHaveCount(0);
   });
@@ -418,6 +423,66 @@ test.describe('shell v2 People destination', () => {
   });
 });
 
+test.describe('a booking with no task behind it', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('is load on the grid, is marked, and opens in the week panel', async ({
+    page,
+  }, testInfo) => {
+    const booked = {
+      week_start: '2026-03-09',
+      load_pct: 90,
+      overallocated: false,
+      includes_estimate: false,
+      includes_booking: true,
+      booking_only: true,
+      busiest_day_over: true,
+      reason: null,
+    };
+    const [alice, bo] = LOAD.people;
+    await setup(page, {
+      load: { ...LOAD, people: [alice, { ...bo, cells: [bo.cells[0], booked] }] },
+    });
+    await mockWeek(page, undefined, {
+      ...ALICE_WEEK,
+      resource_id: bo.resource_id,
+      name: bo.name,
+      initials: bo.initials,
+      window: { start: '2026-03-09', end: '2026-03-15' },
+      cell: booked,
+      booked_days: 4.5,
+      task_count: 0,
+      projects: [
+        {
+          id: APO_ID,
+          name: 'Apollo',
+          code: 'APO',
+          booked_days: 4.5,
+          task_count: 0,
+          tasks: [],
+          booking: { share_pct: 90, start: '2026-03-09', end: '2026-04-03', added_days: 4.5 },
+        },
+      ],
+    });
+    await page.goto('/people');
+
+    const cell = page.getByRole('gridcell', {
+      name: /^Bo Park, .*: 90% load, over capacity on its busiest day, all from a booking$/,
+    });
+    await expect(cell).toContainText('△');
+    await expect(page.getByText(/^A dotted line marks a week where a booking/)).toBeVisible();
+    await expect(page.getByText(/^△ marks a week that is not over 100%/)).toBeVisible();
+
+    await cell.click();
+    const panel = page.getByRole('dialog', { name: /Bo Park.*Week of Mar 9/ });
+    const apollo = panel.getByRole('region', { name: 'Apollo' });
+    await expect(apollo).toContainText('Booked at 90%');
+    await expect(apollo).toContainText('4.5 days, with no task behind it yet');
+    await expect(panel).toContainText('Over capacity on its busiest day');
+    await expectNoA11yViolations(page, testInfo);
+  });
+});
+
 test.describe('opening a person-week', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -433,7 +498,7 @@ test.describe('opening a person-week', () => {
     expect(urls).toEqual([]);
 
     await aliceCell(page).click();
-    await expect(drawer(page)).toContainText('6 days booked, 5 days available');
+    await expect(drawer(page)).toContainText('6 days of load, 5 days available');
     await expect(drawer(page).getByTestId('overalloc-chip')).toHaveText(/▲\s*120%/);
     const apollo = drawer(page).getByRole('region', { name: 'Apollo' });
     await expect(apollo).toContainText('counted as full time');

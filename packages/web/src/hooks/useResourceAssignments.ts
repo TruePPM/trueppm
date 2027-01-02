@@ -11,6 +11,7 @@ interface ApiResourceAssignment {
   status: TaskStatus;
   percent_complete: number;
   units: string;
+  can_edit_units: boolean;
 }
 
 /** One task a resource is assigned to, carrying its project context for grouping. */
@@ -26,6 +27,8 @@ export interface ResourceAssignment {
   percentComplete: number;
   /** Allocation fraction of full capacity (1 = 100%). */
   units: number;
+  /** The server's answer on this row's project: reading the list does not grant it. */
+  canEditUnits: boolean;
 }
 
 function mapAssignment(a: ApiResourceAssignment): ResourceAssignment {
@@ -38,6 +41,7 @@ function mapAssignment(a: ApiResourceAssignment): ResourceAssignment {
     status: a.status,
     percentComplete: a.percent_complete,
     units: Number(a.units),
+    canEditUnits: a.can_edit_units,
   };
 }
 

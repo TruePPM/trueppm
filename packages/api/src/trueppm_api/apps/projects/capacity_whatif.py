@@ -35,9 +35,11 @@ from trueppm_api.apps.projects.utilization import (
     PEOPLE_LOAD_ALL_WITHHELD,
     PEOPLE_LOAD_NO_PEOPLE,
     PEOPLE_LOAD_NO_PROJECTS,
+    UNIT_DAY_EPSILON,
     PersonWeeks,
     most_loaded_first,
     people_load_cell,
+    person_cells,
     person_load_row,
 )
 from trueppm_api.apps.resources.profile_rules import NON_HUMAN_KINDS
@@ -62,9 +64,6 @@ WHATIF_REASON_CHOICES = [
     WHATIF_NO_ROLES,
     WHATIF_NO_PEOPLE_IN_ROLE,
 ]
-
-# Unit-days are sums of floats; below this a remainder is rounding, not work.
-_EPSILON = 1e-6
 
 
 @dataclasses.dataclass(frozen=True)
@@ -118,13 +117,7 @@ def _is_over(cell: dict[str, Any]) -> bool:
 
 
 def _before_row(person: PersonWeeks, weeks: Sequence[datetime.date]) -> dict[str, Any]:
-    return person_load_row(
-        person,
-        [
-            people_load_cell(week, person.booked[i], person.capacity[i], person.estimated[i])
-            for i, week in enumerate(weeks)
-        ],
-    )
+    return person_load_row(person, person_cells(person, weeks))
 
 
 def role_options(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -229,15 +222,25 @@ def model_hire(
             booked[n] -= taken
             if week < hire.start_week:
                 cause[n] = "before_start"
-            elif taken < movable - _EPSILON:
+            elif taken < movable - UNIT_DAY_EPSILON:
                 cause[n] = "seat_full"
             else:
                 cause[n] = "other_projects"
         for n, person in enumerate(pool):
             # Moving all of a person's work off a week they have no capacity in leaves
             # a float remainder, which must not read as work still booked there.
-            left = booked[n] if booked[n] > _EPSILON else 0.0
-            cell = people_load_cell(week, left, person.capacity[i], person.estimated[i])
+            left = booked[n] if booked[n] > UNIT_DAY_EPSILON else 0.0
+            had = person.booked[i]
+            cell = people_load_cell(
+                week,
+                left,
+                person.capacity[i],
+                person.estimated[i],
+                # What moves is a slice of the whole week, bookings and tasks alike.
+                from_booking=person.from_booking[i] * left / had if had > 0 else 0.0,
+                # The model moves work by the week, so it cannot say which day it leaves.
+                busiest_day_over=person.busiest_day_over[i] if left == had else None,
+            )
             after_cells[n].append(cell)
             if _is_over(cell):
                 remaining[cause[n]] += 1

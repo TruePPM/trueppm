@@ -39,7 +39,7 @@ interface Props {
   weekStart: string; // YYYY-MM-DD Monday
   weekEnd: string; // YYYY-MM-DD Sunday
   utilPct: number;
-  /** The server's verdict; true at 0% when work is booked in a week with no capacity. */
+  /** The server's verdict; true at 0% when work is assigned in a week with no capacity. */
   overallocated: boolean;
   onClose: () => void;
 }
@@ -211,7 +211,7 @@ export function HeatmapCellDrawer({
           <div className="px-5 py-3 border-t border-neutral-border bg-semantic-critical-bg shrink-0">
             <p className="text-xs text-semantic-critical tppm-mono">
               {noCapacity
-                ? 'Booked with no capacity this week'
+                ? 'Assigned with no capacity this week'
                 : `${utilPct - 100}% above capacity this week`}
             </p>
           </div>

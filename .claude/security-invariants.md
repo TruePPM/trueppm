@@ -114,6 +114,7 @@ so an unscoped id could bind a stranger.
 | Seed import (creates new projects) | `apps/projects/program_views.py: ProgramViewSet.import_seed` → `apps/projects/seed/importer.py: _SeedImporter._assign_resources` | `IsAuthenticated`, caller owns the new program; no existing roster, so `_resolve_resources` creates fresh resources and `_resolve_accounts` drops pre-existing users other than the owner. The server-curated sample and operator command paths bind by their own payload |
 | Recurrence sweep (system) | `apps/projects/services.py: _spawn_occurrence` → `apps/resources/services.py: apply_task_owners` | no request principal; copies the template task's own assignments |
 | Dedicated assignment routes | `apps/resources/views.py: TaskResourceViewSet` | `CanAssignResource` (removal goes only through here) |
+| Bulk allocation change | `apps/resources/bulk_units.py: BulkAssignmentUnitsView` | units only, one person, rows that already exist: `post` refuses a caller who may change none of them before reading the body, `_load_rows` scopes to the caller's projects, `_authorize` needs Scheduler+ and a live project for every one selected |
 
 ## Adding a rule
 

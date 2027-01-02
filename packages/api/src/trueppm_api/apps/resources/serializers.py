@@ -1215,8 +1215,8 @@ class ResourceAssignmentSerializer(serializers.ModelSerializer[TaskResource]):
 
     Backs the org catalog's "Assignments" panel (#2047, ADR-0499): it answers the
     resource manager's daily question "what is this person working on / are they
-    overloaded?". Purely read-only — assignment *writes* still go through
-    ``TaskResourceSerializer`` on the project-nested route. It carries the task and
+    overloaded?". A read-only projection: assignment *writes* go through
+    ``TaskResourceSerializer``, or ``bulk_units`` for several at once. It carries the task and
     project *names* (which ``TaskResourceSerializer`` deliberately omits), so the
     action that serves it is gated on ``IsWorkspaceAdminStrict`` rather than the base
     catalog read gate — those names are project-scoped confidential data.
@@ -1234,6 +1234,16 @@ class ResourceAssignmentSerializer(serializers.ModelSerializer[TaskResource]):
     project_name = serializers.CharField(source="task.project.name", read_only=True)
     status = serializers.CharField(source="task.status", read_only=True)
     percent_complete = serializers.FloatField(source="task.percent_complete", read_only=True)
+    can_edit_units = serializers.SerializerMethodField(
+        help_text=(
+            "Whether you may change this assignment: you hold the Resource Manager role or "
+            "above on its project, and the project is not archived. Reading the list does "
+            "not by itself carry that role."
+        )
+    )
+
+    def get_can_edit_units(self, obj: TaskResource) -> bool:
+        return obj.task.project_id in self.context.get("editable_projects", ())
 
     class Meta:
         model = TaskResource
@@ -1246,6 +1256,7 @@ class ResourceAssignmentSerializer(serializers.ModelSerializer[TaskResource]):
             "status",
             "percent_complete",
             "units",
+            "can_edit_units",
         ]
         read_only_fields = fields
 

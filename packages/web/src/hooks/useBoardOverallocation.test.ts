@@ -153,7 +153,7 @@ describe('useBoardOverallocation', () => {
     expect(result.current.overallocByPair.get('r1:t2')).toBeCloseTo(1.2, 5);
   });
 
-  it('flags work booked on days with no capacity (#5113)', () => {
+  it('flags work assigned on days with no capacity (#5113)', () => {
     mocked.mockReturnValue({
       data: {
         project_id: 'p1',

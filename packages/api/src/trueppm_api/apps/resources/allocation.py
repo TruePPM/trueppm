@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import datetime
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from decimal import Decimal
 from typing import Any, NamedTuple, cast
 
@@ -48,6 +48,7 @@ from trueppm_api.apps.projects.utilization import (
     _exception_ranges,
     _first_working_day_in,
     _peak_candidate_days,
+    project_draw,
 )
 from trueppm_api.apps.resources.capacity import CapacityProfile, member_baselines, own_capacity
 from trueppm_api.apps.resources.models import ProjectResource, Resource, TaskResource
@@ -203,7 +204,7 @@ def _week_load(
                 (share if s.booked else tasks)[s.project_id] += s.pct
                 if s.proposal:
                     proposal += s.pct
-        by_project = {pid: max(share[pid], tasks[pid]) for pid in {*share, *tasks}}
+        by_project = {pid: project_draw(share[pid], tasks[pid]) for pid in {*share, *tasks}}
         total = sum(by_project.values(), _ZERO)
         if total <= 0:
             continue
@@ -299,6 +300,52 @@ def _over(week: _Week) -> bool:
     return _pct(week.load) > _pct(week.ceiling)
 
 
+def week_is_over(
+    draws: Iterable[tuple[str, bool, Decimal, datetime.date, datetime.date]],
+    working_days: int,
+    exceptions: list[tuple[datetime.date, datetime.date]],
+    window: tuple[datetime.date, datetime.date],
+    capacity: CapacityProfile,
+) -> bool:
+    """Whether the check would call a week over capacity as it stands.
+
+    For ``/me/people-load/``, which averages a week and marks one this judges over. The
+    caller passes only load its reader may see.
+
+    Args:
+        draws: ``(project_id, booked, units, start, end)``, ``booked`` being true for a
+            booking and false for a task.
+        working_days: The calendar's weekday bitmask.
+        exceptions: The calendar's non-working ranges.
+        window: The days judged, inside one week.
+        capacity: The person's capacity.
+    """
+    spans = [
+        _Span(pid, booked, units * _HUNDRED, start, end, hidden=False)
+        for pid, booked, units, start, end in draws
+    ]
+    return _over(
+        _week_load(spans, _Calendar(working_days, exceptions), _monday(window[0]), window, capacity)
+    )
+
+
+class PersonLoad(NamedTuple):
+    """One person's existing draws and capacity, read once to judge several changes."""
+
+    spans: list[_Span]
+    capacity: CapacityProfile
+
+
+def read_person_load(
+    resource: Resource, start: datetime.date, end: datetime.date, visible: dict[str, str]
+) -> PersonLoad:
+    """What :func:`build_verdict` needs for any window inside ``start``..``end``."""
+    first, last = _monday(start), end + _ONE_WEEK
+    return PersonLoad(
+        _spans([resource.pk], first, last, visible)[str(resource.pk)], own_capacity(resource)
+    )
+
+
 def _figure(value: Decimal, withheld: bool) -> float | None:
     return None if withheld else _pct(value)
 
@@ -386,6 +433,8 @@ def build_verdict(
     end: datetime.date,
     visible_projects: dict[str, str],
     task_id: Any = None,
+    changing: Mapping[str, Decimal] | None = None,
+    load: PersonLoad | None = None,
 ) -> dict[str, Any]:
     """Judge a proposed booking, or a proposed assignment to one task, week by week.
 
@@ -403,6 +452,12 @@ def build_verdict(
             other project's load is counted but withheld.
         task_id: Set when the proposal is an assignment of ``share_pct`` to this task
             over its dates. ``None`` for a booking.
+        changing: ``{task_id: percent}`` for the person's other assignments the same save
+            changes. They count at their new percent after the change and at their stored
+            one before it, so a set of raises that each fit alone is still judged whole.
+        load: Their load, when the caller has read it for several changes. ``resolutions``
+            is then null: a bulk change offers no dates, and the search for them would run
+            past what was read.
 
     Returns:
         The verdict body described by ``AllocationVerdictSerializer``.
@@ -411,27 +466,38 @@ def build_verdict(
     # The ceiling is the person's own capacity, not a project override: the check spans
     # every project they are on. It is their default units, capped by their workspace
     # availability baseline on the days it covers (see ``capacity.py``).
-    capacity = own_capacity(resource)
+    capacity = load.capacity if load is not None else own_capacity(resource)
     share = Decimal(share_pct)
     own = str(project.pk)
-    horizon = end + _ONE_WEEK * MOVE_SEARCH_WEEKS
     assignment = task_id is not None
     replaced_task = str(task_id) if assignment else None
-    spans = _spans([resource.pk], _monday(start), horizon + _ONE_WEEK, visible_projects)
+    if load is not None:
+        spans = load.spans
+    else:
+        horizon = end + _ONE_WEEK * (MOVE_SEARCH_WEEKS + 1)
+        spans = _spans([resource.pk], _monday(start), horizon, visible_projects)[str(resource.pk)]
     others: list[_Span] = []
+    others_after: list[_Span] = []
     stored: list[_Span] = []
-    for span in spans[str(resource.pk)]:
+    for span in spans:
         if span.project_id == own and span.booked != assignment and span.task_id == replaced_task:
             # The row being replaced. Every member of this project can read it on the
             # roster or the task, so it is not hidden load.
             stored.append(span._replace(hidden=False))
-        else:
-            others.append(span)
+            continue
+        others.append(span)
+        new_pct = (changing or {}).get(span.task_id or "")
+        others_after.append(
+            span
+            if new_pct is None
+            # Part of this project's change too, so its line is the whole of that change.
+            else span._replace(pct=new_pct, proposal=span.project_id == own)
+        )
 
     def evaluate(window_start: datetime.date, window_end: datetime.date) -> list[_Judged]:
         # The proposal is the caller's own input, so it is never hidden.
         proposal = _Span(own, not assignment, share, window_start, window_end, False, True)
-        after_spans = [proposal, *others]
+        after_spans = [proposal, *others_after]
         before_spans = [*stored, *others]
         window = (window_start, window_end)
         out = []
@@ -459,7 +525,7 @@ def build_verdict(
     breaking = broken.after if broken is not None else None
 
     resolutions: dict[str, Any] | None = None
-    if breaking is not None:
+    if breaking is not None and load is None:
         # Shorten: stop the booking the day before the first week that breaks.
         if breaking.week_start > start:
             new_end = breaking.week_start - start.resolution

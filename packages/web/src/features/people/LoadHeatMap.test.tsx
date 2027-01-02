@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PeopleLoadResponse } from '@/api/types';
 import { LOAD_ESTIMATE_NOTE, LoadHeatMap } from './LoadHeatMap';
+import { BOOKING_NOTE, BUSIEST_DAY_NOTE } from './loadMarks';
 import type { PersonWeekDrawerProps } from './PersonWeekDrawer';
 
 const drawer = vi.hoisted(() => ({ props: null as PersonWeekDrawerProps | null }));
@@ -21,7 +22,7 @@ vi.mock('@/features/capabilities/useCapabilities', () => ({
 
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
 
-const DEF = 'Load = booked ÷ capacity, time off removed: server sentence.';
+const DEF = 'Load = days counted ÷ capacity, time off removed: server sentence.';
 
 function payload(over: Partial<PeopleLoadResponse> = {}): PeopleLoadResponse {
   return {
@@ -79,6 +80,58 @@ describe('LoadHeatMap — non-human rows', () => {
     expect(screen.getByRole('img', { name: 'Machine' })).toBeInTheDocument();
     expect(screen.queryByText('BP')).not.toBeInTheDocument();
     expect(screen.getByText('AL')).toBeInTheDocument();
+  });
+});
+
+describe('LoadHeatMap — bookings and the busiest day', () => {
+  const withCell = (flags: Partial<PeopleLoadResponse['people'][0]['cells'][0]>) => {
+    const data = payload();
+    data.people[1].cells[1] = { ...data.people[1].cells[1], ...flags };
+    return data;
+  };
+
+  it('marks a week that is all booking, and says so in words', () => {
+    render(
+      <LoadHeatMap {...props} data={withCell({ includes_booking: true, booking_only: true })} />,
+    );
+    const cell = screen.getByRole('gridcell', {
+      name: /^Bo Park, .*: 30% load, all from a booking$/,
+    });
+    expect(cell.querySelector('[data-mark="booking"]')).not.toBeNull();
+    expect(screen.getByText(BOOKING_NOTE)).toBeInTheDocument();
+    expect(screen.queryByText(BUSIEST_DAY_NOTE)).not.toBeInTheDocument();
+  });
+
+  it('tells a part-booked week from one that is all booking', () => {
+    render(
+      <LoadHeatMap {...props} data={withCell({ includes_booking: true, booking_only: false })} />,
+    );
+    expect(
+      screen.getByRole('gridcell', { name: /^Bo Park, .*: 30% load, part from a booking$/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('marks a week under 100% whose busiest day is over, and keeps its color', () => {
+    render(<LoadHeatMap {...props} data={withCell({ busiest_day_over: true })} />);
+    const cell = screen.getByRole('gridcell', {
+      name: /^Bo Park, .*: 30% load, over capacity on its busiest day$/,
+    });
+    expect(cell).toHaveTextContent('△');
+    expect(cell).toHaveAttribute('data-band', 'lt40');
+    expect(screen.getByText(BUSIEST_DAY_NOTE)).toBeInTheDocument();
+  });
+
+  it('leaves an over-allocated week with ▲ alone, and an unmarked grid without notes', () => {
+    const data = payload();
+    data.people[0].cells[0] = { ...data.people[0].cells[0], busiest_day_over: true };
+    render(<LoadHeatMap {...props} data={data} />);
+    const cell = screen.getByRole('gridcell', {
+      name: /^Alice Lee, .*: 120% load, over-allocated$/,
+    });
+    expect(cell).toHaveTextContent('▲');
+    expect(cell).not.toHaveTextContent('△');
+    expect(screen.queryByText(BUSIEST_DAY_NOTE)).not.toBeInTheDocument();
+    expect(screen.queryByText(BOOKING_NOTE)).not.toBeInTheDocument();
   });
 });
 
@@ -179,7 +232,7 @@ describe('LoadHeatMap', () => {
         data={payload({ people: [], over_allocated_count: 0, reason: 'no_projects' })}
       />,
     );
-    expect(screen.getByText('No bookings in this range')).toBeInTheDocument();
+    expect(screen.getByText('No load in this range')).toBeInTheDocument();
     // No upsell in the over-reach state (rule 231).
     expect(screen.queryByText(/enterprise|upgrade/i)).toBeNull();
   });
@@ -319,7 +372,9 @@ describe('LoadHeatMap opening a week (#5615)', () => {
     for (const c of screen.getAllByRole('gridcell')) {
       expect(c).toHaveAttribute('aria-haspopup', 'dialog');
     }
-    expect(screen.getByText('Open a week to see the projects and tasks in it.')).toBeVisible();
+    expect(
+      screen.getByText('Open a week to see the projects, bookings and tasks in it.'),
+    ).toBeVisible();
     fireEvent.keyDown(cell(/^Alice Lee, week of Mar 2/), { key: 'ArrowRight' });
     expect(screen.queryByText('close drawer')).not.toBeInTheDocument();
     fireEvent.click(cell(/^Bo Park, .*no capacity/));

@@ -1,3 +1,4 @@
+import { BOOKINGS_NOT_COUNTED } from '@/features/resource/BookingsNotCounted';
 import { OverallocBadge } from '@/components/Overalloc';
 import { KindTile } from '@/features/resources/KindTile';
 import { tasksAtOnce, tileKind } from '@/features/resources/resourceKind';
@@ -50,7 +51,8 @@ export function ProgramResourcesPage() {
           windows. Over-allocation is any resource above its capacity on a given day.
         </p>
         <p className="mt-1 text-xs text-neutral-text-secondary">
-          Reads resource assignments only; work held only by an assignee is not shown.
+          Reads resource assignments only; work held only by an assignee is not shown.{' '}
+          {BOOKINGS_NOT_COUNTED}
         </p>
       </header>
 

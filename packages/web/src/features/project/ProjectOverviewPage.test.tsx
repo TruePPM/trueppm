@@ -1359,7 +1359,7 @@ describe('ProjectOverviewPage — team utilization (#2428)', () => {
     withUtilization({ team_utilization_pct: 92.4, team_utilization_reason: null });
     renderPage();
     const note = await screen.findByText(
-      'An assignee without a resource assignment counts as full time; a task whose assignee has no linked resource is not counted.',
+      'An assignee without a resource assignment counts as full time; a task whose assignee has no linked resource is not counted. Bookings made on the Team tab are not counted.',
     );
     // The note is part of the card's accessible name, not only visible text.
     expect(note.closest('a')).toHaveAccessibleName(/counts as full time/);

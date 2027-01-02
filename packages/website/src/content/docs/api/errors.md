@@ -634,7 +634,7 @@ capped sample naming them:
 
 | Code | Status | Meaning | Extra keys |
 |------|--------|---------|-----------|
-| `allocation_over_ceiling` | 409 | Ships in 0.5. A booking, or a task assignment sent with `accept_overage: false`, takes the person over their capacity ceiling and the overage was not accepted with a reason. Nothing was saved. See [Allocation check](/api/reference/resources/#allocation-check) | `verdict` |
+| `allocation_over_ceiling` | 409 | Ships in 0.5. A booking, or a task assignment sent with `accept_overage: false`, takes the person over their capacity ceiling and the overage was not accepted with a reason. Nothing was saved. See [Allocation check](/api/reference/resources/#allocation-check) | `verdict`; `projects` from `POST /resources/{id}/assignments/units/` |
 | `allocation_check_unavailable` | 503 | Ships in 0.5. The allocation check could not complete, so the booking or assignment is held and nothing was saved. Retry | — |
 | `user_already_linked` | `409` | Ships in 0.5. `POST /resources/{id}/link-user/` named a user who already has a linked resource, live or deactivated; `detail` names it. Unlink that resource first. See [Resources](/api/reference/resources/) | — |
 | `resource_not_a_person` | `409` | Ships in 0.5. `POST /resources/{id}/link-user/` on a resource that is not a person | — |
@@ -896,7 +896,7 @@ treat them as failures:
 
 | Code | Appears on | Meaning |
 |------|-----------|---------|
-| `resource_overallocated` | assignment writes | The resource's load on at least one working day now exceeds their capacity. The `detail` names that day. From 0.5 the warning will also carry `peak_units`, `peak_date`, `max_units` and `max_units_source` |
+| `resource_overallocated` | assignment writes | The resource's load on at least one working day now exceeds their capacity. The `detail` names that day. Bookings made on the Team tab are not counted, and from 0.5 the `detail` will say so. From 0.5 the warning will also carry `peak_units`, `peak_date`, `max_units` and `max_units_source` |
 | `skill_mismatch` | assignment writes | The resource lacks a skill the task requires |
 | `assignment_not_unit_tracked` | assignment writes | The resource is folded into the overallocation peak via a bare `Task.assignee` link (no `TaskResource.units` row), assumed full-time for its span — the peak above includes an estimate, not a tracked figure |
 | `has_assignments` | task restructure | A task became a summary task while still carrying assignments. Not to be confused with the `roster_has_assignments` `409` refusal above — that is a failed roster removal, not an advisory on a successful write |

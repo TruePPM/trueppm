@@ -17,18 +17,13 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ROLE_SCHEDULER, ROLE_MEMBER } from '@/lib/roles';
+import { BOOKINGS_NOT_COUNTED } from './BookingsNotCounted';
 import { HeatmapPage } from './HeatmapPage';
 import { registry } from '@/lib/widget-registry';
 import { currentWeekMonday } from './HeatmapPage';
 import { renderWithProvidersAndRouter } from '@/test/utils';
-import type {
-  HeatmapResource,
-  UseResourceHeatmapResult,
-} from '@/hooks/useResourceHeatmap';
-import type {
-  ResourceSummary,
-  UseResourceSummaryResult,
-} from '@/hooks/useResourceSummary';
+import type { HeatmapResource, UseResourceHeatmapResult } from '@/hooks/useResourceHeatmap';
+import type { ResourceSummary, UseResourceSummaryResult } from '@/hooks/useResourceSummary';
 
 const { heatmapMock, summaryMock, triggerMock, projectIdMock, roleMock } = vi.hoisted(() => ({
   heatmapMock:
@@ -205,7 +200,12 @@ describe('HeatmapPage — permission gate (rule 94, #3844)', () => {
     roleMock.mockReturnValue({ role: ROLE_MEMBER, roleLabel: 'Member', isLoading: false });
     renderWithProvidersAndRouter(<HeatmapPage />);
 
-    expect(heatmapMock).toHaveBeenCalledWith(undefined, expect.anything(), expect.anything(), expect.anything());
+    expect(heatmapMock).toHaveBeenCalledWith(
+      undefined,
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+    );
     expect(summaryMock).toHaveBeenCalledWith(undefined);
   });
 
@@ -240,9 +240,7 @@ describe('HeatmapPage — permission gate (rule 94, #3844)', () => {
     });
     renderWithProvidersAndRouter(<HeatmapPage />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      /Couldn.t check your role on this project/,
-    );
+    expect(screen.getByRole('alert')).toHaveTextContent(/Couldn.t check your role on this project/);
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(refetch).toHaveBeenCalledTimes(1);
   });
@@ -256,7 +254,12 @@ describe('HeatmapPage — permission gate (rule 94, #3844)', () => {
       screen.queryByText('Resource utilization is only visible to Schedulers, Admins, and Owners.'),
     ).not.toBeInTheDocument();
     expect(screen.getByRole('grid', { name: 'Resource utilization heatmap' })).toBeInTheDocument();
-    expect(heatmapMock).toHaveBeenCalledWith('project-1', expect.anything(), expect.anything(), expect.anything());
+    expect(heatmapMock).toHaveBeenCalledWith(
+      'project-1',
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+    );
     expect(summaryMock).toHaveBeenCalledWith('project-1');
   });
 });
@@ -279,6 +282,13 @@ describe('HeatmapPage — level_loads extension slot', () => {
 });
 
 describe('HeatmapPage — KPI section', () => {
+  it('says beside the figures that bookings are not counted', () => {
+    summaryMock.mockReturnValue({ data: summary({}), status: 'success', error: null });
+    renderWithProvidersAndRouter(<HeatmapPage />);
+
+    expect(screen.getByText(BOOKINGS_NOT_COUNTED)).toBeInTheDocument();
+  });
+
   it('shows the KPI skeleton, not KPI values, while the summary is loading', () => {
     renderWithProvidersAndRouter(<HeatmapPage />);
     expect(screen.queryByText('Avg utilization')).not.toBeInTheDocument();

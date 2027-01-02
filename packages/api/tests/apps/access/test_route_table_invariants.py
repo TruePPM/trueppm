@@ -1087,6 +1087,7 @@ def _archived_enforcement_path(
 ARCHIVED_BODY_ENTRIES: frozenset[str] = frozenset(
     {
         "api/v1/allocations/::post",
+        "api/v1/resources/<uuid:pk>/assignments/units/::post",
         "api/v1/^project-resources/$::create",
         "api/v1/^task-resources/$::create",
         # ADR-1464: many projects in one body, each judged alone. An archived one is
@@ -1484,6 +1485,7 @@ SCOPE_IN_BODY_ENTRIES: frozenset[str] = frozenset(
         "api/v1/projects/<pk>/commit/::post",
         "api/v1/projects/<str:pk>/monte-carlo/::post",
         "api/v1/projects/<str:pk>/schedule/::post",
+        "api/v1/resources/<uuid:pk>/assignments/units/::post",
         "api/v1/sprints/<sprint_pk>/poker/::post",
     }
 )

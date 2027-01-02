@@ -735,7 +735,11 @@ describe('BoardCard', () => {
       },
       overallocByResource,
     });
-    expect(screen.getByLabelText('Pat Chen, overallocated')).toBeInTheDocument();
+    expect(
+      screen.getByLabelText(
+        /^Pat Chen, overallocated\. Bookings made on the Team tab are not counted/,
+      ),
+    ).toBeInTheDocument();
   });
 
   it('does not render the overallocation ▲ marker when factor is absent', () => {
@@ -746,7 +750,7 @@ describe('BoardCard', () => {
       },
       overallocByResource: new Map(),
     });
-    expect(screen.queryByLabelText('Pat Chen, overallocated')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Pat Chen, overallocated/)).not.toBeInTheDocument();
     expect(screen.getByLabelText('Pat Chen')).toBeInTheDocument();
   });
 
@@ -779,7 +783,7 @@ describe('BoardCard', () => {
       density: 'detailed',
     });
     expect(screen.getByText('No capacity')).toBeInTheDocument();
-    expect(screen.getByTitle(/Pat Chen — booked with no capacity during/)).toBeInTheDocument();
+    expect(screen.getByTitle(/Pat Chen — assigned with no capacity during/)).toBeInTheDocument();
     expect(screen.queryByText(/Infinity/)).not.toBeInTheDocument();
   });
 

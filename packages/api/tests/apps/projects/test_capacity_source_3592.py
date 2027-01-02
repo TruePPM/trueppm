@@ -200,7 +200,10 @@ class TestSourceIsPublished:
         assert _sources(over, "task_name") == {"Ada": OVERRIDE, "Ben": DEFAULT}
         for item in over:
             assert (item["peak_units"], item["peak_date"]) == ("0.60", MONDAY.isoformat())
-            assert item["detail"] == "Allocated 60% — over capacity (50% on this project)"
+            assert item["detail"] == (
+                "Allocated 60% — over capacity (50% on this project). "
+                "Bookings made on the Team tab are not counted here."
+            )
         others = [i for i in items if i["type"] != "overallocation"]
         assert [i["type"] for i in others] == ["critical_task_late"]
         for item in others:

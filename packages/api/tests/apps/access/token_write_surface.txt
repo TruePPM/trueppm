@@ -313,6 +313,7 @@ api/v1/projects/<uuid:project_pk>/mention-groups/<uuid:pk>/mute/
 api/v1/projects/<uuid:project_pk>/mention-groups/<uuid:pk>/remove-member/
 api/v1/projects/<uuid:project_pk>/mention-groups/<uuid:pk>/unmute/
 api/v1/projects/import/msproject/
+api/v1/resources/<uuid:pk>/assignments/units/
 api/v1/retro-items/<pk>/
 api/v1/retro-items/<pk>/convert-to-action/
 api/v1/sprint-task-outcomes/<pk>/flag-for-backlog/

@@ -46,11 +46,11 @@ export function ResourceCell({
   // renders them rather than re-deriving from raw hours + capacity.
   const pct = entry?.load_pct ?? 0;
   const color = entry ? loadColorFromHealth(entry.load_health, entry.load_pct) : 'on-track';
-  // Hours booked on a day with no capacity: over, with no percentage to draw or read out.
+  // Hours assigned on a day with no capacity: over, with no percentage to draw or read out.
   const noCapacity = (entry?.overallocated ?? false) && pct <= 100;
   const barHeight = noCapacity ? 120 : Math.min(pct, 120); // capped to stay in bounds
   const loadText = noCapacity
-    ? `No capacity, ${loadAmount(hours, hoursPerDay, resourceKind)} booked on ${fmtUtcMedium(iso)}`
+    ? `No capacity, ${loadAmount(hours, hoursPerDay, resourceKind)} assigned on ${fmtUtcMedium(iso)}`
     : `${Math.round(pct)}% load on ${fmtUtcMedium(iso)}`;
 
   const isOverallocated = (entry?.overallocated ?? false) && !!onOpenDrawer && !!entry;

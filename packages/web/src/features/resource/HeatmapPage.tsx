@@ -9,6 +9,7 @@ import { useTriggerScheduler } from '@/hooks/useTriggerScheduler';
 import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
 import { ResourcesKpiRow, ResourcesKpiRowSkeleton } from './ResourcesKpiRow';
 import { ResourcesHeatmap, ResourcesHeatmapSkeleton } from './ResourcesHeatmap';
+import { BookingsNotCounted } from './BookingsNotCounted';
 import { ResourceEmptyState } from './ResourceEmptyState';
 import { PermissionDeniedNotice } from './PermissionDeniedNotice';
 import { RoleReadFailedNotice } from './RoleReadFailedNotice';
@@ -199,12 +200,7 @@ export function HeatmapPage() {
   // `IsProjectScheduler` gate is the actual enforcement point either way.)
   const gatedProjectId = denied ? undefined : projectId;
 
-  const heatmapResult = useResourceHeatmap(
-    gatedProjectId,
-    weekStart,
-    weeks,
-    groupBy,
-  );
+  const heatmapResult = useResourceHeatmap(gatedProjectId, weekStart, weeks, groupBy);
   const summaryResult = useResourceSummary(gatedProjectId);
 
   // A failed role read is its own state, rendered before the denial branch — see
@@ -254,8 +250,7 @@ export function HeatmapPage() {
     : weekDisplay(`2000-W01`);
 
   const isScheduleNotRun =
-    heatmapResult.status === 'schedule-not-run' ||
-    summaryResult.status === 'schedule-not-run';
+    heatmapResult.status === 'schedule-not-run' || summaryResult.status === 'schedule-not-run';
 
   // --------------------------------------------------------------------------
   // Render
@@ -322,11 +317,9 @@ export function HeatmapPage() {
               override, so we render nothing: adoption-first forbids a disabled
               Enterprise teaser in the OSS UI (issue 1614). The within-program
               leveling engine is separately tracked in issue 1442. */}
-          {registry
-            .get('resources_heatmap.level_loads')
-            .map(({ id, component: Component }) => (
-              <Component key={id} />
-            ))}
+          {registry.get('resources_heatmap.level_loads').map(({ id, component: Component }) => (
+            <Component key={id} />
+          ))}
         </div>
       </div>
 
@@ -336,6 +329,7 @@ export function HeatmapPage() {
       ) : (
         <>
           <KpiSection summary={summaryResult} heatmap={heatmapResult} />
+          <BookingsNotCounted />
           <HeatmapSection heatmap={heatmapResult} weeks={weeks} projectId={projectId} />
         </>
       )}

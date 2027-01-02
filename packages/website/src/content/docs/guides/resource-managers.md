@@ -14,7 +14,7 @@ The clearest thing to try is **capacity preflight**. When a sprint is activated,
 
 ### Fractional allocation and work hours
 
-Assignments carry **fractional units and work hours**, so a person can be 60% on a task rather than simply on or off. When someone's daily load within a project crosses 100%, TruePPM flags the over-allocation automatically.
+Assignments carry **fractional units and work hours**, so a person can be 60% on a task rather than simply on or off. When someone's daily load within a project crosses 100%, TruePPM flags the over-allocation automatically. From 0.5, a booking made on the Team tab will not be counted in that flag; the [booking check](/features/resources/#checking-an-allocation-before-you-save-it) and the People page count it.
 
 ### Assign people in the app — or script it
 

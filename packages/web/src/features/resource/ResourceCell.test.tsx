@@ -334,7 +334,7 @@ describe('ResourceCell — over-allocation mark (#1235)', () => {
   });
 });
 
-describe('ResourceCell — booked on a day with no capacity (#5113)', () => {
+describe('ResourceCell — assigned on a day with no capacity (#5113)', () => {
   it('names the missing capacity instead of 0% load', () => {
     render(
       <ResourceCell
@@ -345,7 +345,7 @@ describe('ResourceCell — booked on a day with no capacity (#5113)', () => {
     );
     expect(
       screen.getByRole('button', {
-        name: /^No capacity, 9\.0h booked on Jul 6, 2026 — overallocated/,
+        name: /^No capacity, 9\.0h assigned on Jul 6, 2026 — overallocated/,
       }),
     ).toBeInTheDocument();
   });
@@ -384,7 +384,7 @@ describe('ResourceCell — a non-human counts tasks at once, not hours', () => {
       overallocated: true,
     };
     render(<ResourceCell {...agent} entry={entry} onOpenDrawer={onOpenDrawer} />);
-    const cell = screen.getByRole('button', { name: /No capacity, 1 task booked on/ });
+    const cell = screen.getByRole('button', { name: /No capacity, 1 task assigned on/ });
     await userEvent.click(cell);
     expect(onOpenDrawer).toHaveBeenCalledWith(
       expect.objectContaining({ resourceKind: 'ai_agent' }),

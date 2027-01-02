@@ -104,6 +104,49 @@ const drawer = (withheld: string | null = null) => (
 );
 const render = (ui = drawer()) => rtlRender(ui, { wrapper: MemoryRouter });
 
+describe('PersonWeekDrawer — bookings', () => {
+  const booking = { share_pct: 60, start: '2026-02-23', end: '2026-03-27', added_days: 3 };
+  const withBooking = (added_days: number, tasks: PeopleLoadWeek['projects'][0]['tasks']) => {
+    const base = week();
+    return week({
+      cell: { ...base.cell, load_pct: 60, overallocated: false, busiest_day_over: true },
+      projects: [
+        {
+          ...base.projects[0],
+          booking: { ...booking, added_days },
+          task_count: tasks.length,
+          tasks,
+        },
+      ],
+    });
+  };
+
+  it.each([
+    [3, 0, '3 days, with no task behind it yet'],
+    [1, 1, '1 day more than the tasks below'],
+    [0, 1, 'The tasks below use it up, so it adds nothing'],
+  ])('lists a booking that adds %s days beside %s tasks', (added, taskCount, text) => {
+    read.current = ok(withBooking(added, week().projects[0].tasks.slice(0, taskCount)));
+    render();
+    const [row] = within(screen.getByRole('region', { name: 'Apollo' })).getAllByRole('listitem');
+    expect(row).toHaveTextContent('Booked at 60%');
+    expect(row).toHaveTextContent(text);
+    expect(row).toHaveTextContent('Feb 23 → Mar 27');
+  });
+
+  it('explains a week whose busiest day is over, and is silent on one that is over anyway', () => {
+    read.current = ok(withBooking(3, []));
+    const { unmount } = render();
+    expect(screen.getByText(/Over capacity on its busiest day/)).toBeInTheDocument();
+    unmount();
+
+    const base = week();
+    read.current = ok(week({ cell: { ...base.cell, busiest_day_over: true } }));
+    render();
+    expect(screen.queryByText(/Over capacity on its busiest day/)).not.toBeInTheDocument();
+  });
+});
+
 describe('PersonWeekDrawer', () => {
   beforeEach(() => {
     onClose.mockReset();
@@ -115,7 +158,7 @@ describe('PersonWeekDrawer', () => {
     expect(read.args).toEqual(['r1', '2026-03-02', 'prog-1']);
     const dialog = screen.getByRole('dialog', { name: /Alice Lee.*Week of Mar 2/ });
     expect(within(dialog).getByTestId('overalloc-chip')).toHaveTextContent('▲110%');
-    expect(dialog).toHaveTextContent('5.5 days booked, 5 days available');
+    expect(dialog).toHaveTextContent('5.5 days of load, 5 days available');
 
     const apollo = screen.getByRole('region', { name: 'Apollo' });
     expect(apollo).toHaveTextContent('5 days');
@@ -172,14 +215,14 @@ describe('PersonWeekDrawer', () => {
     read.current = ok(week({ cell, capacity_days: 0 }));
     render();
     expect(screen.getByTestId('overalloc-chip')).toHaveTextContent('▲No capacity');
-    expect(screen.getByText('5.5 days booked, 0 days available')).toBeInTheDocument();
+    expect(screen.getByText('5.5 days of load, 0 days available')).toBeInTheDocument();
     expect(screen.getAllByRole('link')).toHaveLength(2);
   });
 
   it('says so when nothing is booked, and repeats the withheld sentence', () => {
     read.current = ok(week({ projects: [], task_count: 0, booked_days: 0 }));
     render(drawer('2 projects withheld.'));
-    expect(screen.getByText(/^No tasks this week/)).toBeInTheDocument();
+    expect(screen.getByText(/^No bookings or tasks this week/)).toBeInTheDocument();
     expect(screen.getByText('2 projects withheld.')).toBeInTheDocument();
   });
 

@@ -6,6 +6,7 @@ import type {
 } from '@/api/types';
 import type { HeatGrid13Row } from '@/components/page2/HeatGrid13';
 import { WHAT_IF_PARAMS, type WhatIfQuery } from '@/hooks/useCapacityWhatIf';
+import { loadMarks } from './loadMarks';
 import { WHAT_IF_PATH } from './peoplePath';
 
 /** Weeks a phone shows at once. */
@@ -63,6 +64,7 @@ const cellsToRow = (cells: PeopleLoadCell[]) => ({
   loads: cells.map((c) => c.load_pct),
   over: cells.map((c) => c.overallocated),
   estimated: cells.map((c) => c.includes_estimate === true),
+  marks: cells.map(loadMarks),
 });
 
 /** One server row for `HeatGrid13`, cut to the weeks `[from, to)`. */

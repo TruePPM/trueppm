@@ -82,6 +82,7 @@ import { useCurrentUserResourceId } from '@/hooks/useCurrentUserResourceId';
 import { daysBetween, sumAssignedStoryPoints } from './sprintMath';
 import { TaskFormModal } from '@/features/board/TaskFormModal';
 import { TaskDetailDrawer } from '@/features/schedule/TaskDetailDrawer';
+import { BOOKINGS_NOT_COUNTED } from '@/features/resource/BookingsNotCounted';
 import type { ApiSprint, Methodology, Task, TaskStatus } from '@/types';
 
 type IterationLabel = ReturnType<typeof useIterationLabel>;
@@ -1233,6 +1234,7 @@ function CapacityWarningsAlert({
             privacy.
           </p>
         )}
+        <p>{BOOKINGS_NOT_COUNTED}</p>
       </div>
       <button
         type="button"

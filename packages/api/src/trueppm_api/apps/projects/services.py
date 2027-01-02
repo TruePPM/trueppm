@@ -2211,7 +2211,7 @@ def _utilization_signal(user: Any, lead_sprint: Any) -> dict[str, Any] | None:
     both of which are Enterprise.
 
     ``None`` when the user has no linked resource, is not allocated on the lead
-    sprint, or has neither hours booked nor capacity in it. Hours booked against no
+    sprint, or has neither hours assigned nor capacity in it. Hours assigned against no
     capacity (0% availability) have no ratio either, but they are over capacity, so
     they are reported as such with ``ratio`` 0, as :func:`capacity_summary` reports
     its totals.

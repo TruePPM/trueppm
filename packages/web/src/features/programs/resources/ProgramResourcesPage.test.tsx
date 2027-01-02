@@ -95,7 +95,7 @@ describe('ProgramResourcesPage (#1149)', () => {
 
     expect(
       screen.getByText(
-        'Reads resource assignments only; work held only by an assignee is not shown.',
+        'Reads resource assignments only; work held only by an assignee is not shown. Bookings made on the Team tab are not counted here.',
       ),
     ).toBeInTheDocument();
   });

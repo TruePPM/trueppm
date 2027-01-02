@@ -175,7 +175,7 @@ export function ResourcesHeatmap({ projectId, weeks, resources }: Props) {
       {/* ------------------------------------------------------------------ */}
       <div className="md:hidden shrink-0 space-y-px rounded-card border border-neutral-border overflow-hidden">
         {resources.map((resource) => {
-          // Booked with no capacity has no percent to rank, so it leads when no week is over 100.
+          // Assigned with no capacity has no percent to rank, so it leads when no week is over 100.
           const noCapacityWeek = resource.util.findIndex(
             (u, i) => u <= 100 && isWeekOverallocated(resource, i),
           );

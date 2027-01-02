@@ -377,7 +377,7 @@ function ViewPanel({ resource, onDeactivated, onRestored }: Omit<ViewProps, 'mod
 
         {/* Assignments — what this person is working on across projects (#2047).
             Admin-gated inside the section; shown for deactivated resources too. */}
-        <ResourceAssignmentsSection resourceId={resource.id} />
+        <ResourceAssignmentsSection resourceId={resource.id} personName={resource.name} />
       </div>
 
       {/* Footer actions */}

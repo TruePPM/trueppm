@@ -11,6 +11,7 @@ from trueppm_api.apps.resources.allocation_views import (
     AssignmentCheckView,
     RosterLoadView,
 )
+from trueppm_api.apps.resources.bulk_units import BulkAssignmentUnitsView
 from trueppm_api.apps.resources.views import (
     ProjectResourceViewSet,
     ResourceSkillViewSet,
@@ -48,6 +49,11 @@ urlpatterns = [
         "projects/<uuid:pk>/roster-load/",
         RosterLoadView.as_view(),
         name="project-roster-load",
+    ),
+    path(
+        "resources/<uuid:pk>/assignments/units/",
+        BulkAssignmentUnitsView.as_view(),
+        name="resource-assignment-units",
     ),
     *router.urls,
 ]

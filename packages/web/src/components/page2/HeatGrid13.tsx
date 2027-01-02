@@ -4,6 +4,7 @@ import { heatFill, heatInk } from '@/features/charts/heat';
 import { HeatLegendLine } from '@/features/people/LoadHeatMap';
 import { gridMove } from '@/features/people/gridKeys';
 import { isOverBand, loadBand, loadBandCell } from '@/features/people/loadBand';
+import { BookingMark, loadMarkWords, type LoadMarks } from '@/features/people/loadMarks';
 import { formatRelative } from '@/lib/formatRelative';
 import { fmtUtcShort } from '@/lib/formatUtcDate';
 
@@ -19,6 +20,8 @@ export interface HeatGrid13Row {
   over?: boolean[];
   /** Weeks whose load includes a full-time estimate; marked with "≈". */
   estimated?: boolean[];
+  /** Per week, the booking and busiest-day marks, drawn as the People heat map draws them. */
+  marks?: LoadMarks[];
 }
 
 export interface HeatGrid13Props {
@@ -101,6 +104,7 @@ export function HeatGrid13({
         const band = pct == null && row.over?.[i] ? 'gt115' : loadBand(pct);
         const heat = loadBandCell(band);
         const estimated = row.estimated?.[i] === true;
+        const marks = row.marks?.[i];
         return (
           <td
             key={week}
@@ -118,6 +122,7 @@ export function HeatGrid13({
             style={{ background: heatFill(heat), color: heatInk(heat) }}
           >
             {isOverBand(band) && <span aria-hidden="true">▲&nbsp;</span>}
+            {marks?.busiestDayOver && <span aria-hidden="true">△&nbsp;</span>}
             {estimated && <span aria-hidden="true">≈</span>}
             {pct == null ? (
               <>
@@ -129,6 +134,8 @@ export function HeatGrid13({
             )}
             {isOverBand(band) && <span className="sr-only"> over-allocated</span>}
             {estimated && <span className="sr-only"> includes a full-time estimate</span>}
+            {marks && <span className="sr-only">{loadMarkWords(marks)}</span>}
+            {marks?.booking && <BookingMark />}
             {modeled && <span aria-hidden="true" data-mark="seat" className={HEAT_SEAT_MARK} />}
             {week === startWeek && (
               <span aria-hidden="true" data-mark="start" className={HEAT_START_MARK} />

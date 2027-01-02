@@ -212,7 +212,7 @@ export interface MyWorkSignals {
    * (resource allocations), scoped to the resource `Resource.user` links to this
    * user — a single-user, single-program signal, never cross-program leveling.
    * Absent when the user has no linked resource, is unallocated on the lead
-   * sprint, or has neither hours nor capacity in it. Hours booked against no
+   * sprint, or has neither hours nor capacity in it. Hours assigned against no
    * capacity arrive with `available_hours` 0, `ratio` 0 and `over_capacity`.
    */
   utilization?: {

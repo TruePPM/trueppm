@@ -84,9 +84,9 @@ class WhatIfLoadItemSerializer(serializers.Serializer[dict[str, Any]]):
     load_pct = serializers.IntegerField(
         allow_null=True,
         help_text=(
-            "Booked units over capacity that week, as /utilization/ computes it, summing "
-            "TaskResource.units plus a full-time estimate for open tasks whose assignee has no "
-            "resource row on them. Null when the person has no working time that week."
+            "Load over capacity that week: on each project the larger of the booked share and "
+            "the TaskResource.units (with a full-time estimate for open tasks whose assignee "
+            "has no resource row on them). Null when the person has no working time that week."
         ),
     )
 
@@ -100,7 +100,7 @@ class WhatIfPeopleLoadSerializer(serializers.Serializer[dict[str, Any]]):
             "otherwise: the count covers this project's bookings and `items` is empty. "
             "For an agent token, load on projects closed to agent reads is not counted. "
             "When that leaves out a project where the caller is Scheduler or above, and the "
-            "moved tasks have people booked, the move comes back as `review` with "
+            "moved tasks have people assigned, the move comes back as `review` with "
             "`people_load_unchecked`."
         ),
     )
@@ -109,7 +109,7 @@ class WhatIfPeopleLoadSerializer(serializers.Serializer[dict[str, Any]]):
             "Moved tasks' people over 100% in at least one affected week. For an agent "
             "token, load on projects closed to agent reads is not counted. When that leaves "
             "out a project where the caller is Scheduler or above, and the moved tasks have "
-            "people booked, the move comes back as `review` with `people_load_unchecked`."
+            "people assigned, the move comes back as `review` with `people_load_unchecked`."
         )
     )
     items = WhatIfLoadItemSerializer(many=True)
@@ -186,7 +186,7 @@ class WhatIfVerdictSerializer(serializers.Serializer[dict[str, Any]]):
             "reach past the 26-week people-load horizon. For an agent token, load on "
             "projects closed to agent reads is not counted. When that leaves out a project "
             "where the caller is Scheduler or above, and the moved tasks have people "
-            "booked, the move comes back as `review` with `people_load_unchecked`."
+            "assigned, the move comes back as `review` with `people_load_unchecked`."
         ),
     )
     people_load = WhatIfPeopleLoadSerializer()

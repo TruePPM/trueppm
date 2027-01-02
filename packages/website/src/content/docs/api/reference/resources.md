@@ -16,6 +16,7 @@ documentedFor: "0.5"
 | DELETE | `/api/v1/resources/{id}/` | Soft-delete (deactivate) — also removes the resource from every project roster; **workspace Admin only from 0.4** |
 | POST | `/api/v1/resources/{id}/restore/` | Reactivate a deactivated resource, restoring the roster rows the deactivation removed — **no body**; `400` if it is not deactivated; **workspace Admin only from 0.4** |
 | GET | `/api/v1/resources/{id}/assignments/` | Cross-project task assignments for one resource — **workspace Admin only from 0.4** |
+| POST | `/api/v1/resources/{id}/assignments/units/` | Set one allocation on several of the resource's assignments: **Resource Manager or above on every project touched** (ships in 0.5). See [Change several assignments at once](#change-several-assignments-at-once) |
 | POST | `/api/v1/resources/{id}/rate/` | Preview (`dry_run: true`, the default) or save (`dry_run: false`) the resource's hourly `cost_rate`; both return the same re-cost, with the resource's `total_hours`, `total_delta` and `missing_rate_count_after`. The per-project `projects` rows are returned to a workspace Admin only — **workspace Admin or a [Rate editor](/features/cost-model/#rate-editors), signed-in session only** (an API token gets `403`). See [Cost model](/features/cost-model/#changing-a-rate) |
 | POST | `/api/v1/resources/{id}/link-user/` | Link the resource to a user account, with a body of `{"user": <user id>}`; returns the resource. `400` if the user does not exist, is inactive, or is a deactivated workspace member; `409` (`code: "user_already_linked"`) if that user already has a linked resource, live or deactivated, naming it. An unchanged link is a no-op. **Workspace Admin, signed-in session only** (an API token gets `403`: the link makes that account the assignee of every task on the resource); audited as `resource_user_linked` (ships in 0.5) |
 | DELETE | `/api/v1/resources/{id}/link-user/` | Unlink the resource from its user account — **no body**; returns the resource; a no-op on an unlinked resource. Reaches a deactivated resource too, so its link can be cleared. **Workspace Admin** (a full-scope API token may unlink); audited as `resource_user_unlinked` (ships in 0.5) |
@@ -278,7 +279,7 @@ that the base Directory read deliberately withholds — from 0.4 it requires the
 **workspace Admin** role; every other caller, project
 admins included, receives `403 Forbidden`. For the membership-scoped view of one
 person's assignments, use `GET /api/v1/task-resources/?resource=<id>`, which needs
-no elevated role. It is a read-only projection: no utilization score, no
+no elevated role. It carries no utilization score, no
 overallocation flag, and no cross-program rollup. Each row carries:
 
 | Field | Type | Description |
@@ -291,6 +292,7 @@ overallocation flag, and no cross-program rollup. Each row carries:
 | `status` | string | Task status |
 | `percent_complete` | number | Task completion percentage |
 | `units` | decimal | Allocated fraction of the resource's capacity (`0.5` = 50%) |
+| `can_edit_units` | boolean | Ships in 0.5. Whether you may change this assignment: Resource Manager or above on its project, and the project is not archived |
 
 ## Task-resource assignments
 
@@ -470,14 +472,14 @@ A verdict about one person will also carry the figures it was computed from:
 |---|---|---|
 | `GET /projects/{id}/utilization/` | `days[].load_pct` | `days[].hours` ÷ `days[].capacity_hours` × 100. `capacity_hours` is `hours_per_day` × the capacity in effect that day. |
 | `GET /projects/{id}/resources/heatmap/` | `util[]` | `util_hours[]` ÷ `util_capacity_hours[]` × 100, one entry per week. `util_overallocated[]` is the verdict. |
-| `GET /projects/{id}/attention/`, `overallocation` items | the item | `peak_units` on `peak_date`, over `max_units`. All four keys are `null` on other item types. |
+| `GET /projects/{id}/attention/`, `overallocation` items | the item | `peak_units` on `peak_date`, over `max_units`, from assigned task units; bookings are not counted, and from 0.5 the `detail` will say so. All four keys are `null` on other item types. |
 | `POST /task-resources/`, `resource_overallocated` warning | the warning | `peak_units` on `peak_date`, over `max_units` |
 | `GET /sprints/{id}/capacity/` | `members[].is_over` | `committed_hours` over `available_hours`, which is `hours_per_day` × the capacity in effect on each working day, summed. From 0.5, both are counted on the resource's own calendar when it has one, and each member will carry its `working_days` and `hours_per_day` |
 | Task `assignee_is_overallocated` | the flag | Over `assignee_max_units`, which is `null` when the flag is `false` |
 
 `peak_date` is `null` when the load comes only from tasks with no schedule dates. A day or
 week with a capacity of `0` still reads 0 percent, because there is nothing to divide by.
-With any hours booked it will be over-allocated all the same: read `overallocated` or
+With any hours assigned it will be over-allocated all the same: read `overallocated` or
 `util_overallocated` for the verdict, not the percentage. Totals over several people (`/resources/summary/`, the Overview's
 `team_utilization_pct`) carry no source, because the people in them can differ.
 
@@ -570,8 +572,9 @@ returned as a number: its `other_work` line has `pct: null`, and any `load_pct` 
 that includes it is `null` with `reason` / `peak_reason` set to `withheld`.
 Because the verdict says whether a booking fits, that load can be inferred from
 repeated checks.
-Draft projects are not counted; archived projects are. Bookings count only here
-and in the two reads below: people load, utilization and capacity read task units. A save judges the same
+Draft projects are not counted; archived projects are. Bookings also count in
+the two reads below, in people load and in the hire model; project utilization and sprint
+capacity read task units only. A save judges the same
 way as a dry run, so on unchanged data the two verdicts differ only in `as_of`.
 
 | Status | Meaning |
@@ -589,6 +592,38 @@ read-only agent token is refused, including for a dry run, and uses the read bel
 `share_start`, `share_end` and the `overage_*` fields are read-only on
 `/api/v1/project-resources/`. The `overage_*` values are returned only to the
 Resource Manager role or above and to the booked person; others read them empty.
+
+### Change several assignments at once
+
+`POST /api/v1/resources/{id}/assignments/units/` ships in 0.5. It will set one allocation on
+up to 50 of a person's assignments, in any number of projects, and save all of them or none.
+With `?dry_run=1` it returns the same answer and writes nothing.
+
+```json
+{
+  "assignments": ["<assignment id>", "<assignment id>"],
+  "units": "0.50",
+  "accept_overages": [{ "project": "<project id>", "reason": "Launch week" }]
+}
+```
+
+It needs **Resource Manager or above on every project** in the selection, as changing each
+assignment alone does. The workspace Admin role that reads the list is not enough. A read-only
+agent token is refused, and the request honors `Idempotency-Key`.
+
+A `200` returns `dry_run`, `saved`, `changed` and `projects[]`. Each project has `changing` (how
+many of its rows differ from `units`), `fits`, `not_judged_reasons` and `verdict`. The load is
+judged with the whole selection applied. `fits` is `false` when a raised assignment there breaks
+a week, and `verdict` then describes the week that breaks first, with `this_change` standing for
+all of that project's part and `resolutions` null. `fits` is `null` when some could not be
+judged, for the reasons listed [below](#assignment-check); those are saved all the same.
+
+| Status | Meaning |
+|---|---|
+| `409` `allocation_over_ceiling` | A project's part breaks the ceiling and has no entry in `accept_overages`; body carries `projects`; nothing saved |
+| `503` `allocation_check_unavailable` | The check could not complete; nothing saved |
+| `400` | Invalid body, or an id that is not this person's assignment on a project you are on |
+| `403` | Below Resource Manager on one of the projects, or one is archived. Also, before the body is read, a caller who may change none of the person's assignments (none on an unarchived project where they are Resource Manager or above) |
 
 ### Assignment check
 
@@ -705,13 +740,21 @@ the parameter.
 
 The response carries `as_of`, `window`, `weeks` (the Mondays), `scope`
 (`project_count`, `withheld_project_count` for projects dropped by either gate, `capacity_withheld_project_count` for those dropped only because the team has not shared its capacity signal, `program_id`), `people` (most loaded
-first; each with `cells[]` of `week_start`, `load_pct`, `overallocated` and
-`reason`), `over_allocated_count`, a payload `reason` (`no_projects`,
+first; each with `cells[]` of `week_start`, `load_pct`, `overallocated`, `includes_estimate`,
+`includes_booking`, `booking_only`, `busiest_day_over` and `reason`), `over_allocated_count`, a payload `reason` (`no_projects`,
 `no_people` or `all_withheld` when `people` is empty) and `definitions`. A week with no capacity
-(all of it time off, or 0% availability) has `load_pct: null` and `reason: "no_capacity"`, and is `overallocated` when anything is
-booked in it. Capacity is the person's
+(all of it time off, or 0% availability) has `load_pct: null` and `reason: "no_capacity"`, and is `overallocated` when there is any
+load in it. Each project counts the larger of the person's assigned units and their booking
+there on each day. Capacity is the person's
 Directory-wide `max_units`, or their availability baseline on the days it is lower, not a
 roster override.
+
+- `includes_booking` is true when a booking adds load beyond the person's task units that week,
+  and `booking_only` when no task adds to the week at all.
+- `busiest_day_over` is the [allocation check](#allocation-check)'s verdict on the week, over the
+  projects counted here. The check judges the busiest day and `load_pct` averages the week, so
+  it can be true at 100% or less. It is `null` only in the `after` grid of the hire model, for a
+  week the hire takes work from.
 
 ### One person's week
 
@@ -722,12 +765,14 @@ figures count different projects.
 
 The response carries `as_of`, `window`, `resource_id`, `name`, `initials`, `resource_kind`,
 `cell` (the same object as in `people[].cells[]`), `booked_days`, `capacity_days`,
-`task_count`, `projects`, `scope` and `definitions`. Each project has `id`, `name`, `code`, `booked_days`, `task_count`
-and `tasks[]`. Each task has `id`, `name`, `status`, `start`, `finish`, `units`,
+`task_count`, `projects`, `scope` and `definitions`. Each project has `id`, `name`, `code`, `booked_days`, `booking`, `task_count`
+and `tasks[]`. `booking` is `share_pct`, `start`, `end` and `added_days`, or `null` when no
+booking covers a working day of the week. Each task has `id`, `name`, `status`, `start`, `finish`, `units`,
 `working_days`, `booked_days` and `is_estimate`.
 
-- `booked_days` on a task is `units` times `working_days`. The tasks add up to the project's
-  and the week's `booked_days`, and `cell.load_pct` is `booked_days` divided by
+- `booked_days` on a task is `units` times `working_days`. The tasks plus the booking's
+  `added_days`, which is what it adds beyond them, give the project's `booked_days`. The projects
+  add up to the week's, and `cell.load_pct` is `booked_days` divided by
   `capacity_days`. The unit is a full-time day, not hours, because projects can have
   different hours per day.
 - `is_estimate` marks an open task counted as full time because the person is its assignee
@@ -737,7 +782,7 @@ and `tasks[]`. Each task has `id`, `name`, `status`, `start`, `finish`, `units`,
 - `scope` is that of `/me/people-load/`. A project whose load you may not read adds to the
   counts there and to nothing else.
 - A person who is not on those projects is a `404`, the same answer as an unknown id. A week
-  with nothing booked is a `200` with no `projects`.
+  with no load is a `200` with no `projects`.
 - Agent (`mcp:read`) tokens are refused, as on `/me/people-load/`.
 
 ### What if we hire one more

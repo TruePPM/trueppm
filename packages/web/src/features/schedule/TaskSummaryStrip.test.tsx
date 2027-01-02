@@ -98,6 +98,9 @@ describe('TaskSummaryStrip', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent(
       'Includes tasks with no tracked units, assumed full-time.',
     );
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'Bookings made on the Team tab are not counted here.',
+    );
     unmount();
 
     render(<TaskSummaryStrip task={makeTask({ assigneeIsOverallocated: true })} />);

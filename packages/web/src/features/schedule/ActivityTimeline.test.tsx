@@ -974,6 +974,45 @@ describe('ActivityTimeline — value formatting and detail edges', () => {
     expect(screen.getByText(/R-9 · Scope creep/)).toBeInTheDocument();
   });
 
+  it('says who was re-allocated, by how much, and why it went over the ceiling (#330)', () => {
+    const rec = evt({
+      event_type: 'assignee_units_changed',
+      actor: { id: 'u-bob', display_name: 'Bob' },
+      timestamp: '2026-05-06T12:00:00Z',
+      detail: {
+        resource_id: 'r1',
+        resource_name: 'Aisha',
+        units: { from: '0.20', to: '1.30' },
+        overage: { week: '2026-05-11', reason: 'Launch week' },
+      },
+    });
+    historySpy.mockReturnValue(makeHistory([rec]));
+    renderWithProviders(<ActivityTimeline projectId="p1" taskId="t1" />);
+    expect(screen.getByText(/changed an allocation/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Aisha · 20% to 130% · over the ceiling from the week of May 11 · reason: Launch week',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['assignee_added', /assigned a resource/],
+    ['assignee_removed', /removed a resource/],
+  ])('names the person on %s, and no overage the server left out', (event_type, verb) => {
+    const rec = evt({
+      event_type,
+      actor: { id: 'u-bob', display_name: 'Bob' },
+      timestamp: '2026-05-06T12:00:00Z',
+      detail: { resource_id: 'r1', resource_name: 'Aisha', units: '0.50' },
+    });
+    historySpy.mockReturnValue(makeHistory([rec]));
+    renderWithProviders(<ActivityTimeline projectId="p1" taskId="t1" />);
+    expect(screen.getByText(verb)).toBeInTheDocument();
+    expect(screen.getByText('Aisha · 50%')).toBeInTheDocument();
+    expect(screen.queryByText(/ceiling/)).toBeNull();
+  });
+
   it('omits the risk detail line when neither short id nor title is present', () => {
     const rec = evt({
       event_type: 'risk_linked',

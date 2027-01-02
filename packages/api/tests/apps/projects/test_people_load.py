@@ -125,6 +125,9 @@ class TestCrossProjectSum:
             "load_pct": 120,
             "overallocated": True,
             "includes_estimate": False,
+            "includes_booking": False,
+            "booking_only": False,
+            "busiest_day_over": True,
             "reason": None,
         }
         assert cells[1]["load_pct"] == 0
@@ -187,6 +190,9 @@ class TestCrossProjectSum:
             "load_pct": None,
             "overallocated": False,
             "includes_estimate": False,
+            "includes_booking": False,
+            "booking_only": False,
+            "busiest_day_over": False,
             "reason": "no_capacity",
         }
         assert cells[1]["load_pct"] == 0 and cells[1]["reason"] is None
@@ -534,6 +540,9 @@ class TestPayloadShape:
                             "load_pct": 50,
                             "overallocated": False,
                             "includes_estimate": False,
+                            "includes_booking": False,
+                            "booking_only": False,
+                            "busiest_day_over": False,
                             "reason": None,
                         }
                     ],
@@ -964,6 +973,7 @@ class TestOpenedWeek:
                 "name": "Borealis",
                 "code": b.code,
                 "booked_days": 3.0,
+                "booking": None,
                 "task_count": 1,
                 "tasks": [
                     {
@@ -984,6 +994,7 @@ class TestOpenedWeek:
                 "name": "Apollo",
                 "code": "APO",
                 "booked_days": 2.25,
+                "booking": None,
                 "task_count": 2,
                 "tasks": [
                     {
@@ -1272,4 +1283,4 @@ def test_opened_week_query_count_does_not_grow(
     for i in range(1, 5):
         add(f"P{i}")
     assert run() == baseline
-    assert baseline <= 22
+    assert baseline <= 23

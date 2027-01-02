@@ -102,13 +102,13 @@ METRIC_DEFINITIONS: dict[str, str] = {
     ),
     # ── projects/{id}/utilization ─────────────────────────────────────────
     "load_pct": (
-        "A person's booked hours on a working day divided by their capacity that day "
+        "A person's assigned hours on a working day divided by their capacity that day "
         "(hours per day times their units on this project, or their workspace "
         "availability baseline where that is lower), as a percentage; "
         "non-working days and calendar time off carry no capacity and are omitted. "
         "An open task whose assignee holds no resource assignment on it counts as a "
         "full-time estimate on the resource linked to that person, and a day it "
-        "reaches is marked as including an estimate."
+        "reaches is marked as including an estimate. Bookings are not counted."
     ),
     # ── projects/{id}/overview ────────────────────────────────────────────
     "open_risk_count": "Risks in the register whose status is open or mitigating.",
@@ -146,8 +146,8 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "misses a deadline, from the last schedule calculation."
     ),
     "team_utilization_pct": (
-        "Booked hours across the project roster this week divided by the roster's "
-        "working-time capacity this week, as a percentage."
+        "Assigned hours across the project roster this week divided by the roster's "
+        "working-time capacity this week, as a percentage. Bookings are not counted."
     ),
     "schedule_health": (
         "The schedule performance band from the SPI proxy (completed planned work "
@@ -295,23 +295,26 @@ METRIC_DEFINITIONS: dict[str, str] = {
     ),
     # ── me/people-load (#4777): a person's load across projects ─────────
     "people_load.load_pct": (
-        "Load = booked ÷ capacity, time off removed: a person's booked days in a week, "
+        "Load = days counted ÷ capacity, time off removed: a person's days counted in a week, "
         "summed over the projects where you hold the Scheduler role or above and the "
         "project's team has shared its capacity signal with your role band, divided "
         "by their default units, or their workspace availability baseline where that is "
         "lower, on each working day of their own calendar (Monday to "
-        "Friday when they have none), as a percentage. Bookings on other projects are "
+        "Friday when they have none), as a percentage. Each project counts the larger of "
+        "their booked share and their assigned task units each day, so tasks use up a "
+        "booking and do not add to it. Load on other projects is "
         "not counted. An open task whose assignee holds no resource assignment on it "
         "counts as a full-time estimate, and a week it reaches is marked as including one."
     ),
     "people_load.over_allocated_count": (
         "Resources (people, and any AI agent, machine or crew) whose load is over 100% in "
-        "at least one week of the range, or that have work booked in a week with no capacity."
+        "at least one week of the range, or that have work in a week with no capacity."
     ),
     # ── me/capacity-what-if: one modeled hire over 13 weeks ─────────────
     "capacity_whatif.over_person_weeks": (
-        "Person-weeks over 100%: each week in which one person with this role is booked "
-        "past their capacity counts once. Before is the load as booked. After moves only "
+        "Person-weeks over 100%: each week in which one person with this role has load "
+        "past their capacity counts once, bookings included. Before is the load today. "
+        "After moves only "
         "the work above 100% on the chosen projects to the modeled hire, from their first "
         "whole week, as far as their weekly capacity and ramp allow."
     ),
@@ -330,22 +333,24 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "included). A task held only by an assignee, with no resource assignment, adds "
         "nothing here. Time off is the share of those days off, applied to the person's "
         "own ceiling. A week is over when load exceeds that ceiling, and breaks when "
-        "it is over and higher than without the change. Bookings count only in the "
-        "booking and assignment checks and the roster load: people load, utilization and "
-        "capacity read assigned task units, not bookings. Load on a project whose per-person "
-        "load you may not read is counted but not shown, so a figure that includes it is null."
+        "it is over and higher than without the change. People load counts bookings the "
+        "same way but averages the week, and marks a week whose busiest day is over. "
+        "Project utilization and sprint capacity do not count bookings. Load on a project "
+        "whose per-person load you may not read is counted but not shown, so a "
+        "figure that includes it is null."
     ),
     # ── sprint-scoped capacity (#4777): named so it is not read as load ──
     "sprint_capacity.ratio": (
         "Sprint capacity: committed hours on the sprint's tasks divided by available "
         "hours in the sprint window (units on this project times the sprint's working "
         "days times hours per day, on the person's own calendar or else the project's). "
-        "One sprint on one project; not a person's load across projects."
+        "One sprint on one project; not a person's load across projects. Bookings are not "
+        "counted."
     ),
     "my_work_utilization.ratio": (
         "Your committed hours on your soonest-ending active sprint divided by your "
         "available hours in it, computed as the sprint capacity panel does. One sprint "
-        "on one project; not your load across projects."
+        "on one project; not your load across projects. Bookings are not counted."
     ),
     "rollup.project_row": (
         "One contributing project: its own latest forecast (P50 and P80) and the P80's "
@@ -388,12 +393,14 @@ METRIC_DEFINITIONS: dict[str, str] = {
         "Resources on this project (people, and any AI agent, machine or crew) whose load "
         "on it is over 100% in at least "
         "one week of the next 8 weeks, starting this Monday, time off removed: their "
-        "booked days on this project divided by their default units, or their workspace "
+        "days counted on this project, each day the larger of their booked share and their "
+        "assigned task units, divided by their default units, or their workspace "
         "availability baseline where that is lower, on each of their own working days. "
-        "A week with work booked and no capacity counts too. "
-        "Shown to Scheduler and above. Bookings on other projects are not counted, so this is not "
+        "A week with work and no capacity counts too. "
+        "Shown to Scheduler and above. Load on other projects is not counted, so this is not "
         "this week's team utilization. It can differ from the Resources page's "
-        "over-allocated count, which applies the project roster's units override and "
+        "over-allocated count, which leaves bookings out and applies the project "
+        "roster's units override and "
         "the project calendar instead of each person's default units and own calendar, and "
         "which is not served until the schedule has been computed."
     ),

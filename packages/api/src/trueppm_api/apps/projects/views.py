@@ -17442,6 +17442,7 @@ class ProjectAttentionView(ApiReadTokenMixin, APIView):
                     "capacity ON THIS PROJECT: the roster's units_override when one "
                     "is set (0 included), else Resource.max_units, capped by the "
                     "member's workspace availability baseline on the days it covers. "
+                    "Bookings made on the Team tab are not counted. "
                     "The load on a day "
                     "is the resource's TaskResource.units on open tasks plus an "
                     "estimated 1.0 for each open task assigned to the linked user "
@@ -17755,6 +17756,7 @@ class ProjectAttentionView(ApiReadTokenMixin, APIView):
         from django.db.models.functions import Coalesce
 
         from trueppm_api.apps.projects.utilization import (
+            BOOKINGS_NOT_COUNTED_HERE,
             Allocation,
             resolve_working_calendar,
             worst_capacity_breach,
@@ -17871,7 +17873,8 @@ class ProjectAttentionView(ApiReadTokenMixin, APIView):
                     "date": None,
                     "detail": (
                         f"Allocated {peak:.0%} — over capacity "
-                        f"({capacity.units:.0%} on this project){estimate_note}"
+                        f"({capacity.units:.0%} on this project){estimate_note}. "
+                        f"{BOOKINGS_NOT_COUNTED_HERE}"
                     ),
                     "link_target": None,
                     "peak_units": f"{peak:.2f}",

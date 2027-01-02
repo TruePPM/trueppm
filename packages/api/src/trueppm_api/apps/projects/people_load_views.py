@@ -64,7 +64,7 @@ class _PeopleLoadCellSerializer(serializers.Serializer[dict[str, Any]]):
         allow_null=True, help_text="Whole-number percent; null when `reason` is set."
     )
     overallocated = serializers.BooleanField(
-        help_text="`load_pct` is over 100, or work is booked in a week with no capacity."
+        help_text="`load_pct` is over 100, or there is load in a week with no capacity."
     )
     includes_estimate = serializers.BooleanField(
         help_text=(
@@ -72,6 +72,23 @@ class _PeopleLoadCellSerializer(serializers.Serializer[dict[str, Any]]):
             "is the assignee of with no resource assignment of theirs. False when "
             "`load_pct` is null."
         )
+    )
+    includes_booking = serializers.BooleanField(
+        help_text=(
+            "A booking adds load this week beyond the person's assigned task units on that project."
+        )
+    )
+    booking_only = serializers.BooleanField(
+        help_text="All of the week's load is bookings: no task adds to it."
+    )
+    busiest_day_over = serializers.BooleanField(
+        allow_null=True,
+        help_text=(
+            "The booking check's rule, which judges a week by its busiest day, puts the "
+            "person over capacity on the projects counted here. `load_pct` averages the "
+            "week, so it can be 100 or less when this is true. Null only in the `after` "
+            "grid of `/me/capacity-what-if/`, for a week the hire takes work from."
+        ),
     )
     reason = serializers.ChoiceField(
         choices=PEOPLE_LOAD_CELL_REASON_CHOICES,
@@ -98,7 +115,7 @@ class _PeopleLoadPersonSerializer(serializers.Serializer[dict[str, Any]]):
         allow_null=True, help_text="The highest weekly `load_pct`; null when no week is computable."
     )
     project_count = serializers.IntegerField(
-        help_text="Projects in scope that book this person in the range."
+        help_text="Projects in scope with load for this person in the range."
     )
     cells = _PeopleLoadCellSerializer(many=True, help_text="One per entry of `weeks`, in order.")
 
@@ -111,12 +128,12 @@ class _PeopleLoadWindowSerializer(serializers.Serializer[dict[str, Any]]):
 
 @extend_schema_serializer(component_name="PeopleLoadScope")
 class _PeopleLoadScopeSerializer(serializers.Serializer[dict[str, Any]]):
-    project_count = serializers.IntegerField(help_text="Projects whose bookings are counted.")
+    project_count = serializers.IntegerField(help_text="Projects whose load is counted.")
     withheld_project_count = serializers.IntegerField(
         help_text=(
             "Projects you have a role in but whose per-person load you may not read "
             "(below Scheduler, the gate on /projects/{id}/utilization/, or outside "
-            "the ADR-0104 `capacity` signal audience); their bookings are not counted."
+            "the ADR-0104 `capacity` signal audience); their load is not counted."
         )
     )
     capacity_withheld_project_count = serializers.IntegerField(
@@ -147,7 +164,7 @@ class PeopleLoadSerializer(serializers.Serializer[dict[str, Any]]):
         help_text=(
             "Why `people` is empty (rule 119): `no_projects` when no project is in "
             "scope, `no_people` when the scoped projects have nobody on their roster "
-            "and nobody booked in the range, `all_withheld` when you hold Scheduler or "
+            "and no load in the range, `all_withheld` when you hold Scheduler or "
             "above on at least one project but every such project's team has not "
             "shared its capacity signal with your role band (see "
             "`scope.capacity_withheld_project_count`). Null otherwise."
@@ -176,12 +193,28 @@ class _PeopleLoadWeekTaskSerializer(serializers.Serializer[dict[str, Any]]):
     )
 
 
+@extend_schema_serializer(component_name="PeopleLoadWeekBooking")
+class _PeopleLoadWeekBookingSerializer(serializers.Serializer[dict[str, Any]]):
+    share_pct = serializers.IntegerField(help_text="Booked share of full time, percent.")
+    start = serializers.DateField(help_text="First day booked, which can be before the week.")
+    end = serializers.DateField(help_text="Last day booked, which can be after the week.")
+    added_days = serializers.FloatField(
+        help_text="Days it adds to the week beyond the project's tasks; 0 when they use it up."
+    )
+
+
 @extend_schema_serializer(component_name="PeopleLoadWeekProject")
 class _PeopleLoadWeekProjectSerializer(serializers.Serializer[dict[str, Any]]):
     id = serializers.UUIDField()
     name = serializers.CharField()
     code = serializers.CharField(allow_blank=True, help_text="The project's key.")
-    booked_days = serializers.FloatField(help_text="Sum over all its tasks, listed or not.")
+    booked_days = serializers.FloatField(
+        help_text="Sum over all its tasks, listed or not, plus the booking's `added_days`."
+    )
+    booking = _PeopleLoadWeekBookingSerializer(
+        allow_null=True,
+        help_text="The person's booking on the project, when it covers a working day this week.",
+    )
     task_count = serializers.IntegerField(help_text="Tasks that add to the week.")
     tasks = _PeopleLoadWeekTaskSerializer(many=True, help_text="Largest `booked_days` first.")
 
@@ -198,7 +231,8 @@ class PeopleLoadWeekSerializer(serializers.Serializer[dict[str, Any]]):
     cell = _PeopleLoadCellSerializer(help_text="The same cell `/me/people-load/` serves.")
     booked_days = serializers.FloatField(
         help_text=(
-            "Full-time days booked in the week. `cell.load_pct` is this divided by `capacity_days`."
+            "Full-time days of load in the week. `cell.load_pct` is this divided by "
+            "`capacity_days`."
         )
     )
     capacity_days = serializers.FloatField(
@@ -354,7 +388,7 @@ class MePeopleLoadView(APIView):
     panel's suppression.
 
     Drafts are excluded for the reason the My Work aggregates exclude them: a
-    half-built plan's bookings would put someone over capacity on paper.
+    half-built plan's load would put someone over capacity on paper.
     """
 
     permission_classes = [IsAuthenticated]  # noqa: RUF012

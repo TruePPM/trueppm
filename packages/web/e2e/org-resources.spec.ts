@@ -1,6 +1,8 @@
 import { test, expect } from './fixtures/coverage';
 import { railNav } from './fixtures/shell2';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { assignmentVerdict } from './fixtures/assignment-check';
+import type { Page } from '@playwright/test';
 
 /**
  * Org-level resource management E2E (issue #155).
@@ -352,6 +354,7 @@ const FIXTURE_ASSIGNMENTS = [
     status: 'IN_PROGRESS',
     percent_complete: 40,
     units: '1.00',
+    can_edit_units: true,
   },
   {
     id: 'asg-2',
@@ -362,6 +365,7 @@ const FIXTURE_ASSIGNMENTS = [
     status: 'NOT_STARTED',
     percent_complete: 0,
     units: '0.50',
+    can_edit_units: true,
   },
 ];
 
@@ -411,6 +415,125 @@ test('a workspace admin sees the Assignments section grouped by project', async 
   await expect(
     page.getByRole('link', { name: 'Bravo Rollout — open allocation view' }),
   ).toHaveAttribute('href', '/projects/proj-b/resources/allocation');
+});
+
+// One allocation on several assignments (#3463). The list is stateful: the save is what
+// the section reads back.
+async function openBulkEdit(page: Page, loadFor: (pct: number) => number) {
+  const rows = [
+    ...FIXTURE_ASSIGNMENTS,
+    {
+      ...FIXTURE_ASSIGNMENTS[1],
+      id: 'asg-3',
+      task: 'task-3',
+      task_name: 'Plan audit',
+      project: 'proj-c',
+      project_name: 'Closed Books',
+      can_edit_units: false,
+    },
+  ].map((r) => ({ ...r }));
+  const saves: Record<string, unknown>[] = [];
+  await mockResourceRoutes(page);
+  await page.route('**/api/v1/resources/*/assignments/**', (route) => {
+    const request = route.request();
+    if (request.method() === 'GET') {
+      return route.fulfill({
+        json: { count: rows.length, next: null, previous: null, results: rows },
+      });
+    }
+    const body = request.postDataJSON() as {
+      assignments: string[];
+      units: string;
+      accept_overages?: { project: string; reason: string }[];
+    };
+    const pct = Math.round(Number(body.units) * 100);
+    const touched = rows.filter((r) => body.assignments.includes(r.id));
+    const projects = touched.map((r) => {
+      const verdict = assignmentVerdict(pct, loadFor(pct));
+      return {
+        project: r.project,
+        project_name: r.project_name,
+        changing: r.units === body.units ? 0 : 1,
+        fits: verdict.fits,
+        not_judged_reasons: [],
+        verdict: verdict.fits ? null : { ...verdict, resolutions: null },
+      };
+    });
+    if (new URL(request.url()).searchParams.get('dry_run')) {
+      return route.fulfill({ json: { dry_run: true, saved: false, changed: 0, projects } });
+    }
+    saves.push(body);
+    for (const r of touched) r.units = body.units;
+    return route.fulfill({
+      json: { dry_run: false, saved: true, changed: touched.length, projects },
+    });
+  });
+  await page.route('**/api/v1/auth/me/', (route) =>
+    route.fulfill({
+      json: {
+        id: 'u1',
+        username: 'admin',
+        display_name: 'Admin',
+        initials: 'AD',
+        email: 'admin@example.com',
+        can_access_admin_settings: true,
+        workspace_role: 300,
+      },
+    }),
+  );
+  await seedAuthAndNavigate(page);
+  await page.getByRole('button', { name: /alice nguyen/i }).click();
+  await page.getByRole('button', { name: 'Edit allocations' }).click();
+  return saves;
+}
+
+test('one allocation is set on assignments in several projects in one save (#3463)', async ({
+  page,
+}) => {
+  const saves = await openBulkEdit(page, (pct) => pct);
+  const form = page.getByRole('form', { name: 'Edit allocations for Alice Nguyen' });
+  await expect(page.getByRole('checkbox', { name: 'Select Plan audit, Closed Books' })).toHaveCount(0);
+  await page.getByRole('checkbox', { name: 'Select Design homepage, Omega Launch' }).check();
+  await page.getByRole('checkbox', { name: 'Select Ship public API, Bravo Rollout' }).check();
+  await form.getByLabel('New allocation (%)').fill('40');
+  await expect(form.getByRole('status')).toContainText('Nothing goes over the ceiling');
+  await form.getByRole('button', { name: 'Save' }).click();
+
+  await expect(page.getByText('Saved. 2 assignments changed to 40%.')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Design homepage, .* 0.4 allocation units/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit allocations' })).toBeFocused();
+  expect(saves).toEqual([{ assignments: ['asg-1', 'asg-2'], units: '0.40', accept_overages: [] }]);
+});
+
+test('a change over the ceiling is held until each project has a reason (#3463)', async ({
+  page,
+}) => {
+  const saves = await openBulkEdit(page, (pct) => pct + 50);
+  const form = page.getByRole('form', { name: 'Edit allocations for Alice Nguyen' });
+  await form.getByRole('button', { name: 'Select all 2' }).click();
+  await form.getByLabel('New allocation (%)').fill('80');
+
+  await expect(form.getByText('Omega Launch (1 of 2 projects over the ceiling)')).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await form.getByLabel(/why is this OK/).fill('Launch week');
+  await form.getByRole('button', { name: 'Accept and review next' }).click();
+
+  await expect(form.getByText('Bravo Rollout (2 of 2 projects over the ceiling)')).toBeFocused();
+  expect(saves).toEqual([]);
+  await form.getByLabel(/why is this OK/).fill('Cover');
+  await form.getByRole('button', { name: 'Save over the ceiling' }).click();
+
+  await expect(page.getByText('Saved. 2 assignments changed to 80%.')).toBeVisible();
+  expect(saves).toEqual([
+    {
+      assignments: ['asg-1', 'asg-2'],
+      units: '0.80',
+      accept_overages: [
+        { project: 'proj-a', reason: 'Launch week' },
+        { project: 'proj-b', reason: 'Cover' },
+      ],
+    },
+  ]);
 });
 
 // ---------------------------------------------------------------------------
@@ -693,4 +816,22 @@ test('linking a member who already has a resource shows the refusal', async ({ p
     'already linked to the resource "Maria (old)"',
   );
   await expect(page.getByText(/Not linked/)).toBeVisible();
+});
+
+test('on a phone each sheet names the project it is about and keeps focus (#3463)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openBulkEdit(page, (pct) => pct + 50);
+  await page.getByRole('button', { name: 'Select all 2' }).click();
+  await page.getByLabel('New allocation (%)').fill('80');
+
+  const first = page.getByRole('dialog', { name: /Alice Nguyen, Omega Launch \(1 of 2/ });
+  await expect(first.getByText('Omega Launch (1 of 2 projects over the ceiling)')).toBeVisible();
+  await first.getByLabel(/why is this OK/).fill('Launch week');
+  await first.getByRole('button', { name: 'Accept and review next' }).click();
+
+  const second = page.getByRole('dialog', { name: /Alice Nguyen, Bravo Rollout \(2 of 2/ });
+  await expect(second.getByText('Bravo Rollout (2 of 2 projects over the ceiling)')).toBeVisible();
+  await expect(second.locator(':focus')).toHaveCount(1);
 });

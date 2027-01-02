@@ -84,7 +84,7 @@ function loadFactor(units: number, max: number): number {
 
 /**
  * Peak load factor (daily units / that day's capacity) within a task's own window. Units
- * booked on a day with no capacity are over by any measure: `Infinity`.
+ * assigned on a day with no capacity are over by any measure: `Infinity`.
  */
 function peakFactor(
   task: AllocationTask,

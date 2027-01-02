@@ -234,7 +234,7 @@ your own digest settings are separate and stay as they are. See
 The two digest rows above are the only notifications that arrive **on a
 clock** rather than in response to an event: a program-health digest (which
 programs are at risk or critical, and what is driving it) and a
-resource-overallocation digest (who is booked over 100% next week, for the
+resource-overallocation digest (whose assigned work is over 100% next week, for the
 callers who are Resource Manager or above on the relevant projects). Neither
 computes a health value of its own — each links to the same rolled-up numbers the
 program overview and the resource heat map already show, so a digest line and
@@ -247,6 +247,9 @@ weighting is applied only for a viewer allowed to see every project's budget, so
 someone who may see every budget can find the overview showing a different,
 budget-weighted band than their digest. A week with nothing to report
 still sends, with a subject line saying so, rather than going silent.
+
+From 0.5, bookings made on the Team tab will not be counted in the overallocation digest, and the
+email will say so. The People page counts them.
 
 :::note[Ships in 0.5]
 The program-health digest's cost line ships in 0.5. In the current release a
@@ -474,7 +477,7 @@ always sends. Operators can tune or disable the window with
 
 **A preset or view change reaches further than a board change.** A Product Owner
 authors and prioritizes the backlog and is frequently assigned none of it; a
-Scrum Master facilitates and is neither an assignee nor a booked resource; a
+Scrum Master facilitates and is neither an assignee nor an assigned resource; a
 project manager who owns the plan routinely assigns none of it to themselves.
 Those are the three people a preset flip re-shapes hardest, and the ones everyone
 else asks to explain it. So the preset and view notices also reach the project's
@@ -505,7 +508,7 @@ Three things this deliberately does **not** do:
   anyone's work, and none of them notify. A notice on every write is noise, and
   noise gets muted.
 - **It does not go to the whole membership.** A board change goes to everyone
-  with work on that board — assigned as the task's owner *or* booked on it as a
+  with work on that board — assigned as the task's owner *or* assigned to it as a
   resource. A lane going away moves *cards*, so holding a card is what makes it
   your business. A preset or view change adds the Scrum Master, the Product Owner
   and everyone at Resource Manager or above, as above. A Team Member or Viewer who holds

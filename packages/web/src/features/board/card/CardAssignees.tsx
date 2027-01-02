@@ -2,6 +2,7 @@ import type { Task } from '@/types';
 import { OverallocBadge } from '@/components/Overalloc';
 import { NonHumanTile } from '@/components/page2/NonHumanTile';
 import { nameWithKind, tileKind } from '@/features/resources/resourceKind';
+import { BOOKINGS_NOT_COUNTED } from '@/features/resource/BookingsNotCounted';
 import { initials } from './cardFormat';
 
 const AVATAR_CLASS =
@@ -19,14 +20,14 @@ function AssigneeChip({ assignee, overFactor, isDetailed }: AssigneeChipProps) {
   // the factor is a peak over the task window, not a calendar-aware capacity check.
   const noCapacity = overFactor === Infinity;
   const factorText = noCapacity ? 'No capacity' : `${overFactor?.toFixed(1)}×`;
-  const allocationText = noCapacity ? 'booked with no capacity' : `${factorText} allocated`;
+  const allocationText = noCapacity ? 'assigned with no capacity' : `${factorText} allocated`;
   const tooltip = overFactor
     ? `${nameWithKind(assignee.name, assignee.kind)} — ${allocationText} ` +
-      `during this task (calendar exceptions not applied)`
+      `during this task (calendar exceptions not applied). ${BOOKINGS_NOT_COUNTED}`
     : `${nameWithKind(assignee.name, assignee.kind)} (${Math.round(assignee.units * 100)}%)`;
   const tile = tileKind(assignee.kind);
   const who = nameWithKind(assignee.name, assignee.kind);
-  const label = overFactor ? `${who}, overallocated` : who;
+  const label = overFactor ? `${who}, overallocated. ${BOOKINGS_NOT_COUNTED}` : who;
   return (
     <span className="relative inline-block" title={tooltip}>
       {tile ? (

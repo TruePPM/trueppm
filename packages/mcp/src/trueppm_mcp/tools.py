@@ -2337,12 +2337,13 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         The verdict carries ``commit_mode`` (``apply`` or ``review``) and
         ``review_reasons``; use them as sent rather than re-deriving them.
         ``people_load`` is ``count_only`` with no rows when your role may not see
-        per-person load; ``sprint_commitment.slips`` lists committed tasks that would
+        per-person load, and counts bookings as well as assigned work;
+        ``sprint_commitment.slips`` lists committed tasks that would
         finish after their sprint's end, and ``accept_authority`` is always false for
         a token, so a slip you cause becomes a request. Nothing is saved.
         For an agent token, load on projects closed to agent reads is not counted.
         When that leaves out a project where you are Scheduler or above, and the moved
-        tasks have people booked, the move comes back as ``review`` with
+        tasks have people assigned, the move comes back as ``review`` with
         ``people_load_unchecked``.
 
         Args:
@@ -2437,9 +2438,9 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         """Who is over-allocated on one project, as computed by the server. Read-only.
 
         Each resource has ``overallocated`` (any day above 100% of capacity, or
-        with work booked and no capacity, where ``load_pct`` reads 0) and,
+        with work assigned and no capacity, where ``load_pct`` reads 0) and,
         for those, ``overallocated_days`` with ``load_pct``, the arithmetic behind it
-        (``hours`` booked against ``capacity_hours``, which is ``hours_per_day`` times
+        (``hours`` assigned against ``capacity_hours``, which is ``hours_per_day`` times
         the capacity in effect that day) and the task ids. ``resource_kind`` other than
         ``person`` is an AI agent, machine or crew, not a member of staff: do not count
         it as a person, and read its ``max_units`` as tasks held at once. ``max_units`` is the
@@ -2450,6 +2451,8 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         (``member_availability``). Days
         at or under capacity are omitted. ``includes_estimate`` means part of the
         load is estimated from a task's assignee with no explicit assignment.
+        Bookings made on the Team tab are not counted here; ``get_allocation_check``
+        counts them.
         ``truncated: true`` means some resources' days were left out (their
         ``overallocated`` flag still holds); narrow the window. Without ``start`` and
         ``end`` the server picks a window of up to 8 weeks either side of today, so

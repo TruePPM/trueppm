@@ -52,7 +52,7 @@ from collections import Counter, defaultdict
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from decimal import Decimal
 from functools import partial
-from typing import TYPE_CHECKING, Any, NamedTuple, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, TypeVar, cast
 
 from django.db.models import DateField, Exists, OuterRef, Prefetch, Q
 from django.db.models.functions import Coalesce
@@ -70,6 +70,24 @@ if TYPE_CHECKING:
 # Sentinel calendar used when no calendar is configured: Mon–Fri, 8 h/day.
 _DEFAULT_WORKING_DAYS = 31  # 0b0011111 = Mon–Fri
 _DEFAULT_HOURS_PER_DAY = 8.0
+
+
+_Draw = TypeVar("_Draw", Decimal, float)
+
+
+#: Said with every server sentence that judges assigned task units only, so a person
+#: booked with no task yet does not read as free (ADR-1500). Mirrors the web constant.
+BOOKINGS_NOT_COUNTED_HERE = "Bookings made on the Team tab are not counted here."
+
+
+def project_draw(booked: _Draw, assigned: _Draw) -> _Draw:
+    """What one project draws on a person on one day (ADR-1500 decision 3).
+
+    The larger of the booked share and the assigned task units. A booking is a
+    reservation that tasks use up, so adding the two would count the same work twice.
+    The booking check and the People load both read the rule from here.
+    """
+    return max(booked, assigned)
 
 
 def _load_band(load_pct: float) -> str:
@@ -624,7 +642,7 @@ def aggregate_utilization_weekly(
           "max_units": str,         # lowest capacity on this project in the window
           "max_units_source": str,  # which stored fact it is (CapacitySource)
           "util": [80, 90, 100, 110, 120, ...],  # integer percent per week
-          "util_hours": [32.0, ...],             # booked hours, the numerator
+          "util_hours": [32.0, ...],             # assigned task hours, the numerator
           "util_capacity_hours": [40.0, ...],    # capacity hours, the denominator
           "util_overallocated": [false, ...],    # over 100, or booked with no capacity
           # per week, whether a bare-assignee estimate is part of that percent
@@ -699,14 +717,16 @@ def aggregate_utilization_weekly(
     return {"weeks": week_labels, "resources": resources_out, "group_by": applied}
 
 
-def _sum_week_hours(days: dict[str, Any], wstart: datetime.date, wend: datetime.date) -> float:
+def _sum_week_hours(
+    days: dict[str, Any], wstart: datetime.date, wend: datetime.date, key: str = "hours"
+) -> float:
     """Sum a resource's daily load hours across an inclusive ``[wstart, wend]`` week."""
     total = 0.0
     d = wstart
     while d <= wend:
         iso = d.isoformat()
         if iso in days:
-            total += days[iso]["hours"]
+            total += days[iso][key]
         d += datetime.timedelta(days=1)  # engine-boundary-ok: sums every day of the week
     return total
 
@@ -1068,6 +1088,12 @@ def _init_resource_row(
         "_days": defaultdict(lambda: {"hours": 0.0, "tasks": [], "estimated": False}),
         # ``{task_id: (units, estimated)}``: what each task in ``_days`` draws per day.
         "_tasks": {},
+        # ``(booked, units, start, end)`` of every draw, tasks and booking alike.
+        "_draws": [],
+        # The person's booking on this project, and its units per working day. Kept
+        # apart from ``_days``: the per-project reads count task units only (ADR-1500).
+        "_booking": None,
+        "_booked_days": {},
     }
 
 
@@ -1125,6 +1151,7 @@ def _accumulate_assignment(
         float(assignment.units),
         isinstance(assignment, _Estimate),
     )
+    resource_rows[rid]["_draws"].append((False, assignment.units, task_start, task_end))
     _accumulate_days(
         resource_rows[rid]["_days"],
         task_start,
@@ -1393,6 +1420,7 @@ def _project_engine_rows(
             proj_exceptions,
             proj_cal_id,
         )
+    _fold_bookings(rows, projects, calendars, window_start, window_end, only_resource_ids)
     return rows
 
 
@@ -1461,6 +1489,54 @@ def planned_hours_by_week(
     return out
 
 
+def _fold_bookings(
+    rows: dict[str, dict[str, dict[str, Any]]],
+    projects: Mapping[str, Any],
+    calendars: Mapping[str, tuple[int, list[tuple[datetime.date, datetime.date]], Any]],
+    window_start: datetime.date,
+    window_end: datetime.date,
+    only_resource_ids: Collection[Any] | None,
+) -> None:
+    """Put each person's booking on its project's engine row, adding the row if needed.
+
+    Only *projects* are read, so a booking on a project outside the caller's scope
+    leaves no row, name or number. Constant queries, whatever the number of bookings.
+    """
+    from trueppm_api.apps.resources.models import ProjectResource
+
+    booked = (
+        ProjectResource.objects.active()
+        .filter(
+            project_id__in=list(projects),
+            share_pct__gt=0,
+            share_start__lte=window_end,
+            share_end__gte=window_start,
+        )
+        .select_related("resource__calendar")
+        .prefetch_related("resource__calendar__exceptions")
+    )
+    if only_resource_ids is not None:
+        booked = booked.filter(resource_id__in=only_resource_ids)
+    for entry in booked:
+        pid, rid = str(entry.project_id), str(entry.resource_id)
+        mask, hrs, exc_ranges, differs = _resolve_resource_calendar(
+            entry.resource, projects[pid].calendar, *calendars[pid]
+        )
+        if rid not in rows[pid]:
+            rows[pid][rid] = _init_resource_row(rid, entry.resource, hrs, differs, mask, exc_ranges)
+        row = rows[pid][rid]
+        # The filter above excludes a NULL share or window; ``cast`` narrows for mypy.
+        units = Decimal(cast("int", entry.share_pct)) / 100
+        start = max(cast("datetime.date", entry.share_start), window_start)
+        end = min(cast("datetime.date", entry.share_end), window_end)
+        row["_booking"] = entry
+        row["_draws"].append((True, units, start, end))
+        row["_booked_days"] = {
+            day.isoformat(): float(units)
+            for day in _iter_working_days(_raw_calendar(mask, exc_ranges), start, end)
+        }
+
+
 @dataclasses.dataclass(frozen=True)
 class PersonWeeks:
     """One person's booked and available unit-days per week, before rounding.
@@ -1469,12 +1545,19 @@ class PersonWeeks:
     what-if moves work between. The lists have one entry per week asked for.
     ``days_by_project`` keeps each project's share as ``{project_id: {iso: unit-days}}``
     so a caller can say which projects a week's load comes from.
+
+    ``from_booking`` is the part of ``booked`` that a Team tab booking adds beyond the
+    person's task units. ``busiest_day_over`` is the booking check's verdict on the week
+    over the same projects: it judges the busiest day, while ``booked`` over ``capacity``
+    averages the week, so it can be true where the average is under 100%.
     """
 
     resource: Any
     booked: list[float]
     capacity: list[float]
     estimated: list[bool]
+    from_booking: list[float]
+    busiest_day_over: list[bool]
     days_by_project: Mapping[str, Mapping[str, float]]
 
 
@@ -1491,8 +1574,18 @@ def week_ranges(
     ]
 
 
+#: Unit-days are sums of floats; less than this is rounding, not work.
+UNIT_DAY_EPSILON = 1e-6
+
+
 def people_load_cell(
-    week_start: datetime.date, booked: float, capacity: float, estimated: bool
+    week_start: datetime.date,
+    booked: float,
+    capacity: float,
+    estimated: bool,
+    *,
+    from_booking: float = 0.0,
+    busiest_day_over: bool | None = False,
 ) -> dict[str, Any]:
     """One person-week as ``/me/people-load/`` serves it: the percent and the over verdict.
 
@@ -1507,8 +1600,27 @@ def people_load_cell(
             pct > 100 if pct is not None else _booked_without_capacity(booked, capacity)
         ),
         "includes_estimate": estimated,
+        "includes_booking": from_booking > UNIT_DAY_EPSILON,
+        "booking_only": from_booking > UNIT_DAY_EPSILON
+        and booked - from_booking <= UNIT_DAY_EPSILON,
+        "busiest_day_over": busiest_day_over,
         "reason": PEOPLE_LOAD_NO_CAPACITY if pct is None else None,
     }
+
+
+def person_cells(person: PersonWeeks, weeks: Sequence[datetime.date]) -> list[dict[str, Any]]:
+    """Every week of *person* as a :func:`people_load_cell`; *weeks* are their Mondays."""
+    return [
+        people_load_cell(
+            week,
+            person.booked[i],
+            person.capacity[i],
+            person.estimated[i],
+            from_booking=person.from_booking[i],
+            busiest_day_over=person.busiest_day_over[i],
+        )
+        for i, week in enumerate(weeks)
+    ]
 
 
 def person_load_row(person: PersonWeeks, cells: list[dict[str, Any]]) -> dict[str, Any]:
@@ -1551,9 +1663,8 @@ def people_weeks(
     from trueppm_api.apps.resources.models import ProjectResource
 
     ids = list(project_ids)
-    unit_days, by_project = _unit_days_by_person(
-        _project_engine_rows(ids, week_dates[0][0], week_dates[-1][1], span_overrides)
-    )
+    rows = _project_engine_rows(ids, week_dates[0][0], week_dates[-1][1], span_overrides)
+    unit_days, by_project = _unit_days_by_person(rows)
 
     # The population: everyone booked in the window plus the live roster of every
     # scoped project, so an idle person shows as idle rather than not at all.
@@ -1565,18 +1676,22 @@ def people_weeks(
     people_ids = {str(r) for r in roster_ids} | set(unit_days)
     if resource_ids is not None:
         people_ids &= {str(r) for r in resource_ids}
-    return _person_weeks(people_ids, ids, week_dates, unit_days, by_project, access)
+    return _person_weeks(people_ids, ids, week_dates, unit_days, by_project, rows, access)
 
 
 def _unit_days_by_person(
     rows_by_project: Mapping[str, Mapping[str, dict[str, Any]]],
 ) -> tuple[dict[str, dict[str, dict[str, Any]]], dict[str, dict[str, dict[str, float]]]]:
-    """Engine rows as unit-days: per person per day, and per person per project per day."""
+    """Engine rows as unit-days: per person per day, and per person per project per day.
+
+    Each project counts :func:`project_draw` of its booking and its tasks that day.
+    ``booking`` is the part the booking adds beyond the tasks.
+    """
     # Booked unit-days per person per day, and the projects that booked them.
     # Shaped like an engine row's ``_days`` (``{iso: {"hours": n}}``) so the weekly
     # sum reuses :func:`_sum_week_hours`; the "hours" here are unit-days.
     unit_days: dict[str, dict[str, dict[str, Any]]] = defaultdict(
-        lambda: defaultdict(lambda: {"hours": 0.0, "estimated": False})
+        lambda: defaultdict(lambda: {"hours": 0.0, "booking": 0.0, "estimated": False})
     )
     by_project: dict[str, dict[str, dict[str, float]]] = defaultdict(dict)
     for pid, rows in rows_by_project.items():
@@ -1584,9 +1699,16 @@ def _unit_days_by_person(
             hpd = row["hours_per_day"]
             if hpd <= 0:
                 continue
-            share = {iso: day["hours"] / hpd for iso, day in row["_days"].items()}
+            assigned = {iso: day["hours"] / hpd for iso, day in row["_days"].items()}
+            booked = row["_booked_days"]
+            share = {
+                iso: project_draw(booked.get(iso, 0.0), assigned.get(iso, 0.0))
+                for iso in {**assigned, **booked}
+            }
+            for iso, units in share.items():
+                unit_days[rid][iso]["hours"] += units
+                unit_days[rid][iso]["booking"] += units - assigned.get(iso, 0.0)
             for iso, day in row["_days"].items():
-                unit_days[rid][iso]["hours"] += share[iso]
                 if day["estimated"]:
                     unit_days[rid][iso]["estimated"] = True
             by_project[rid][pid] = share
@@ -1599,6 +1721,7 @@ def _person_weeks(
     week_dates: Sequence[tuple[datetime.date, datetime.date]],
     unit_days: Mapping[str, dict[str, dict[str, Any]]],
     by_project: Mapping[str, Mapping[str, Mapping[str, float]]],
+    rows_by_project: Mapping[str, Mapping[str, dict[str, Any]]],
     access: BaselineAccess,
 ) -> list[PersonWeeks]:
     """The live resources among *people_ids*, with their booked and available unit-days."""
@@ -1629,10 +1752,57 @@ def _person_weeks(
                 booked=[_sum_week_hours(days, ws, we) for ws, we in week_dates],
                 capacity=[profile.unit_days(ws, we, working_days) for ws, we in week_dates],
                 estimated=_weekly_estimate_flags(days, list(week_dates)),
+                from_booking=[_sum_week_hours(days, ws, we, "booking") for ws, we in week_dates],
+                busiest_day_over=_weeks_with_a_day_over(
+                    {pid: rows[rid] for pid, rows in rows_by_project.items() if rid in rows},
+                    week_dates,
+                    profile,
+                ),
                 days_by_project=by_project.get(rid, {}),
             )
         )
     return people
+
+
+def _weeks_with_a_day_over(
+    rows: Mapping[str, dict[str, Any]],
+    week_dates: Sequence[tuple[datetime.date, datetime.date]],
+    capacity: CapacityProfile,
+) -> list[bool]:
+    """Per week, whether the booking check's rule puts the person over their capacity.
+
+    *rows* are one person's engine rows by project. The rule is the check's own function
+    (:func:`allocation.week_is_over`). The check reads time off from the project's
+    calendar when the person has none, and judges a booking over its own dates, so a week
+    is read once per calendar and once per booking that covers part of it. Any of them
+    over is a week some project's Team tab calls over capacity.
+    """
+    from trueppm_api.apps.resources.allocation import week_is_over
+
+    draws = [(pid, *draw) for pid, row in rows.items() for draw in row["_draws"]]
+    calendars = {(row["_mask"], tuple(row["_exc_ranges"])) for row in rows.values()}
+    partial_reads = [
+        ((row["_mask"], tuple(row["_exc_ranges"])), start, end)
+        for row in rows.values()
+        for booked, _units, start, end in row["_draws"]
+        if booked
+    ]
+    out = []
+    for week_start, week_end in week_dates:
+        drawn = [d for d in draws if d[3] <= week_end and d[4] >= week_start]
+        reads = {(calendar, week_start, week_end) for calendar in calendars} | {
+            (calendar, max(start, week_start), min(end, week_end))
+            for calendar, start, end in partial_reads
+            if start <= week_end and end >= week_start
+        }
+        out.append(
+            bool(drawn)
+            and any(
+                week_is_over(drawn, mask, list(exceptions), (start, end), capacity)
+                for (mask, exceptions), start, end in reads
+            )
+        )
+    return out
 
 
 def compute_people_load(
@@ -1669,9 +1839,12 @@ def compute_people_load(
     - **Booked unit-days** come from the daily engine: each project's day hours
       divided by that row's hours per day, so a 10-hour project calendar and an
       8-hour one both count a full-time assignment as one unit-day. Summing hours
-      instead would read a full-time booking on a 10-hour calendar as 125%. They
+      instead would read full-time work on a 10-hour calendar as 125%. They
       include the engine's bare-assignee estimates (module docstring), and a cell
-      they reach carries ``includes_estimate: true``.
+      they reach carries ``includes_estimate: true``. Each project counts the larger of
+      those task units and the person's booking on it that day (:func:`project_draw`).
+      A cell a booking adds to carries ``includes_booking``, and ``booking_only`` when
+      there is no task load in the week at all.
     - **Capacity** is the person's default units (``Resource.max_units``) on each
       working day of their own calendar, Monday to Friday when they have none.
       Calendar exceptions (time off) remove those days. The member's availability
@@ -1682,9 +1855,11 @@ def compute_people_load(
     - A week with no capacity (all of it time off, or zero units) has
       ``load_pct: null`` and ``reason: "no_capacity"`` rather than a 0% that would
       read as idle. It is over-allocated if anything is booked in it.
+    - ``busiest_day_over`` is the booking check's verdict, which judges a week by its
+      busiest day. ``load_pct`` averages the week, so the two can differ.
 
-    For one project, a person with their own calendar and no override reads the
-    same weekly figure here as ``aggregate_utilization_weekly`` gives for that
+    For one project, a person with their own calendar, no override and no booking reads
+    the same weekly figure here as ``aggregate_utilization_weekly`` gives for that
     project; a test pins the agreement.
     """
     week_dates = week_ranges(weeks_start, num_weeks)
@@ -1699,12 +1874,7 @@ def compute_people_load(
     people = [
         person_load_row(
             person,
-            [
-                people_load_cell(wstart, booked, capacity, estimated)
-                for (wstart, _), booked, capacity, estimated in zip(
-                    week_dates, person.booked, person.capacity, person.estimated, strict=True
-                )
-            ],
+            person_cells(person, [wstart for wstart, _ in week_dates]),
         )
         for person in people_weeks(
             ids,
@@ -1760,6 +1930,16 @@ def _has_load_in_scope(project_ids: Sequence[Any], resource: Any) -> bool:
     )
 
 
+def _booking_in_week(entry: Any, added: float) -> dict[str, Any]:
+    """A project's booking as one week's list shows it, from its roster *entry*."""
+    return {
+        "share_pct": entry.share_pct,
+        "start": entry.share_start.isoformat(),
+        "end": entry.share_end.isoformat(),
+        "added_days": round(max(added, 0.0), 2),
+    }
+
+
 def compute_person_week(
     project_ids: Sequence[Any],
     week_start: datetime.date,
@@ -1769,8 +1949,9 @@ def compute_person_week(
 ) -> dict[str, Any] | None:
     """The projects and tasks behind one :func:`compute_people_load` cell.
 
-    Reads the same engine rows over the same week, so the tasks add up to the cell:
-    ``booked_days`` is a task's units on each working day it covers, and
+    Reads the same engine rows over the same week, so the parts add up to the cell:
+    ``booked_days`` is a task's units on each working day it covers, a project's booking
+    adds the ``added_days`` its tasks do not use up, and
     ``load_pct = round(100 × Σ booked_days ÷ capacity_days)``. They are unit-days for the
     reason the cell is (a 10-hour and an 8-hour project calendar both count a full-time
     day as one), so hours are not reported: they would not add up across projects.
@@ -1792,15 +1973,19 @@ def compute_person_week(
     unit_days, by_project = _unit_days_by_person(rows)
     if rid not in unit_days and not _has_load_in_scope(ids, resource):
         return None
-    people = _person_weeks([rid], ids, week, unit_days, by_project, access)
+    people = _person_weeks([rid], ids, week, unit_days, by_project, rows, access)
     if not people:  # deactivated since the read above
         return None
     person = people[0]
 
     # ``(project_id, days, units, estimated)`` of every task that adds to the week.
     drawn: dict[str, tuple[str, int, float, bool]] = {}
-    for pid in by_project.get(rid, {}):
+    bookings: dict[str, tuple[Any, float]] = {}
+    for pid, share in by_project.get(rid, {}).items():
         row = rows[pid][rid]
+        if row["_booked_days"]:
+            assigned = sum(day["hours"] for day in row["_days"].values()) / row["hours_per_day"]
+            bookings[pid] = (row["_booking"], sum(share.values()) - assigned)
         days = Counter(task_id for day in row["_days"].values() for task_id in day["tasks"])
         for task_id, count in days.items():
             units, estimated = row["_tasks"][task_id]
@@ -1842,13 +2027,18 @@ def compute_person_week(
             "id": str(pk),
             "name": name,
             "code": code,
-            "booked_days": round(sum(booked(t) for t in in_project[str(pk)]), 2),
+            "booked_days": round(
+                sum(booked(t) for t in in_project[str(pk)])
+                + (bookings[str(pk)][1] if str(pk) in bookings else 0.0),
+                2,
+            ),
+            "booking": _booking_in_week(*bookings[str(pk)]) if str(pk) in bookings else None,
             "task_count": len(in_project[str(pk)]),
             "tasks": sorted(
                 tasks_by_project[str(pk)], key=lambda t: (-t["booked_days"], t["name"].lower())
             ),
         }
-        for pk, name, code in Project.objects.filter(pk__in=list(in_project)).values_list(
+        for pk, name, code in Project.objects.filter(pk__in={*in_project, *bookings}).values_list(
             "pk", "name", "code"
         )
     ]
@@ -1859,9 +2049,7 @@ def compute_person_week(
         "name": person.resource.name,
         "initials": _initials(person.resource.name),
         "resource_kind": person.resource.resource_kind,
-        "cell": people_load_cell(
-            week_start, person.booked[0], person.capacity[0], person.estimated[0]
-        ),
+        "cell": person_cells(person, [week_start])[0],
         "booked_days": round(person.booked[0], 2),
         "capacity_days": round(person.capacity[0], 2),
         "task_count": len(drawn),

@@ -34,6 +34,7 @@ import type { AllocationResponse, UtilizationResponse } from './resourceUtils';
 import { useStoredUrlSetting } from '@/hooks/useUrlSettings';
 import { useAllocationUrl } from './useAllocationUrl';
 import { useResourceUtilization } from '@/hooks/useResourceUtilization';
+import { BOOKINGS_NOT_COUNTED, BookingsNotCounted } from './BookingsNotCounted';
 import { AllocationTruncationNotice } from './AllocationTruncationNotice';
 import {
   useResourceAllocation,
@@ -584,7 +585,8 @@ export function ResourceView({
 
         {viewMode === 'timeline' && filteredAllocationData && (
           <p className="px-4 py-2 text-xs text-neutral-text-secondary">
-            Reads resource assignments only; work held only by an assignee is not shown.
+            Reads resource assignments only; work held only by an assignee is not shown.{' '}
+            {BOOKINGS_NOT_COUNTED}
           </p>
         )}
 
@@ -611,6 +613,9 @@ export function ResourceView({
             />
           )}
 
+        {viewMode === 'utilization' && utilizationResult.data && (
+          <BookingsNotCounted className="px-4 py-2" />
+        )}
         {viewMode === 'utilization' && utilizationResult.data && (
           <UtilizationPanel
             data={utilizationResult.data}

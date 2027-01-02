@@ -12600,7 +12600,7 @@
         "/api/v1/me/people-load/": {
             "get": {
                 "operationId": "v1_me_people_load_retrieve",
-                "description": "``GET /api/v1/me/people-load/`` — weekly load per person across your projects.\n\n**Scope is the viewer's own project roles, and nothing wider.** The projects\ncounted are the live, non-draft projects the requester holds a live\n``ProjectMembership`` on, narrowed to one program with ``?program=``. A program\nrole alone adds no projects: program membership does not grant project access\n(ADR-0070 \"explicit grants only\"), and a load figure is project data. Nothing\nhere is org-wide or cross-portfolio; that heat map is Enterprise.\n\n**A project counts only where the viewer may already read per-person load on\nit**: Scheduler or above, the gate on ``/projects/{id}/utilization/``. And **the\nper-person breakdown is the ADR-0104 ``capacity`` signal**, the same one\nthe sprint capacity panel's member rows sit behind. A project whose policy keeps\nper-person capacity from this reader is dropped from the scope before anything\nis computed. Both gates' drops are counted in ``scope.withheld_project_count``;\nthe capacity-gated ones alone in ``scope.capacity_withheld_project_count``, so the\nfigure says what it leaves out and the UI states only the cause that is true.\nGating at every sink keeps this lens from being a side channel around the\npanel's suppression.\n\nDrafts are excluded for the reason the My Work aggregates exclude them: a\nhalf-built plan's bookings would put someone over capacity on paper.",
+                "description": "``GET /api/v1/me/people-load/`` — weekly load per person across your projects.\n\n**Scope is the viewer's own project roles, and nothing wider.** The projects\ncounted are the live, non-draft projects the requester holds a live\n``ProjectMembership`` on, narrowed to one program with ``?program=``. A program\nrole alone adds no projects: program membership does not grant project access\n(ADR-0070 \"explicit grants only\"), and a load figure is project data. Nothing\nhere is org-wide or cross-portfolio; that heat map is Enterprise.\n\n**A project counts only where the viewer may already read per-person load on\nit**: Scheduler or above, the gate on ``/projects/{id}/utilization/``. And **the\nper-person breakdown is the ADR-0104 ``capacity`` signal**, the same one\nthe sprint capacity panel's member rows sit behind. A project whose policy keeps\nper-person capacity from this reader is dropped from the scope before anything\nis computed. Both gates' drops are counted in ``scope.withheld_project_count``;\nthe capacity-gated ones alone in ``scope.capacity_withheld_project_count``, so the\nfigure says what it leaves out and the UI states only the cause that is true.\nGating at every sink keeps this lens from being a side channel around the\npanel's suppression.\n\nDrafts are excluded for the reason the My Work aggregates exclude them: a\nhalf-built plan's load would put someone over capacity on paper.",
                 "summary": "A person's weekly load across the projects you have a role in",
                 "parameters": [
                     {
@@ -32619,7 +32619,7 @@
                                 }
                             }
                         },
-                        "description": "Prioritised attention list, ordered by severity bucket (critical > warning > info). An overallocation item is raised when a resource's committed units on open tasks exceed their capacity ON THIS PROJECT: the roster's units_override when one is set (0 included), else Resource.max_units, capped by the member's workspace availability baseline on the days it covers. The load on a day is the resource's TaskResource.units on open tasks plus an estimated 1.0 for each open task assigned to the linked user with no TaskResource row of theirs; when such an estimate covers the peak day the detail says so ('includes N task(s) with no tracked units, assumed full-time'). The item also carries the arithmetic: peak_units (the load) on peak_date, against max_units from max_units_source. All four are null on every other type."
+                        "description": "Prioritised attention list, ordered by severity bucket (critical > warning > info). An overallocation item is raised when a resource's committed units on open tasks exceed their capacity ON THIS PROJECT: the roster's units_override when one is set (0 included), else Resource.max_units, capped by the member's workspace availability baseline on the days it covers. Bookings made on the Team tab are not counted. The load on a day is the resource's TaskResource.units on open tasks plus an estimated 1.0 for each open task assigned to the linked user with no TaskResource row of theirs; when such an estimate covers the peak day the detail says so ('includes N task(s) with no tracked units, assumed full-time'). The item also carries the arithmetic: peak_units (the load) on peak_date, against max_units from max_units_source. All four are null on every other type."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -65256,6 +65256,197 @@
                 "summary": "Retrieve assignment"
             }
         },
+        "/api/v1/resources/{id}/assignments/units/": {
+            "post": {
+                "operationId": "resource_assignment_units",
+                "description": "Change all the selected assignments to `units`, or none of them.\n\nThe load is judged with the whole selection applied. A project whose part breaks\nthe person's ceiling needs an entry in `accept_overages`; without one for each,\nthe save is refused with a 409 and nothing changes. Needs the Resource Manager\nrole or above on every project selected.",
+                "summary": "Set one allocation on several of a person's assignments",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "dry_run",
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "1 returns the check and writes nothing."
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the resource."
+                    },
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "tags": [
+                    "resources"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BulkAssignmentUnitsRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BulkAssignmentUnitsRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BulkAssignmentUnitsRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BulkUnitsResult"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "detail": {
+                                                    "allOf": [
+                                                        {
+                                                            "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                        }
+                                                    ],
+                                                    "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                                    "example": "Request body must be a JSON object."
+                                                },
+                                                "code": {
+                                                    "allOf": [
+                                                        {
+                                                            "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                        }
+                                                    ],
+                                                    "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                                    "example": "invalid_body"
+                                                }
+                                            },
+                                            "additionalProperties": {
+                                                "$ref": "#/components/schemas/ValidationErrorDetail"
+                                            }
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "A field failed validation, or `assignments` holds an id that is not this person's assignment on a project you are on."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BulkUnitsRefusal"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AllocationError"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/resources/{id}/link-user/": {
             "post": {
                 "operationId": "v1_resources_link_user_create",
@@ -86174,6 +86365,25 @@
                     "task"
                 ]
             },
+            "AcceptedOverageRequest": {
+                "type": "object",
+                "description": "Why one project's part of the change may go over the person's ceiling.",
+                "properties": {
+                    "project": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                    }
+                },
+                "required": [
+                    "project",
+                    "reason"
+                ]
+            },
             "AcceptedStart": {
                 "type": "object",
                 "properties": {
@@ -89637,6 +89847,39 @@
                     "name"
                 ]
             },
+            "BulkAssignmentUnitsRequest": {
+                "type": "object",
+                "description": "Body of a bulk allocation change.",
+                "properties": {
+                    "assignments": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Ids of this person's assignments to change.",
+                        "maxItems": 50,
+                        "minItems": 1
+                    },
+                    "units": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,2}(?:\\.\\d{0,2})?$",
+                        "description": "The allocation every one of them gets, as a fraction of full time."
+                    },
+                    "accept_overages": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AcceptedOverageRequest"
+                        },
+                        "description": "One entry for each project whose part goes over the person's ceiling. The reason is recorded on the activity of that project's raised tasks."
+                    }
+                },
+                "required": [
+                    "assignments",
+                    "units"
+                ]
+            },
             "BulkEditOperation": {
                 "type": "object",
                 "description": "One bulk edit. The recorded values stay server-side: the row names which fields\nchanged and on how many tasks, not a copy of the plan's earlier contents.",
@@ -89873,6 +90116,104 @@
                 "type": "string",
                 "description": "* `invited` - invited\n* `already_pending` - already_pending\n* `already_member` - already_member",
                 "x-trueppm-enum": "open"
+            },
+            "BulkUnitsProject": {
+                "type": "object",
+                "description": "What the change does to the person's load, seen from one project it touches.",
+                "properties": {
+                    "project": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "project_name": {
+                        "type": "string"
+                    },
+                    "changing": {
+                        "type": "integer",
+                        "description": "Selected assignments on this project whose allocation differs from `units`."
+                    },
+                    "fits": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "description": "False when a raised assignment here breaks a week, with the whole selection counted. Null when none is known to and some could not be judged; that is not the same as fits. Lowering an allocation always fits."
+                    },
+                    "not_judged_reasons": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AssignmentNotJudgedReasonEnum"
+                        },
+                        "description": "Why some raised assignments here were not judged. Empty when all were."
+                    },
+                    "verdict": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/AllocationVerdict"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "The verdict on the raised assignment whose week breaks first; null when none breaks. `this_change` is all of this project's part. `resolutions` is null."
+                    }
+                },
+                "required": [
+                    "changing",
+                    "fits",
+                    "not_judged_reasons",
+                    "project",
+                    "project_name",
+                    "verdict"
+                ]
+            },
+            "BulkUnitsRefusal": {
+                "type": "object",
+                "description": "409 body: a project's part breaks the ceiling and no reason was given for it.",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "description": "`allocation_over_ceiling`"
+                    },
+                    "detail": {
+                        "type": "string"
+                    },
+                    "projects": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BulkUnitsProject"
+                        }
+                    }
+                },
+                "required": [
+                    "code",
+                    "detail",
+                    "projects"
+                ]
+            },
+            "BulkUnitsResult": {
+                "type": "object",
+                "description": "200 body: the check, and whether it was saved.",
+                "properties": {
+                    "dry_run": {
+                        "type": "boolean"
+                    },
+                    "saved": {
+                        "type": "boolean"
+                    },
+                    "changed": {
+                        "type": "integer",
+                        "description": "Assignments saved with a new allocation. 0 on a dry run."
+                    },
+                    "projects": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BulkUnitsProject"
+                        }
+                    }
+                },
+                "required": [
+                    "changed",
+                    "dry_run",
+                    "projects",
+                    "saved"
+                ]
             },
             "BurnStatusReasonEnum": {
                 "enum": [
@@ -90311,11 +90652,11 @@
                 "properties": {
                     "load_pct": {
                         "type": "string",
-                        "description": "Load = booked ÷ capacity, time off removed: a person's booked days in a week, summed over the projects where you hold the Scheduler role or above and the project's team has shared its capacity signal with your role band, divided by their default units, or their workspace availability baseline where that is lower, on each working day of their own calendar (Monday to Friday when they have none), as a percentage. Bookings on other projects are not counted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate, and a week it reaches is marked as including one."
+                        "description": "Load = days counted ÷ capacity, time off removed: a person's days counted in a week, summed over the projects where you hold the Scheduler role or above and the project's team has shared its capacity signal with your role band, divided by their default units, or their workspace availability baseline where that is lower, on each working day of their own calendar (Monday to Friday when they have none), as a percentage. Each project counts the larger of their booked share and their assigned task units each day, so tasks use up a booking and do not add to it. Load on other projects is not counted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate, and a week it reaches is marked as including one."
                     },
                     "over_person_weeks": {
                         "type": "string",
-                        "description": "Person-weeks over 100%: each week in which one person with this role is booked past their capacity counts once. Before is the load as booked. After moves only the work above 100% on the chosen projects to the modeled hire, from their first whole week, as far as their weekly capacity and ramp allow."
+                        "description": "Person-weeks over 100%: each week in which one person with this role has load past their capacity counts once, bookings included. Before is the load today. After moves only the work above 100% on the chosen projects to the modeled hire, from their first whole week, as far as their weekly capacity and ramp allow."
                     },
                     "peak_after_start_pct": {
                         "type": "string",
@@ -98481,7 +98822,7 @@
                 "properties": {
                     "ratio": {
                         "type": "string",
-                        "description": "Your committed hours on your soonest-ending active sprint divided by your available hours in it, computed as the sprint capacity panel does. One sprint on one project; not your load across projects."
+                        "description": "Your committed hours on your soonest-ending active sprint divided by your available hours in it, computed as the sprint capacity panel does. One sprint on one project; not your load across projects. Bookings are not counted."
                     }
                 },
                 "required": [
@@ -106019,7 +106360,7 @@
                     },
                     "reason": {
                         "nullable": true,
-                        "description": "Why `people` is empty (rule 119): `no_projects` when no project is in scope, `no_people` when the scoped projects have nobody on their roster and nobody booked in the range, `all_withheld` when you hold Scheduler or above on at least one project but every such project's team has not shared its capacity signal with your role band (see `scope.capacity_withheld_project_count`). Null otherwise.\n\n* `no_projects` - no_projects\n* `no_people` - no_people\n* `all_withheld` - all_withheld",
+                        "description": "Why `people` is empty (rule 119): `no_projects` when no project is in scope, `no_people` when the scoped projects have nobody on their roster and no load in the range, `all_withheld` when you hold Scheduler or above on at least one project but every such project's team has not shared its capacity signal with your role band (see `scope.capacity_withheld_project_count`). Null otherwise.\n\n* `no_projects` - no_projects\n* `no_people` - no_people\n* `all_withheld` - all_withheld",
                         "oneOf": [
                             {
                                 "$ref": "#/components/schemas/PeopleLoadReasonEnum"
@@ -106064,11 +106405,24 @@
                     },
                     "overallocated": {
                         "type": "boolean",
-                        "description": "`load_pct` is over 100, or work is booked in a week with no capacity."
+                        "description": "`load_pct` is over 100, or there is load in a week with no capacity."
                     },
                     "includes_estimate": {
                         "type": "boolean",
                         "description": "The week's load includes a full-time estimate for an open task the person is the assignee of with no resource assignment of theirs. False when `load_pct` is null."
+                    },
+                    "includes_booking": {
+                        "type": "boolean",
+                        "description": "A booking adds load this week beyond the person's assigned task units on that project."
+                    },
+                    "booking_only": {
+                        "type": "boolean",
+                        "description": "All of the week's load is bookings: no task adds to it."
+                    },
+                    "busiest_day_over": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "description": "The booking check's rule, which judges a week by its busiest day, puts the person over capacity on the projects counted here. `load_pct` averages the week, so it can be 100 or less when this is true. Null only in the `after` grid of `/me/capacity-what-if/`, for a week the hire takes work from."
                     },
                     "reason": {
                         "nullable": true,
@@ -106084,6 +106438,9 @@
                     }
                 },
                 "required": [
+                    "booking_only",
+                    "busiest_day_over",
+                    "includes_booking",
                     "includes_estimate",
                     "load_pct",
                     "overallocated",
@@ -106104,11 +106461,11 @@
                 "properties": {
                     "load_pct": {
                         "type": "string",
-                        "description": "Load = booked ÷ capacity, time off removed: a person's booked days in a week, summed over the projects where you hold the Scheduler role or above and the project's team has shared its capacity signal with your role band, divided by their default units, or their workspace availability baseline where that is lower, on each working day of their own calendar (Monday to Friday when they have none), as a percentage. Bookings on other projects are not counted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate, and a week it reaches is marked as including one."
+                        "description": "Load = days counted ÷ capacity, time off removed: a person's days counted in a week, summed over the projects where you hold the Scheduler role or above and the project's team has shared its capacity signal with your role band, divided by their default units, or their workspace availability baseline where that is lower, on each working day of their own calendar (Monday to Friday when they have none), as a percentage. Each project counts the larger of their booked share and their assigned task units each day, so tasks use up a booking and do not add to it. Load on other projects is not counted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate, and a week it reaches is marked as including one."
                     },
                     "over_allocated_count": {
                         "type": "string",
-                        "description": "Resources (people, and any AI agent, machine or crew) whose load is over 100% in at least one week of the range, or that have work booked in a week with no capacity."
+                        "description": "Resources (people, and any AI agent, machine or crew) whose load is over 100% in at least one week of the range, or that have work in a week with no capacity."
                     }
                 },
                 "required": [
@@ -106150,7 +106507,7 @@
                     },
                     "project_count": {
                         "type": "integer",
-                        "description": "Projects in scope that book this person in the range."
+                        "description": "Projects in scope with load for this person in the range."
                     },
                     "cells": {
                         "type": "array",
@@ -106188,11 +106545,11 @@
                 "properties": {
                     "project_count": {
                         "type": "integer",
-                        "description": "Projects whose bookings are counted."
+                        "description": "Projects whose load is counted."
                     },
                     "withheld_project_count": {
                         "type": "integer",
-                        "description": "Projects you have a role in but whose per-person load you may not read (below Scheduler, the gate on /projects/{id}/utilization/, or outside the ADR-0104 `capacity` signal audience); their bookings are not counted."
+                        "description": "Projects you have a role in but whose per-person load you may not read (below Scheduler, the gate on /projects/{id}/utilization/, or outside the ADR-0104 `capacity` signal audience); their load is not counted."
                     },
                     "capacity_withheld_project_count": {
                         "type": "integer",
@@ -106261,7 +106618,7 @@
                     "booked_days": {
                         "type": "number",
                         "format": "double",
-                        "description": "Full-time days booked in the week. `cell.load_pct` is this divided by `capacity_days`."
+                        "description": "Full-time days of load in the week. `cell.load_pct` is this divided by `capacity_days`."
                     },
                     "capacity_days": {
                         "type": "number",
@@ -106307,12 +106664,42 @@
                     "window"
                 ]
             },
+            "PeopleLoadWeekBooking": {
+                "type": "object",
+                "properties": {
+                    "share_pct": {
+                        "type": "integer",
+                        "description": "Booked share of full time, percent."
+                    },
+                    "start": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "First day booked, which can be before the week."
+                    },
+                    "end": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Last day booked, which can be after the week."
+                    },
+                    "added_days": {
+                        "type": "number",
+                        "format": "double",
+                        "description": "Days it adds to the week beyond the project's tasks; 0 when they use it up."
+                    }
+                },
+                "required": [
+                    "added_days",
+                    "end",
+                    "share_pct",
+                    "start"
+                ]
+            },
             "PeopleLoadWeekDefinitions": {
                 "type": "object",
                 "properties": {
                     "load_pct": {
                         "type": "string",
-                        "description": "Load = booked ÷ capacity, time off removed: a person's booked days in a week, summed over the projects where you hold the Scheduler role or above and the project's team has shared its capacity signal with your role band, divided by their default units, or their workspace availability baseline where that is lower, on each working day of their own calendar (Monday to Friday when they have none), as a percentage. Bookings on other projects are not counted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate, and a week it reaches is marked as including one."
+                        "description": "Load = days counted ÷ capacity, time off removed: a person's days counted in a week, summed over the projects where you hold the Scheduler role or above and the project's team has shared its capacity signal with your role band, divided by their default units, or their workspace availability baseline where that is lower, on each working day of their own calendar (Monday to Friday when they have none), as a percentage. Each project counts the larger of their booked share and their assigned task units each day, so tasks use up a booking and do not add to it. Load on other projects is not counted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate, and a week it reaches is marked as including one."
                     }
                 },
                 "required": [
@@ -106336,7 +106723,16 @@
                     "booked_days": {
                         "type": "number",
                         "format": "double",
-                        "description": "Sum over all its tasks, listed or not."
+                        "description": "Sum over all its tasks, listed or not, plus the booking's `added_days`."
+                    },
+                    "booking": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PeopleLoadWeekBooking"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "The person's booking on the project, when it covers a working day this week."
                     },
                     "task_count": {
                         "type": "integer",
@@ -106352,6 +106748,7 @@
                 },
                 "required": [
                     "booked_days",
+                    "booking",
                     "code",
                     "id",
                     "name",
@@ -114747,7 +115144,7 @@
                         "type": "integer",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Resources on this project (people, and any AI agent, machine or crew) whose load on it is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units, or their workspace availability baseline where that is lower, on each of their own working days. A week with work booked and no capacity counts too. Shown to Scheduler and above. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
+                        "description": "Resources on this project (people, and any AI agent, machine or crew) whose load on it is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their days counted on this project, each day the larger of their booked share and their assigned task units, divided by their default units, or their workspace availability baseline where that is lower, on each of their own working days. A week with work and no capacity counts too. Shown to Scheduler and above. Load on other projects is not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which leaves bookings out and applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
                     },
                     "over_allocated_reason": {
                         "readOnly": true,
@@ -114859,7 +115256,7 @@
                     },
                     "team_utilization_pct": {
                         "type": "string",
-                        "description": "Booked hours across the project roster this week divided by the roster's working-time capacity this week, as a percentage."
+                        "description": "Assigned hours across the project roster this week divided by the roster's working-time capacity this week, as a percentage. Bookings are not counted."
                     },
                     "critical_task_count": {
                         "type": "string",
@@ -114883,7 +115280,7 @@
                     },
                     "over_allocated_count": {
                         "type": "string",
-                        "description": "Resources on this project (people, and any AI agent, machine or crew) whose load on it is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their booked days on this project divided by their default units, or their workspace availability baseline where that is lower, on each of their own working days. A week with work booked and no capacity counts too. Shown to Scheduler and above. Bookings on other projects are not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
+                        "description": "Resources on this project (people, and any AI agent, machine or crew) whose load on it is over 100% in at least one week of the next 8 weeks, starting this Monday, time off removed: their days counted on this project, each day the larger of their booked share and their assigned task units, divided by their default units, or their workspace availability baseline where that is lower, on each of their own working days. A week with work and no capacity counts too. Shown to Scheduler and above. Load on other projects is not counted, so this is not this week's team utilization. It can differ from the Resources page's over-allocated count, which leaves bookings out and applies the project roster's units override and the project calendar instead of each person's default units and own calendar, and which is not served until the schedule has been computed."
                     },
                     "changes_since": {
                         "type": "string",
@@ -115733,7 +116130,7 @@
                             "format": "double"
                         },
                         "readOnly": true,
-                        "description": "Booked hours, per week."
+                        "description": "Assigned task hours, per week. Bookings are not counted."
                     },
                     "util_capacity_hours": {
                         "type": "array",
@@ -115750,7 +116147,7 @@
                             "type": "boolean"
                         },
                         "readOnly": true,
-                        "description": "One per entry of `util`: over 100%, or any hours booked in a week with no capacity, whose `util` reads 0."
+                        "description": "One per entry of `util`: over 100%, or any hours assigned in a week with no capacity, whose `util` reads 0."
                     },
                     "util_includes_estimate": {
                         "type": "array",
@@ -115838,7 +116235,7 @@
                     "over_allocated_count": {
                         "type": "integer",
                         "readOnly": true,
-                        "description": "Resources (people, and any AI agent, machine or crew) whose load on this project is over 100% in at least one week of the 8 weeks from this Monday, as the resource heat map computes it: booked hours divided by hours per day times the project roster's units override (default units when none) times the working days of the person's calendar (the project calendar when they have none). A lower workspace availability baseline replaces those units on the days it covers, and a week with hours booked and no capacity counts as over. A task with only an assignee counts as a full-time estimate. It can differ from the project Overview's over_allocated_count, which divides by default units on each person's own calendar (Monday to Friday when none) and reads 0 rather than 409 when no schedule has been computed."
+                        "description": "Resources (people, and any AI agent, machine or crew) whose load on this project is over 100% in at least one week of the 8 weeks from this Monday, as the resource heat map computes it: assigned task hours divided by hours per day times the project roster's units override (default units when none) times the working days of the person's calendar (the project calendar when they have none). A lower workspace availability baseline replaces those units on the days it covers, and a week with hours assigned and no capacity counts as over. A task with only an assignee counts as a full-time estimate. Bookings made on the Team tab are not counted. It can differ from the project Overview's over_allocated_count, which counts those bookings, divides by default units on each person's own calendar (Monday to Friday when none) and reads 0 rather than 409 when no schedule has been computed."
                     },
                     "over_allocated_weeks": {
                         "type": "string",
@@ -118161,7 +118558,7 @@
                     "overallocated": {
                         "type": "boolean",
                         "readOnly": true,
-                        "description": "Over 100% load, or any hours booked on a day with no capacity."
+                        "description": "Over 100% load, or any hours assigned on a day with no capacity."
                     },
                     "includes_estimate": {
                         "type": "boolean",
@@ -118186,7 +118583,7 @@
                 "properties": {
                     "load_pct": {
                         "type": "string",
-                        "description": "A person's booked hours on a working day divided by their capacity that day (hours per day times their units on this project, or their workspace availability baseline where that is lower), as a percentage; non-working days and calendar time off carry no capacity and are omitted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate on the resource linked to that person, and a day it reaches is marked as including an estimate."
+                        "description": "A person's assigned hours on a working day divided by their capacity that day (hours per day times their units on this project, or their workspace availability baseline where that is lower), as a percentage; non-working days and calendar time off carry no capacity and are omitted. An open task whose assignee holds no resource assignment on it counts as a full-time estimate on the resource linked to that person, and a day it reaches is marked as including an estimate. Bookings are not counted."
                     }
                 },
                 "required": [
@@ -120288,7 +120685,7 @@
             },
             "ResourceAssignment": {
                 "type": "object",
-                "description": "Read-only projection of one resource's task assignments across all projects.\n\nBacks the org catalog's \"Assignments\" panel (#2047, ADR-0499): it answers the\nresource manager's daily question \"what is this person working on / are they\noverloaded?\". Purely read-only — assignment *writes* still go through\n``TaskResourceSerializer`` on the project-nested route. It carries the task and\nproject *names* (which ``TaskResourceSerializer`` deliberately omits), so the\naction that serves it is gated on ``IsWorkspaceAdminStrict`` rather than the base\ncatalog read gate — those names are project-scoped confidential data.\n\nADR-0499 chose ``IsOrgAdmin`` for that gate and said it \"is what makes this\nsafe\". It was not: the org-admin derivation is reachable by any account that\ncreates a throwaway project, so the gate admitted everyone (#3569). Raised to\nworkspace admin; a member who needs only their *own* projects' view reads\n``/task-resources/?resource=``, which is membership-scoped and unchanged.",
+                "description": "Read-only projection of one resource's task assignments across all projects.\n\nBacks the org catalog's \"Assignments\" panel (#2047, ADR-0499): it answers the\nresource manager's daily question \"what is this person working on / are they\noverloaded?\". A read-only projection: assignment *writes* go through\n``TaskResourceSerializer``, or ``bulk_units`` for several at once. It carries the task and\nproject *names* (which ``TaskResourceSerializer`` deliberately omits), so the\naction that serves it is gated on ``IsWorkspaceAdminStrict`` rather than the base\ncatalog read gate — those names are project-scoped confidential data.\n\nADR-0499 chose ``IsOrgAdmin`` for that gate and said it \"is what makes this\nsafe\". It was not: the org-admin derivation is reachable by any account that\ncreates a throwaway project, so the gate admitted everyone (#3569). Raised to\nworkspace admin; a member who needs only their *own* projects' view reads\n``/task-resources/?resource=``, which is membership-scoped and unchanged.",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -120327,9 +120724,15 @@
                         "format": "decimal",
                         "pattern": "^-?\\d{0,2}(?:\\.\\d{0,2})?$",
                         "readOnly": true
+                    },
+                    "can_edit_units": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "Whether you may change this assignment: you hold the Resource Manager role or above on its project, and the project is not archived. Reading the list does not by itself carry that role."
                     }
                 },
                 "required": [
+                    "can_edit_units",
                     "id",
                     "percent_complete",
                     "project",
@@ -126942,7 +127345,7 @@
                 "properties": {
                     "ratio": {
                         "type": "string",
-                        "description": "Sprint capacity: committed hours on the sprint's tasks divided by available hours in the sprint window (units on this project times the sprint's working days times hours per day, on the person's own calendar or else the project's). One sprint on one project; not a person's load across projects."
+                        "description": "Sprint capacity: committed hours on the sprint's tasks divided by available hours in the sprint window (units on this project times the sprint's working days times hours per day, on the person's own calendar or else the project's). One sprint on one project; not a person's load across projects. Bookings are not counted."
                     }
                 },
                 "required": [
@@ -139998,7 +140401,7 @@
                     "load_pct": {
                         "type": "integer",
                         "nullable": true,
-                        "description": "Booked units over capacity that week, as /utilization/ computes it, summing TaskResource.units plus a full-time estimate for open tasks whose assignee has no resource row on them. Null when the person has no working time that week."
+                        "description": "Load over capacity that week: on each project the larger of the booked share and the TaskResource.units (with a full-time estimate for open tasks whose assignee has no resource row on them). Null when the person has no working time that week."
                     }
                 },
                 "required": [
@@ -140040,11 +140443,11 @@
                                 "$ref": "#/components/schemas/PeopleLoadVisibilityEnum"
                             }
                         ],
-                        "description": "`full` for a Scheduler or above whose team shares the `capacity` signal with them (scope: every project they may read load on). `count_only` otherwise: the count covers this project's bookings and `items` is empty. For an agent token, load on projects closed to agent reads is not counted. When that leaves out a project where the caller is Scheduler or above, and the moved tasks have people booked, the move comes back as `review` with `people_load_unchecked`.\n\n* `full` - full\n* `count_only` - count_only"
+                        "description": "`full` for a Scheduler or above whose team shares the `capacity` signal with them (scope: every project they may read load on). `count_only` otherwise: the count covers this project's bookings and `items` is empty. For an agent token, load on projects closed to agent reads is not counted. When that leaves out a project where the caller is Scheduler or above, and the moved tasks have people assigned, the move comes back as `review` with `people_load_unchecked`.\n\n* `full` - full\n* `count_only` - count_only"
                     },
                     "over_allocated_count": {
                         "type": "integer",
-                        "description": "Moved tasks' people over 100% in at least one affected week. For an agent token, load on projects closed to agent reads is not counted. When that leaves out a project where the caller is Scheduler or above, and the moved tasks have people booked, the move comes back as `review` with `people_load_unchecked`."
+                        "description": "Moved tasks' people over 100% in at least one affected week. For an agent token, load on projects closed to agent reads is not counted. When that leaves out a project where the caller is Scheduler or above, and the moved tasks have people assigned, the move comes back as `review` with `people_load_unchecked`."
                     },
                     "items": {
                         "type": "array",
@@ -140157,7 +140560,7 @@
                         "items": {
                             "$ref": "#/components/schemas/ReviewReasonsEnum"
                         },
-                        "description": "Why the drop needs review; empty means it applies on release. `people_load_unchecked`: some load was not checked, because the caller sees a count over this project's bookings only, or because the moves reach past the 26-week people-load horizon. For an agent token, load on projects closed to agent reads is not counted. When that leaves out a project where the caller is Scheduler or above, and the moved tasks have people booked, the move comes back as `review` with `people_load_unchecked`."
+                        "description": "Why the drop needs review; empty means it applies on release. `people_load_unchecked`: some load was not checked, because the caller sees a count over this project's bookings only, or because the moves reach past the 26-week people-load horizon. For an agent token, load on projects closed to agent reads is not counted. When that leaves out a project where the caller is Scheduler or above, and the moved tasks have people assigned, the move comes back as `review` with `people_load_unchecked`."
                     },
                     "people_load": {
                         "$ref": "#/components/schemas/WhatIfPeopleLoad"

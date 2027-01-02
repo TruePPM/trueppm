@@ -146,7 +146,10 @@ class TestAttentionFeed:
         _load(project, user, OVERLAPPING)
         items = self._items(client, project)
         assert [i["task_name"] for i in items] == ["Ada"]
-        assert items[0]["detail"] == "Allocated 120% — over capacity (100% on this project)"
+        assert items[0]["detail"] == (
+            "Allocated 120% — over capacity (100% on this project). "
+            "Bookings made on the Team tab are not counted here."
+        )
 
     def test_peak_is_a_single_day_not_lifetime(
         self, client: APIClient, project: Project, user: Any

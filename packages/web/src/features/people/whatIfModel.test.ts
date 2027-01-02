@@ -102,6 +102,7 @@ describe('the phone window', () => {
       loads: [0, 120, 120],
       over: [false, true, true],
       estimated: [false, false, false],
+      marks: Array(3).fill({ booking: null, busiestDayOver: false }),
     });
   });
 });

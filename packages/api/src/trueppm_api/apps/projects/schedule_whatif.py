@@ -257,7 +257,7 @@ def people_load(
         .values_list("resource_id", flat=True)
     } | bare_assignee_resource_ids(list(tasks))
     # ``_people_checked`` feeds ``classify`` and is dropped by the serializer: with
-    # nobody booked on the moved tasks there is no one whose load went unchecked.
+    # nobody assigned to the moved tasks there is no one whose load went unchecked.
     empty = {
         "visibility": visibility,
         "over_allocated_count": 0,

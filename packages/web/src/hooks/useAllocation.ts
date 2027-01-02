@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { apiClient } from '@/api/client';
+import { invalidateBookingLoad } from '@/hooks/bookingLoad';
 import type {
   AllocationRefusal,
   AllocationRequest,
@@ -18,7 +19,7 @@ export type AllocationProposal = Pick<
 >;
 
 /** Long enough that holding the stepper asks once, short enough to feel immediate. */
-const CHECK_DELAY_MS = 350;
+export const CHECK_DELAY_MS = 350;
 
 /**
  * Every rostered person's booking, ceiling, fullest week and visible shares:
@@ -47,7 +48,7 @@ export function allocationCheckKey(p: AllocationProposal) {
 }
 
 /** Turns true once `id` has stopped changing for `delayMs`. */
-function useSettled(id: string | null, delayMs: number): boolean {
+export function useSettled(id: string | null, delayMs: number): boolean {
   const [settledId, setSettledId] = useState<string | null>(null);
   useEffect(() => {
     if (id === null) return undefined;
@@ -126,8 +127,10 @@ export function useSaveAllocation() {
       return res.data;
     },
     // Returned, so the save stays pending until the roster shows what was saved.
-    onSuccess: (_result, body) =>
-      queryClient.invalidateQueries({ queryKey: ['project-resource-pool', body.project] }),
+    onSuccess: (_result, body) => {
+      invalidateBookingLoad(queryClient, body.project);
+      return queryClient.invalidateQueries({ queryKey: ['project-resource-pool', body.project] });
+    },
     onError: (error, body) => {
       const verdict = allocationRefusalVerdict(error);
       if (verdict) queryClient.setQueryData(allocationCheckKey(body), verdict);

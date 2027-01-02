@@ -26,7 +26,7 @@ When you close a sprint you choose whether unfinished stories carry to the next 
 
 When the team is committed, activate the sprint. Activation locks the sprint scope for burndown tracking — subsequent scope adds are marked as scope change events on the burndown chart so you can see what arrived mid-sprint vs. what was committed.
 
-Capacity preflight runs automatically at activation: it checks whether the sprint's estimated story points are within the team's available hours. If anyone is over-allocated, you see it before you start — not on day 8 when it's too late.
+Capacity preflight runs automatically at activation: it checks whether the sprint's estimated story points are within the team's available hours. If anyone is over-allocated, you see it before you start — not on day 8 when it's too late. From 0.5, bookings made on the Team tab will not be counted in this check.
 
 → See [Capacity preflight](/features/capacity-preflight/)
 
