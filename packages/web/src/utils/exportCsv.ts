@@ -92,11 +92,7 @@ export function tasksToCsvString(tasks: Task[]): string {
  * the document before `.click()`.
  */
 export function downloadCsv(csv: string, filename: string): void {
-  saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), filename);
-}
-
-/** Save a file the server built, fetched as a blob, as a browser download. */
-export function saveBlob(blob: Blob, filename: string): void {
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;

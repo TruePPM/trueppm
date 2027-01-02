@@ -20,7 +20,7 @@ import {
 import axios from 'axios';
 import { apiClient } from '@/api/client';
 import type { TimesheetReportRow, TimesheetReportWeek } from '@/api/types';
-import { saveBlob } from '@/utils/exportCsv';
+import { saveBlob } from '@/lib/saveBlob';
 
 export const reportsKey = (weekIso: string) => ['timesheet', 'reports', weekIso] as const;
 export const reportWeekKey = (userId: number, weekIso: string) =>
