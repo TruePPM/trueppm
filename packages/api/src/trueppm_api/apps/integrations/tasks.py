@@ -25,14 +25,17 @@ from __future__ import annotations
 
 import copy
 import logging
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+from celery.exceptions import SoftTimeLimitExceeded
 from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
+from trueppm_api.apps.timetracking.external_time import apply_span, record_status
 from trueppm_api.core.idempotent import idempotent_task
 
 from .connections import (
@@ -45,6 +48,7 @@ from .connections import (
     SYNC_REASON_INVALID_FILTER,
     SYNC_REASON_RATE_LIMITED,
     SYNC_REASON_UNREACHABLE,
+    reads_time,
 )
 from .encryption import decrypt_secret
 from .external_sources import (
@@ -55,6 +59,17 @@ from .external_sources import (
     ExternalSourceError,
     ExternalSourceRateLimited,
     ExternalWorkItemDTO,
+)
+from .jira_worklogs import (
+    MAX_PULL_SECONDS,
+    TIME_SOURCES,
+    TIME_STATUS_UNAVAILABLE,
+    JiraAccount,
+    OutOfTime,
+    SpanReading,
+    WorklogReader,
+    spans_to_read,
+    time_status_for,
 )
 from .models import (
     CredentialKind,
@@ -103,9 +118,13 @@ __all__ = [
 # (ADR-0097 §Durable Execution #3). Older PENDING rows are genuinely stranded.
 _DRAIN_PENDING_FLOOR = timedelta(minutes=2)
 
-# Orphan recovery: a DISPATCHED row this old outlived any real pull (the fetch
-# is HTTP-timeout-bounded to a few seconds), so its worker died — reset it to
-# PENDING for re-dispatch. Matches the scheduling drain's 10-minute window.
+# Hard limit of one pull. Reading a person's time takes many requests, so it is well above
+# MAX_PULL_SECONDS: a request under way when that runs out may still finish.
+_SYNC_TIME_LIMIT = 60
+
+# Orphan recovery: a DISPATCHED row this old outlived any real pull (which is killed at
+# _SYNC_TIME_LIMIT), so its worker died — reset it to PENDING for re-dispatch. Must stay
+# above that limit. Matches the scheduling drain's 10-minute window.
 _DRAIN_ORPHAN_CUTOFF = timedelta(minutes=10)
 
 # Rate-limit backoff (#2924). Used when a 429 carries no usable ``Retry-After``;
@@ -133,10 +152,10 @@ _STALE_ITEM_RETENTION = timedelta(days=7)
 
 @idempotent_task(
     lock_key_template="external_sync:{0}",
-    lock_ttl=60,
+    lock_ttl=90,
     on_contention="skip",
-    soft_time_limit=25,
-    time_limit=30,
+    soft_time_limit=50,
+    time_limit=_SYNC_TIME_LIMIT,
     acks_late=True,
     reject_on_worker_lost=True,
     # The outcome is on the outbox row; nothing reads the Celery result. Keeping one would
@@ -155,9 +174,9 @@ def external_sync(self: object, request_id: str) -> None:
     _do_sync(request_id)
 
 
-#: ``config`` keys a fetch does not depend on: the worker's own two, and the poll switch.
+#: ``config`` keys a fetch does not depend on: the worker's own three, and the poll switch.
 #: Every other key counts as a fetch setting, including one a source outside this repo adds.
-_NON_FETCH_CONFIG_KEYS = frozenset({"status", "last_sync", "poll_enabled"})
+_NON_FETCH_CONFIG_KEYS = frozenset({"status", "last_sync", "time_status", "poll_enabled"})
 
 
 def _fetch_settings(config: dict[str, Any] | None) -> dict[str, Any]:
@@ -204,6 +223,8 @@ def _do_sync(request_id: str) -> None:
        outcome, but only if the connection is still the one the fetch used. The owner
        can disconnect, rotate the token or change the filter while the source answers,
        and an outcome of the old settings says nothing about the new ones.
+    4. If the owner also has their time read, :func:`_pull_time` repeats steps 2 and 3 for
+       it before the row is retired, so no second pull of the connection runs beside it.
 
     Lock order is outbox row, then connection, then cached items. Disconnecting takes
     the connection before the items too, so it either runs first (and step 3 finds no
@@ -218,6 +239,7 @@ def _do_sync(request_id: str) -> None:
     message must not end a rate-limit wait.
     """
     now = timezone.now()
+    deadline = time.monotonic() + MAX_PULL_SECONDS
     with transaction.atomic():
         inputs = _open_pull(request_id, now)
     if inputs is None:
@@ -237,6 +259,7 @@ def _do_sync(request_id: str) -> None:
     except ExternalSourceError as exc:
         outcome = exc
 
+    read_time = False
     with transaction.atomic():
         locked = _lock_live_pull(request_id)
         if locked is None:
@@ -256,7 +279,108 @@ def _do_sync(request_id: str) -> None:
                 last_sync=_successful_outcome(outcome, stored, now),
                 extra_save_fields=["last_used_at"],
             )
+            read_time = req.source in TIME_SOURCES and reads_time(cred.config)
+            if not read_time:
+                _retire(req, ExternalSyncRequestStatus.DONE)
+    if read_time:
+        _pull_time(request_id, inputs, now, deadline)
+
+
+def _pull_time(request_id: str, inputs: _PullInputs, now: datetime, deadline: float) -> None:
+    """Read the owner's own logged time and end the pull (ADR-1813 §3).
+
+    Runs after the items are stored, so a slow or failing read of time costs My Work
+    nothing. Each span of days is stored as soon as it is read, which is why running out
+    of time loses only what was not reached.
+
+    A failure here never touches the connection's own status. The items were read with the
+    same token a moment ago, so "reconnect" would be the wrong advice; the next pull flags a
+    token that has really died. A 429 is the exception that does reach the row: the source
+    asked for a pause, and it means every request, so the whole pull waits.
+    """
+    stopped: ExternalSourceError | None = None
+    partial = False
+    skipped = 0
+    try:
+        reader = WorklogReader(
+            base_url=inputs.base_url,
+            secret=inputs.secret,
+            config=copy.deepcopy(inputs.config),
+            deadline=deadline,
+        )
+        account = reader.read_account()
+        for start, end in spans_to_read(account, now):
+            reading = reader.read_span(account, start, end)
+            if not _store_span(request_id, inputs, account, reading, now):
+                return
+            skipped += reading.skipped
+            partial = partial or not reading.complete
+            if reading.stopped is not None:
+                stopped = reading.stopped
+                break
+    except SoftTimeLimitExceeded:
+        stopped = OutOfTime("the pull reached its time limit")
+    except ExternalSourceError as exc:
+        stopped = exc
+
+    with transaction.atomic():
+        locked = _lock_live_pull(request_id)
+        if locked is None:
+            return
+        req, cred = locked
+        if not inputs.still_match(cred):
+            _supersede(req, cred, inputs, stopped, now)
+            return
+        _record_time_status(cred, time_status_for(stopped, partial=partial), skipped=skipped)
+        if isinstance(stopped, ExternalSourceRateLimited):
+            _requeue_rate_limited(req, stopped.retry_after, now, cred=cred, items_stored=True)
+        else:
             _retire(req, ExternalSyncRequestStatus.DONE)
+
+
+def _store_span(
+    request_id: str,
+    inputs: _PullInputs,
+    account: JiraAccount,
+    reading: SpanReading,
+    now: datetime,
+) -> bool:
+    """Store one span, or return ``False`` if the pull is over.
+
+    The connection is locked and compared again first: the owner may have turned reading
+    off, disconnected or changed the account while Jira answered, and that has already
+    deleted what this would write back.
+    """
+    with transaction.atomic():
+        locked = _lock_live_pull(request_id)
+        if locked is None:
+            return False
+        req, cred = locked
+        if not inputs.still_match(cred):
+            _supersede(req, cred, inputs, reading.stopped, now)
+            return False
+        apply_span(
+            user_id=req.user_id,
+            source=req.source,
+            account_ref=account.ref,
+            time_zone=account.time_zone.key,
+            start=reading.start,
+            end=reading.end,
+            rows=reading.rows,
+            complete=reading.complete,
+        )
+        return True
+
+
+def _record_time_status(cred: IntegrationCredential, status: str, *, skipped: int = 0) -> None:
+    """Record how reading the owner's time went, if they have it read at all.
+
+    On the connection for its settings page, and beside the time itself for the week.
+    """
+    if cred.provider not in TIME_SOURCES or not reads_time(cred.config):
+        return
+    _merge_config(cred, {"time_status": status})
+    record_status(user_id=cred.user_id, source=cred.provider, status=status, skipped=skipped)
 
 
 def _lock_live_pull(
@@ -323,6 +447,7 @@ def _open_pull(request_id: str, now: datetime) -> _PullInputs | None:
             req.source,
         )
         _record_failed_pull(cred, SYNC_REASON_DECRYPT_FAILED, now)
+        _record_time_status(cred, TIME_STATUS_UNAVAILABLE)
         _mark_dead(req, "credential could not be decrypted")
         return None
     return _PullInputs(
@@ -338,7 +463,7 @@ def _supersede(
     req: ExternalSyncRequest,
     cred: IntegrationCredential,
     inputs: _PullInputs,
-    outcome: ExternalFetchResult | ExternalSourceError,
+    outcome: ExternalFetchResult | ExternalSourceError | None,
     now: datetime,
 ) -> None:
     """Drop the outcome of a pull whose connection changed under it, and pull again.
@@ -381,6 +506,8 @@ def _record_fetch_error(
 
     The specific errors are tested first because they subclass the generic one.
     """
+    # The owner's time was not read either, for the same reason.
+    _record_time_status(cred, time_status_for(error))
     if isinstance(error, ExternalSourceAuthError):
         # 401/403: the token is dead. Flip the connection to auth_failed so My
         # Work shows "Reconnect", stop using the token, keep the last-good
@@ -636,6 +763,7 @@ def _requeue_rate_limited(
     now: datetime,
     *,
     cred: IntegrationCredential,
+    items_stored: bool = False,
 ) -> None:
     """Put a rate-limited pull back in the PENDING pool behind a retry clock.
 
@@ -654,14 +782,17 @@ def _requeue_rate_limited(
     Only that terminal give-up is recorded as a failed outcome on the connection
     (#2925). A re-queue is not an outcome — the pull is still in flight, and
     writing "last pull: rate limited" for a request that succeeds forty seconds
-    later would show the owner a failure that did not happen.
+    later would show the owner a failure that did not happen. ``items_stored`` says that
+    this pull did store the items and only reading time was refused, so even then the
+    items' outcome stays the success it was.
     """
     backoff = _rate_limit_backoff(retry_after)
     req.next_attempt_at = now + backoff
     req.attempt_count += 1
 
     if req.attempt_count >= _MAX_RATE_LIMIT_ATTEMPTS:
-        _record_failed_pull(cred, SYNC_REASON_RATE_LIMITED, now)
+        if not items_stored:
+            _record_failed_pull(cred, SYNC_REASON_RATE_LIMITED, now)
         _hold_waiting_pull(req, attempt_count=0)
         _mark_dead(req, f"rate_limited: retry budget spent after {req.attempt_count} attempt(s)")
         logger.info(

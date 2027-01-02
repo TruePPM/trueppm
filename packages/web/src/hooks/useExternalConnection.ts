@@ -78,6 +78,18 @@ export interface ExternalConnectionSummary {
    * pull that completed and stored nothing.
    */
   last_sync: ExternalSyncOutcome | null;
+  /**
+   * Whether the user's own time logged in the source is read into their timesheet
+   * (ADR-1813). Off until they turn it on. Optional so a summary cached from, or a
+   * fixture written against, an older server still type-checks.
+   */
+  read_time?: boolean;
+  /**
+   * How the last read of that time ended. An open list: `ok`, `partial`,
+   * `rate_limited`, `auth_failed`, `unavailable`, `tracking_off`. `null` while
+   * `read_time` is off and before the first read.
+   */
+  time_status?: string | null;
 }
 
 export function externalConnectionKey(source: string): string[] {

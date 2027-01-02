@@ -10242,7 +10242,7 @@
         "/api/v1/me/connections/{source}/": {
             "get": {
                 "operationId": "v1_me_connections_retrieve",
-                "description": "Manage the authenticated user's connection to one external task source.\n\nRoutes (``<source>`` is an ``EXTERNAL_TASK_SOURCES`` key, e.g. ``jira``):\n    GET    /api/v1/me/connections/{source}/   summary (exists / status / config)\n    PUT    /api/v1/me/connections/{source}/   connect or update (verify then store)\n    PATCH  /api/v1/me/connections/{source}/   turn the background poll on or off\n    DELETE /api/v1/me/connections/{source}/   disconnect (hard-remove ciphertext)\n\nAll actions require authentication and are self-scoped to ``request.user`` —\nthe ``(user, kind, provider)`` filter is the single IDOR boundary, so another\nuser's connection is invisible by construction. ``kind`` keeps a task-link\ncredential of the same provider name out of this namespace.",
+                "description": "Manage the authenticated user's connection to one external task source.\n\nRoutes (``<source>`` is an ``EXTERNAL_TASK_SOURCES`` key, e.g. ``jira``):\n    GET    /api/v1/me/connections/{source}/   summary (exists / status / config)\n    PUT    /api/v1/me/connections/{source}/   connect or update (verify then store)\n    PATCH  /api/v1/me/connections/{source}/   turn the background poll or time reading on or off\n    DELETE /api/v1/me/connections/{source}/   disconnect (hard-remove ciphertext)\n\nAll actions require authentication and are self-scoped to ``request.user`` —\nthe ``(user, kind, provider)`` filter is the single IDOR boundary, so another\nuser's connection is invisible by construction. ``kind`` keeps a task-link\ncredential of the same provider name out of this namespace.",
                 "parameters": [
                     {
                         "in": "path",
@@ -10495,7 +10495,7 @@
             },
             "patch": {
                 "operationId": "v1_me_connections_partial_update",
-                "description": "Turn the background poll on or off for this connection (ADR-0097 §4).\n\nThe only mutation on a *stored* connection that does not go through the\nconnect wizard, because it is the only one that needs no credential. The\nIDOR boundary is the same single ``(user, kind, provider)`` filter every other\naction uses (``self._row``): a source another user connected simply does\nnot exist for this caller, so a 404 is a \"you have no such connection\",\nnever a leak that someone else does.\n\n``config`` is copied-then-reassigned rather than mutated in place — the\nJSONField's value is a live dict, and mutating it leaves Django unable to\ntell the field changed if anything later relies on the loaded state.",
+                "description": "Turn the background poll or time reading on or off for this connection.\n\nThe only mutation on a *stored* connection that does not go through the\nconnect wizard, because it is the only one that needs no credential. The\nIDOR boundary is the same single ``(user, kind, provider)`` filter every other\naction uses (``self._row``): a source another user connected simply does\nnot exist for this caller, so a 404 is a \"you have no such connection\",\nnever a leak that someone else does.\n\n``config`` is copied-then-reassigned rather than mutated in place — the\nJSONField's value is a live dict, and mutating it leaves Django unable to\ntell the field changed if anything later relies on the loaded state.",
                 "parameters": [
                     {
                         "in": "path",
@@ -10527,12 +10527,15 @@
                                 "properties": {
                                     "poll_enabled": {
                                         "type": "boolean",
-                                        "description": "Whether the background poll (ADR-0097 §4) should pick this connection up. Required — there is no partial form of this request."
+                                        "description": "Whether the background poll (ADR-0097 §4) should pick this connection up. Left as it is when omitted."
+                                    },
+                                    "read_time": {
+                                        "type": "boolean",
+                                        "description": "Whether to read the time you logged in the source into your timesheet. Only for `jira`. Turning it on queues a pull. Turning it off deletes the time read so far, except in submitted and approved weeks. Left as it is when omitted."
                                     }
                                 },
-                                "required": [
-                                    "poll_enabled"
-                                ]
+                                "minProperties": 1,
+                                "description": "At least one of the two switches."
                             }
                         }
                     }
@@ -10566,7 +10569,7 @@
                         }
                     },
                     "400": {
-                        "description": "Unknown source, or poll_enabled missing / not a boolean."
+                        "description": "Unknown source, neither switch sent, a value that is not a boolean, or read_time for a source whose time cannot be read."
                     },
                     "404": {
                         "description": "No connection to this source for this user."
@@ -10638,7 +10641,7 @@
             },
             "delete": {
                 "operationId": "v1_me_connections_destroy",
-                "description": "Disconnect: hard-remove the ciphertext, config, and cached items.\n\nIdempotent — a 204 whether or not a row existed (ADR-0097 §Resolution #2:\n\"owner-only delete hard-removes ciphertext\"). ``ExternalWorkItem`` FKs to\n``user`` (not the credential), so deleting the credential does not cascade\nthe cache — the cached items are removed explicitly here so a disconnect\nleaves no residual external data in My Work.",
+                "description": "Disconnect: hard-remove the ciphertext, config, and cached items.\n\nIdempotent — a 204 whether or not a row existed (ADR-0097 §Resolution #2:\n\"owner-only delete hard-removes ciphertext\"). The time read through the\nconnection goes in the same transaction. ``ExternalWorkItem`` FKs to\n``user`` (not the credential), so deleting the credential does not cascade\nthe cache — the cached items are removed explicitly here so a disconnect\nleaves no residual external data in My Work.",
                 "parameters": [
                     {
                         "in": "path",
@@ -94609,6 +94612,15 @@
                         ],
                         "nullable": true
                     },
+                    "read_time": {
+                        "type": "boolean",
+                        "description": "Whether the person's own time logged in the source is read into their timesheet. Off until they turn it on."
+                    },
+                    "time_status": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "How the last read of that time ended: `ok`, `partial` (some of it could not be read yet), `rate_limited`, `auth_failed`, `unavailable` or `tracking_off` (time tracking is switched off in the source). Expect values that are not listed here. Null while `read_time` is off and before the first read."
+                    },
                     "config": {
                         "type": "object",
                         "properties": {
@@ -94648,7 +94660,9 @@
                     "name",
                     "poll_enabled",
                     "project_keys",
-                    "status"
+                    "read_time",
+                    "status",
+                    "time_status"
                 ]
             },
             "ExternalConnectionUpsertRequest": {

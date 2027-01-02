@@ -168,9 +168,16 @@ that no longer applies. `PUT` returns the same summary object as `GET`.
 The same `last_sync` object rides on each `external_sources` row of
 `GET /api/v1/me/work/`.
 
-`PATCH /api/v1/me/connections/{source}/` takes exactly one field,
-`poll_enabled`, and turns the background poll (ADR-0097 §4) on or off for your
-connection. It is a separate verb from `PUT` because `PUT` requires `secret`,
+`PATCH /api/v1/me/connections/{source}/` takes `poll_enabled`, and turns the
+background poll (ADR-0097 §4) on or off for your connection. From 0.5 it will also take
+`read_time`, and a body needs at least one of the two; the one you leave out keeps its
+value. `read_time` (default `false`, `jira` only, `400` for another source) turns on
+reading your own Jira worklogs into your timesheet. Turning it on queues a pull. Turning it
+off deletes the time read so far, except in submitted and approved weeks. `PUT` ignores
+`read_time` and keeps the stored value. The summary will return `read_time` and
+`time_status`, which says how the last read ended: `ok`, `partial`, `rate_limited`,
+`auth_failed`, `unavailable` or `tracking_off`. Expect values that are not in this list. It
+is `null` while `read_time` is off and before the first read. `PATCH` is a separate verb from `PUT` because `PUT` requires `secret`,
 which is write-only and can never be read back — reusing it would make
 re-entering your API token the price of changing one boolean. Anything else in
 the body is ignored, so this endpoint cannot rewrite a host, a token, or a

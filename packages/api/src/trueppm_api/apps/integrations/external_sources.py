@@ -526,6 +526,10 @@ class _JiraBackend(abc.ABC):
     """
 
     rest_version: ClassVar[str]
+    #: The field that identifies a user, on ``/myself`` and on a worklog's author.
+    account_field: ClassVar[str]
+    #: Whether an issue's worklogs can be asked for by date. Otherwise all of them come.
+    worklogs_take_dates: ClassVar[bool]
 
     @abc.abstractmethod
     def _base(self, base_url: str) -> str:
@@ -634,19 +638,31 @@ class _JiraBackend(abc.ABC):
         page_size = len(items) if found.more else _FETCH_PAGE_SIZE
         return ExternalFetchResult(items=items, total_available=found.total, page_size=page_size)
 
-    def _get_json(self, url: str, headers: dict[str, str], *, what: str) -> dict[str, Any]:
+    def _get_json(
+        self, url: str, headers: dict[str, str], *, what: str, max_bytes: int | None = None
+    ) -> dict[str, Any]:
         """GET one Jira resource and return its JSON object.
 
         ``what`` names the request in the error text, which reaches the log.
+        ``max_bytes`` raises the size limit for an answer known to be large.
 
         Raises:
             ExternalSourceAuthError: 401/403.
             ExternalSourceRateLimited: 429.
             ExternalSourceHttpError: Any other non-200.
+            ExternalSourceTooLarge: The answer is over the size limit.
             ExternalSourceError: A transport failure, or a body that is not an object.
         """
         try:
-            response = http.get(url, headers=headers, purpose=http.EgressPurpose.INTEGRATIONS)
+            if max_bytes is None:
+                response = http.get(url, headers=headers, purpose=http.EgressPurpose.INTEGRATIONS)
+            else:
+                response = http.get(
+                    url,
+                    headers=headers,
+                    purpose=http.EgressPurpose.INTEGRATIONS,
+                    max_bytes=max_bytes,
+                )
         except http.EgressBlocked as exc:
             raise ExternalSourceError(f"Jira host blocked by egress guard: {exc}") from exc
         except (http.EgressTimeout, http.EgressError) as exc:
@@ -663,6 +679,8 @@ class _JiraBackend(abc.ABC):
             raise ExternalSourceHttpError(
                 f"Jira {what} returned HTTP {response.status}", response.status
             )
+        if response.truncated:
+            raise ExternalSourceTooLarge(f"Jira {what} returned more than can be read")
         payload = response.json()
         if not isinstance(payload, dict):
             raise ExternalSourceError(f"Jira {what} returned a non-JSON body")
@@ -673,6 +691,8 @@ class _JiraCloudBackend(_JiraBackend):
     """Atlassian-hosted Jira Cloud: REST v3 + Basic ``email:token`` auth."""
 
     rest_version: ClassVar[str] = "3"
+    account_field: ClassVar[str] = "accountId"
+    worklogs_take_dates: ClassVar[bool] = True
 
     def _base(self, base_url: str) -> str:
         return _jira_origin(base_url)
@@ -732,6 +752,8 @@ class _JiraServerBackend(_JiraBackend):
     """
 
     rest_version: ClassVar[str] = "2"
+    account_field: ClassVar[str] = "key"
+    worklogs_take_dates: ClassVar[bool] = False
 
     def _base(self, base_url: str) -> str:
         return _jira_server_base(base_url)
@@ -893,6 +915,10 @@ class ExternalSourceHttpError(ExternalSourceError):
     def __init__(self, message: str, status: int) -> None:
         super().__init__(message)
         self.status = status
+
+
+class ExternalSourceTooLarge(ExternalSourceError):
+    """The answer was longer than the size limit, so it was cut and cannot be parsed."""
 
 
 class ExternalSourceAuthError(ExternalSourceError):

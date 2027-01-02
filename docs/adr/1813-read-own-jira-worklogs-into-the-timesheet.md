@@ -4,9 +4,11 @@
 
 Accepted (2027-01-01)
 
-> **Implementation status (2027-01-01):** Nothing here is built. Checked at `131256d0c5`:
-> `integrations/external_sources.py` calls Jira's `/myself` and issue search and no worklog
-> endpoint, and no code reads Jira time. Planned for 0.5, in the same release as ADR-1810.
+> **Implementation status (2027-01-01):** Partly built, and not usable yet. The Jira client, the
+> worker and the `read_time` option are in `integrations/jira_worklogs.py`, `tasks.py` and
+> `connections.py`, and the Cloud search has moved (§7). The tables, the week, submitting and the
+> screens are not built: `timetracking/external_time.py` holds only the functions the worker
+> calls. Planned for 0.5, in the same release as ADR-1810.
 
 ## Context
 
@@ -27,9 +29,21 @@ Facts that shape the design:
   takes a start and end time but **has no author filter**.
 - Jira puts only the first 20 worklogs of an issue in a search result, according to Atlassian's
   community forum.
-- Our HTTP client reads 256 KB of an answer and ignores the rest (`integrations/http.py:80`).
-- **Not checked:** Data Center. Its API reference was not read, so what is said about it below has
-  to be confirmed before the docs are written.
+- Our HTTP client read 256 KB of an answer and ignored the rest (`integrations/http.py:80`).
+- **Data Center**, read on 2027-01-01 in Atlassian's documentation, not tried against a live Jira:
+  - The REST reference for Jira Software Data Center 10.0 keeps `/rest/api/2/search`, with a
+    `startAt` and a `total`, and does not mark it deprecated.
+  - Its worklog endpoint takes **no parameter but the issue**: no dates, no author and no paging.
+    It always answers with every worklog of the issue. It answers 404 when the issue is missing or
+    hidden from the user. It leaves worklogs out when the project hides the *Log work* field.
+  - `/myself` returns `key` and `timeZone`, and a worklog's author carries the same `key`.
+  - A personal access token (Jira 8.14 and later) is sent as `Authorization: Bearer` and has its
+    owner's permissions. It has no scopes.
+  - `worklogAuthor` and `worklogDate` exist in JQL only while time tracking is on. `worklogDate`
+    compares days in the **server's** time zone.
+  - Since Jira 9.0 the search index holds only the **100 newest worklogs of an issue**, unless the
+    administrator sets `jira.safeguards.indexing.issue.worklogs`.
+  - A 429 may come with `retry-after`, when the administrator has turned rate limiting on.
 
 ## Who decided what
 
@@ -98,26 +112,39 @@ does not keep the key at all (`jiraimport/parser.py:211`), so it starts to write
 
 1. `/myself` gives the account (`accountId` on Cloud, `key` on Data Center) and its time zone. If
    the account differs from the stored one, the copy is cleared first.
-2. A search for `worklogAuthor = currentUser()` in a span of days, asking for the title only.
-3. The worklogs of each issue found. On Cloud the request names the span. Rows whose author is
-   not that account are dropped before anything is stored, logged or put in an error.
+2. A search for `worklogAuthor = currentUser()` in a span of days, asking for the title only. A
+   day is added on each side, because Jira compares days in the server's time zone. If the
+   connection names projects, the search is limited to them: the person chose which projects may
+   leave Jira. The connection's own JQL is not used, because it selects assigned work.
+3. The worklogs of each issue found. On Cloud the request names the span. Data Center cannot, so
+   the whole list of the issue arrives there. Rows whose author is not that account are dropped
+   before anything is stored, logged or put in an error.
 
 **Permission.** No new one, and no administrator right. The person's own token needs *Browse
 projects* on the issue's project, plus the issue's security level if it has one. A worklog limited
 to a role or group is returned only to its members. A Cloud token with scopes needs
-`read:jira-work`, as it does for issues today. Jira answers with an error when its time tracking
-is switched off, and the connection then says so. Data Center is expected to need the same project
-permission with a personal access token (see "Not checked").
+`read:jira-work` and `read:jira-user`, as the connection does today. A Data Center personal access
+token has no scopes and carries the person's own permissions.
+
+**Time tracking switched off.** The search then answers 400 and, on Cloud, the worklog request
+404. Both can have other causes, so the worker asks Jira's `/configuration` before it says that
+time tracking is off.
 
 **The day** is the worklog's start in the time zone of the Jira profile, so it is the day the
-person sees in Jira.
+person sees in Jira. If Jira names no zone we know, it is the UTC day.
 
 **Limits.** Each pull reads the last 15 days, then older 15-day spans in turn while time allows,
-back to 60 days, which is also how far back TruePPM accepts time. It stops at 100 issues per span
-or 45 seconds. A span read to the end removes rows that are gone from Jira. An interrupted one
+back to 60 days, which is also how far back TruePPM accepts time by default. The order of the older
+spans changes every quarter of an hour, so a pull that always runs out of time still reaches them
+all. It stops at 100 issues per span or 45 seconds. A span read to the end removes rows that are gone from Jira. An interrupted one
 adds and updates but never removes, and the status says it is incomplete. A 429 is obeyed through
 `Retry-After`, shared with the issue pull. A worklog answer may be up to 2 MB. An issue with a
-larger one is skipped and counted.
+larger one is skipped and counted. Reading time never changes the connection's own state: a
+refusal there shows as the time status, and the next issue pull finds out whether the token works.
+
+**Known gap on Data Center.** If 100 newer worklogs were added to an issue after the person's, the
+search no longer finds their time on it and the live copy loses it. Submitted weeks are not
+affected. The docs say so and name the administrator's setting.
 
 **Text from Jira is untrusted.** Keys must look like issue keys. Titles lose control characters
 and are cut at 255. Links are built from the connection's own address and the key, never taken
@@ -228,7 +255,8 @@ cannot change them. Titles are withheld. No finding is left open.
 - People who log in Jira can submit a complete week without typing anything again.
 - Jira time and TruePPM time are two sources that reports have to add up, and the API shows both.
 - Actual cost does not include Jira hours.
-- The worker makes one more search and one request per issue on each poll.
+- The worker asks for the account, then makes up to four more searches and one request per issue
+  found on each poll.
 - Matching is only as good as the links. Projects imported earlier show their time under "Jira".
 
 ## Implementation notes
