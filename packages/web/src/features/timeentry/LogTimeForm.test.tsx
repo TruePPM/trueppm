@@ -2,6 +2,9 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axiosRefusal } from '@/test/axiosError';
+import { buildRows, cellAt, mondayOf } from '@/features/timesheet/weekModel';
+import { useTimeRollup } from '@/hooks/useTimeEntry';
+import { useWeekTimesheet } from '@/hooks/useWeekTimesheet';
 import { LogTimeForm, type LogTimeFormProps } from './LogTimeForm';
 import { goOffline, onPhone, renderLogTime, setUpLogTime, tearDownLogTime } from './logTimeTestKit';
 import { entryPosts, PERMIT_TIMER, postsTo, REVIEW, server, TODAY } from './logTimeTestServer';
@@ -116,6 +119,55 @@ describe('LogTimeForm, for a task', () => {
     expect(timeField()).toHaveFocus();
     expect(await screen.findByText('5:30')).toBeInTheDocument();
     expect(screen.getByText('11:45')).toBeInTheDocument();
+  });
+
+  it('updates the My Work total, the timesheet cell and its own totals without a reload (AC4.5)', async () => {
+    const answer = server.get.getMockImplementation()!;
+    server.get.mockImplementation((url: string, config?: { params?: Record<string, string> }) => {
+      if (url !== '/me/time-entries/') return answer(url, config) as Promise<unknown>;
+      const minutes = entryPosts().length * 60;
+      const results = minutes
+        ? [{ id: 'new', task: REVIEW.id, minutes, entry_date: TODAY, source: 'manual' }]
+        : [];
+      return Promise.resolve({
+        data: {
+          results,
+          totals: {
+            by_day: {},
+            by_cell: minutes ? { [`${REVIEW.id}|${TODAY}`]: minutes } : {},
+            today_minutes: 330 + minutes,
+            week_minutes: 705 + minutes,
+          },
+          submission: { week_start: config?.params?.start, submitted: false, submitted_at: null },
+        },
+      });
+    });
+    function Elsewhere() {
+      // My Work's header and row chip, and the timesheet's cell, each read as they do.
+      const rollup = useTimeRollup();
+      const week = useWeekTimesheet(mondayOf(TODAY));
+      const row = buildRows(week.data?.results ?? [])[0];
+      return (
+        <p data-testid="elsewhere">
+          {`week ${rollup.weekMinutes}, task ${rollup.loggedTodayForTask(REVIEW.id)}, `}
+          {`cell ${row ? cellAt(row, TODAY).minutes : 0}`}
+        </p>
+      );
+    }
+    const user = userEvent.setup();
+    renderLogTime(
+      <>
+        <LogTimeForm task={REVIEW} onClose={vi.fn()} />
+        <Elsewhere />
+      </>,
+    );
+    expect(await screen.findByText('11:45')).toBeInTheDocument();
+    expect(screen.getByTestId('elsewhere')).toHaveTextContent('week 705, task 0, cell 0');
+    await user.type(timeField(), '1:00{Enter}');
+    await waitFor(() =>
+      expect(screen.getByTestId('elsewhere')).toHaveTextContent('week 765, task 60, cell 60'),
+    );
+    expect(await screen.findByText('12:45')).toBeInTheDocument();
   });
 
   it('a preset fills the time, which can still be typed over', async () => {
