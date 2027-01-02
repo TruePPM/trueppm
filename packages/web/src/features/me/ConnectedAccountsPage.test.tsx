@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -76,6 +76,7 @@ const syncMutate = vi.fn();
 const disconnectMutate = vi.fn();
 const connectMutate = vi.fn();
 const setPollMutate = vi.fn();
+const setReadTimeMutate = vi.fn();
 vi.mock('@/hooks/useExternalConnection', () => ({
   useExternalConnection: (source: string, enabled?: boolean) =>
     useExternalConnection(source, enabled),
@@ -84,6 +85,7 @@ vi.mock('@/hooks/useExternalConnection', () => ({
   useDisconnectExternalSource: () => ({ mutate: disconnectMutate, isPending: pending.disconnect }),
   useConnectExternalSource: () => ({ mutate: connectMutate, isPending: false }),
   useSetExternalPoll: () => ({ mutate: setPollMutate, isPending: pending.setPoll }),
+  useSetExternalReadTime: () => ({ mutate: setReadTimeMutate, isPending: false }),
   extractConnectionError: (_err: unknown, fallback: string) => fallback,
 }));
 
@@ -465,6 +467,65 @@ describe('ConnectedAccountsPage — Available sources (#1420)', () => {
     const dialog2 = await screen.findByRole('alertdialog');
     fireEvent.click(within(dialog2).getByRole('button', { name: /^Disconnect$/i }));
     expect(disconnectMutate).toHaveBeenCalled();
+  });
+
+  describe('reading the time you log in Jira (#5673)', () => {
+    const jira = (over: Record<string, unknown>): ConnReturn => ({
+      ...CONNECTED_JIRA,
+      connection: { ...CONNECTED_JIRA.connection, ...over } as ConnReturn['connection'],
+    });
+    const card = (conn: ConnReturn) => {
+      useExternalConnection.mockImplementation((source: string) =>
+        source === 'jira' ? conn : NOT_CONNECTED,
+      );
+      renderPage();
+      return within(document.getElementById('source-jira') as HTMLElement);
+    };
+    const toggle = { name: 'Show the time you log in Jira' };
+
+    it('offers nothing on a server that does not send the field', () => {
+      expect(card(CONNECTED_JIRA).queryByRole('switch', toggle)).not.toBeInTheDocument();
+    });
+
+    it('is off until turned on, and says only your own worklogs are read', () => {
+      const jiraCard = card(jira({ read_time: false, time_status: null }));
+      expect(jiraCard.getByText(/Only worklogs you wrote are read/)).toBeInTheDocument();
+      const control = jiraCard.getByRole('switch', toggle);
+      expect(control).toHaveAttribute('aria-checked', 'false');
+      fireEvent.click(control);
+      expect(setReadTimeMutate).toHaveBeenCalledWith(true, expect.anything());
+    });
+
+    it('says what turning it off does, before and after', () => {
+      setReadTimeMutate.mockImplementationOnce((_next: boolean, options: { onSuccess(): void }) =>
+        act(() => options.onSuccess()),
+      );
+      const jiraCard = card(jira({ read_time: true, time_status: 'ok' }));
+      expect(jiraCard.getByText(/Turning this off removes Jira time/)).toBeInTheDocument();
+      fireEvent.click(jiraCard.getByRole('switch', toggle));
+      expect(setReadTimeMutate).toHaveBeenCalledWith(false, expect.anything());
+      expect(
+        jiraCard.getByText(/Jira time leaves the weeks you haven’t submitted/),
+      ).toBeInTheDocument();
+    });
+
+    it('offers Reconnect when Jira refused the token for time alone', () => {
+      const jiraCard = card(jira({ read_time: true, time_status: 'auth_failed' }));
+      expect(jiraCard.getByText(/Jira refused your token/)).toBeInTheDocument();
+      expect(jiraCard.getByRole('button', { name: 'Reconnect for time' })).toBeInTheDocument();
+    });
+
+    it('treats a status it does not know as a problem', () => {
+      const jiraCard = card(jira({ read_time: true, time_status: 'something_new' }));
+      expect(jiraCard.getByText(/couldn’t be read/)).toBeInTheDocument();
+    });
+
+    it('says in the disconnect confirmation what happens to the weeks', async () => {
+      const jiraCard = card(jira({ read_time: true, time_status: 'ok' }));
+      fireEvent.click(jiraCard.getByRole('button', { name: /^Disconnect$/ }));
+      const dialog = await screen.findByRole('alertdialog');
+      expect(dialog).toHaveTextContent('Submitted and approved weeks keep it.');
+    });
   });
 
   it('previews recently-pulled items on the connected card', () => {

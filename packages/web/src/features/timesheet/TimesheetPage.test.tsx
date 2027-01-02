@@ -1,10 +1,17 @@
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AxiosError, type AxiosResponse } from 'axios';
+import { MemoryRouter } from 'react-router';
 import { TimesheetPage } from './TimesheetPage';
 import { localDateIso } from '@/lib/localDate';
 import { mondayOf, type WeeklyEntry, type WeeklyResponse } from './weekModel';
 
+// The refresh has its own test; here only that the page hands it the week's Jira summary.
+const refreshExternal = vi.hoisted(() => vi.fn());
+vi.mock('@/features/timeentry/externalTime', async (original) => ({
+  ...(await original<typeof import('@/features/timeentry/externalTime')>()),
+  useExternalTimeRefresh: refreshExternal,
+}));
 vi.mock('@/hooks/useWeekTimesheet', () => ({
   useWeekTimesheet: vi.fn(),
   useTimesheetCell: vi.fn(),
@@ -151,6 +158,51 @@ afterEach(() => {
 });
 
 describe('TimesheetPage', () => {
+  it('says how much of the week is from Jira and that Jira moved on since approval', () => {
+    const monday = mondayOf(localDateIso(new Date()));
+    const week = weekData(true, [
+      {
+        id: 'j1',
+        task: null,
+        task_short_id: null,
+        task_name: null,
+        project: null,
+        project_code: null,
+        project_name: null,
+        minutes: 90,
+        entry_date: monday,
+        note: '',
+        source: 'jira',
+        category: 'task',
+        server_version: 0,
+        created_at: `${monday}T09:00:00Z`,
+        read_only: true,
+        external: { key: 'MT-118', title: 'Anchor spec', title_withheld: false, url: '' },
+      },
+    ]);
+    week.submission.status = 'approved';
+    week.external = {
+      source: 'jira',
+      enabled: true,
+      status: 'ok',
+      as_of: null,
+      skipped_issues: 0,
+      range_minutes: 90,
+      changed_since_submit: true,
+    };
+    setWeek({ data: week });
+    render(
+      <MemoryRouter>
+        <TimesheetPage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('timesheet-week-jira')).toHaveTextContent('in Jira');
+    expect(screen.getByRole('note', { name: 'Time from Jira' })).toHaveTextContent(
+      'The approved hours did not change.',
+    );
+    expect(refreshExternal).toHaveBeenCalledWith(week.external);
+  });
+
   it('shows a loading placeholder while the week loads', () => {
     setWeek({ isLoading: true });
     render(<TimesheetPage />);

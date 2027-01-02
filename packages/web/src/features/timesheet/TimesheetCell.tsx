@@ -13,6 +13,7 @@
  */
 import { useId, useRef } from 'react';
 import { TimeField } from '@/features/timeentry/TimeField';
+import { jiraShare } from '@/features/timeentry/externalTime';
 import { formatMinutesAsHm } from '@/lib/parseHours';
 import { useTimeDraft } from './useTimeDraft';
 
@@ -33,6 +34,8 @@ interface TimesheetCellProps {
   listOpen?: boolean;
   /** What the one entry was before it was edited: "edited, was 1:05". */
   editedNote?: string;
+  /** How much of `minutes` is read from Jira. A cell with any is listed, and marked. */
+  jiraMinutes?: number;
   /** Set on the cell's element, so the list can hang from it and hand focus back. */
   cellKey?: string;
   /** Announces day + task for screen readers (a11y — the grid builds it). */
@@ -181,9 +184,11 @@ function ListCell({
   readOnlyReason,
   errorText,
   cellKey,
+  jiraMinutes,
   onOpen,
 }: {
   minutes: number;
+  jiraMinutes: number;
   entryCount: number;
   ariaLabel: string;
   surface: string;
@@ -195,21 +200,29 @@ function ListCell({
 }) {
   const noun = entryCount === 1 ? 'entry' : 'entries';
   const week = readOnlyReason ? `, week ${readOnlyReason}` : '';
+  const share = jiraMinutes > 0 ? jiraShare(jiraMinutes, minutes) : null;
   return (
     <div role="gridcell" data-cell={cellKey} className={`${CELL_BASE} ${surface}`}>
       <button
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`${ariaLabel}, ${formatMinutesAsHm(minutes)}, ${entryCount} ${noun}${week} — open the list`}
-        title={`${entryCount} ${noun}`}
+        aria-label={`${ariaLabel}, ${[formatMinutesAsHm(minutes), share].filter(Boolean).join(', ')}, ${entryCount} ${noun}${week} — open the list`}
+        title={[`${entryCount} ${noun}`, share].filter(Boolean).join(' · ')}
         onClick={onOpen}
-        className={`flex h-full w-full items-center justify-end gap-1 px-2 tabular-nums text-neutral-text-primary hover:bg-neutral-surface-raised ${CELL_FOCUS}`}
+        className={`flex h-full w-full flex-col items-end justify-center px-2 leading-tight tabular-nums text-neutral-text-primary hover:bg-neutral-surface-raised ${CELL_FOCUS}`}
       >
-        {formatMinutesAsHm(minutes)}
-        {entryCount > 1 && (
+        <span className="flex items-center gap-1">
+          {formatMinutesAsHm(minutes)}
+          {entryCount > 1 && (
+            <span aria-hidden="true" className="text-xs text-neutral-text-secondary">
+              · {entryCount}
+            </span>
+          )}
+        </span>
+        {share && (
           <span aria-hidden="true" className="text-xs text-neutral-text-secondary">
-            · {entryCount}
+            in Jira
           </span>
         )}
       </button>
@@ -318,6 +331,7 @@ export function TimesheetCell({
   onOpenList,
   listOpen = false,
   editedNote,
+  jiraMinutes = 0,
   cellKey,
   ariaLabel,
   errorText,
@@ -339,6 +353,7 @@ export function TimesheetCell({
     return (
       <ListCell
         minutes={minutes}
+        jiraMinutes={jiraMinutes}
         entryCount={entryCount}
         ariaLabel={ariaLabel}
         surface={surface}

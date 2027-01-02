@@ -10,6 +10,8 @@ import { TimesheetCell } from './TimesheetCell';
 import { editedNote } from './entryProvenance';
 import { AddNonProjectRow } from './AddNonProjectRow';
 import { AddTaskRow } from './AddTaskRow';
+import { AlsoInJira } from '@/features/timeentry/ExternalTimeRow';
+import { inBothPlaces, jiraMinutes } from '@/features/timeentry/externalTime';
 import { formatMinutesAsHm } from '@/lib/parseHours';
 import {
   cellAt,
@@ -60,13 +62,15 @@ export function TimesheetDayList({
 }: TimesheetDayListProps) {
   const over = isOverDaily(dayTotal);
   const flagged = isOverFlag(dayTotal);
-  const { project, nonProject } = groupRows(rows);
-  const grouped = nonProject.length > 0;
+  const { project, nonProject, jira } = groupRows(rows);
+  const grouped = nonProject.length > 0 || jira.length > 0;
   const dayLabel = `${WEEKDAY_LABELS[day.weekday]} ${Number(day.date.slice(8, 10))}`;
   const renderRow = (row: TimesheetRow) => {
     const cell = cellAt(row, day.date);
     const key = cellKeyOf(row, day.date);
     const only = cell.entries.length === 1 ? cell.entries[0] : undefined;
+    const both =
+      row.category === undefined || row.category === 'task' ? inBothPlaces(cell.entries) : null;
     return (
       <div
         key={rowKeyOf(row)}
@@ -79,12 +83,21 @@ export function TimesheetDayList({
             {row.taskName}
           </div>
           <div className="truncate text-xs text-neutral-text-secondary">
-            {isTasklessRow(row)
-              ? 'No task'
-              : row.category !== undefined && row.category !== 'task'
-                ? NON_PROJECT_LABEL[row.category]
-                : row.projectName}
+            {row.external
+              ? 'in Jira'
+              : isTasklessRow(row)
+                ? 'No task'
+                : row.category !== undefined && row.category !== 'task'
+                  ? NON_PROJECT_LABEL[row.category]
+                  : row.projectName}
           </div>
+          {both && (
+            <AlsoInJira
+              day={dayLabel}
+              minutes={both.jira}
+              onReview={() => onOpenCell(row, day.date)}
+            />
+          )}
         </div>
         <div className="min-h-[44px]">
           <TimesheetCell
@@ -99,6 +112,7 @@ export function TimesheetDayList({
             onOpenList={cellOpensList(cell) ? () => onOpenCell(row, day.date) : undefined}
             listOpen={openCell === key}
             editedNote={(only && editedNote(only)) ?? undefined}
+            jiraMinutes={jiraMinutes(cell.entries)}
             ariaLabel={`${row.taskShortId} ${row.taskName}, ${dayLabel}`}
             errorText={cellErrors[key]}
             onSave={(minutes) => onCellSave(row, day.date, minutes)}
@@ -112,13 +126,15 @@ export function TimesheetDayList({
       <div role="grid" aria-label={`Timesheet for ${dayLabel}`} className="text-sm">
         {grouped && <GroupHeading title="Projects" />}
         {project.map(renderRow)}
-        {grouped && (
+        {nonProject.length > 0 && (
           <GroupHeading
             title="Non-project"
             note="Not costed to a project; PTO excluded from cost."
           />
         )}
         {nonProject.map(renderRow)}
+        {jira.length > 0 && <GroupHeading title="Jira" note="No matching task. Read-only." />}
+        {jira.map(renderRow)}
         <div
           role="row"
           className="flex items-center justify-between bg-neutral-surface-raised px-3 py-2 text-xs font-medium"

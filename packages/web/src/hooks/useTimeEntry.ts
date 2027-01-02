@@ -8,6 +8,7 @@
  * server's authoritative fold without a second endpoint.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { ExternalTimeSummary } from '@/api/types';
 import { toast } from '@/components/Toast';
 import { localTodayIso, mondayOf, type WeeklyEntry } from '@/features/timesheet/weekModel';
 import { invalidateTime, weekTimesheetKey } from '@/features/timeentry/timeQueryKeys';
@@ -110,6 +111,8 @@ export interface TimeRollup {
   weekMinutes: number;
   /** Minutes this user logged on one task today (drives the per-row chip). */
   loggedTodayForTask: (taskId: string) => number;
+  /** Time read from Jira, which the totals include; null when it was never turned on. */
+  external: ExternalTimeSummary | null;
 }
 
 /**
@@ -129,5 +132,6 @@ export function useTimeRollup(): TimeRollup {
     todayMinutes: totals?.today_minutes ?? 0,
     weekMinutes: totals?.week_minutes ?? 0,
     loggedTodayForTask: (taskId: string) => totals?.by_cell[`${taskId}|${today}`] ?? 0,
+    external: data?.external ?? null,
   };
 }

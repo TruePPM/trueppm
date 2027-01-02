@@ -172,11 +172,13 @@ describe('TimesheetGrid', () => {
       }),
     ]);
     const row = screen.getByRole('row', { name: /Anchor spec/ });
-    expect(within(row).getByText('Jira')).toBeInTheDocument();
+    expect(within(within(row).getByRole('rowheader')).getByText('in Jira')).toBeInTheDocument();
     expect(within(row).queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Fill across/ })).not.toBeInTheDocument();
     expect(
-      within(row).getByRole('button', { name: /MT-118 Anchor spec, Mon 15, 1:30, 1 entry/ }),
+      within(row).getByRole('button', {
+        name: /MT-118 Anchor spec, Mon 15, 1:30, in Jira, 1 entry/,
+      }),
     ).toBeInTheDocument();
   });
 

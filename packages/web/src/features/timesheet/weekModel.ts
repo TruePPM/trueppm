@@ -207,14 +207,19 @@ export function cellKeyOf(row: Pick<TimesheetRow, 'taskId' | 'category'>, date: 
   return `${rowKeyOf(row)}|${date}`;
 }
 
-/** Split rows into the project group and the Non-project group, each in its given order. */
+/**
+ * Split rows into the project group, the Non-project group, and the Jira issues that match no
+ * task, each in its given order.
+ */
 export function groupRows(rows: TimesheetRow[]): {
   project: TimesheetRow[];
   nonProject: TimesheetRow[];
+  jira: TimesheetRow[];
 } {
   return {
-    project: rows.filter((r) => !isNonProjectRow(r)),
+    project: rows.filter((r) => !isNonProjectRow(r) && !r.external),
     nonProject: rows.filter((r) => isNonProjectRow(r)),
+    jira: rows.filter((r) => r.external),
   };
 }
 
@@ -390,7 +395,9 @@ export function computeTotals(results: WeeklyEntry[], todayIso: string): WeeklyT
   let week_minutes = 0;
   for (const e of results) {
     by_day[e.entry_date] = (by_day[e.entry_date] ?? 0) + e.minutes;
-    const key = `${e.task ?? TASKLESS_TASK_ID}|${e.entry_date}`;
+    // The server's cell keys: a Jira issue with no task has its own, not the task-less one.
+    const row = e.task ?? (e.external ? `jira:${e.external.key}` : TASKLESS_TASK_ID);
+    const key = `${row}|${e.entry_date}`;
     by_cell[key] = (by_cell[key] ?? 0) + e.minutes;
     week_minutes += e.minutes;
     if (e.entry_date === todayIso) today_minutes += e.minutes;

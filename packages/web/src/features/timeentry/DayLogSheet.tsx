@@ -32,6 +32,15 @@ import {
   type DayChoice,
 } from './dayLogModel';
 import type { LogTimeCloseReason } from './LogTimeForm';
+import { EntryList } from './EntryList';
+import { ExternalTimeLines, ExternalTimeNotice } from './ExternalTimeRow';
+import {
+  inBothPlaces,
+  jiraLines,
+  jiraMinutes,
+  jiraShare,
+  useExternalTimeRefresh,
+} from './externalTime';
 import { LogTimePopover } from './LogTimePopover';
 import { TimeField } from './TimeField';
 import { useTimeEditStore, type LogTimeTask } from './timeEditStore';
@@ -125,6 +134,11 @@ interface DayRowProps {
   lastMinutes: number | undefined;
   /** Some of `logged` is on this device and still to be sent. */
   waiting: boolean;
+  /** How much of `logged` is read from Jira. */
+  jira: number;
+  /** Time on this task and day both here and in Jira, and the way to the entries. */
+  both: { here: number; jira: number } | null;
+  onReview: () => void;
   text: string;
   refusal: string | undefined;
   onText: (value: string) => void;
@@ -142,6 +156,9 @@ function DayRow({
   logged,
   lastMinutes,
   waiting,
+  jira,
+  both,
+  onReview,
   text,
   refusal,
   onText,
@@ -223,6 +240,7 @@ function DayRow({
             <>
               <strong className="font-semibold">
                 {formatMinutesAsHm(logged)} logged {day}
+                {jira > 0 && `, ${jiraShare(jira, logged)}`}
               </strong>{' '}
               · {why}
             </>
@@ -233,6 +251,18 @@ function DayRow({
           )}
           {waiting && ' · Waiting to sync'}
         </p>
+      )}
+      {both && (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={onReview}
+          className={`flex min-h-[44px] items-center rounded-md text-left text-xs text-p1-risk-text underline underline-offset-2 ${FOCUS_RING}`}
+        >
+          <span aria-hidden="true">◆&nbsp;</span>
+          {formatMinutesAsHm(both.here)} here and {formatMinutesAsHm(both.jira)} in Jira
+          <span className="sr-only">. Review {task.name}</span>
+        </button>
       )}
       {refusal && (
         <p id={refusalId} role="alert" className="mt-1 text-sm text-p1-risk-text">
@@ -285,6 +315,9 @@ export function DayLogSheet({ onClose }: DayLogSheetProps) {
   const [saving, setSaving] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const [single, setSingle] = useState<{ key: string; task?: LogTimeTask } | null>(null);
+  /** The task whose entries are listed, to delete one also in Jira. */
+  const [reviewing, setReviewing] = useState<string | null>(null);
+  const noAnchor = useRef<HTMLElement>(null);
 
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
   const mounted = useRef(true);
@@ -302,12 +335,12 @@ export function DayLogSheet({ onClose }: DayLogSheetProps) {
     };
   }, []);
 
-  // Back from the single form: focus the row it was opened from.
+  // Back from the single form or the entry list: focus the row it was opened from.
   useEffect(() => {
-    if (single || returnTo.current === null) return;
+    if (single || reviewing || returnTo.current === null) return;
     openers.current.get(returnTo.current)?.focus();
     returnTo.current = null;
-  }, [single]);
+  }, [single, reviewing]);
 
   const walked = open.data?.tasks;
   const unreachable = open.fetchStatus === 'paused' || open.isError;
@@ -344,6 +377,13 @@ export function DayLogSheet({ onClose }: DayLogSheetProps) {
   const submitWeek = useSubmitWeek(monday);
   const status = submissionStatus(week.data?.submission);
   const approved = status === 'approved';
+  useExternalTimeRefresh(thisWeek.data?.external);
+  const weekResults = week.data?.results ?? [];
+  /** The project time on one task on the chosen day, from both places. */
+  const entriesOn = (taskId: string) =>
+    weekResults.filter(
+      (e) => e.task === taskId && e.entry_date === date && (e.category ?? 'task') === 'task',
+    );
 
   const lastMinutes = useMemo(
     () => new Map((recent.data ?? []).map((t) => [t.task, t.last_minutes])),
@@ -364,6 +404,7 @@ export function DayLogSheet({ onClose }: DayLogSheetProps) {
   const total = formatMinutesAsHm(entries.reduce((sum, e) => sum + e.minutes, 0));
 
   const weekMinutes = week.data?.totals?.week_minutes ?? 0;
+  const weekJira = jiraMinutes(weekResults);
   const offerSubmit =
     (status === 'draft' || status === 'returned') &&
     !week.offlineWithoutCopy &&
@@ -388,6 +429,22 @@ export function DayLogSheet({ onClose }: DayLogSheetProps) {
     if (savingRef.current) return;
     leaving.current = true;
     setSingle({ key, task });
+  }
+
+  function openReview(taskId: string) {
+    if (savingRef.current) return;
+    leaving.current = true;
+    setReviewing(taskId);
+  }
+
+  function finishReview(reason?: 'navigate') {
+    if (reason === 'navigate') {
+      close(false);
+      return;
+    }
+    leaving.current = false;
+    returnTo.current = reviewing;
+    setReviewing(null);
   }
 
   function finishForm(reason: LogTimeCloseReason) {
@@ -489,6 +546,27 @@ export function DayLogSheet({ onClose }: DayLogSheetProps) {
 
   // One sheet at a time. Typed time stays here, and the list comes back when the form goes.
   if (single) return <LogTimePopover task={single.task} date={date} onClose={finishForm} />;
+  const reviewed = tasks.find((t) => t.id === reviewing);
+  if (reviewed) {
+    return (
+      <EntryList
+        meta={{
+          taskId: reviewed.id,
+          taskShortId: logTaskOf(reviewed).ref ?? '',
+          taskName: reviewed.name,
+          projectId: reviewed.project_id,
+          projectCode: '',
+          projectName: reviewed.project_name,
+        }}
+        date={date}
+        entries={entriesOn(reviewed.id)}
+        locked={approved ? 'approved' : status === 'submitted' ? 'submitted' : undefined}
+        canAdd
+        anchorRef={noAnchor}
+        onClose={finishReview}
+      />
+    );
+  }
 
   return (
     <BottomSheet
@@ -567,6 +645,9 @@ export function DayLogSheet({ onClose }: DayLogSheetProps) {
                   logged={loggedOn(t.id)}
                   lastMinutes={lastMinutes.get(t.id)}
                   waiting={waiting.has(t.id)}
+                  jira={jiraMinutes(entriesOn(t.id))}
+                  both={inBothPlaces(entriesOn(t.id))}
+                  onReview={() => openReview(t.id)}
                   text={texts[t.id] ?? ''}
                   refusal={refusals[t.id]?.message}
                   onText={(value) => setText(t.id, value)}
@@ -583,6 +664,8 @@ export function DayLogSheet({ onClose }: DayLogSheetProps) {
               ))}
             </ul>
           )}
+
+          {!pending && <ExternalTimeLines lines={jiraLines(weekResults, date, new Set(taskIds))} />}
 
           {!pending && (
             <button
@@ -606,6 +689,8 @@ export function DayLogSheet({ onClose }: DayLogSheetProps) {
             Some tasks may be missing from this list. The full timesheet has every task.
           </p>
         )}
+
+        <ExternalTimeNotice external={week.data?.external} weekStatus={status} />
 
         <div className="flex items-center justify-between gap-3 border-t border-p1-hairline text-xs text-p1-text-2">
           <span data-testid="daylog-totals">
@@ -698,6 +783,7 @@ export function DayLogSheet({ onClose }: DayLogSheetProps) {
             >
               {status === 'returned' ? 'Resubmit' : 'Submit'}{' '}
               {monday === mondayOf(today) ? 'week' : 'last week'} · {formatMinutesAsHm(weekMinutes)}
+              {weekJira > 0 && `, ${jiraShare(weekJira, weekMinutes)}`}
             </button>
             {submitHeld && (
               <p id={`${headingId}-held`} className="text-xs text-p1-text-2">

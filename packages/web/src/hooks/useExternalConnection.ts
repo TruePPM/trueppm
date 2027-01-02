@@ -33,6 +33,7 @@ import { isAxiosError } from 'axios';
 import { apiClient } from '@/api/client';
 import { fetchAllPages } from '@/api/pagination';
 import type { ExternalSyncOutcome } from '@/features/integrations/syncOutcome';
+import { invalidateTime } from '@/features/timeentry/timeQueryKeys';
 
 /**
  * Owner-facing summary of one external-source connection (never the secret).
@@ -297,6 +298,29 @@ export function useSetExternalPoll(
 }
 
 /**
+ * `PATCH /me/connections/<source>/` — read your own logged time from the source, or stop
+ * (ADR-1813 §6). Turning it off takes that time out of every week not yet submitted, so the
+ * weeks are read again. Like the poll switch, the response seeds the summary.
+ */
+export function useSetExternalReadTime(
+  source: string,
+): UseMutationResult<ExternalConnectionSummary, unknown, boolean> {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (readTime: boolean) => {
+      const res = await apiClient.patch<ExternalConnectionSummary>(`/me/connections/${source}/`, {
+        read_time: readTime,
+      });
+      return res.data;
+    },
+    onSuccess: (data) => {
+      qc.setQueryData(externalConnectionKey(source), data);
+      invalidateTime(qc);
+    },
+  });
+}
+
+/**
  * `DELETE /me/connections/<source>/` — disconnect (hard-remove credential + cache).
  *
  * Idempotent server-side. Invalidates the connection + items so the card returns
@@ -313,6 +337,8 @@ export function useDisconnectExternalSource(
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: externalConnectionKey(source) });
       void qc.invalidateQueries({ queryKey: externalItemsKey() });
+      // Time read from the source leaves the weeks not yet submitted.
+      invalidateTime(qc);
     },
   });
 }

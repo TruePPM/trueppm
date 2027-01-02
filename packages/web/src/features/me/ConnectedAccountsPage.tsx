@@ -30,6 +30,7 @@ import {
   type ExternalTaskSourceEntry,
 } from '@/features/integrations/registry';
 import { SourceMark } from '@/features/integrations/SourceMark';
+import { jiraReadProblem } from '@/features/timeentry/externalTime';
 import {
   pullCountLabel,
   syncFailureMessage,
@@ -45,6 +46,7 @@ import {
   useExternalConnection,
   useExternalItems,
   useSetExternalPoll,
+  useSetExternalReadTime,
   useSyncExternalSource,
   type ExternalConnectionSummary,
 } from '@/hooks/useExternalConnection';
@@ -68,7 +70,8 @@ export function ConnectedAccountsPage() {
     if (isLoading) return;
     const hash = window.location.hash.replace(/^#/, '');
     if (!hash) return;
-    const el = document.getElementById(`provider-${hash}`);
+    // `#github` names a credential card; `#source-jira` names a source card by its own id.
+    const el = document.getElementById(`provider-${hash}`) ?? document.getElementById(hash);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -656,6 +659,14 @@ function SourceCard({ source }: { source: ExternalTaskSourceEntry }) {
         <BackgroundPollToggle connection={connection} source={source} sourceName={source.name} />
       ) : null}
 
+      {isConnected && source.provider === 'jira' ? (
+        <ReadTimeToggle
+          connection={connection}
+          source={source}
+          onReconnect={() => setShowConnect(true)}
+        />
+      ) : null}
+
       {isConnected && sourceItems.length > 0 ? (
         <RecentlyPulled items={sourceItems} sourceName={source.name} />
       ) : null}
@@ -668,7 +679,11 @@ function SourceCard({ source }: { source: ExternalTaskSourceEntry }) {
         />
       ) : null}
       {showDisconnect ? (
-        <DisconnectSourceDialog source={source} onDismiss={() => setShowDisconnect(false)} />
+        <DisconnectSourceDialog
+          source={source}
+          readsTime={connection?.read_time === true}
+          onDismiss={() => setShowDisconnect(false)}
+        />
       ) : null}
     </li>
   );
@@ -1085,6 +1100,98 @@ function BackgroundPollToggle({
   );
 }
 
+/** What turning reading off, or disconnecting, does to weeks already there (ADR-1813 §6). */
+const timeLeaves = (sourceName: string) =>
+  `${sourceName} time leaves the weeks you haven’t submitted. Submitted and approved weeks keep it.`;
+
+/**
+ * Reading your own logged time into the timesheet (#5673, ADR-1813). Off until turned on,
+ * also for a connection made before the option existed. Hidden on a server that does not
+ * send the field.
+ *
+ * `aria-live`, not `role="status"`, for the same reason as the poll switch above.
+ */
+function ReadTimeToggle({
+  connection,
+  source,
+  onReconnect,
+}: {
+  connection: ExternalConnectionSummary | null | undefined;
+  source: ExternalTaskSourceEntry;
+  onReconnect: () => void;
+}) {
+  const setReadTime = useSetExternalReadTime(source.provider);
+  const [error, setError] = useState<string | null>(null);
+  const [turnedOff, setTurnedOff] = useState(false);
+  if (connection?.read_time === undefined) return null;
+
+  const on = connection.read_time;
+  const name = source.name;
+  const problem = jiraReadProblem(connection.time_status);
+  // The connection's own banner already offers Reconnect when the issue pull was refused.
+  const refused = connection.time_status === 'auth_failed' && connection.status !== 'auth_failed';
+  const hint = !on
+    ? `Your own ${name} worklogs can show in your timesheet, so you don’t log the same hours twice. Only worklogs you wrote are read, and nothing is written to ${name}.`
+    : (problem ??
+      (connection.time_status === 'ok'
+        ? `Your own worklogs show as “in Jira” in your timesheet. They are read-only here, and nothing is written to ${name}.`
+        : 'Your worklogs are being read. They show in your timesheet after the first read.'));
+
+  return (
+    <div className="flex flex-col gap-2 border-t border-neutral-border pt-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] font-medium text-neutral-text-primary">
+            Show the time you log in {name}
+          </p>
+          <p className="mt-0.5 text-xs text-neutral-text-secondary">{hint}</p>
+          {on ? (
+            <p className="mt-0.5 text-xs text-neutral-text-secondary">
+              Turning this off removes {name} time from the weeks you haven’t submitted. Submitted
+              and approved weeks keep it.
+            </p>
+          ) : null}
+        </div>
+        <Toggle
+          on={on}
+          onChange={(next) => {
+            setError(null);
+            setTurnedOff(false);
+            setReadTime.mutate(next, {
+              onSuccess: () => setTurnedOff(!next),
+              onError: (err) =>
+                setError(
+                  extractConnectionError(
+                    err,
+                    'Could not change this just now — try again shortly.',
+                  ),
+                ),
+            });
+          }}
+          ariaLabel={`Show the time you log in ${name}`}
+        />
+      </div>
+      {on && refused ? (
+        <button
+          type="button"
+          onClick={onReconnect}
+          className="h-7 self-start rounded-control border border-neutral-border bg-transparent px-3 text-[12px] font-medium text-neutral-text-primary hover:bg-neutral-surface-sunken focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-1"
+        >
+          Reconnect for time
+        </button>
+      ) : null}
+      <p aria-live="polite" className="text-xs text-neutral-text-primary empty:sr-only">
+        {setReadTime.isPending ? 'Saving…' : turnedOff ? timeLeaves(name) : null}
+      </p>
+      {error ? (
+        <p aria-live="polite" className="text-xs text-semantic-critical">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 // Status pill fill by coarse bucket — mirrors ExternalWorkItemRow's tokens so a
 // pulled item's status reads identically on this card and on My Work.
 const BUCKET_PILL_CLASSES: Record<string, string> = {
@@ -1157,16 +1264,19 @@ function RecentlyPulled({ items, sourceName }: { items: ExternalWorkItem[]; sour
  */
 function DisconnectSourceDialog({
   source,
+  readsTime,
   onDismiss,
 }: {
   source: ExternalTaskSourceEntry;
+  /** Time is read from this source, so disconnecting also changes the timesheet. */
+  readsTime: boolean;
   onDismiss: () => void;
 }) {
   const disconnect = useDisconnectExternalSource(source.provider);
   return (
     <ConfirmAlertDialog
       title={`Disconnect ${source.name}?`}
-      description={`Your ${source.name} items will be removed from My Work and the stored token deleted. Nothing in ${source.name} is affected — you can reconnect any time.`}
+      description={`Your ${source.name} items will be removed from My Work and the stored token deleted.${readsTime ? ` ${timeLeaves(source.name)}` : ''} Nothing in ${source.name} is affected — you can reconnect any time.`}
       onDismiss={onDismiss}
       cancelLabel="Keep connected"
       confirmLabel="Disconnect"

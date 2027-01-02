@@ -410,6 +410,99 @@ describe('DayLogSheet, submitting the week', () => {
   });
 });
 
+describe('DayLogSheet, time from Jira', () => {
+  const external = {
+    source: 'jira',
+    enabled: true,
+    status: 'ok',
+    as_of: '2026-04-07T11:58:00Z',
+    skipped_issues: 0,
+    range_minutes: 180,
+    changed_since_submit: false,
+  };
+  const entry = (id: string, taskId: string | null, minutes: number, source = 'jira') => ({
+    id,
+    task: taskId,
+    task_name: taskId ? 'Permit submission' : null,
+    category: 'task',
+    minutes,
+    entry_date: TODAY,
+    note: '',
+    source,
+    server_version: source === 'jira' ? 0 : 1,
+    created_at: '2026-04-07T11:00:00Z',
+    ...(source === 'jira'
+      ? {
+          read_only: true,
+          external: { key: 'MT-118', title: 'Anchor spec', title_withheld: false, url: '' },
+        }
+      : {}),
+  });
+
+  function serveJira(asOf = external.as_of) {
+    const fallback = server.get.getMockImplementation() as (...args: unknown[]) => unknown;
+    server.get.mockImplementation((url: string, config?: { params?: { start?: string } }) =>
+      url === '/me/time-entries/'
+        ? Promise.resolve({
+            data: {
+              results: [
+                entry('j1', 'permit', 90),
+                entry('m1', 'permit', 120, 'manual'),
+                entry('j2', null, 45),
+              ],
+              totals: {
+                by_day: {},
+                by_cell: { [`permit|${TODAY}`]: 210 },
+                today_minutes: 255,
+                week_minutes: 255,
+              },
+              submission: {
+                week_start: config?.params?.start,
+                submitted: false,
+                submitted_at: null,
+                status: 'draft',
+              },
+              external: { ...external, as_of: asOf },
+            },
+          })
+        : fallback(url, config),
+    );
+  }
+
+  it('marks the Jira part of a task and lists an issue with no task', async () => {
+    serveJira();
+    renderSheet([PERMIT]);
+    expect(await screen.findByText(/3:30 logged today, 1:30 in Jira/)).toBeInTheDocument();
+    const lines = screen.getByRole('list', { name: 'Time in Jira' });
+    expect(lines).toHaveTextContent('MT-118 Anchor spec');
+    expect(lines).toHaveTextContent('in Jira 0:45');
+    expect(screen.getByRole('note', { name: 'Time from Jira' })).toHaveTextContent(
+      'Jira time read 2m ago.',
+    );
+    expect(postsTo('/me/connections/jira/sync/')).toHaveLength(0);
+  });
+
+  it('opens the entries of a task with time in both places, to delete ours', async () => {
+    serveJira();
+    renderSheet([PERMIT]);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /2:00 here and 1:30 in Jira/ }));
+    const list = await screen.findByRole('dialog', { name: 'Permit submission' });
+    expect(list).toHaveTextContent('2:00 entered here and 1:30 in Jira on this day.');
+    // Ours can be deleted; the Jira row has no control.
+    expect(within(list).getByRole('button', { name: 'Delete entry 2, 2:00' })).toBeInTheDocument();
+    expect(within(list).queryByRole('button', { name: /Delete entry 1/ })).not.toBeInTheDocument();
+    await user.click(within(list).getByRole('button', { name: 'Close' }));
+    expect(await screen.findByRole('heading', { name: 'Log time' })).toBeInTheDocument();
+  });
+
+  it('asks for a fresh read when the copy is over five minutes old', async () => {
+    serveJira('2026-04-07T11:00:00Z');
+    renderSheet([PERMIT]);
+    await waitFor(() => expect(postsTo('/me/connections/jira/sync/')).toHaveLength(1));
+  });
+});
+
 describe('DayLogSheet, the single form', () => {
   it('opens on the named task, with the timer, and keeps what the list held', async () => {
     const { user } = renderSheet();

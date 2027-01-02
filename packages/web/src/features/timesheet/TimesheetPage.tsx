@@ -23,6 +23,8 @@ import { PageTitle } from '@/components/page2/PageTitle';
 import { FOCUS_RING, PAGE_BUTTON } from '@/components/page2/classes';
 import { TimesheetStateTrack } from './TimesheetStateTrack';
 import { EntryList } from '@/features/timeentry/EntryList';
+import { ExternalTimeNotice } from '@/features/timeentry/ExternalTimeRow';
+import { jiraMinutes, jiraShare, useExternalTimeRefresh } from '@/features/timeentry/externalTime';
 import { LogTimeButton } from '@/features/timeentry/LogTimeButton';
 import { useTimesheetAssignments } from '@/hooks/useTimesheetAssignments';
 import {
@@ -142,6 +144,7 @@ export function TimesheetPage() {
   });
   const { data, isLoading, isError, refetch, savedAt, offlineWithoutCopy } =
     useWeekTimesheet(monday);
+  useExternalTimeRefresh(data?.external);
   const cellMutation = useTimesheetCell(monday);
   const submitMutation = useSubmitWeek(monday);
   const fetchWeek = useFetchWeek();
@@ -204,6 +207,7 @@ export function TimesheetPage() {
   );
   const dayTotals = useMemo(() => dailyTotals(rows, days), [rows, days]);
   const weekTotal = useMemo(() => weekTotalMinutes(rows), [rows]);
+  const weekJira = jiraMinutes(data?.results ?? []);
 
   const submitted = data?.submission.submitted ?? false;
   const status = submissionStatus(data?.submission);
@@ -482,6 +486,11 @@ export function TimesheetPage() {
             <div className="font-semibold tabular-nums text-p1-text-1">
               {formatMinutesAsHm(weekTotal)}
             </div>
+            {weekJira > 0 && (
+              <div className="text-xs text-p1-text-2" data-testid="timesheet-week-jira">
+                {jiraShare(weekJira, weekTotal)}
+              </div>
+            )}
           </div>
           <LogTimeButton />
           {!submitted && !returned && (
@@ -567,6 +576,8 @@ export function TimesheetPage() {
           This week is approved and read-only. A correction goes to your manager.
         </p>
       )}
+
+      <ExternalTimeNotice external={data?.external} weekStatus={status} />
 
       {/* Body */}
       {isLoading || (online && assignments.isLoading) ? (

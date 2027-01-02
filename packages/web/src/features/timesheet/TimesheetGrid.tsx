@@ -12,6 +12,8 @@ import { TimesheetCell } from './TimesheetCell';
 import { editedNote } from './entryProvenance';
 import { AddNonProjectRow } from './AddNonProjectRow';
 import { AddTaskRow } from './AddTaskRow';
+import { AlsoInJira } from '@/features/timeentry/ExternalTimeRow';
+import { inBothPlaces, jiraMinutes } from '@/features/timeentry/externalTime';
 import { formatMinutesAsHm } from '@/lib/parseHours';
 import {
   cellAt,
@@ -99,8 +101,8 @@ export function TimesheetGrid({
   onFillAcross,
   fillingTaskIds = EMPTY_IDS,
 }: TimesheetGridProps) {
-  const { project, nonProject } = groupRows(rows);
-  const grouped = nonProject.length > 0;
+  const { project, nonProject, jira } = groupRows(rows);
+  const grouped = nonProject.length > 0 || jira.length > 0;
   const renderRow = (row: TimesheetRow) => {
     const rowTotal = rowTotalMinutes(row);
     const nonProjectKind =
@@ -121,12 +123,26 @@ export function TimesheetGrid({
               {row.taskName}
             </div>
             <div className="truncate text-xs text-neutral-text-secondary" title={row.projectName}>
-              {isTasklessRow(row)
-                ? 'No task'
-                : nonProjectKind !== null
-                  ? NON_PROJECT_LABEL[nonProjectKind]
-                  : row.projectName}
+              {row.external
+                ? 'in Jira'
+                : isTasklessRow(row)
+                  ? 'No task'
+                  : nonProjectKind !== null
+                    ? NON_PROJECT_LABEL[nonProjectKind]
+                    : row.projectName}
             </div>
+            {nonProjectKind === null &&
+              days.map((d, i) => {
+                const both = inBothPlaces(cellAt(row, d.date).entries);
+                return both ? (
+                  <AlsoInJira
+                    key={d.date}
+                    day={`${WEEKDAY_LABELS[i]} ${dayOfMonth(d.date)}`}
+                    minutes={both.jira}
+                    onReview={() => onOpenCell(row, d.date)}
+                  />
+                ) : null;
+              })}
           </div>
           {!submitted && fillAcrossWrites(row, days).length > 0 && (
             <button
@@ -160,6 +176,7 @@ export function TimesheetGrid({
               onOpenList={cellOpensList(cell) ? () => onOpenCell(row, d.date) : undefined}
               listOpen={openCell === key}
               editedNote={(only && editedNote(only)) ?? undefined}
+              jiraMinutes={jiraMinutes(cell.entries)}
               ariaLabel={`${row.taskShortId} ${row.taskName}, ${WEEKDAY_LABELS[i]} ${dayOfMonth(d.date)}`}
               errorText={cellErrors[key]}
               onSave={(minutes) => onCellSave(row, d.date, minutes)}
@@ -211,13 +228,15 @@ export function TimesheetGrid({
             only render once a Non-project row exists, so a project-only week is unchanged. */}
         {grouped && <GroupHeading title="Projects" />}
         {project.map(renderRow)}
-        {grouped && (
+        {nonProject.length > 0 && (
           <GroupHeading
             title="Non-project"
             note="Not costed to a project; PTO excluded from cost."
           />
         )}
         {nonProject.map(renderRow)}
+        {jira.length > 0 && <GroupHeading title="Jira" note="No matching task. Read-only." />}
+        {jira.map(renderRow)}
 
         {/* Daily totals footer */}
         <div

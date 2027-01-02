@@ -17,6 +17,7 @@ import { extractValidationMessage, isClientRejection } from '@/lib/apiError';
 import { formatMinutesAsHm } from '@/lib/parseHours';
 import { needsAttention, useOutboxStore, type OutboxEntry } from '@/lib/pwa/outbox';
 import { entryIdOf } from '@/lib/pwa/timeQueue';
+import { inBothPlaces } from './externalTime';
 import { LogTimePopover } from './LogTimePopover';
 import { TimeField } from './TimeField';
 
@@ -32,7 +33,8 @@ interface EntryListProps {
   canAdd: boolean;
   /** The cell. The list hangs from it and hands focus back to it. */
   anchorRef: RefObject<HTMLElement | null>;
-  onClose: () => void;
+  /** `navigate` when the form's timesheet link is leaving the page. */
+  onClose: (reason?: 'navigate') => void;
 }
 
 const WIDTH = 360;
@@ -166,7 +168,7 @@ export function EntryList({
           }
         }
         anchorRef={anchorRef}
-        onClose={(reason) => (reason === 'navigate' ? onClose() : setForm(null))}
+        onClose={(reason) => (reason === 'navigate' ? onClose(reason) : setForm(null))}
       />
     );
   }
@@ -206,6 +208,8 @@ export function EntryList({
   };
 
   const total = entries.reduce((sum, entry) => sum + entry.minutes, 0);
+  const projectTime = meta.category === undefined || meta.category === 'task';
+  const both = projectTime ? inBothPlaces(entries) : null;
 
   const content = (
     // The portal leaves the shell, which sets this typeface on its root.
@@ -240,6 +244,15 @@ export function EntryList({
           {locked === 'approved'
             ? 'This week is approved and read-only.'
             : 'This week is submitted. Withdraw it to change these.'}
+        </p>
+      )}
+
+      {both && (
+        <p className="mt-2 rounded-md bg-p1-risk-tint px-3 py-2 text-sm text-p1-risk-text">
+          <span aria-hidden="true">◆ </span>
+          {formatMinutesAsHm(both.here)} entered here and {formatMinutesAsHm(both.jira)} in Jira on
+          this day. Both are counted.
+          {!locked && ' If it is the same work, delete the entry made here.'}
         </p>
       )}
 
