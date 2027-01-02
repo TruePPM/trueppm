@@ -1,8 +1,9 @@
 """The governance label is described as a label everywhere an integrator reads it (#5688).
 
 It blocks nothing, so no governance surface may say that it governs, enforces or
-requires anything. The check reads only text attached to a governance field, not prose
-elsewhere that explains this rule.
+requires anything, or call it by its old name. The verb checks read only text about the
+label: schema text on a governance field, and lines naming governance on the pages that
+describe it (elsewhere "governance" is Enterprise identity or portfolio governance).
 """
 
 from __future__ import annotations
@@ -20,7 +21,11 @@ from trueppm_api.apps.access.models import Role
 from trueppm_api.apps.projects.seed.exporter import export_project
 
 REPO = Path(__file__).resolve().parents[5]
-FORBIDDEN = re.compile(r"\b(governs|governed by|enforces?|requires?)\b", re.IGNORECASE)
+DOCS = "packages/website/src/content/docs"
+FORBIDDEN = re.compile(r"\b(governs|governed|enforces?|enforced|requires?)\b", re.IGNORECASE)
+OLD_NAME = re.compile(r"governance[ -](class|model)\b", re.IGNORECASE)
+#: Frozen release snapshots and the roadmap's history keep the name those releases used.
+HISTORY = re.compile(r"^(\d+\.\d+/|overview/roadmap\.md$)")
 
 
 def _governance_descriptions(node: Any, name: str = "") -> Iterator[str]:
@@ -45,7 +50,13 @@ def test_schema_text_never_says_the_label_acts() -> None:
 
 def test_the_task_field_marks_hybrid_deprecated() -> None:
     schema = json.loads((REPO / "docs/api/openapi.json").read_text())
-    for component in ("Task", "TaskRequest", "TaskScheduleRow", "TaskClassificationState"):
+    for component in (
+        "Task",
+        "TaskRequest",
+        "TaskScheduleRow",
+        "TaskClassificationState",
+        "SeedDocumentTask",
+    ):
         text = schema["components"]["schemas"][component]["properties"]["governance_class"][
             "description"
         ]
@@ -53,17 +64,29 @@ def test_the_task_field_marks_hybrid_deprecated() -> None:
 
 
 @pytest.mark.parametrize(
-    "path",
+    "page",
     [
-        "packages/website/src/content/docs/features/task-classification.md",
-        "packages/website/src/content/docs/getting-started/hybrid-setup.md",
+        "api/reference/templates.md",
+        "features/mcp-server.md",
+        "features/task-classification.md",
+        "features/unified-data-model.md",
+        "getting-started/hybrid-setup.md",
     ],
 )
-def test_docs_lines_about_governance_never_say_it_acts(path: str) -> None:
-    lines = (REPO / path).read_text().splitlines()
+def test_docs_lines_about_governance_never_say_it_acts(page: str) -> None:
+    lines = (REPO / DOCS / page).read_text().splitlines()
     about = [line for line in lines if re.search("governance", line, re.IGNORECASE)]
     assert about
     assert [line for line in about if FORBIDDEN.search(line)] == []
+
+
+def test_nothing_unreleased_or_live_uses_the_old_name() -> None:
+    """Every live docs page, pending release note and the schema, so a new page counts too."""
+    docs = REPO / DOCS
+    pages = [p for p in docs.rglob("*.md*") if not HISTORY.match(p.relative_to(docs).as_posix())]
+    assert pages
+    texts = [*pages, *(REPO / "changelog.d").glob("*.md"), REPO / "docs/api/openapi.json"]
+    assert [str(p.relative_to(REPO)) for p in texts if OLD_NAME.search(p.read_text())] == []
 
 
 @pytest.mark.django_db

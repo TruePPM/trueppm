@@ -55320,7 +55320,7 @@
             "get": {
                 "operationId": "v1_projects_tasks_classification_retrieve",
                 "description": "Read one task's classification, and preview a cascade without running it.\n\n``delivery_mode`` decides how progress rolls up and how the forecast samples the\nwork. ``governance_class`` is a descriptive label: it blocks nothing and changes no dates.\n\nNaming ``delivery_mode`` or ``governance_class`` in the query fills ``preview`` with\nwhat ``PATCH /projects/{pk}/tasks/classification/`` would do for the same values.\nNothing is written. Every project member may read this, archived projects included:\nthe preview is worked out from tasks the caller can already list.",
-                "summary": "A task's delivery mode and governance class, with a dry run of a change",
+                "summary": "A task's delivery mode and governance label, with a dry run of a change",
                 "parameters": [
                     {
                         "in": "query",
@@ -55373,7 +55373,7 @@
                             "type": "boolean",
                             "default": true
                         },
-                        "description": "Leave a governance class that was set on a task directly."
+                        "description": "Leave a governance label that was set on a task directly."
                     },
                     {
                         "in": "path",
@@ -55392,7 +55392,7 @@
                             "type": "boolean",
                             "default": true
                         },
-                        "description": "Leave the governance class of milestones. Their delivery mode is never changed."
+                        "description": "Leave the governance label of milestones. Their delivery mode is never changed."
                     },
                     {
                         "in": "path",
@@ -103237,12 +103237,12 @@
                     "preserve_governance_overrides": {
                         "type": "boolean",
                         "default": true,
-                        "description": "Leave a governance class that was set on a task directly."
+                        "description": "Leave a governance label that was set on a task directly."
                     },
                     "skip_milestones": {
                         "type": "boolean",
                         "default": true,
-                        "description": "Leave the governance class of milestones. Their delivery mode is never changed."
+                        "description": "Leave the governance label of milestones. Their delivery mode is never changed."
                     }
                 }
             },
@@ -109518,7 +109518,7 @@
                     },
                     "shows_planning_detail": {
                         "type": "boolean",
-                        "description": "Whether planning detail (governance class, delivery mode, dependency links, baselines, critical-path consequences) starts open for the requesting user. False for Team Member and Viewer. Read-only, and a display default rather than a permission: when false, clients fold the detail behind a disclosure and never remove it.",
+                        "description": "Whether planning detail (governance label, delivery mode, dependency links, baselines, critical-path consequences) starts open for the requesting user. False for Team Member and Viewer. Read-only, and a display default rather than a permission: when false, clients fold the detail behind a disclosure and never remove it.",
                         "readOnly": true
                     },
                     "server_date": {
@@ -111447,7 +111447,7 @@
                     },
                     "shows_planning_detail": {
                         "type": "boolean",
-                        "description": "Whether planning detail (governance class, delivery mode, dependency links, baselines, critical-path consequences) starts open for the requesting user. False for Team Member and Viewer. Read-only, and a display default rather than a permission: when false, clients fold the detail behind a disclosure and never remove it.",
+                        "description": "Whether planning detail (governance label, delivery mode, dependency links, baselines, critical-path consequences) starts open for the requesting user. False for Team Member and Viewer. Read-only, and a display default rather than a permission: when false, clients fold the detail behind a disclosure and never remove it.",
                         "readOnly": true
                     },
                     "server_date": {
@@ -114857,7 +114857,7 @@
                     },
                     "shows_planning_detail": {
                         "type": "boolean",
-                        "description": "Whether planning detail (governance class, delivery mode, dependency links, baselines, critical-path consequences) starts open for the requesting user. False for Team Member and Viewer. Read-only, and a display default rather than a permission: when false, clients fold the detail behind a disclosure and never remove it.",
+                        "description": "Whether planning detail (governance label, delivery mode, dependency links, baselines, critical-path consequences) starts open for the requesting user. False for Team Member and Viewer. Read-only, and a display default rather than a permission: when false, clients fold the detail behind a disclosure and never remove it.",
                         "readOnly": true
                     },
                     "server_date": {
@@ -123151,6 +123151,7 @@
                             "flow",
                             "hybrid"
                         ],
+                        "description": "A descriptive label. It blocks nothing and changes no dates. `hybrid` is deprecated: use `flow` or `gated`. The API still accepts it, and no removal is planned.",
                         "x-trueppm-enum": "open"
                     },
                     "delivery_mode": {
@@ -130762,7 +130763,7 @@
                     },
                     "overrides_kept": {
                         "type": "integer",
-                        "description": "Rows that keep the governance class set on them directly."
+                        "description": "Rows that keep the governance label set on them directly."
                     },
                     "rolls_up_as": {
                         "$ref": "#/components/schemas/TaskRollupBasisChange"
@@ -130858,7 +130859,7 @@
             },
             "TaskClassificationState": {
                 "type": "object",
-                "description": "One task's delivery mode and governance class, explained.",
+                "description": "One task's delivery mode and governance label, explained.",
                 "properties": {
                     "task_id": {
                         "type": "string",
@@ -131616,7 +131617,7 @@
             },
             "TaskGovernanceOptionCounts": {
                 "type": "object",
-                "description": "Rows a cascade to each governance class would change.",
+                "description": "Rows a cascade to each governance label would change.",
                 "properties": {
                     "flow": {
                         "type": "integer"

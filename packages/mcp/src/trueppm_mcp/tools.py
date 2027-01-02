@@ -713,7 +713,7 @@ async def _get_task(client: TruePPMClient, task_id: str) -> dict[str, Any]:
 async def _get_task_classification(
     client: TruePPMClient, project_id: str, task_id: str
 ) -> dict[str, Any]:
-    """One task's delivery mode and governance class, as the server explains them.
+    """One task's delivery mode and governance label, as the server explains them.
 
     ``preview`` is dropped: it is null unless a change is named, and this tool names none.
     """

@@ -14460,7 +14460,7 @@ class TaskClassificationView(IdempotencyMixin, APIView):
 
 @extend_schema_view(
     get=extend_schema(
-        summary="A task's delivery mode and governance class, with a dry run of a change",
+        summary="A task's delivery mode and governance label, with a dry run of a change",
         parameters=[TaskClassificationQuerySerializer],
         responses={
             200: TaskClassificationStateSerializer,

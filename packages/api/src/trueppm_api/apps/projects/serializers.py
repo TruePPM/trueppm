@@ -1958,7 +1958,7 @@ class ProjectSerializer(EmailVisibilityMixin, serializers.ModelSerializer[Projec
     @extend_schema_field(
         serializers.BooleanField(
             help_text=(
-                "Whether planning detail (governance class, delivery mode, dependency "
+                "Whether planning detail (governance label, delivery mode, dependency "
                 "links, baselines, critical-path consequences) starts open for the "
                 "requesting user. False for Team Member and Viewer. Read-only, and a "
                 "display default rather than a permission: when false, clients fold the "
@@ -10311,7 +10311,7 @@ class TaskClassificationSerializer(serializers.Serializer[Any]):
     preserve_governance_overrides = serializers.BooleanField(
         required=False,
         default=True,
-        help_text="Leave a governance class that was set on a task directly.",
+        help_text="Leave a governance label that was set on a task directly.",
     )
     #: Governs the GOVERNANCE axis on a milestone row only. ``delivery_mode`` is never
     #: written to a milestone under any value — see ``task_classification._classify_row``.
@@ -10319,7 +10319,7 @@ class TaskClassificationSerializer(serializers.Serializer[Any]):
         required=False,
         default=True,
         help_text=(
-            "Leave the governance class of milestones. Their delivery mode is never changed."
+            "Leave the governance label of milestones. Their delivery mode is never changed."
         ),
     )
 
@@ -10443,7 +10443,7 @@ class TaskGovernanceCountsSerializer(serializers.Serializer[Any]):
 
 
 class TaskGovernanceOptionCountsSerializer(serializers.Serializer[Any]):
-    """Rows a cascade to each governance class would change."""
+    """Rows a cascade to each governance label would change."""
 
     flow = serializers.IntegerField()
     gated = serializers.IntegerField()
@@ -10477,7 +10477,7 @@ class TaskClassificationPreviewSerializer(serializers.Serializer[Any]):
     rows_changed = serializers.IntegerField()
     milestones_skipped = serializers.IntegerField()
     overrides_kept = serializers.IntegerField(
-        help_text="Rows that keep the governance class set on them directly."
+        help_text="Rows that keep the governance label set on them directly."
     )
     rolls_up_as = TaskRollupBasisChangeSerializer()
     velocity_sampled_tasks = TaskCountChangeSerializer(
@@ -10489,7 +10489,7 @@ class TaskClassificationPreviewSerializer(serializers.Serializer[Any]):
 
 
 class TaskClassificationStateSerializer(serializers.Serializer[Any]):
-    """One task's delivery mode and governance class, explained."""
+    """One task's delivery mode and governance label, explained."""
 
     task_id = serializers.UUIDField()
     qualified_id = serializers.CharField(

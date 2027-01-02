@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from trueppm_api.apps.projects.methodology_advisory import METHODOLOGY_ADVISORY_NOTE
+from trueppm_api.apps.projects.models import GOVERNANCE_CLASS_HELP
 
 #: The component the export operations reference.
 SEED_DOCUMENT_COMPONENT = "SeedDocument"
@@ -81,6 +82,9 @@ def seed_components() -> dict[str, Any]:
     for component in ("SeedDocumentProject", "SeedDocumentProgram"):
         methodology = components[component]["properties"]["methodology"]
         methodology["description"] = "Planning methodology preset. " + METHODOLOGY_ADVISORY_NOTE
+    # Likewise the note every other ``governance_class`` field publishes (ADR-1794).
+    task = components["SeedDocumentTask"]["properties"]["governance_class"]
+    task["description"] = GOVERNANCE_CLASS_HELP
     return components
 
 

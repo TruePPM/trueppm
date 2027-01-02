@@ -4,7 +4,7 @@ documentedFor: "0.5"
 description: Set a task's type, governance label, and delivery mode — what each field means, which of them the product reads today, and how the defaults follow your project's methodology.
 ---
 
-Every task can be classified along three axes — its **Type**, its **Governance label**, and its **Delivery mode** — that describe *what kind of work it is*, *which governance model applies to it*, and *how it executes and rolls up*. This is for anyone setting up how a task is planned and tracked: a PM laying out a phase-gated plan, a Scrum team running sprints, or a hybrid team mixing both. These three fields have always been part of TruePPM's [unified data model](/features/unified-data-model/) and are set automatically by the demo seeds, but until now there was no way to change them yourself from the task editor.
+Every task can be classified along three axes — its **Type**, its **Governance label**, and its **Delivery mode** — that describe *what kind of work it is*, *which way of working it follows*, and *how it executes and rolls up*. This is for anyone setting up how a task is planned and tracked: a PM laying out a phase-gated plan, a Scrum team running sprints, or a hybrid team mixing both. These three fields have always been part of TruePPM's [unified data model](/features/unified-data-model/) and are set automatically by the demo seeds, but until now there was no way to change them yourself from the task editor.
 
 The three fields are not used to the same depth today. **Type** and **Delivery mode** drive behavior across the product; **Governance label** is stored, carried along when you classify a whole branch of the plan at once, and included in imports and exports, but only one place in the product currently changes what it shows based on this value. Each section below says which.
 
@@ -14,7 +14,7 @@ The **Classification** controls were added in **0.3** (the agile team). The fiel
 
 ## Where you will set it
 
-The dialog that creates a task has a **Classification** group with three selects — Type, Governance label, and Delivery mode — each with a one-line description of the selected value. The group is hidden when you create a milestone (a milestone is a zero-duration marker, not typed or governed work — its `is_milestone` flag is what matters there).
+The dialog that creates a task has a **Classification** group with three selects — Type, Governance label, and Delivery mode — each with a one-line description of the selected value. The group is hidden when you create a milestone (a milestone is a zero-duration marker, not work you give a type or a label — its `is_milestone` flag is what matters there).
 
 Since **0.4**, each of the three fields also carries an info (ⓘ) button next to its label. Clicking it opens a short popover that lists *every* option for that field with its one-line meaning — so you can compare all the choices before you pick, rather than selecting each in turn to read its description — plus a **Learn more** link back to the relevant section of this page. The inline description of the current selection stays put; the popover is additive.
 
@@ -106,8 +106,12 @@ The field will be named **Governance label** on every screen (the API field stay
 `governance_class`). **Filter** on Schedule, Grid and Board will offer **Governance label**,
 and `GET /api/v1/tasks/?governance_class=hybrid` will return the same set. To clear
 **Hybrid** from a plan: on Schedule, filter by **Hybrid**, turn on **Only matching rows**,
-select the rows, and set **Governance label** in bulk edit. The API schema will mark
-`hybrid` as deprecated and name `flow` and `gated` as the values to use.
+select the rows, and set **Governance label** in bulk edit. The list will still hold the
+phases above each match, for context. Leave those unselected: a phase that is not Hybrid
+itself has no green mark and says how many of its tasks match, such as **1 of 4 match**. Bulk
+edit writes to every selected row, phases included, so selecting everything could relabel a
+**Gated** phase. The API schema will mark `hybrid` as deprecated and name `flow` and `gated`
+as the values to use.
 :::
 
 :::note[Ships in 0.5]
@@ -224,7 +228,7 @@ It also appears on the task's **Activity** tab, as a **Governance source** entry
 *Inherited from parent → Set on this task*. Previously such a cascade left no entry
 anywhere, because the inherit flag was treated as internal bookkeeping and an entry with
 nothing else to show was dropped — it was the one classification write with no visible
-record. The flag is still hidden when it moves alongside a governance-class change, where
+record. The flag is still hidden when it moves alongside a governance-label change, where
 it would only repeat what the *Governance* entry beside it already says.
 
 ### When the cascade is refused
