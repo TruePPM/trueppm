@@ -101,7 +101,9 @@ export function NotificationRow({ notification, onNavigate }: Props) {
     ) {
       // Your week was returned (ADR-1495): the reason is the body, and the fix is in your
       // own timesheet, not in a project. The same page shows a week Jira no longer matches.
-      void navigate('/me/timesheet');
+      // Both subjects name the week (`review.py`), and the page opens on it.
+      const week = /week of (\d{4}-\d{2}-\d{2})/.exec(notification.subject ?? '')?.[1];
+      void navigate(week ? `/me/timesheet?week=${week}` : '/me/timesheet');
     } else if (isEvent && notification.event_type === 'timesheet.resubmitted') {
       // A returned week came back to you as the manager: the approval queue.
       void navigate('/people?view=timesheets');

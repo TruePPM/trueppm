@@ -23,6 +23,7 @@
  * rejected (a `422` with a `detail`).
  */
 
+import { useEffect } from 'react';
 import {
   useMutation,
   useQuery,
@@ -318,6 +319,48 @@ export function useSetExternalReadTime(
       invalidateTime(qc);
     },
   });
+}
+
+/** The first pull is only queued when reading is turned on, so the summary is asked again. */
+const FIRST_READ_LOOK_MS = 15_000;
+/** Two minutes of looking, under the view's 10-a-minute throttle. */
+const FIRST_READ_LOOKS = 8;
+
+/**
+ * While reading is on and no read has ended yet (`waiting`), ask for the connection again so
+ * the card says what happened, and read the weeks again once it has. A failed look changes
+ * nothing: the read hook above is fail-soft, so refetching through it would draw a live
+ * connection as "Not connected".
+ */
+export function useAwaitFirstRead(source: string, waiting: boolean): void {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!waiting) return undefined;
+    let cancelled = false;
+    let timer: number | undefined;
+    let looks = 0;
+    const schedule = () => {
+      if (cancelled || looks >= FIRST_READ_LOOKS) return;
+      timer = window.setTimeout(() => void look(), FIRST_READ_LOOK_MS);
+    };
+    const look = async () => {
+      looks += 1;
+      try {
+        const res = await apiClient.get<ExternalConnectionSummary>(`/me/connections/${source}/`);
+        if (cancelled) return;
+        qc.setQueryData(externalConnectionKey(source), res.data);
+        if (res.data.time_status) invalidateTime(qc);
+        else schedule();
+      } catch {
+        schedule();
+      }
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [source, waiting, qc]);
 }
 
 /**

@@ -273,6 +273,8 @@ def test_return_and_resubmit_write_inbox_items(world: dict[str, Any]) -> None:
         recipient=r, event_type=NotificationEventType.TIMESHEET_RETURNED
     )
     assert returned.body == "Fix Tuesday"
+    # The web opens the week named here (`NotificationRow.tsx`).
+    assert re.search(r"week of \d{4}-\d{2}-\d{2}$", returned.subject)
     _submit(r)
     assert Notification.objects.filter(
         recipient=m, event_type=NotificationEventType.TIMESHEET_RESUBMITTED

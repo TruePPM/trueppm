@@ -43,6 +43,7 @@ import {
   type ExternalWorkItem,
   extractConnectionError,
   useDisconnectExternalSource,
+  useAwaitFirstRead,
   useExternalConnection,
   useExternalItems,
   useSetExternalPoll,
@@ -1123,6 +1124,7 @@ function ReadTimeToggle({
   const setReadTime = useSetExternalReadTime(source.provider);
   const [error, setError] = useState<string | null>(null);
   const [turnedOff, setTurnedOff] = useState(false);
+  useAwaitFirstRead(source.provider, connection?.read_time === true && !connection.time_status);
   if (connection?.read_time === undefined) return null;
 
   const on = connection.read_time;

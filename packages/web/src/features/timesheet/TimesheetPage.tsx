@@ -14,7 +14,8 @@
  * (`EntryList`), and Log time in the header adds one by hand (ADR-1810). No
  * portfolio/governance surface — a contributor reviews and submits *their own* time (OSS).
  */
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLocation, useSearchParams } from 'react-router';
 import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
 import { Banner } from '@/components/page2/Banner';
@@ -107,9 +108,18 @@ function OfflineCopyNote({ savedAt }: { savedAt: number | null }) {
   );
 }
 
+/** The Monday of `?week=YYYY-MM-DD` (an Inbox row names one), unless it is not a past date. */
+function requestedMonday(raw: string | null, today: string): string | null {
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(Date.parse(raw))) return null;
+  return raw <= today ? mondayOf(raw) : null;
+}
+
 export function TimesheetPage() {
   const today = localTodayIso();
-  const [monday, setMonday] = useState(() => mondayOf(today));
+  const [params] = useSearchParams();
+  const { key: visit } = useLocation();
+  const requested = requestedMonday(params.get('week'), today);
+  const [monday, setMonday] = useState(() => requested ?? mondayOf(today));
   // Tasks the user added via the add-row that have no entries yet this week.
   const [extraTasks, setExtraTasks] = useState<CellTaskMeta[]>([]);
   // Server validation reasons for cells whose last save was rejected with a 4xx,
@@ -218,8 +228,7 @@ export function TimesheetPage() {
   // toolbar row, where the banner stands, rather than only in a toast that fades.
   const submitFailed = submitMutation.isError && submitMutation.variables === true;
 
-  function stepWeek(deltaWeeks: number) {
-    const next = addDaysIso(mondayRef.current, deltaWeeks * 7);
+  function showWeek(next: string) {
     mondayRef.current = next;
     setMonday(next);
     setExtraTasks([]); // add-row context is per-week
@@ -229,6 +238,16 @@ export function TimesheetPage() {
     // A failed submit belongs to the week it failed on: it must not follow you to the next.
     submitMutation.reset();
   }
+
+  const stepWeek = (deltaWeeks: number) => showWeek(addDaysIso(mondayRef.current, deltaWeeks * 7));
+
+  // An Inbox row pressed while this page is open changes only the link.
+  const seenVisit = useRef(visit);
+  useEffect(() => {
+    if (seenVisit.current === visit) return;
+    seenVisit.current = visit;
+    if (requested) showWeek(requested);
+  });
 
   // Day stepper (phone). Stepping past either end of the week moves to the adjacent week.
   function stepDay(delta: -1 | 1) {

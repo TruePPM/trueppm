@@ -77,6 +77,7 @@ const disconnectMutate = vi.fn();
 const connectMutate = vi.fn();
 const setPollMutate = vi.fn();
 const setReadTimeMutate = vi.fn();
+const awaitFirstRead = vi.fn();
 vi.mock('@/hooks/useExternalConnection', () => ({
   useExternalConnection: (source: string, enabled?: boolean) =>
     useExternalConnection(source, enabled),
@@ -86,6 +87,7 @@ vi.mock('@/hooks/useExternalConnection', () => ({
   useConnectExternalSource: () => ({ mutate: connectMutate, isPending: false }),
   useSetExternalPoll: () => ({ mutate: setPollMutate, isPending: pending.setPoll }),
   useSetExternalReadTime: () => ({ mutate: setReadTimeMutate, isPending: false }),
+  useAwaitFirstRead: (source: string, waiting: boolean) => awaitFirstRead(source, waiting),
   extractConnectionError: (_err: unknown, fallback: string) => fallback,
 }));
 
@@ -485,6 +487,15 @@ describe('ConnectedAccountsPage — Available sources (#1420)', () => {
 
     it('offers nothing on a server that does not send the field', () => {
       expect(card(CONNECTED_JIRA).queryByRole('switch', toggle)).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['on with no read yet', { read_time: true, time_status: null }, true],
+      ['on with a read that ended', { read_time: true, time_status: 'ok' }, false],
+      ['off', { read_time: false, time_status: null }, false],
+    ])('waits for the first read only when it is %s', (_when, over, waiting) => {
+      card(jira(over));
+      expect(awaitFirstRead).toHaveBeenLastCalledWith('jira', waiting);
     });
 
     it('is off until turned on, and says only your own worklogs are read', () => {

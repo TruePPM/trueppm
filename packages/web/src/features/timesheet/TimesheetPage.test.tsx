@@ -1,4 +1,5 @@
-import { render, screen, fireEvent, within, act } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, within, act } from '@testing-library/react';
+import type { ReactElement, ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AxiosError, type AxiosResponse } from 'axios';
 import { MemoryRouter } from 'react-router';
@@ -123,6 +124,14 @@ function weekData(submitted: boolean, entries: WeeklyEntry[]): WeeklyResponse {
   };
 }
 
+function render(ui: ReactElement, path = '/me/timesheet') {
+  return rtlRender(ui, {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <MemoryRouter initialEntries={[path]}>{children}</MemoryRouter>
+    ),
+  });
+}
+
 function setWeek(state: Record<string, unknown>) {
   mockUseWeek.mockReturnValue({
     data: undefined,
@@ -191,16 +200,21 @@ describe('TimesheetPage', () => {
       changed_since_submit: true,
     };
     setWeek({ data: week });
-    render(
-      <MemoryRouter>
-        <TimesheetPage />
-      </MemoryRouter>,
-    );
+    render(<TimesheetPage />);
     expect(screen.getByTestId('timesheet-week-jira')).toHaveTextContent('in Jira');
     expect(screen.getByRole('note', { name: 'Time from Jira' })).toHaveTextContent(
       'The approved hours did not change.',
     );
     expect(refreshExternal).toHaveBeenCalledWith(week.external);
+  });
+
+  it.each([
+    ['a week named in the link', '2026-06-03', '2026-06-01'],
+    ['this week for a date that is not one', 'soon', null],
+    ['this week for a week still to come', '2027-01-04', null],
+  ])('opens %s', (_what, week, monday) => {
+    render(<TimesheetPage />, `/me/timesheet?week=${week}`);
+    expect(mockUseWeek).toHaveBeenLastCalledWith(monday ?? mondayOf(localDateIso(new Date())));
   });
 
   it('shows a loading placeholder while the week loads', () => {

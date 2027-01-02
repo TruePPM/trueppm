@@ -425,6 +425,8 @@ def test_approved_week_flags_once_in_inbox(me: Any, manager: Any) -> None:
     assert _read(_client(me))["totals"]["week_minutes"] == 90
     note = Notification.objects.get(event_type=NotificationEventType.TIMESHEET_EXTERNAL_CHANGED)
     assert "MT-118" not in note.subject + note.body
+    # The web opens the week named here (`NotificationRow.tsx`).
+    assert re.search(r"week of \d{4}-\d{2}-\d{2}$", note.subject)
 
 
 def test_a_change_before_approval_reaches_the_inbox_at_approval(me: Any, manager: Any) -> None:
