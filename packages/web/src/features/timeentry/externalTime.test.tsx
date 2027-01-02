@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +13,7 @@ import {
   type WeeklyEntry,
 } from '@/features/timesheet/weekModel';
 import { ExternalTimeNotice } from './ExternalTimeRow';
-import { inBothPlaces, jiraAgeLine, jiraLines, jiraShare } from './externalTime';
+import { inBothPlaces, jiraAgeLine, jiraLines, jiraShare, useJiraTimeAge } from './externalTime';
 
 const MONDAY = '2026-04-06';
 
@@ -203,5 +203,20 @@ describe('time from Jira, the note', () => {
       'Reading Jira time is off. This week keeps the Jira time you submitted.',
     );
     expect(jiraAgeLine({ ...SUMMARY, enabled: false, range_minutes: 0 })).toBeNull();
+  });
+});
+
+describe('time from Jira, the age on a header', () => {
+  const age = (external: ExternalTimeSummary | null) =>
+    renderHook(() => useJiraTimeAge(external), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+      ),
+    }).result.current;
+
+  it('has none until Jira time is read, and none once reading is off', () => {
+    expect(age(null)).toBeNull();
+    expect(age({ ...SUMMARY, as_of: null, status: 'auth_failed' })).toBeNull();
+    expect(age({ ...SUMMARY, enabled: false })).toBeNull();
   });
 });

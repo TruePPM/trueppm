@@ -218,6 +218,14 @@ The current release does not read time from Jira.
 
 If you [turn on reading your Jira time](/features/connected-accounts/#read-the-time-you-log-in-jira), your own worklogs will be part of your week and its totals. They are read-only here: change them in Jira. When you have time on the same task and day in both places, TruePPM will point it out and keep counting both, because two real sessions look the same as one entered twice. Delete the entry here if it is the same work.
 
+On screen, Jira time will be marked **in Jira**:
+
+- A timesheet cell that holds any shows the mark, and opens the list of its entries instead of taking typed hours. The week total says how much of it is from Jira.
+- An issue that matches no task has its own row under **Jira**. The phone's whole-day list shows it below your tasks.
+- Where a task and day have time in both places, the row says so, and opening it lets you delete the entry made here.
+- The timesheet, the phone's list and My Work say how old the Jira copy is, and ask for a fresh one when it is more than 5 minutes old.
+- If Jira refuses your token, cannot be reached or has time tracking switched off, the timesheet says so and keeps the last copy. If Jira changes after you submit a week, the week says that it keeps the hours you submitted.
+
 What happens to those hours depends on the week:
 
 | Week | Jira changes later | You turn it off or disconnect Jira | Jira cannot be reached |

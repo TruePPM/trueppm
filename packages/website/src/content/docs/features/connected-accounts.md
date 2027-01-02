@@ -283,6 +283,10 @@ be read. Your own JQL will not apply to time.
 **Which day.** The day a worklog starts in the time zone of your Jira profile, as you see it
 in Jira.
 
+**To turn it on,** open **Connected accounts** and switch on **Show the time you log in Jira** on the
+Jira card. The switch says how the last read ended. Before you turn it off or disconnect, the card
+and the confirmation say what will happen to your weeks.
+
 **Which permission it needs.** No new one, and no Jira administrator right. Your account
 needs *Browse projects* on the issue's project, and access to the issue if it has a security
 level. On Cloud, a token with scopes needs `read:jira-work` and `read:jira-user`. On Data

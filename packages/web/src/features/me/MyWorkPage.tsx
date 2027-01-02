@@ -33,8 +33,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { type MyWorkGroup, type MyWorkTask, type MyWorkExternalItem } from '@/hooks/useMyWork';
 import { useTimeRollup } from '@/hooks/useTimeEntry';
-import { useExternalTimeRefresh } from '@/features/timeentry/externalTime';
-import { formatRelative } from '@/lib/formatRelative';
+import { useJiraTimeAge } from '@/features/timeentry/externalTime';
 import { useMyWorkWithOfflineSnapshot } from '@/features/pwa/useMyWorkWithOfflineSnapshot';
 import { OfflineChangesPanel } from '@/features/pwa/OfflineChangesPanel';
 import { OfflineLogTimeCta } from '@/features/pwa/OfflineLogTimeCta';
@@ -240,12 +239,7 @@ export function MyWorkPage() {
   // Logged-time rollup for the header (#1234) — the current week's own totals, read
   // from the shared weekly-timesheet query so the header and per-row chips agree.
   const timeRollup = useTimeRollup();
-  useExternalTimeRefresh(timeRollup.external);
-  // The totals include Jira time; say how old that part is.
-  const jiraAge =
-    timeRollup.external?.enabled && timeRollup.external.as_of
-      ? formatRelative(new Date(timeRollup.external.as_of))
-      : null;
+  const jiraAge = useJiraTimeAge(timeRollup.external);
   const [blockedOnly, setBlockedOnly] = useState(false);
   const filteringBlocked = blockedOnly && blockedCount > 0;
   const visibleTasks = useMemo(

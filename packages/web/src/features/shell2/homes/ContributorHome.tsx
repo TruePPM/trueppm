@@ -3,6 +3,7 @@ import { useMyWork } from '@/hooks/useMyWork';
 import { OfflineChangesPanel } from '@/features/pwa/OfflineChangesPanel';
 import { useSaveMyWorkSnapshot } from '@/features/pwa/useMyWorkWithOfflineSnapshot';
 import { useTimeRollup } from '@/hooks/useTimeEntry';
+import { useJiraTimeAge } from '@/features/timeentry/externalTime';
 import { useHasAnyProjects } from '@/hooks/useHasAnyProjects';
 import { useProjects } from '@/hooks/useProjects';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -44,6 +45,7 @@ export function ContributorHome() {
     [listedProjects],
   );
   const timeRollup = useTimeRollup();
+  const jiraAge = useJiraTimeAge(timeRollup.external);
   const [blockedOnly, setBlockedOnly] = useState(false);
 
   const tasks = useMemo(
@@ -114,9 +116,10 @@ export function ContributorHome() {
             <span
               role="img"
               className={CHIP}
-              aria-label={`${formatMinutesAsHm(timeRollup.todayMinutes)} logged today, ${formatMinutesAsHm(timeRollup.weekMinutes)} this week`}
+              aria-label={`${formatMinutesAsHm(timeRollup.todayMinutes)} logged today, ${formatMinutesAsHm(timeRollup.weekMinutes)} this week${jiraAge ? `, Jira time read ${jiraAge}` : ''}`}
             >
               {formatMinutesAsHm(timeRollup.todayMinutes)} today
+              {jiraAge && ` · Jira ${jiraAge}`}
             </span>
           )}
           <span role="img" className={CHIP} aria-label={`Today is ${dateChip(now)}`}>

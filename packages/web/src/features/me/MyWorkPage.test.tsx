@@ -26,7 +26,7 @@ vi.mock('@/hooks/useTimeEntry', () => ({
   useTimeRollup: () => ({ todayMinutes: 0, weekMinutes: 0, external: null }),
 }));
 // Asks the API for a fresh Jira read; it has its own test and needs a query client.
-vi.mock('@/features/timeentry/externalTime', () => ({ useExternalTimeRefresh: () => {} }));
+vi.mock('@/features/timeentry/externalTime', () => ({ useJiraTimeAge: () => null }));
 
 const work = vi.hoisted(() => ({
   isLoading: false,

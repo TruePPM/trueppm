@@ -6,8 +6,10 @@ import { ContributorHome } from './ContributorHome';
 const work = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock('@/hooks/useMyWork', () => ({ useMyWork: () => work.current }));
 vi.mock('@/hooks/useTimeEntry', () => ({
-  useTimeRollup: () => ({ todayMinutes: 0, weekMinutes: 0 }),
+  useTimeRollup: () => ({ todayMinutes: 0, weekMinutes: 0, external: null }),
 }));
+// Asks the API for a fresh Jira read; it has its own test and needs a query client.
+vi.mock('@/features/timeentry/externalTime', () => ({ useJiraTimeAge: () => null }));
 vi.mock('@/hooks/useHasAnyProjects', () => ({ useHasAnyProjects: () => true }));
 vi.mock('@/hooks/useProjects', () => ({ useProjects: () => ({ data: [] }) }));
 vi.mock('@/hooks/useCurrentUser', () => ({

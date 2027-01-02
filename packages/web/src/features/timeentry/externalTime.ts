@@ -112,6 +112,15 @@ export function jiraChangedLine(status: TimesheetStatus): string {
   return 'Jira changed after you submitted this week. The week keeps what you submitted; withdraw and submit again to take the change.';
 }
 
+/**
+ * For a header that shows logged totals, which include Jira time: asks for a fresh read when
+ * due, and answers how old that part is ("5m ago"), or null when there is none to age.
+ */
+export function useJiraTimeAge(external: ExternalTimeSummary | null | undefined): string | null {
+  useExternalTimeRefresh(external);
+  return external?.enabled && external.as_of ? formatRelative(new Date(external.as_of)) : null;
+}
+
 /** A copy older than this is asked to be read again (ADR-1813 §4). */
 const STALE_MS = 5 * 60_000;
 /** The pull is only queued when the request answers, so the weeks are read again after this. */
