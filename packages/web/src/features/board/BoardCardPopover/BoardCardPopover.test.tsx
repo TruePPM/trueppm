@@ -23,11 +23,14 @@ vi.mock('@/api/client', () => ({
 }));
 const { offlineState } = vi.hoisted(() => ({ offlineState: { offline: false } }));
 // The outbox needs IndexedDB and a signed-in owner; stub only the queueing seam.
-vi.mock('@/lib/pwa/offlineWrites', async (orig) => ({
-  ...(await orig<typeof import('@/lib/pwa/offlineWrites')>()),
-  browserOffline: () => offlineState.offline,
-  queueLogTimeOffline: vi.fn().mockResolvedValue({ id: 'q1', createdAt: 1_700_000_000_000 }),
-}));
+vi.mock('@/lib/pwa/offlineWrites', async (orig) => {
+  const actual = await orig<typeof import('@/lib/pwa/offlineWrites')>();
+  return {
+    ...actual,
+    createTime: (...args: Parameters<typeof actual.createTime>) =>
+      offlineState.offline ? Promise.resolve({ queued: true }) : actual.createTime(...args),
+  };
+});
 vi.mock('@/components/Toast', () => ({
   toast: { success: vi.fn(), error: vi.fn(), action: toastAction, info: vi.fn() },
 }));
@@ -501,6 +504,6 @@ describe('BoardCardPopover — Log time (#609)', () => {
     await pressOffline(undo.onClick);
     expect(deleteMock).not.toHaveBeenCalled();
     undo.onClick();
-    await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('/me/time-entries/e1/'));
+    await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('/me/time-entries/e1/', {}));
   });
 });

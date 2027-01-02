@@ -27,7 +27,7 @@ import { apiClient } from '@/api/client';
 import { toast } from '@/components/Toast';
 import { formatLoggedMinutes } from '@/lib/formatElapsed';
 import { isRetryableConflict } from '@/lib/retryableConflict';
-import { invalidateCost } from '../lib/invalidateCost';
+import { invalidateTime } from '@/features/timeentry/timeQueryKeys';
 
 /** Query key for the caller's active timer (server singleton). */
 export const ACTIVE_TIMER_KEY = ['activeTimer'] as const;
@@ -150,16 +150,12 @@ export function useActiveTimer() {
   const qc = useQueryClient();
 
   // A stopped/finalized/undone timer writes or removes a `TimeEntry`, so the
-  // weekly grid (`['timesheet']`) and My Work (`['me','work']`) reads are now
-  // stale — mirror `useCreateTimeEntry.invalidateReads`. The TimerChip lives in
+  // weekly grid and My Work reads are now stale. The TimerChip lives in
   // the global TopBar, so stopping it while the timesheet is already focused
   // gets no focus-refetch; without this, the just-confirmed entry stays
   // invisible and week/day totals don't move (issue 2152).
   const invalidateReads = useCallback(() => {
-    void qc.invalidateQueries({ queryKey: ['timesheet'] });
-    void qc.invalidateQueries({ queryKey: ['me', 'work'] });
-    // Actual cost is computed from time entries, so an open cost summary is stale.
-    invalidateCost(qc);
+    invalidateTime(qc);
   }, [qc]);
 
   const { data: timer = null, isLoading } = useQuery({

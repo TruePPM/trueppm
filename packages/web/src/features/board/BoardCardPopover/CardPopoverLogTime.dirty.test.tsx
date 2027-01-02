@@ -5,8 +5,10 @@ import { CardPopoverLogTime } from './CardPopoverLogTime';
 
 vi.mock('@/hooks/useTimeEntry', () => ({
   todayIso: () => '2026-05-10',
-  useCreateTimeEntry: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDeleteTimeEntry: () => ({ mutate: vi.fn() }),
+}));
+vi.mock('@/hooks/useCreateTimeEntry', () => ({
+  useCreateTimeEntry: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
 function renderForm() {

@@ -319,6 +319,68 @@ for (const shell of SHELLS) {
   });
 }
 
+test.describe('The timesheet offline (ADR-1810 §6)', () => {
+  test('opens on a cold launch with the saved week, and keeps a cell typed there', async ({
+    page,
+  }) => {
+    const shell = SHELLS[0];
+    await setupSignedInMyWork(page, shell);
+    // The server echoes the week asked for, so the entry always sits on its Monday.
+    await page.route('**/api/v1/me/time-entries/**', (route) => {
+      const monday = new URL(route.request().url()).searchParams.get('start') ?? '';
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          results: [
+            {
+              id: 'entry-saved-1',
+              task: TASK.id,
+              task_short_id: TASK.short_id,
+              task_name: TASK.name,
+              project: PROJECT_ID,
+              project_code: 'PRJ',
+              project_name: TASK.project_name,
+              minutes: 90,
+              entry_date: monday,
+              note: '',
+              source: 'manual',
+              category: 'task',
+              server_version: 1,
+              created_at: '2026-11-30T10:00:00Z',
+            },
+          ],
+          totals: { by_day: {}, by_cell: {}, today_minutes: 0, week_minutes: 90 },
+          submission: { week_start: monday, submitted: false, submitted_at: null },
+        }),
+      });
+    });
+    await loadWithWorker(page, '/me/work');
+    await page.goto('/me/timesheet');
+    const cell = page
+      .getByRole('grid', { name: 'Weekly timesheet' })
+      .getByRole('row')
+      .filter({ hasText: TASK.name })
+      .getByRole('gridcell')
+      .nth(0)
+      .locator('input');
+    await expect(cell).toHaveValue('1:30');
+
+    await goOffline(page);
+    await page.goto('/me/timesheet');
+    await expect(page.getByTestId('timesheet-offline-copy')).toContainText('saved on this device');
+    await expect(cell).toHaveValue('1:30');
+
+    await cell.fill('2');
+    await cell.press('Enter');
+    await expect(page.getByTestId('timesheet-offline-pill')).toContainText('· 1');
+    await page.reload();
+    await expect(cell).toHaveValue('2:00');
+
+    await page.context().setOffline(false);
+  });
+});
+
 test.describe('PWA offline shell (ADR-1523), shell v2 contributor home', () => {
   const shell = SHELLS[0];
 

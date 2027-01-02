@@ -21,12 +21,8 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import type { MyWorkTask } from '@/hooks/useMyWork';
 import { formatMinutesAsHm } from '@/lib/parseHours';
 import { isOutboxPlaceholderId } from '@/lib/pwa/outbox';
-import {
-  TIME_PRESETS,
-  todayIso,
-  useCreateTimeEntry,
-  useDeleteTimeEntry,
-} from '@/hooks/useTimeEntry';
+import { useCreateTimeEntry } from '@/hooks/useCreateTimeEntry';
+import { TIME_PRESETS, todayIso, useDeleteTimeEntry } from '@/hooks/useTimeEntry';
 
 export function OfflineLogTimeCta({ tasks }: { tasks: MyWorkTask[] }) {
   const online = useOnlineStatus();
@@ -59,7 +55,7 @@ export function OfflineLogTimeCta({ tasks }: { tasks: MyWorkTask[] }) {
 function OfflineLogTimeSheet({ tasks, onClose }: { tasks: MyWorkTask[]; onClose: () => void }) {
   const titleId = useId();
   const taskFieldId = useId();
-  const create = useCreateTimeEntry();
+  const create = useCreateTimeEntry({ toasts: false });
   const del = useDeleteTimeEntry();
   const [taskId, setTaskId] = useState(tasks[0]?.id ?? '');
   const [minutes, setMinutes] = useState(0);
@@ -118,7 +114,7 @@ function OfflineLogTimeSheet({ tasks, onClose }: { tasks: MyWorkTask[]; onClose:
           Log time
         </h2>
         <p className="text-xs text-neutral-text-secondary">
-          Saved on this device and sent when you&rsquo;re back online.
+          Saved on this device and sent when you&rsquo;re back online, for up to 7 days.
         </p>
         <label htmlFor={taskFieldId} className="text-xs font-medium text-neutral-text-secondary">
           Task

@@ -17,12 +17,8 @@ import { toast } from '@/components/Toast';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { formatMinutesAsHm, parseHoursToMinutes } from '@/lib/parseHours';
 import { addDaysIso } from '@/features/timesheet/weekModel';
-import {
-  TIME_PRESETS,
-  todayIso,
-  useCreateTimeEntry,
-  useDeleteTimeEntry,
-} from '@/hooks/useTimeEntry';
+import { useCreateTimeEntry } from '@/hooks/useCreateTimeEntry';
+import { TIME_PRESETS, todayIso, useDeleteTimeEntry } from '@/hooks/useTimeEntry';
 import { isOutboxPlaceholderId } from '@/lib/pwa/outbox';
 
 /** The minimal task shape the popover needs — `MyWorkTask` satisfies it structurally. */
@@ -53,7 +49,7 @@ interface Props {
 const BACKDATE_DAYS = 60;
 
 export function LogTimePopover({ task, onClose }: Props) {
-  const create = useCreateTimeEntry();
+  const create = useCreateTimeEntry({ toasts: false });
   // `create.isPending` is the focusKey (web-rule 362): it disables the only
   // submit control, emptying the trap's focusable set.
   const containerRef = useFocusTrap<HTMLDivElement>(true, onClose, create.isPending);

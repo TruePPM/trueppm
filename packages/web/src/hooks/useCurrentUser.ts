@@ -193,6 +193,12 @@ export interface UseCurrentUserResult {
   error?: unknown;
 }
 
+/** The `['current-user']` query's fetch, for a non-React caller that needs the same entry. */
+export async function fetchCurrentUser(): Promise<CurrentUser> {
+  const res = await apiClient.get<CurrentUser>('/auth/me/');
+  return res.data;
+}
+
 /**
  * Fetches GET /api/v1/auth/me/ and returns the current user's identity.
  * staleTime: 5 min — matches access token lifetime; avoids redundant refetches.
@@ -200,10 +206,7 @@ export interface UseCurrentUserResult {
 export function useCurrentUser(): UseCurrentUserResult {
   const { data, isPending, isError, error, refetch } = useQuery<CurrentUser, AxiosError>({
     queryKey: ['current-user'],
-    queryFn: async () => {
-      const res = await apiClient.get<CurrentUser>('/auth/me/');
-      return res.data;
-    },
+    queryFn: fetchCurrentUser,
     staleTime: 5 * 60 * 1000,
     retry: false,
   });

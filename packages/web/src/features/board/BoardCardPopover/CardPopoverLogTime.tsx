@@ -5,7 +5,8 @@ import { useReportComposerDirty } from '@/features/schedule/ComposerDirtyContext
 import { isOutboxPlaceholderId } from '@/lib/pwa/outbox';
 import { parseHoursToMinutes } from '@/lib/parseHours';
 import { addDaysIso } from '@/features/timesheet/weekModel';
-import { todayIso, useCreateTimeEntry, useDeleteTimeEntry } from '@/hooks/useTimeEntry';
+import { useCreateTimeEntry } from '@/hooks/useCreateTimeEntry';
+import { todayIso, useDeleteTimeEntry } from '@/hooks/useTimeEntry';
 
 /**
  * Mirrors the server default backdate window (`TIMETRACKING_BACKDATE_DAYS`, 60) — the
@@ -48,7 +49,7 @@ export function CardPopoverLogTime({
   onLogged,
   onCancel,
 }: CardPopoverLogTimeProps) {
-  const create = useCreateTimeEntry();
+  const create = useCreateTimeEntry({ toasts: false });
   const del = useDeleteTimeEntry();
   const hoursRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);

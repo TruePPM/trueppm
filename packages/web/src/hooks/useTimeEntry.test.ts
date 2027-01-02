@@ -4,8 +4,8 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
 import { AxiosError } from 'axios';
-import { todayIso, useCreateTimeEntry, useDeleteTimeEntry, useTimeRollup } from './useTimeEntry';
-import { OutboxUndoUnavailableError } from '@/lib/pwa/outboxReplay';
+import { todayIso, useDeleteTimeEntry, useTimeRollup } from './useTimeEntry';
+import { useCreateTimeEntry } from './useCreateTimeEntry';
 import { weekTimesheetKey } from './useWeekTimesheet';
 import { mondayOf, type WeeklyEntry, type WeeklyResponse } from '@/features/timesheet/weekModel';
 
@@ -17,14 +17,13 @@ vi.mock('@/api/client', () => ({
   apiClient: { get: getMock, post: postMock, delete: deleteMock },
 }));
 
-const toastMock = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn(), success: vi.fn() }));
-vi.mock('@/components/Toast', () => ({ toast: toastMock }));
-
-const undoQueuedMock = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/pwa/outboxReplay', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/pwa/outboxReplay')>()),
-  undoQueuedTimeEntry: undoQueuedMock,
+const toastMock = vi.hoisted(() => ({
+  action: vi.fn(),
+  info: vi.fn(),
+  error: vi.fn(),
+  success: vi.fn(),
 }));
+vi.mock('@/components/Toast', () => ({ toast: toastMock }));
 
 const TODAY = todayIso();
 const MONDAY = mondayOf(TODAY);
@@ -85,7 +84,6 @@ beforeEach(() => {
   getMock.mockReset();
   toastMock.info.mockReset();
   toastMock.error.mockReset();
-  undoQueuedMock.mockReset();
 });
 
 describe('useCreateTimeEntry', () => {
@@ -107,6 +105,7 @@ describe('useCreateTimeEntry', () => {
     expect(postMock).toHaveBeenCalledWith(
       '/tasks/task-a/time-entries/',
       {
+        id: expect.any(String) as unknown,
         minutes: 30,
         entry_date: TODAY,
         note: '',
@@ -168,7 +167,7 @@ describe('useDeleteTimeEntry', () => {
       expect(cached?.results.map((e) => e.id)).toEqual(['keep']);
       expect(cached?.totals.today_minutes).toBe(60);
     });
-    expect(deleteMock).toHaveBeenCalledWith('/me/time-entries/gone/');
+    expect(deleteMock).toHaveBeenCalledWith('/me/time-entries/gone/', {});
   });
 
   it('restores the entry when the delete fails', async () => {
@@ -184,21 +183,6 @@ describe('useDeleteTimeEntry', () => {
     expect(cached?.results).toHaveLength(1);
     expect(cached?.totals.today_minutes).toBe(30);
     expect(toastMock.error).toHaveBeenCalledWith('Could not remove the entry. Please try again.');
-  });
-
-  it('says so when Undo of a queued entry is unavailable, and keeps the entry', async () => {
-    const { qc, wrapper } = makeWrapper();
-    qc.setQueryData(weekTimesheetKey(MONDAY), response([entry({ id: 'outbox:q1', minutes: 30 })]));
-    undoQueuedMock.mockRejectedValue(new OutboxUndoUnavailableError());
-
-    const { result } = renderHook(() => useDeleteTimeEntry(), { wrapper });
-    result.current.mutate({ entryId: 'outbox:q1', entryDate: TODAY });
-
-    await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining('may already have been sent'),
-    );
-    expect(qc.getQueryData<WeeklyResponse>(weekTimesheetKey(MONDAY))?.results).toHaveLength(1);
   });
 
   it('treats a 404 on delete as removed instead of asking the user to retry', async () => {

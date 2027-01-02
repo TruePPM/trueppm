@@ -127,7 +127,7 @@ you add rows with **Add project or task** and key every cell by hand.
 ### On a phone
 
 :::note[Ships in 0.5]
-On a phone-width screen the seven-column grid becomes a **single-day list**: one row per task with one hours field each, and the **‹ ›** buttons step between days (stepping past Monday or Sunday moves to the adjacent week). Hours use the same shorthand as the grid, a day over 8 hours is flagged, and read-only cells (several entries, a submitted week, a future date) explain why. When the phone is offline, hours you enter are held in the open tab and sent when the connection returns; they are not stored across a reload, so keep the page open until they sync. A week you have not opened yet cannot load while offline, so a cold offline start shows no timesheet rows.
+On a phone-width screen the seven-column grid becomes a **single-day list**: one row per task with one hours field each, and the **‹ ›** buttons step between days (stepping past Monday or Sunday moves to the adjacent week). Hours use the same shorthand as the grid, a day over 8 hours is flagged, and read-only cells (several entries, a submitted week, a future date) explain why. In the current release, hours you enter while the phone is offline are held in the open tab and sent when the connection returns; they are not stored across a reload, so keep the page open until they sync. In 0.5 they will be saved on the device: see [Working offline](#working-offline).
 :::
 
 ### Days with more than one entry
@@ -176,7 +176,18 @@ To record paid time off, admin, or training time, pick the kind under **Add non-
 
 A day total over 10 hours also gets a **◆** and an outline on its total cell, on top of the amber over-8-hours flag, so an unusual day gets a second look before you submit. The flag is a prompt, not a block.
 
-On an empty week, **Fill from assignments** adds a row for every open task assigned to you (with no hours), and **Copy last week** adds last week's rows. When you are offline, a small **Offline** pill appears and hours you enter wait in the open tab until you reconnect; they are not kept across a reload. On a phone, **Resubmit** and **Withdraw** are 52px targets.
+On an empty week, **Fill from assignments** adds a row for every open task assigned to you (with no hours), and **Copy last week** adds last week's rows. When you are offline, a small **Offline** pill appears. On a phone, **Resubmit** and **Withdraw** are 52px targets.
+:::
+
+### Working offline
+
+:::note[Ships in 0.5]
+- **The weeks you last opened** will be saved on your device for up to 7 days, and `/me/timesheet` will open without a connection, showing when its copy was saved. Signing out will delete them, and so will anyone signing in.
+- **Hours you type offline** will be saved on the device. They will survive a reload or a closed tab, and will be sent once when you reconnect, for up to 7 days. A small pill will say how many changes are waiting.
+- **A week this device has no copy of** can still take hours. The page will say that time you already logged is not shown, so check before you type the same hours again.
+- **Hours that could not be saved**, for example because the week was approved meanwhile, will keep their value in the cell with the reason. Settle them under **Offline changes that weren't saved** on [My Work](/features/my-work/).
+
+Starting a timer needs a connection. See [Without a signal](/getting-started/install-on-your-phone/#without-a-signal) for everything the app does offline.
 :::
 
 ## Approving your reports' timesheets

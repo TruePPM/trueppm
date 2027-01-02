@@ -20,6 +20,9 @@ vi.mock('@/hooks/useBreakpoint', () => ({ useBreakpoint: () => mockBreakpoint })
 vi.mock('@/hooks/useTimesheetAssignments', () => ({
   useTimesheetAssignments: vi.fn(),
 }));
+vi.mock('@/features/pwa/useMyWorkWithOfflineSnapshot', () => ({
+  useSavedMyWork: () => ({ snapshot: null, checked: true }),
+}));
 
 import {
   useWeekTimesheet,
@@ -30,6 +33,7 @@ import {
 const mockUseFetchWeek = useFetchWeek as ReturnType<typeof vi.fn>;
 import { useTimesheetAssignments } from '@/hooks/useTimesheetAssignments';
 import { toast } from '@/components/Toast';
+import { useOutboxStore } from '@/lib/pwa/outbox';
 
 const mockUseWeek = useWeekTimesheet as ReturnType<typeof vi.fn>;
 const mockUseCell = useTimesheetCell as ReturnType<typeof vi.fn>;
@@ -38,11 +42,26 @@ const mockUseAssignments = useTimesheetAssignments as ReturnType<typeof vi.fn>;
 
 /** A `/me/work/` task row with only the fields the timesheet reads. */
 function myWorkTask(id: string, name: string, extra: Record<string, unknown> = {}) {
-  return { id, short_id: id.toUpperCase(), name, project_id: 'p1', project_name: 'Web', status: 'IN_PROGRESS', due: null, ...extra };
+  return {
+    id,
+    short_id: id.toUpperCase(),
+    name,
+    project_id: 'p1',
+    project_name: 'Web',
+    status: 'IN_PROGRESS',
+    due: null,
+    ...extra,
+  };
 }
 
 function setAssignments(tasks: unknown[], state: Record<string, unknown> = {}) {
-  mockUseAssignments.mockReturnValue({ data: { tasks, partial: false }, isLoading: false, isError: false, refetch: vi.fn(), ...state });
+  mockUseAssignments.mockReturnValue({
+    data: { tasks, partial: false },
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+    ...state,
+  });
 }
 
 const submitMutate = vi.fn();
@@ -98,7 +117,13 @@ function weekData(submitted: boolean, entries: WeeklyEntry[]): WeeklyResponse {
 }
 
 function setWeek(state: Record<string, unknown>) {
-  mockUseWeek.mockReturnValue({ data: undefined, isLoading: false, isError: false, refetch, ...state });
+  mockUseWeek.mockReturnValue({
+    data: undefined,
+    isLoading: false,
+    isError: false,
+    refetch,
+    ...state,
+  });
 }
 
 beforeEach(() => {
@@ -108,7 +133,11 @@ beforeEach(() => {
   vi.setSystemTime(PINNED_NOW);
   vi.clearAllMocks();
   cellMutateAsync.mockResolvedValue(undefined);
-  mockUseCell.mockReturnValue({ mutate: cellMutate, mutateAsync: cellMutateAsync, isPending: false });
+  mockUseCell.mockReturnValue({
+    mutate: cellMutate,
+    mutateAsync: cellMutateAsync,
+    isPending: false,
+  });
   mockUseSubmit.mockReturnValue({ mutate: submitMutate, reset: submitReset, isPending: false });
   const fetchWeek = vi.fn().mockResolvedValue(weekData(false, []));
   mockUseFetchWeek.mockReturnValue(fetchWeek);
@@ -222,7 +251,11 @@ describe('TimesheetPage', () => {
 
   it('shows a failed Resubmit inline in the returned banner, with glyph and word', () => {
     const data = weekData(false, [weekEntry(120)]);
-    data.submission = { ...data.submission, status: 'returned', return_reason: 'Tuesday looks short.' };
+    data.submission = {
+      ...data.submission,
+      status: 'returned',
+      return_reason: 'Tuesday looks short.',
+    };
     setWeek({ data });
     mockUseSubmit.mockReturnValue({
       mutate: submitMutate,
@@ -234,15 +267,17 @@ describe('TimesheetPage', () => {
     render(<TimesheetPage />);
     const banner = screen.getByTestId('timesheet-banner-returned');
     expect(banner).toHaveTextContent('Tuesday looks short.');
-    expect(within(banner).getByTestId('timesheet-resubmit-failed')).toHaveTextContent('◆ Not resubmitted.');
+    expect(within(banner).getByTestId('timesheet-resubmit-failed')).toHaveTextContent(
+      '◆ Not resubmitted.',
+    );
     expect(within(banner).getByRole('button', { name: 'Resubmit' })).toBeInTheDocument();
   });
 
   it('keeps the project row and the PTO row of one task from sharing a cell error', () => {
     const rejection = new AxiosError('Request failed with status code 400');
     rejection.response = { status: 400, data: { minutes: ['Too many.'] } } as AxiosResponse;
-    cellMutate.mockImplementation(
-      (_vars: unknown, opts?: { onError?: (e: unknown) => void }) => opts?.onError?.(rejection),
+    cellMutate.mockImplementation((_vars: unknown, opts?: { onError?: (e: unknown) => void }) =>
+      opts?.onError?.(rejection),
     );
     const pto: WeeklyEntry = { ...weekEntry(60), id: 'e2', category: 'pto' };
     setWeek({ data: weekData(false, [weekEntry(120), pto]) });
@@ -325,8 +360,8 @@ describe('TimesheetPage', () => {
       data: { entry_date: ['Entry date cannot be in the future.'] },
     } as AxiosResponse;
     // Drive the per-call onError the page passes so the 400 surfaces on the cell.
-    cellMutate.mockImplementation(
-      (_vars: unknown, opts?: { onError?: (e: unknown) => void }) => opts?.onError?.(rejection),
+    cellMutate.mockImplementation((_vars: unknown, opts?: { onError?: (e: unknown) => void }) =>
+      opts?.onError?.(rejection),
     );
 
     render(<TimesheetPage />);
@@ -366,8 +401,14 @@ describe('TimesheetPage', () => {
 
   it('scopes zero rows to tasks whose span overlaps the selected week (#4783)', () => {
     setAssignments([
-      myWorkTask('t2', 'This week', { scheduled_start: '2026-06-16', scheduled_finish: '2026-06-18' }),
-      myWorkTask('t5', 'Next month', { scheduled_start: '2026-07-06', scheduled_finish: '2026-07-10' }),
+      myWorkTask('t2', 'This week', {
+        scheduled_start: '2026-06-16',
+        scheduled_finish: '2026-06-18',
+      }),
+      myWorkTask('t5', 'Next month', {
+        scheduled_start: '2026-07-06',
+        scheduled_finish: '2026-07-10',
+      }),
     ]);
     setWeek({ data: weekData(false, []) });
     render(<TimesheetPage />);
@@ -380,7 +421,10 @@ describe('TimesheetPage', () => {
   it('adds an open task scheduled outside the week through the picker as a row (#4783)', () => {
     setAssignments([
       myWorkTask('t2', 'Wire the hook'),
-      myWorkTask('t5', 'Next month', { scheduled_start: '2026-07-06', scheduled_finish: '2026-07-10' }),
+      myWorkTask('t5', 'Next month', {
+        scheduled_start: '2026-07-06',
+        scheduled_finish: '2026-07-10',
+      }),
     ]);
     setWeek({ data: weekData(false, []) });
     render(<TimesheetPage />);
@@ -397,7 +441,9 @@ describe('TimesheetPage', () => {
     setWeek({ data: weekData(false, []) });
     render(<TimesheetPage />);
     expect(screen.getByTestId('empty-state')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Nothing assigned to you this week' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Nothing assigned to you this week' }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('grid')).not.toBeInTheDocument();
   });
 
@@ -406,7 +452,9 @@ describe('TimesheetPage', () => {
     render(<TimesheetPage />);
     fireEvent.click(screen.getByRole('button', { name: 'Previous week' }));
     expect(
-      screen.getByRole('heading', { name: 'Nothing assigned to you for the week of Jun 8 – 14, 2026' }),
+      screen.getByRole('heading', {
+        name: 'Nothing assigned to you for the week of Jun 8 – 14, 2026',
+      }),
     ).toBeInTheDocument();
   });
 
@@ -419,7 +467,12 @@ describe('TimesheetPage', () => {
   });
 
   it('does not claim "nothing assigned" when the assignments failed to load (#4766)', () => {
-    mockUseAssignments.mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch: vi.fn() });
+    mockUseAssignments.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      refetch: vi.fn(),
+    });
     setWeek({ data: weekData(false, []) });
     render(<TimesheetPage />);
     expect(screen.getByText(/couldn.t load your timesheet/i)).toBeInTheDocument();
@@ -463,7 +516,13 @@ describe('TimesheetPage', () => {
 
 describe('TimesheetPage copy last week (#1950)', () => {
   it('adds last week\u2019s task rows as zeros without writing anything', async () => {
-    const prev = { ...weekEntry(300), id: 'p1', task: 't9', task_short_id: 'ENG-9', task_name: 'Old task' };
+    const prev = {
+      ...weekEntry(300),
+      id: 'p1',
+      task: 't9',
+      task_short_id: 'ENG-9',
+      task_name: 'Old task',
+    };
     mockUseFetchWeek.mockReturnValue(vi.fn().mockResolvedValue(weekData(false, [prev])));
     render(<TimesheetPage />);
     await act(async () => {
@@ -471,7 +530,9 @@ describe('TimesheetPage copy last week (#1950)', () => {
       await Promise.resolve();
     });
     expect(screen.getByText('Old task')).toBeInTheDocument();
-    expect(screen.getByTestId('timesheet-copy-note')).toHaveTextContent('Added 1 row from last week');
+    expect(screen.getByTestId('timesheet-copy-note')).toHaveTextContent(
+      'Added 1 row from last week',
+    );
     expect(cellMutate).not.toHaveBeenCalled();
     expect(submitMutate).not.toHaveBeenCalled();
   });
@@ -492,7 +553,12 @@ describe('TimesheetPage copy last week (#1950)', () => {
   });
 
   it('copies a PTO row when this week has only the project row of that task', async () => {
-    const ptoPrev: WeeklyEntry = { ...weekEntry(60), id: 'p2', category: 'pto', entry_date: '2026-06-08' };
+    const ptoPrev: WeeklyEntry = {
+      ...weekEntry(60),
+      id: 'p2',
+      category: 'pto',
+      entry_date: '2026-06-08',
+    };
     setWeek({ data: weekData(false, [weekEntry(120)]) });
     mockUseFetchWeek.mockReturnValue(vi.fn().mockResolvedValue(weekData(false, [ptoPrev])));
     render(<TimesheetPage />);
@@ -511,7 +577,9 @@ describe('TimesheetPage copy last week (#1950)', () => {
       fireEvent.click(screen.getByRole('button', { name: /Copy last week.s rows/ }));
       await Promise.resolve();
     });
-    expect(screen.getByTestId('timesheet-copy-note')).toHaveTextContent('No rows last week to copy.');
+    expect(screen.getByTestId('timesheet-copy-note')).toHaveTextContent(
+      'No rows last week to copy.',
+    );
   });
 
   it('is not offered on a submitted week', () => {
@@ -555,7 +623,9 @@ describe('TimesheetPage fill across (#1950)', () => {
     } as AxiosResponse;
     // Mon holds 2h; today is Wed, so Tue and Wed are the empty, past, editable targets.
     cellMutateAsync.mockImplementation((vars: { date: string }) =>
-      vars.date === addDays(THIS_MONDAY, 1) ? Promise.reject(rejection) : Promise.resolve(undefined),
+      vars.date === addDays(THIS_MONDAY, 1)
+        ? Promise.reject(rejection)
+        : Promise.resolve(undefined),
     );
     render(<TimesheetPage />);
     await act(async () => {
@@ -709,5 +779,55 @@ describe('TimesheetPage phone day stepper (#1949)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next day' }));
     expect(screen.getByText('Mon, Jun 22')).toBeInTheDocument();
     expect(mockUseWeek).toHaveBeenLastCalledWith('2026-06-22');
+  });
+});
+
+describe('offline (ADR-1810 §6)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('shows the saved week while the assigned tasks are still retrying', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    setAssignments([], { data: undefined, isLoading: true });
+    render(<TimesheetPage />);
+    expect(screen.queryByLabelText('Loading timesheet')).not.toBeInTheDocument();
+    expect(screen.getByRole('grid', { name: 'Weekly timesheet' })).toBeInTheDocument();
+  });
+
+  it('never says "nothing assigned" when the tasks cannot be read', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    setWeek({ data: weekData(false, []) });
+    setAssignments([], { data: undefined, isLoading: true });
+    render(<TimesheetPage />);
+    expect(screen.queryByText(/Nothing assigned/)).not.toBeInTheDocument();
+    expect(screen.getByText(/couldn.t load your timesheet/i)).toBeInTheDocument();
+  });
+
+  it('a change that stopped keeps its reason on the cell', () => {
+    useOutboxStore.setState({
+      entries: [
+        {
+          id: 'e1',
+          kind: 'edit_time',
+          userId: '7',
+          createdAt: 1,
+          state: 'failed',
+          attempts: 1,
+          error: 'That week is approved.',
+          payload: {
+            entryId: 'e1',
+            taskId: 't1',
+            taskName: 'Build the grid',
+            minutes: 60,
+            entryDate: THIS_MONDAY,
+            changes: { minutes: 60 },
+            baseVersion: 1,
+          },
+        },
+      ],
+    });
+    const { unmount } = render(<TimesheetPage />);
+    expect(screen.getByText('Not saved: That week is approved.')).toBeInTheDocument();
+    unmount();
+    useOutboxStore.setState({ entries: [] });
   });
 });

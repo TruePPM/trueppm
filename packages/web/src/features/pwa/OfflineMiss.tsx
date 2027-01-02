@@ -11,10 +11,11 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 const BOOTED_OFFLINE = typeof navigator !== 'undefined' && navigator.onLine === false;
 
 /**
- * Routes that work from a copy on this device: My Work (ADR-1523 §4) and the board
- * (ADR-0220's snapshot). Everything else needs a connection on a cold launch.
+ * Routes that work from a copy on this device: My Work (ADR-1523 §4), the timesheet's
+ * last loaded weeks (ADR-1810 §6) and the board (ADR-0220's snapshot). Everything else needs a connection on a cold launch.
  */
 export function isOfflineCapableRoute(pathname: string): boolean {
+  if (/^\/me\/timesheet\/?$/.test(pathname)) return true;
   return pathname.startsWith('/me/work') || /^\/projects\/[^/]+\/board(\/|$)/.test(pathname);
 }
 

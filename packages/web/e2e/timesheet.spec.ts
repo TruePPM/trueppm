@@ -736,7 +736,7 @@ test.describe('Timesheet — phone day list (#1949)', () => {
     await expect(page.getByRole('grid', { name: 'Timesheet for Fri 19' })).toBeVisible();
     await context.setOffline(true);
     await expect(page.getByTestId('timesheet-offline-pill')).toHaveText(
-      /Offline: hours kept in this tab/,
+      /Offline: hours saved on this device/,
     );
   });
 });

@@ -56,6 +56,10 @@ import {
   type TimesheetRow,
 } from './weekModel';
 import { fmtUtcParts } from '@/lib/formatUtcDate';
+import { useUserDateFormat } from '@/hooks/useUserDateFormat';
+import { useOutboxStore } from '@/lib/pwa/outbox';
+import { useSavedMyWork } from '@/features/pwa/useMyWorkWithOfflineSnapshot';
+import { queuedInWeek, unsentCellNotes } from './queuedTime';
 
 /** "Today · Fri, Nov 27" / "Thu, Nov 26" — the phone day stepper's label. */
 function formatDayLabel(iso: string, isToday: boolean): string {
@@ -83,6 +87,21 @@ function emptyRow(meta: CellTaskMeta): TimesheetRow {
   return { ...meta, cells: {} };
 }
 
+/** What the grid is showing while the server is out of reach. */
+function OfflineCopyNote({ savedAt }: { savedAt: number | null }) {
+  const { formatInstantTime } = useUserDateFormat();
+  return (
+    <p
+      data-testid="timesheet-offline-copy"
+      className="mb-3 rounded-card border border-semantic-at-risk/40 bg-semantic-at-risk-bg px-3 py-2 text-sm text-semantic-at-risk"
+    >
+      {savedAt !== null
+        ? `Showing this week as saved on this device at ${formatInstantTime(new Date(savedAt).toISOString())}. It updates when you reconnect.`
+        : 'This week isn’t saved on this device, so time you already logged isn’t shown. Hours you add are saved here and sent when you reconnect.'}
+    </p>
+  );
+}
+
 export function TimesheetPage() {
   const today = localTodayIso();
   const [monday, setMonday] = useState(() => mondayOf(today));
@@ -103,7 +122,8 @@ export function TimesheetPage() {
     );
     return Math.min(6, Math.max(0, i));
   });
-  const { data, isLoading, isError, refetch } = useWeekTimesheet(monday);
+  const { data, isLoading, isError, refetch, savedAt, offlineWithoutCopy } =
+    useWeekTimesheet(monday);
   const cellMutation = useTimesheetCell(monday);
   const submitMutation = useSubmitWeek(monday);
   const fetchWeek = useFetchWeek();
@@ -122,18 +142,37 @@ export function TimesheetPage() {
   // of zeros to log into, not an empty grid (#4766, #4783). The read is bounded and stops
   // at a failed page (`useTimesheetAssignments`); a partial read is flagged below.
   const assignments = useTimesheetAssignments();
+  // Out of reach after an offline start: the rows come from the copy My Work saved.
+  const savedWork = useSavedMyWork(!online && !assignments.data).snapshot;
+  const openTasks = useMemo(
+    () => assignments.data?.tasks ?? savedWork?.data.pages.flatMap((p) => p?.results ?? []),
+    [assignments.data, savedWork],
+  );
+
+  // Offline the read keeps retrying, so "still loading" would hide the saved week for good.
+  const assignmentsIncomplete =
+    assignments.isError ||
+    assignments.data?.partial === true ||
+    (!online && assignments.data === undefined);
+
+  // What is still on this device for the week: waiting to send, or stopped with a reason
+  // that the cell shows until the person settles it on My Work.
+  const outbox = useOutboxStore((s) => s.entries);
+  const waiting = useMemo(() => queuedInWeek(outbox, monday), [outbox, monday]);
+  const shownErrors = useMemo(
+    () => ({ ...unsentCellNotes(outbox, monday), ...cellErrors }),
+    [outbox, monday, cellErrors],
+  );
 
   const days = useMemo(() => weekDays(monday, today), [monday, today]);
 
   const rows = useMemo(() => {
-    const open = zeroRowCandidates(assignedTasks(assignments.data?.tasks), monday, today).map(
-      myWorkTaskMeta,
-    );
+    const open = zeroRowCandidates(assignedTasks(openTasks), monday, today).map(myWorkTaskMeta);
     const base = buildWeekRows(data?.results ?? [], open);
     const present = new Set(base.map(rowKeyOf));
     const extras = extraTasks.filter((t) => !present.has(rowKeyOf(t))).map(emptyRow);
     return [...base, ...extras];
-  }, [data, assignments.data, extraTasks, monday, today]);
+  }, [data, openTasks, extraTasks, monday, today]);
 
   const isCurrentWeek = monday === mondayOf(today);
   const emptyTitle = isCurrentWeek
@@ -193,7 +232,13 @@ export function TimesheetPage() {
     // route a fresh rejection back to this cell rather than the global sync badge (#1945).
     clearCellError(cellKey);
     cellMutation.mutate(
-      { meta: rowMeta(row), date, minutes, entryId: cell.entryId },
+      {
+        meta: rowMeta(row),
+        date,
+        minutes,
+        entryId: cell.entryId,
+        baseVersion: cell.entries[0]?.server_version ?? null,
+      },
       {
         onError: (err) => {
           if (isClientRejection(err)) {
@@ -288,7 +333,7 @@ export function TimesheetPage() {
 
   // Every open assigned task as a row, for a week the scheduled-this-week filter left empty.
   function handleFillFromAssignments() {
-    const metas = assignedTasks(assignments.data?.tasks).map(myWorkTaskMeta);
+    const metas = assignedTasks(openTasks).map(myWorkTaskMeta);
     const toAdd = metas.filter((m) => !existingTaskIds.has(m.taskId));
     setCopyNote(
       toAdd.length === 0
@@ -448,17 +493,17 @@ export function TimesheetPage() {
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {/* Hours keyed offline wait in this tab's mutation queue and send on reconnect; they
-              are not persisted, so a reload while offline drops them — the pill says "this
-              tab" rather than imply more. A pill only: no banner, no extra chrome row. */}
-          {!online && (
+          {/* Hours keyed offline wait in this device's outbox and send on reconnect, a reload
+              or a closed tab included. A pill only: no banner, no extra chrome row. */}
+          {(!online || waiting > 0) && (
             <span
               role="status"
               data-testid="timesheet-offline-pill"
               className="inline-flex h-[22px] items-center gap-1.5 rounded-full border border-p1-hairline bg-p1-surface-2 px-2 text-xs font-medium text-p1-text-2"
             >
               <span aria-hidden="true">●</span>
-              Offline: hours kept in this tab
+              {online ? 'Waiting to sync' : 'Offline: hours saved on this device'}
+              {waiting > 0 && ` · ${waiting}`}
             </span>
           )}
           <TimesheetStateTrack status={status} />
@@ -485,6 +530,8 @@ export function TimesheetPage() {
         {copyNote}
       </p>
 
+      {(savedAt != null || offlineWithoutCopy) && <OfflineCopyNote savedAt={savedAt ?? null} />}
+
       {approved && (
         <p className="mb-3 text-xs text-neutral-text-secondary">
           This week is approved and read-only. A correction goes to your manager.
@@ -492,7 +539,7 @@ export function TimesheetPage() {
       )}
 
       {/* Body */}
-      {isLoading || assignments.isLoading ? (
+      {isLoading || (online && assignments.isLoading) ? (
         <div
           role="status"
           className="h-64 motion-safe:animate-pulse rounded-card border border-neutral-border bg-neutral-surface-raised"
@@ -501,7 +548,7 @@ export function TimesheetPage() {
       ) : isError ||
         // No rows + an incomplete assignment list is NOT "nothing assigned": the tasks may
         // be in the part that failed to load, so show the error, never the empty state.
-        (rows.length === 0 && (assignments.isError || assignments.data?.partial === true)) ? (
+        (rows.length === 0 && assignmentsIncomplete) ? (
         <div className="rounded-card border border-semantic-critical/30 bg-semantic-critical-bg p-4 text-sm">
           <p className="mb-2 text-neutral-text-primary">Couldn&rsquo;t load your timesheet.</p>
           <Button
@@ -564,7 +611,7 @@ export function TimesheetPage() {
               existingTaskIds={existingTaskIds}
               submitted={submitted}
               approved={approved}
-              cellErrors={cellErrors}
+              cellErrors={shownErrors}
               onCellSave={handleCellSave}
               onAddTask={handleAddTask}
             />
@@ -577,7 +624,7 @@ export function TimesheetPage() {
               existingTaskIds={existingTaskIds}
               submitted={submitted}
               approved={approved}
-              cellErrors={cellErrors}
+              cellErrors={shownErrors}
               fillingTaskIds={fillingTaskIds}
               onCellSave={handleCellSave}
               onAddTask={handleAddTask}

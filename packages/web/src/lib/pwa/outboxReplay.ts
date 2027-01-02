@@ -3,7 +3,9 @@
  *
  * Runs on app start and on the `online` event, from `OutboxReplayer`. Entries go
  * **oldest first** and the drain stops at the first transient failure (no
- * response, 401, 429, 5xx), so a later write never lands before an earlier one.
+ * response, 401, 408, 429, 5xx), so a later write never lands before an earlier one.
+ * Each row is taken from storage just before it is sent, never from a list read when the
+ * drain began: what the person typed in between is what goes.
  * Authority is never cached: each request goes through the normal API client,
  * which refreshes the session first, and the caller passes the user id the live
  * session confirmed — entries queued by anyone else are deleted, never sent.
@@ -22,7 +24,7 @@
  * possibly another user's, and resend the write under it. A 401 is transient here:
  * the drain backs off, and the next send confirms identity again first. A purge
  * (sign-out, sign-in) aborts the drain, and every row write after a send goes
- * through `updateOutboxEntry`, which never re-creates a row the purge deleted.
+ * through `settle`, which never re-creates a row the purge deleted.
  *
  * Storage failures (IndexedDB blocked or refusing) back off like a transient
  * network failure, with a count of their own, so a broken database is not polled
@@ -35,15 +37,16 @@ import { isRetryableConflict } from '@/lib/retryableConflict';
 import { useAuthStore } from '@/stores/authStore';
 import { PWA_PURGED_EVENT } from '@/lib/pwa/pwaStore';
 import {
-  discardOutboxEntry,
-  LOG_TIME_TTL_MS,
-  listOutbox,
-  OUTBOX_ENTRY_ID_PREFIX,
+  claimNext,
   refreshOutbox,
-  removeOutboxEntries,
-  updateOutboxEntry,
+  settle,
   type OutboxEntry,
+  type SendOutcome,
+  type TimeEntryOnServer,
 } from '@/lib/pwa/outbox';
+import { ENTRY_GONE } from '@/lib/pwa/timeQueue';
+import { extractValidationMessage } from '@/lib/apiError';
+import { deleteTimeEntryRequest, patchTimeEntry, postTimeEntry } from '@/lib/timeEntryRequests';
 
 export interface DrainResult {
   /** Entries the server accepted in this drain. */
@@ -52,10 +55,12 @@ export interface DrainResult {
   retry: boolean;
   /** Attempts of the entry that stopped the drain, for backoff. */
   attempts: number;
+  /** Task names of entries not logged because they were deleted on another device. */
+  deletedElsewhere: string[];
 }
 
-/** Send one entry; resolves with the id the server gave a created row, when it has one. */
-export type OutboxSender = (entry: OutboxEntry) => Promise<string | undefined | void>;
+/** Send one entry; resolves with the `server_version` of the time entry it wrote. */
+export type OutboxSender = (entry: OutboxEntry) => Promise<number | undefined | void>;
 
 /** The id the live session holds right now, or null when none is confirmed. */
 export type CurrentUserReader = () => string | null;
@@ -66,18 +71,10 @@ let purgeGeneration = 0;
 /** The access token `/auth/me/` last said belongs to `userId`. */
 let confirmed: { token: string; userId: string } | null = null;
 
-/**
- * Server ids of time entries this tab synced, by outbox id. The synced row is
- * pruned a few seconds after it syncs, possibly before its Undo toast closes, so
- * Undo reads the id here once the row is gone.
- */
-const syncedServerIds = new Map<string, string>();
-
 if (typeof window !== 'undefined') {
   window.addEventListener(PWA_PURGED_EVENT, () => {
     purgeGeneration += 1;
     confirmed = null;
-    syncedServerIds.clear();
   });
 }
 
@@ -138,15 +135,14 @@ export function noteSendUnauthorized(): void {
 export const sendOutboxEntry: OutboxSender = async (entry) => {
   const auth = await authForSend(entry.userId);
   try {
-    if (entry.kind === 'log_time') {
-      const p = entry.payload;
-      const response = await apiClient.post<{ id?: string | number } | undefined>(
-        `/tasks/${p.taskId}/time-entries/`,
-        { minutes: p.minutes, entry_date: p.entryDate, note: p.note },
-        { headers: { 'Idempotency-Key': p.idempotencyKey }, ...auth },
-      );
-      const id = response?.data?.id;
-      return id === undefined || id === null ? undefined : String(id);
+    if (entry.kind === 'log_time')
+      return (await postTimeEntry(entry.payload, auth))?.server_version;
+    if (entry.kind === 'edit_time') {
+      return (await patchTimeEntry(entry.payload, auth))?.server_version;
+    }
+    if (entry.kind === 'delete_time') {
+      await deleteTimeEntryRequest(entry.payload, auth);
+      return undefined;
     }
     const p = entry.payload;
     const headers: Record<string, string> = { 'X-Source': 'my_work' };
@@ -172,7 +168,7 @@ function httpStatus(error: unknown): number | undefined {
 /**
  * True when a failed offline-queue send should keep the op and stop the flush: the
  * identity could not be confirmed (or is someone else's), the request got no
- * response, or the server answered 401, 429, 5xx or a retryable 409 `conflict` (a
+ * response, or the server answered 401, 408, 429, 5xx or a retryable 409 `conflict` (a
  * deadlock abort that saved nothing). A definite other 4xx is the server refusing
  * the change, which is terminal.
  */
@@ -186,18 +182,56 @@ function isTransientError(error: unknown): boolean {
 }
 
 function isTransient(status: number | undefined): boolean {
-  return status === undefined || status === 401 || status === 429 || status >= 500;
+  return (
+    status === undefined || status === 401 || status === 408 || status === 429 || status >= 500
+  );
 }
 
-function failureMessage(error: unknown): string {
-  if (axios.isAxiosError(error)) {
-    const data: unknown = error.response?.data;
-    if (data && typeof data === 'object' && 'detail' in data) {
-      const detail = (data as { detail: unknown }).detail;
-      if (typeof detail === 'string' && detail) return detail;
+function bodyOf(error: unknown): { code?: unknown; current?: unknown } {
+  const data: unknown = axios.isAxiosError(error) ? error.response?.data : undefined;
+  return typeof data === 'object' && data !== null ? data : {};
+}
+
+/** True when the entry already reads what this edit would make it: an earlier try landed. */
+function alreadyApplied(
+  changes: Extract<OutboxEntry, { kind: 'edit_time' }>['payload']['changes'],
+  current: TimeEntryOnServer,
+): boolean {
+  return (
+    (changes.minutes === undefined || changes.minutes === current.minutes) &&
+    (changes.entry_date === undefined || changes.entry_date === current.entry_date) &&
+    (changes.note === undefined || changes.note === current.note)
+  );
+}
+
+/** What a failed send means for its row (ADR-1810 §6). */
+function outcomeOf(entry: OutboxEntry, error: unknown): SendOutcome {
+  // A retryable 409 `conflict` is a deadlock abort, not "someone changed this
+  // first": nothing was saved, so it goes back to pending like a 5xx.
+  if (isTransientError(error)) return { type: 'retry' };
+  const status = httpStatus(error);
+  const { code: rawCode, current } = bodyOf(error);
+  const code = typeof rawCode === 'string' ? rawCode : undefined;
+  const missing = status === 404 || status === 410;
+
+  if (entry.kind === 'set_status' && status === 409) return { type: 'refused', state: 'conflict' };
+  if (entry.kind === 'delete_time' && missing) return { type: 'done' };
+  if (entry.kind === 'log_time' && code === 'entry_deleted') return { type: 'gone' };
+  if (entry.kind === 'edit_time') {
+    if (missing) {
+      const message = 'This entry was deleted.';
+      return { type: 'refused', state: 'failed', error: message, code: ENTRY_GONE };
+    }
+    if (code === 'entry_changed' && current) {
+      const theirs = current as TimeEntryOnServer;
+      if (alreadyApplied(entry.payload.changes, theirs)) {
+        return { type: 'done', serverVersion: theirs.server_version };
+      }
+      return { type: 'refused', state: 'conflict', code, current: theirs };
     }
   }
-  return 'The server refused this change.';
+  const message = extractValidationMessage(error, 'The server refused this change.');
+  return { type: 'refused', state: 'failed', error: message, code };
 }
 
 async function drainOnce(
@@ -206,62 +240,39 @@ async function drainOnce(
   now: () => number,
   currentUser: CurrentUserReader,
 ): Promise<DrainResult> {
-  const result: DrainResult = { synced: 0, retry: false, attempts: 0 };
+  const result: DrainResult = { synced: 0, retry: false, attempts: 0, deletedElsewhere: [] };
   const generation = purgeGeneration;
-  const all = await listOutbox();
-  const foreign = all.filter((e) => !isSameUser(e.userId, userId));
-  if (foreign.length > 0) await removeOutboxEntries(foreign.map((e) => e.id));
-
-  for (const entry of all) {
-    if (foreign.includes(entry)) continue;
-    // `syncing` left behind by a closed tab is resent: both kinds are replay-safe.
-    if (entry.state !== 'pending' && entry.state !== 'syncing') continue;
-
-    // Stop, without writing anything, once the session is no longer the one this
-    // drain started for: purged (signed out or in), or now another user's.
-    if (purgeGeneration !== generation) break;
+  const handled = new Set<string>();
+  // Stop, without sending anything, once the session is no longer the one this drain
+  // started for: purged (signed out or in), or now another user's.
+  const sessionEnded = () => {
     const live = currentUser();
-    if (live === null || !isSameUser(live, userId)) break;
+    return purgeGeneration !== generation || live === null || !isSameUser(live, userId);
+  };
 
-    if (
-      entry.kind === 'log_time' &&
-      !entry.forceSend &&
-      now() - (entry.keyMintedAt ?? entry.createdAt) > LOG_TIME_TTL_MS
-    ) {
-      await updateOutboxEntry({ ...entry, state: 'expired' });
-      continue;
+  while (!sessionEnded()) {
+    // `syncing` left behind by a closed tab is taken again: every kind is replay-safe.
+    const entry = await claimNext(userId, now(), handled);
+    if (!entry) break;
+    if (sessionEnded()) {
+      await settle(entry.id, { type: 'retry' }, now());
+      break;
     }
-
-    // Gone since the snapshot (discarded, purged): never send it.
-    if (!(await updateOutboxEntry({ ...entry, state: 'syncing' }))) continue;
-    await refreshOutbox();
+    handled.add(entry.id);
+    let outcome: SendOutcome;
     try {
-      const serverId = (await send(entry)) ?? undefined;
-      if (serverId) syncedServerIds.set(entry.id, serverId);
-      await updateOutboxEntry({
-        ...entry,
-        state: 'synced',
-        syncedAt: now(),
-        error: undefined,
-        serverId,
-      });
-      result.synced += 1;
+      const serverVersion = (await send(entry)) ?? undefined;
+      outcome = { type: 'done', serverVersion };
     } catch (error) {
-      const status = httpStatus(error);
-      // A retryable 409 `conflict` is a deadlock abort, not "someone changed this
-      // first": nothing was saved, so it goes back to pending like a 5xx.
-      if (isTransientError(error)) {
-        const attempts = entry.attempts + 1;
-        await updateOutboxEntry({ ...entry, state: 'pending', attempts });
-        result.retry = true;
-        result.attempts = attempts;
-        break;
-      }
-      if (status === 409 && entry.kind === 'set_status') {
-        await updateOutboxEntry({ ...entry, state: 'conflict' });
-      } else {
-        await updateOutboxEntry({ ...entry, state: 'failed', error: failureMessage(error) });
-      }
+      outcome = outcomeOf(entry, error);
+    }
+    await settle(entry.id, outcome, now());
+    if (outcome.type === 'done') result.synced += 1;
+    if (outcome.type === 'gone') result.deletedElsewhere.push(entry.payload.taskName);
+    if (outcome.type === 'retry') {
+      result.retry = true;
+      result.attempts = entry.attempts;
+      break;
     }
   }
   await refreshOutbox();
@@ -314,56 +325,13 @@ export function drainOutbox(
     } catch {
       // Only storage throws out of a drain (send failures are caught per entry).
       storageFailures += 1;
-      return { synced: 0, retry: true, attempts: storageFailures };
+      return { synced: 0, retry: true, attempts: storageFailures, deletedElsewhere: [] };
     }
   };
   inFlight = run().finally(() => {
     inFlight = null;
   });
   return inFlight;
-}
-
-/** Undo found the entry already sent and has no server id to delete it by. */
-export class OutboxUndoUnavailableError extends Error {
-  constructor() {
-    super(
-      "Couldn't undo: this entry may already have been sent. Check your timesheet and remove it there.",
-    );
-    this.name = 'OutboxUndoUnavailableError';
-  }
-}
-
-/**
- * Undo a time entry returned under an outbox placeholder id.
- *
- * Runs with no drain in flight, so the entry's state cannot change under it. Not
- * sent yet (`pending`, or waiting on the user): the local row is the whole entry,
- * so discarding it is the undo. Already `synced`: the server holds the entry, so
- * it is deleted there by the id the sync returned. Anything else — a `syncing`
- * row left by a tab that closed mid-send, or a synced entry whose id is unknown —
- * may exist on the server, so it throws {@link OutboxUndoUnavailableError} rather
- * than report a removal that did not happen.
- */
-export function undoQueuedTimeEntry(placeholderId: string): Promise<'discarded' | 'deleted'> {
-  const id = placeholderId.startsWith(OUTBOX_ENTRY_ID_PREFIX)
-    ? placeholderId.slice(OUTBOX_ENTRY_ID_PREFIX.length)
-    : placeholderId;
-  return outboxExclusive(async () => {
-    const entry = (await listOutbox()).find((e) => e.id === id);
-    if (entry && entry.state !== 'synced' && entry.state !== 'syncing') {
-      await discardOutboxEntry(id);
-      return 'discarded';
-    }
-    const serverId = entry?.serverId ?? syncedServerIds.get(id);
-    if (!serverId) throw new OutboxUndoUnavailableError();
-    await apiClient.delete(`/me/time-entries/${serverId}/`);
-    syncedServerIds.delete(id);
-    if (entry) {
-      await removeOutboxEntries([id]);
-      await refreshOutbox();
-    }
-    return 'deleted';
-  });
 }
 
 /** Backoff before the next attempt after a transient failure: 5 s doubling, capped at 5 min. */

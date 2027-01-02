@@ -251,6 +251,9 @@ test.describe('Global quick-log time popover (#1416, ADR-0185 §C)', () => {
     await expect(page.getByText('Logged 1h 00m on Help pour the footing')).toBeVisible();
     await expect(dialog).toHaveCount(0);
     expect(posted).toEqual({
+      // The entry's own id, made on the device, is what stops it being logged twice.
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      note: '',
       minutes: 60,
       entry_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     });
@@ -302,6 +305,9 @@ test.describe('Global quick-log time popover (#1416, ADR-0185 §C)', () => {
     await expect(dialog).toHaveCount(0);
 
     expect(posted).toEqual({
+      // The entry's own id, made on the device, is what stops it being logged twice.
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      note: '',
       minutes: 30,
       entry_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     });

@@ -8,7 +8,7 @@
  */
 import { useMemo } from 'react';
 import type { TaskStatus } from '@/types';
-import { useOutboxStore, type OutboxEntry, type OutboxState } from '@/lib/pwa/outbox';
+import { isQueued, needsAttention, useOutboxStore, type OutboxEntry } from '@/lib/pwa/outbox';
 
 export interface TaskOutboxView {
   /** The row's badge state, or null when nothing is queued for this task. */
@@ -17,18 +17,15 @@ export interface TaskOutboxView {
   queuedStatus: TaskStatus | null;
 }
 
-const QUEUED: OutboxState[] = ['pending', 'syncing'];
-const ATTENTION: OutboxState[] = ['failed', 'conflict', 'expired'];
-
 export function taskOutboxView(entries: OutboxEntry[], taskId: string): TaskOutboxView {
   const mine = entries.filter((e) => e.payload.taskId === taskId);
   let queuedStatus: TaskStatus | null = null;
   for (const e of mine) {
-    if (e.kind === 'set_status' && QUEUED.includes(e.state)) queuedStatus = e.payload.status;
+    if (e.kind === 'set_status' && isQueued(e)) queuedStatus = e.payload.status;
   }
-  const badge = mine.some((e) => QUEUED.includes(e.state))
+  const badge = mine.some(isQueued)
     ? 'pending'
-    : mine.some((e) => ATTENTION.includes(e.state))
+    : mine.some(needsAttention)
       ? 'attention'
       : mine.some((e) => e.state === 'synced')
         ? 'synced'

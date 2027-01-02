@@ -15,7 +15,9 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { invalidateMyWork } from '@/hooks/myWorkQueryKeys';
+import { toast } from '@/components/Toast';
+import { invalidateTime } from '@/features/timeentry/timeQueryKeys';
+import { discardForeignWeeks } from '@/lib/pwa/pwaStore';
 import {
   discardForeignEntries,
   OUTBOX_DRAIN_REQUESTED_EVENT,
@@ -26,7 +28,6 @@ import {
   SYNCED_DISPLAY_MS,
 } from '@/lib/pwa/outbox';
 import { drainOutbox, retryDelayMs } from '@/lib/pwa/outboxReplay';
-import { invalidateCost } from '../../lib/invalidateCost';
 
 export function OutboxReplayer() {
   const queryClient = useQueryClient();
@@ -95,12 +96,13 @@ export function OutboxReplayer() {
       }
       if (cancelled) return;
       if (result.synced > 0) {
-        invalidateMyWork(queryClient);
-        void queryClient.invalidateQueries({ queryKey: ['timesheet'] });
-        invalidateCost(queryClient);
+        invalidateTime(queryClient);
         pruneTimers.push(
           setTimeout(() => void pruneSynced().catch(() => undefined), SYNCED_DISPLAY_MS),
         );
+      }
+      for (const task of result.deletedElsewhere) {
+        toast.info(`${task}: You deleted this entry on another device.`);
       }
       if (again) {
         again = false;
@@ -110,6 +112,7 @@ export function OutboxReplayer() {
       }
     }
 
+    void discardForeignWeeks(confirmedUserId);
     // A storage failure here must not skip the first drain or go unhandled. The
     // drain removes foreign entries itself before sending anything, so running it
     // without this cleanup is safe, and it backs off on storage errors.

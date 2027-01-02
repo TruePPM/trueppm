@@ -1,37 +1,41 @@
 /**
- * Create a manual `TimeEntry` against a task (issue 1416, ADR-0185 §2).
+ * Create a manual `TimeEntry` against a task (issue 1416, ADR-0185 §2, ADR-1810).
  *
- * The shared "log time" mutation behind the global quick-log popover (#1416) and
- * the My Work inline row popover (#1234): both `POST /tasks/{id}/time-entries/`
- * with a duration + date, then surface the same success + **Undo** toast. Undo
- * deletes the just-created entry (`DELETE /me/time-entries/{id}/`), which is
- * IDOR-safe because the row is owned by the logging user server-side.
+ * The one "log time" mutation behind every form. The entry's id is made here, before the
+ * first attempt, so the same entry is recognized however many times it is sent: the
+ * direct request, its replay from the outbox, and the week the server answers with. The
+ * entry shows in the cached week at once, and every read of logged time is refetched when
+ * the write settles.
+ *
+ * Offline, or when a request may have landed without an answer, the entry goes to the
+ * persistent outbox (rule 482) and the mutation resolves with a placeholder id
+ * (`isOutboxPlaceholderId`), so the caller can say it is saved on this device.
  *
  * Kept out of `useActiveTimer` (which owns the *running-timer* lifecycle) because
- * that flow is a server singleton with a distinct start/stop shape; this hook is
- * the plain "I already know how long, log it" path with no timer state. Both
- * invalidate the same read surfaces (weekly grid + My Work) so a log from any
- * surface reconciles the others.
+ * that flow is a server singleton with a distinct start/stop shape.
  */
 import { whenOnline } from '@/lib/offlineUndo';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
-import { apiClient } from '@/api/client';
 import { toast } from '@/components/Toast';
 import { formatLoggedMinutes } from '@/lib/formatElapsed';
 import {
   isOutboxPlaceholderId,
   mintIdempotencyKey,
   OUTBOX_ENTRY_ID_PREFIX,
+  type LogTimePayload,
 } from '@/lib/pwa/outbox';
-import { browserOffline, queueLogTimeOffline, shouldQueueAfter } from '@/lib/pwa/offlineWrites';
-import { OutboxUndoUnavailableError, undoQueuedTimeEntry } from '@/lib/pwa/outboxReplay';
-import { invalidateCost } from '../lib/invalidateCost';
+import { createTime } from '@/lib/pwa/offlineWrites';
+import { invalidateTime, weekTimesheetKey } from '@/features/timeentry/timeQueryKeys';
+import { restoreEntry, writeWeek } from '@/features/timeentry/weekCache';
+import { entryFromPayload } from '@/features/timesheet/queuedTime';
+import { mondayOf } from '@/features/timesheet/weekModel';
+import { useDeleteTimeEntry } from './useTimeEntry';
 
-/** A finalized `TimeEntry` as returned by `POST /tasks/{id}/time-entries/`. */
+/** The created entry, or a stand-in under a placeholder id while it is queued. */
 export interface LoggedTimeEntry {
   id: string;
-  task: string;
+  task: string | null;
   minutes: number;
   entry_date: string;
   note: string;
@@ -40,11 +44,18 @@ export interface LoggedTimeEntry {
   created_at: string;
 }
 
-/** Arguments for a single quick-log. `taskLabel` is display-only — it feeds the
- *  toast copy so the confirmation names the task the entry landed on. */
+/**
+ * Arguments for one log. Pass `taskName`, `taskLabel` or both: the name is what the
+ * timesheet shows, the label what the confirmation calls the task.
+ */
 export interface LogTimeVars {
   taskId: string;
-  taskLabel: string;
+  taskName?: string;
+  taskLabel?: string;
+  taskShortId?: string;
+  projectId?: string;
+  projectCode?: string;
+  projectName?: string;
   minutes: number;
   /** `YYYY-MM-DD`; the server rejects a future date and over-window backdates. */
   entryDate: string;
@@ -66,108 +77,97 @@ function firstValidationMessage(error: unknown): string | null {
   return null;
 }
 
+type NewTime = LogTimePayload & { entryId: string };
+
 /**
- * Returns the create-time-entry mutation (`toastErrors: false` leaves error
- * presentation to the caller). On success it invalidates the weekly
- * grid and My Work reads and raises a `Logged {duration} on {task} · Undo` toast;
- * on error it surfaces a permission-specific message (403), the server's
- * validation reason (400), or a generic fallback.
+ * The payload of each `mutate` call, by its variables object: `onMutate` draws the entry
+ * before `mutationFn` sends it, and both have to use the one id.
  */
-export function useCreateTimeEntry({ toastErrors = true }: { toastErrors?: boolean } = {}) {
-  const qc = useQueryClient();
+const payloads = new WeakMap<LogTimeVars, NewTime>();
 
-  const invalidateReads = () => {
-    // Prefix match — every week's `['timesheet','week',mondayIso]` and the My
-    // Work infinite query (`['me','work']`) reflect the new/removed entry.
-    void qc.invalidateQueries({ queryKey: ['timesheet'] });
-    void qc.invalidateQueries({ queryKey: ['me', 'work'] });
-    // Actual cost is computed from time entries, so an open cost summary is stale.
-    invalidateCost(qc);
+function payloadOf(vars: LogTimeVars): NewTime {
+  const known = payloads.get(vars);
+  if (known) return known;
+  const payload: NewTime = {
+    entryId: mintIdempotencyKey(),
+    idempotencyKey: mintIdempotencyKey(),
+    taskId: vars.taskId,
+    taskName: vars.taskName ?? vars.taskLabel ?? 'a task',
+    labels: {
+      taskShortId: vars.taskShortId ?? '',
+      projectId: vars.projectId ?? '',
+      projectCode: vars.projectCode ?? '',
+      projectName: vars.projectName ?? '',
+    },
+    minutes: vars.minutes,
+    entryDate: vars.entryDate,
+    note: vars.note ?? '',
   };
+  payloads.set(vars, payload);
+  return payload;
+}
 
-  const undo = useMutation({
-    networkMode: 'always',
-    mutationFn: async (entryId: string) => {
-      // A queued offline entry: discarded if it has not been sent, deleted on the
-      // server if it already synced, and an error (never "removed") otherwise.
-      if (isOutboxPlaceholderId(entryId)) {
-        await undoQueuedTimeEntry(entryId);
-        return;
-      }
-      await apiClient.delete(`/me/time-entries/${entryId}/`);
-    },
-    onSuccess: () => {
-      invalidateReads();
-      toast.info('Time entry removed.');
-    },
-    onError: (error) =>
-      toast.error(
-        error instanceof OutboxUndoUnavailableError
-          ? error.message
-          : 'Could not remove the entry. Please try again.',
-      ),
-  });
+/**
+ * Returns the create-time-entry mutation.
+ *
+ * By default it raises `Logged {duration} on {task} · Undo`, and on error a
+ * permission-specific message (403), the server's validation reason (400), or a generic
+ * fallback. `toasts: false` leaves all of that to the caller, `toastErrors: false` only
+ * the errors.
+ */
+export function useCreateTimeEntry({
+  toasts = true,
+  toastErrors = toasts,
+}: { toasts?: boolean; toastErrors?: boolean } = {}) {
+  const qc = useQueryClient();
+  const undo = useDeleteTimeEntry();
 
   return useMutation<LoggedTimeEntry, unknown, LogTimeVars>({
     // 'always': offline, the entry goes to the persistent PWA outbox (ADR-1523 §6)
     // rather than TanStack's in-memory paused queue, which a reload discards.
     networkMode: 'always',
-    mutationFn: async ({ taskId, taskLabel, minutes, entryDate, note }) => {
-      // One key for the online attempt and any outbox replay of it, so a request
-      // whose response was lost is not logged twice.
-      const idempotencyKey = mintIdempotencyKey();
-      const queue = async (): Promise<LoggedTimeEntry> => {
-        const entry = await queueLogTimeOffline(qc, {
-          taskId,
-          taskName: taskLabel,
-          minutes,
-          entryDate,
-          note: note ?? '',
-          idempotencyKey,
-        });
-        return {
-          id: `${OUTBOX_ENTRY_ID_PREFIX}${entry.id}`,
-          task: taskId,
-          minutes,
-          entry_date: entryDate,
-          note: note ?? '',
-          source: 'manual',
-          server_version: 0,
-          created_at: new Date(entry.createdAt).toISOString(),
-        };
-      };
-      if (browserOffline()) return queue();
-      try {
-        const { data } = await apiClient.post<LoggedTimeEntry>(
-          `/tasks/${taskId}/time-entries/`,
-          { minutes, entry_date: entryDate, ...(note ? { note } : {}) },
-          { headers: { 'Idempotency-Key': idempotencyKey } },
-        );
-        return data;
-      } catch (error) {
-        if (shouldQueueAfter(error)) return queue();
-        throw error;
-      }
+    mutationFn: async (vars) => {
+      const payload = payloadOf(vars);
+      const { queued, data } = await createTime(qc, payload);
+      const entry = { ...entryFromPayload(payload.entryId, payload), ...data };
+      return queued ? { ...entry, id: `${OUTBOX_ENTRY_ID_PREFIX}${payload.entryId}` } : entry;
+    },
+    onMutate: async (vars) => {
+      const payload = payloadOf(vars);
+      const monday = mondayOf(payload.entryDate);
+      await qc.cancelQueries({ queryKey: weekTimesheetKey(monday) });
+      writeWeek(qc, monday, (results) => [...results, entryFromPayload(payload.entryId, payload)]);
     },
     onSuccess: (entry, vars) => {
-      invalidateReads();
-      const logged = formatLoggedMinutes(entry.minutes);
       const queued = isOutboxPlaceholderId(entry.id);
+      // Queued, the outbox is what draws it, and takes it away again if it is discarded.
+      if (queued) {
+        restoreEntry(qc, mondayOf(vars.entryDate), payloadOf(vars).entryId, undefined);
+      }
+      if (!toasts) return;
+      const logged = formatLoggedMinutes(entry.minutes);
+      const label = vars.taskLabel ?? vars.taskName ?? 'a task';
       const offer = (onClick: () => void) =>
         toast.action(
           queued
-            ? `Saved ${logged} on this device for ${vars.taskLabel}. It syncs when you’re back online.`
-            : `Logged ${logged} on ${vars.taskLabel}`,
+            ? `Saved ${logged} on this device for ${label}. It syncs when you’re back online.`
+            : `Logged ${logged} on ${label}`,
           {
             label: 'Undo',
-            ariaLabel: `Undo — remove the ${logged} entry logged on ${vars.taskLabel}`,
+            ariaLabel: `Undo — remove the ${logged} entry logged on ${label}`,
             onClick,
           },
           { variant: 'success' },
         );
-      offer(whenOnline(() => undo.mutate(entry.id), offer, isOutboxPlaceholderId(entry.id)));
+      const remove = () =>
+        undo.mutate(
+          { entryId: entry.id, entryDate: vars.entryDate },
+          { onSuccess: () => toast.info('Time entry removed.') },
+        );
+      offer(whenOnline(remove, offer, queued));
     },
-    onError: (error) => {
+    onError: (error, vars) => {
+      restoreEntry(qc, mondayOf(vars.entryDate), payloadOf(vars).entryId, undefined);
       // A caller that renders the refusal inline (the ⌘K palette form, #1211) opts
       // out so the same message is not announced twice.
       if (!toastErrors) return;
@@ -177,5 +177,6 @@ export function useCreateTimeEntry({ toastErrors = true }: { toastErrors?: boole
       }
       toast.error(firstValidationMessage(error) ?? 'Could not log time. Please try again.');
     },
+    onSettled: () => invalidateTime(qc),
   });
 }

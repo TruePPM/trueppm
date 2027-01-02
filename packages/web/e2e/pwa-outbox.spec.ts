@@ -326,6 +326,216 @@ test.describe('PWA outbox on My Work (ADR-1523 §6)', () => {
   });
 });
 
+/** Monday of the week holding `date`, and `date` itself, as local ISO days. */
+function isoDays(date: Date): { day: string; monday: string } {
+  const iso = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const monday = new Date(date);
+  monday.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+  return { day: iso(date), monday: iso(monday) };
+}
+
+/** One entry as `GET /me/time-entries/` lists it. */
+function weekEntry(id: string, minutes: number, day: string) {
+  return {
+    id,
+    task: TASK_ID,
+    task_short_id: TASK.short_id,
+    task_name: TASK.name,
+    project: PROJECT_ID,
+    project_code: 'PRJ',
+    project_name: TASK.project_name,
+    minutes,
+    entry_date: day,
+    note: '',
+    source: 'manual',
+    category: 'task',
+    server_version: 1,
+    created_at: '2026-11-07T10:00:00Z',
+  };
+}
+
+/**
+ * A server that keeps entries by the id the device sent, as ADR-1810 §5 has it: the same
+ * id a second time returns the entry it already has. `loseFirst` saves the first POST and
+ * drops its answer.
+ */
+async function entryServer(page: Page, day: string, opts: { loseFirst?: boolean } = {}) {
+  const entries = new Map<string, ReturnType<typeof weekEntry>>();
+  const postedIds: string[] = [];
+  await page.route('**/api/v1/me/time-entries/**', (route) => {
+    const results = [...entries.values()];
+    const total = results.reduce((sum, e) => sum + e.minutes, 0);
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        results,
+        totals: {
+          by_day: { [day]: total },
+          by_cell: { [`${TASK_ID}|${day}`]: total },
+          today_minutes: total,
+          week_minutes: total,
+        },
+        submission: {
+          week_start: isoDays(new Date()).monday,
+          submitted: false,
+          submitted_at: null,
+        },
+      }),
+    });
+  });
+  await page.route(`**/api/v1/tasks/${TASK_ID}/time-entries/`, async (route) => {
+    const body = route.request().postDataJSON() as {
+      id: string;
+      minutes: number;
+      entry_date: string;
+    };
+    postedIds.push(body.id);
+    const known = entries.get(body.id);
+    if (!known) entries.set(body.id, weekEntry(body.id, body.minutes, body.entry_date));
+    if (opts.loseFirst && postedIds.length === 1) {
+      await route.abort('connectionreset');
+      return;
+    }
+    await route.fulfill({
+      status: known ? 200 : 201,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        id: body.id,
+        task: TASK_ID,
+        user: 1,
+        minutes: body.minutes,
+        entry_date: body.entry_date,
+        note: '',
+        source: 'manual',
+        server_version: 1,
+        created_at: '2026-11-07T10:00:00Z',
+      }),
+    });
+  });
+  return { entries, postedIds };
+}
+
+test.describe('Time logged offline is sent once (ADR-1810 §6)', () => {
+  test.beforeEach(({ page }) => pinShellV1(page));
+
+  const { day } = isoDays(new Date());
+  const todayIndex = (new Date().getDay() + 6) % 7;
+
+  test('a timesheet cell typed offline survives a reload and is sent once', async ({ page }) => {
+    // Due today, so the week has a row for it with nothing logged yet.
+    await setup(page, { tasks: [{ ...TASK, due: day }] });
+    const server = await entryServer(page, day);
+    await page.goto('/me/timesheet');
+    const cell = page
+      .getByRole('grid', { name: 'Weekly timesheet' })
+      .getByRole('row')
+      .filter({ hasText: TASK.name })
+      .getByRole('gridcell')
+      .nth(todayIndex)
+      .locator('input');
+    await expect(page.getByRole('grid', { name: 'Weekly timesheet' })).toBeVisible();
+    await setConnectivity(page, false);
+    await cell.fill('1:30');
+    await cell.press('Enter');
+    await expect(page.getByTestId('timesheet-offline-pill')).toContainText('· 1');
+
+    await page.reload();
+    await expect(cell).toHaveValue('1:30');
+    expect(server.postedIds).toHaveLength(0);
+
+    await setConnectivity(page, true);
+    await expect.poll(() => server.postedIds.length).toBe(1);
+    await expect(page.getByTestId('timesheet-offline-pill')).toHaveCount(0);
+    // The server's copy and the device's are one entry, not two.
+    await expect(cell).toHaveValue('1:30');
+    await expect(page.getByLabel('Week total 1:30')).toBeVisible();
+    expect(server.postedIds).toHaveLength(1);
+  });
+
+  test('a request that landed but got no answer is repeated under its id: one entry', async ({
+    page,
+  }) => {
+    await setup(page);
+    const server = await entryServer(page, day, { loseFirst: true });
+    await page.goto('/me/work');
+    await expect(page.getByText(TASK.name).first()).toBeVisible();
+    await setConnectivity(page, false);
+    await logHalfHourOffline(page);
+    await setConnectivity(page, true);
+
+    await expect.poll(() => server.postedIds.length, { timeout: 15_000 }).toBe(2);
+    await expect(page.getByTestId('outbox-badge-synced')).toBeVisible();
+    expect(server.postedIds[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(server.postedIds[1]).toBe(server.postedIds[0]);
+    expect(server.entries.size).toBe(1);
+  });
+
+  test('time that waited 8 days asks, beside what is already logged, and keeps its id', async ({
+    page,
+  }) => {
+    await setup(page);
+    const server = await entryServer(page, day);
+    server.entries.set('already', weekEntry('already', 45, day));
+    // Saved by the previous version of the app: the upgrade has to keep it.
+    await page.route('**/seed.html', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<title>seed</title>' }),
+    );
+    await page.goto('/seed.html');
+    const entryId = '0b9c2f9e-5d53-4a51-9d6c-3f6f6f1f0a01';
+    await page.evaluate(
+      async ({ id, taskId, name, entryDate }) => {
+        await new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open('trueppm-pwa', 2);
+          open.onupgradeneeded = () => {
+            open.result.createObjectStore('myWorkSnapshot', { keyPath: 'key' });
+            open.result.createObjectStore('outbox', { keyPath: 'id' });
+          };
+          open.onerror = () => reject(new Error('seed failed'));
+          open.onsuccess = () => {
+            const db = open.result;
+            const tx = db.transaction('outbox', 'readwrite');
+            tx.objectStore('outbox').put({
+              id,
+              kind: 'log_time',
+              userId: 'e2e-user',
+              createdAt: Date.now() - 8 * 24 * 60 * 60 * 1000,
+              state: 'pending',
+              attempts: 0,
+              payload: {
+                entryId: id,
+                taskId,
+                taskName: name,
+                minutes: 120,
+                entryDate,
+                note: '',
+                idempotencyKey: 'seeded-key',
+              },
+            });
+            tx.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+          };
+        });
+      },
+      { id: entryId, taskId: TASK_ID, name: TASK.name, entryDate: day },
+    );
+
+    await page.goto('/me/work');
+    const panel = page.getByTestId('offline-changes-panel');
+    await expect(panel).toContainText(`Log 2:00 on ${TASK.name}`);
+    await expect(panel).toContainText('Not sent');
+    await expect(panel.getByTestId('offline-already-logged')).toContainText('0:45');
+    expect(server.postedIds).toHaveLength(0);
+
+    await panel.getByRole('button', { name: 'Send anyway' }).click();
+    await expect.poll(() => server.postedIds).toEqual([entryId]);
+    await expect(panel).toHaveCount(0);
+  });
+});
+
 test.describe('Shell v2 status slot carries the offline states (#5244)', () => {
   const slot = (page: Page) => page.getByTestId('shell2-status-slot');
   const useShellV2 = (page: Page) =>

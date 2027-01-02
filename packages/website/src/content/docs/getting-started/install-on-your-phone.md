@@ -51,6 +51,9 @@ The installed app starts with no connection. What works offline is deliberately 
   time it was saved. It refreshes as soon as you reconnect.
 - **Opening the app** from your Home Screen without a connection goes straight to that
   copy.
+- **Timesheet** shows the weeks you last opened while connected, with the time each was
+  saved. You can type hours into it, and into a week this device has no copy of: the page
+  then says that time you already logged is not shown.
 - **Boards** you opened while connected keep their last state, as in a browser tab.
 - **Every other page** says **This view isn't cached**, with a way back to My Work and a
   **Retry connection** button. The full schedule needs a connection.
@@ -66,16 +69,17 @@ The status pill at the top right says when you are offline and how many changes 
 waiting: **Offline · 2 changes pending**, then **Syncing 2…**, then **Synced**. In the
 previous layout the same states appear as a banner.
 
-Two changes made on **My Work** (or on the task list on **Home**) are saved on the device
-and sent when you reconnect, even if you close the app first: **logging time** and
-**checking off or changing the status of a task**.
+These changes are saved on the device and sent when you reconnect, even if you close the
+app first: **logging time**, **changing or clearing hours in your timesheet**, and
+**checking off or changing the status of a task** on My Work (or on the task list on
+**Home**).
 While offline, My Work shows **You can still work** with a **Log time · saves offline**
 button for logging time to one of your saved tasks, and a task with a change waiting to be
 sent shows **Pending**. When the change reaches the server the task shows **Synced** for a
 moment. Time logged from the quick-log button or the command palette is saved the same way.
-**Undo** on a saved time entry deletes it, from the server too if it was already sent; if
-the app cannot tell whether the server received it, Undo says so instead, and you remove
-the entry from your timesheet.
+Each entry gets its own id on your device and the server accepts an id only once, so time
+is never logged twice, even if the connection drops while it is being sent. **Undo** on a
+saved time entry deletes it, from the server too if it was already sent.
 
 Some offline changes cannot be applied when they are sent, and wait for you under **Offline
 changes that weren't saved** on My Work, and on Home when it lists your tasks. The status
@@ -84,14 +88,17 @@ pill counts them while you are online; select it to open My Work:
 - someone else changed the task's status first: their change stands, and you can discard
   yours;
 - the server refused the change, for example because your role on the project changed:
-  **Try again** or **Discard**;
-- a time entry saved more than a day earlier is not sent on its own, because after a day
-  the server can no longer tell whether it already received it, and sending it could log
-  the same time twice: **Send anyway** or **Discard**.
+  **Try again** or **Discard**. A timesheet cell shows the same reason;
+- a time entry you changed offline was changed somewhere else first: **Use mine** or **Keep
+  theirs**;
+- time that waited on the device for more than 7 days is not sent on its own: **Send
+  anyway** or **Discard**. Each entry in the list says how much is already logged for that
+  task and day. Time saved by an app version from before entry ids waits only one day,
+  because sending it later could log it twice.
 
 Moving a card on a board and flagging a task blocked are also saved on the device and sent
-when you reconnect. Every other change made offline (for example a timesheet grid edit or
-a timer) waits in memory while the app stays open and is lost if you close it.
+when you reconnect. Starting a timer needs a connection. Every other change made offline
+waits in memory while the app stays open and is lost if you close it.
 
 ## What the installed app keeps on your device
 
@@ -100,15 +107,17 @@ start without a connection. In the browser's on-device database (IndexedDB) True
 keeps, in the installed app and a browser tab alike:
 
 - the saved copy of your My Work list;
+- up to six timesheet weeks, as they were when you last opened them;
 - the last state of each board you opened while connected;
-- time entries and task status changes made offline on My Work that have not been sent
+- time entries, timesheet changes and task status changes made offline that have not been sent
   yet, or that wait for you to send or discard them;
 - board card moves and blocker flags made offline that have not been sent yet.
 
 It does **not** store responses from your TruePPM server in the browser's cache, and it
 never stores your sign-in token.
 
-Signing out, and anyone signing in on this device, deletes the saved My Work copy.
+Signing out, and anyone signing in on this device, deletes the saved My Work copy
+and the saved timesheet weeks.
 Signing out also deletes any unsent time entries and status changes. Signing back in
 after your session expired keeps them, and they are sent as you; if someone else signs
 in instead, they are deleted before anything is sent. Before sending, the app asks the

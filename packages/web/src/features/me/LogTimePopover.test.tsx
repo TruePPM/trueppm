@@ -16,8 +16,10 @@ const { createMutate, deleteMutate } = vi.hoisted(() => ({
 }));
 vi.mock('@/hooks/useTimeEntry', async (importActual) => ({
   ...(await importActual<typeof import('@/hooks/useTimeEntry')>()),
-  useCreateTimeEntry: () => ({ mutate: createMutate, isPending: false }),
   useDeleteTimeEntry: () => ({ mutate: deleteMutate, isPending: false }),
+}));
+vi.mock('@/hooks/useCreateTimeEntry', () => ({
+  useCreateTimeEntry: () => ({ mutate: createMutate, isPending: false }),
 }));
 
 const { toastAction, toastError } = vi.hoisted(() => ({

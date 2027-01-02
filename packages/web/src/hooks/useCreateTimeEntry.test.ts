@@ -6,7 +6,16 @@ import type { ReactNode } from 'react';
 import { createElement } from 'react';
 import { AxiosError } from 'axios';
 import { useCreateTimeEntry, type LoggedTimeEntry, type LogTimeVars } from './useCreateTimeEntry';
-import { memoryOutboxStorage, OUTBOX_ENTRY_ID_PREFIX, setOutboxStorage } from '@/lib/pwa/outbox';
+import {
+  memoryOutboxStorage,
+  OUTBOX_ENTRY_ID_PREFIX,
+  setOutboxOwner,
+  setOutboxStorage,
+  useOutboxStore,
+} from '@/lib/pwa/outbox';
+import { applyQueuedTime } from '@/features/timesheet/queuedTime';
+import type { WeeklyResponse } from '@/features/timesheet/weekModel';
+import { weekTimesheetKey } from '@/features/timeentry/timeQueryKeys';
 
 const postMock = vi.hoisted(() => vi.fn());
 const deleteMock = vi.hoisted(() => vi.fn());
@@ -72,6 +81,7 @@ describe('useCreateTimeEntry', () => {
     expect(postMock).toHaveBeenCalledWith(
       '/tasks/task-a/time-entries/',
       {
+        id: expect.any(String) as unknown,
         minutes: 90,
         entry_date: '2026-07-06',
         note: 'poured slab',
@@ -94,7 +104,8 @@ describe('useCreateTimeEntry', () => {
     expect(spy).toHaveBeenCalledWith({ queryKey: ['project-cost'] });
   });
 
-  it('omits an empty note from the request body', async () => {
+  // The replay compares bodies under one id, so both attempts send the same note.
+  it('sends an empty note when none was typed', async () => {
     postMock.mockResolvedValue({ data: ENTRY });
     const { result } = renderHook(() => useCreateTimeEntry(), { wrapper: wrapper(qc) });
 
@@ -104,8 +115,10 @@ describe('useCreateTimeEntry', () => {
     expect(postMock).toHaveBeenCalledWith(
       '/tasks/task-a/time-entries/',
       {
+        id: expect.any(String) as unknown,
         minutes: 90,
         entry_date: '2026-07-06',
+        note: '',
       },
       { headers: { 'Idempotency-Key': expect.any(String) as unknown } },
     );
@@ -133,7 +146,7 @@ describe('useCreateTimeEntry', () => {
     act(() => {
       action.onClick();
     });
-    await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('/me/time-entries/entry-1/'));
+    await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('/me/time-entries/entry-1/', {}));
   });
 
   it('surfaces a permission-specific message on 403', async () => {
@@ -249,42 +262,65 @@ describe('useCreateTimeEntry offline (ADR-1523 §6 outbox)', () => {
     expect(entry.kind === 'log_time' && entry.payload.idempotencyKey).toBe(sentKey);
   });
 
-  // The online "no response" path drains at once, so the entry can sync inside the
-  // Undo window. Undo must then remove what the server holds, not just the local row.
-  it('Undo on a queued entry that already synced deletes it on the server by its synced id', async () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    deleteMock.mockResolvedValue({});
+  it('keeps the id it was first sent with when no answer came, and counts that attempt', async () => {
+    postMock.mockRejectedValue(new AxiosError('Network Error'));
     const { result } = renderHook(() => useCreateTimeEntry(), { wrapper: wrapper(qc) });
-    act(() => result.current.mutate(VARS));
+    act(() => result.current.mutate({ ...VARS }));
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    const [entry] = [...store.rows.values()];
-    store.rows.set(entry.id, { ...entry, state: 'synced', syncedAt: 1, serverId: 'srv-9' });
-
-    const undo = toastAction.mock.calls[0][1] as { onClick: () => void };
-    act(() => undo.onClick());
-    await waitFor(() => expect(toastInfo).toHaveBeenCalledWith('Time entry removed.'));
-    expect(deleteMock).toHaveBeenCalledWith('/me/time-entries/srv-9/');
-    expect(store.rows.size).toBe(0);
+    const sent = postMock.mock.calls[0][1] as { id: string };
+    const [row] = [...store.rows.values()];
+    // The server may hold this entry already: a row that said 0 attempts could be rewritten.
+    expect(row).toMatchObject({ id: sent.id, attempts: 1, payload: { entryId: sent.id } });
   });
 
-  it('Undo on an entry that may already be on the server never claims it was removed', async () => {
+  it.each([408, 502, 503, 504])(
+    'queues after a %s, which a proxy can answer for a request that landed',
+    async (status) => {
+      postMock.mockRejectedValue(withStatus(status));
+      const { result } = renderHook(() => useCreateTimeEntry(), { wrapper: wrapper(qc) });
+      act(() => result.current.mutate({ ...VARS }));
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect([...store.rows.values()][0]).toMatchObject({ attempts: 1 });
+      expect(toastError).not.toHaveBeenCalled();
+    },
+  );
+
+  it('a queued entry counts once in the week: in the outbox, not also in the cache', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    setOutboxOwner(undefined);
+    const key = weekTimesheetKey('2026-07-06');
+    const empty: WeeklyResponse = {
+      results: [],
+      totals: { by_day: {}, by_cell: {}, today_minutes: 0, week_minutes: 0 },
+      submission: { week_start: '2026-07-06', submitted: false, submitted_at: null },
+    };
+    qc.setQueryData(key, empty);
+    const { result } = renderHook(() => useCreateTimeEntry(), { wrapper: wrapper(qc) });
+    act(() => result.current.mutate({ ...VARS }));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    const cached = qc.getQueryData<WeeklyResponse>(key)!;
+    expect(cached.results).toHaveLength(0);
+    const shown = applyQueuedTime(cached, useOutboxStore.getState().entries, '2026-07-06');
+    expect(shown.totals.week_minutes).toBe(90);
+  });
+
+  // A tab that closed mid-send leaves the row `syncing`: the server may hold the entry. The
+  // entry's own id makes Undo certain, by a delete that follows the create.
+  it('Undo on an entry that may already be on the server queues its delete behind it', async () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     const { result } = renderHook(() => useCreateTimeEntry(), { wrapper: wrapper(qc) });
-    act(() => result.current.mutate(VARS));
+    act(() => result.current.mutate({ ...VARS }));
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    const [entry] = [...store.rows.values()];
-    // Left `syncing` by a tab that closed mid-send: the server may hold it, id unknown.
-    store.rows.set(entry.id, { ...entry, state: 'syncing' });
+    const [row] = [...store.rows.values()];
+    store.rows.set(row.id, { ...row, state: 'syncing', attempts: 1 });
 
     const undo = toastAction.mock.calls[0][1] as { onClick: () => void };
     act(() => undo.onClick());
-    await waitFor(() => expect(toastError).toHaveBeenCalled());
-    expect(toastError.mock.calls[0][0]).toMatch(
-      /^Couldn't undo: this entry may already have been sent/,
-    );
-    expect(toastInfo).not.toHaveBeenCalledWith('Time entry removed.');
+    await waitFor(() => expect(store.rows.size).toBe(2));
+    const deletion = [...store.rows.values()].find((e) => e.kind === 'delete_time');
+    expect(deletion).toMatchObject({ payload: { entryId: row.id, taskName: VARS.taskLabel } });
+    expect(deletion!.createdAt).toBeGreaterThan(row.createdAt);
     expect(deleteMock).not.toHaveBeenCalled();
-    expect(store.rows.size).toBe(1);
   });
 
   it('does not queue a write the server answered (a 400 is a real refusal)', async () => {

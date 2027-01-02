@@ -58,8 +58,10 @@ vi.mock('@/hooks/useTimeEntry', async (importActual) => ({
     weekMinutes: timeState.loggedTodayMinutes,
     loggedTodayForTask: () => timeState.loggedTodayMinutes,
   }),
-  useCreateTimeEntry: () => ({ mutate: createMutate, isPending: false }),
   useDeleteTimeEntry: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock('@/hooks/useCreateTimeEntry', () => ({
+  useCreateTimeEntry: () => ({ mutate: createMutate, isPending: false }),
 }));
 
 function wrap(ui: ReactNode) {

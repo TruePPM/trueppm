@@ -139,7 +139,7 @@ export function QuickLogSheet({ isOpen, onClose }: QuickLogSheetProps) {
     const reportQueuedRefusal = (p: Promise<unknown>) =>
       void p.catch(() => toast.error('A time entry saved offline was refused and not logged.'));
     const queueOffline = () => {
-      // Paused by TanStack until the browser is back online; never awaited.
+      // Each goes to this device's outbox; the sheet does not wait for that.
       entries.forEach((e) => reportQueuedRefusal(send(e)));
       toast.info(`Saved ${formatHours(total)} — will send when online.`);
       close();
@@ -311,7 +311,8 @@ export function QuickLogSheet({ isOpen, onClose }: QuickLogSheetProps) {
         )}
         {!online && (
           <p className="text-xs text-p1-text-2" data-testid="quicklog-offline">
-            You are offline — entries will send when online.
+            You are offline — entries save on this device and will send when online, for up to 7
+            days.
           </p>
         )}
 

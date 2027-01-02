@@ -24,6 +24,8 @@ import axios from 'axios';
 // Type-only: a value import would close a cycle through the API client, which
 // imports the query client, which imports this module for the logout purge.
 import type { MyWorkPage } from '@/hooks/useMyWork';
+import type { WeeklyResponse } from '@/features/timesheet/weekModel';
+import { isSameUser } from '@/lib/userId';
 
 export const PWA_DB_NAME = 'trueppm-pwa';
 /** Seven days: a week-old list is still useful on a job site; older is misleading. */
@@ -51,9 +53,24 @@ export interface StoredOutboxEntry {
   payload: unknown;
 }
 
+/** How many timesheet weeks are kept for one person. */
+export const MAX_SAVED_WEEKS = 6;
+
+/** One week of `/me/time-entries/`, as the server answered it (ADR-1810 §6). */
+export interface SavedTimesheetWeek {
+  userId: string;
+  /** The week's Monday, `YYYY-MM-DD`. */
+  weekStart: string;
+  savedAt: number;
+  /** The shape of `payload`; a copy with any other number is ignored. */
+  schema: 1;
+  payload: WeeklyResponse;
+}
+
 interface PwaDb extends DBSchema {
   myWorkSnapshot: { key: string; value: MyWorkSnapshot };
   outbox: { key: string; value: StoredOutboxEntry };
+  timesheetWeeks: { key: [string, string]; value: SavedTimesheetWeek };
 }
 
 /** Fired on `window` after a purge, so in-memory mirrors of the stores re-read them. */
@@ -72,13 +89,16 @@ export class PwaDbBlockedError extends Error {
 function openPwaDb(): Promise<IDBPDatabase<PwaDb>> {
   return new Promise((resolve, reject) => {
     let settled = false;
-    openDB<PwaDb>(PWA_DB_NAME, 2, {
+    openDB<PwaDb>(PWA_DB_NAME, 3, {
       upgrade(database) {
         if (!database.objectStoreNames.contains('myWorkSnapshot')) {
           database.createObjectStore('myWorkSnapshot', { keyPath: 'key' });
         }
         if (!database.objectStoreNames.contains('outbox')) {
           database.createObjectStore('outbox', { keyPath: 'id' });
+        }
+        if (!database.objectStoreNames.contains('timesheetWeeks')) {
+          database.createObjectStore('timesheetWeeks', { keyPath: ['userId', 'weekStart'] });
         }
       },
       // An older tab still holds the previous version open and has not let go. The
@@ -119,9 +139,9 @@ function openPwaDb(): Promise<IDBPDatabase<PwaDb>> {
 }
 
 /**
- * The `trueppm-pwa` database. Version 2 adds the `outbox` store (ADR-1523 §6);
- * the upgrade only creates what is missing, so a version-1 database keeps its
- * snapshot. Rejects (and the next call retries) when the open fails or is blocked
+ * The `trueppm-pwa` database. Version 2 adds the `outbox` store (ADR-1523 §6) and
+ * version 3 `timesheetWeeks` (ADR-1810 §6); the upgrade only creates what is missing,
+ * so an older database keeps its rows. Rejects (and the next call retries) when the open fails or is blocked
  * by an older tab, so no caller waits on it forever.
  */
 export function pwaDb(): Promise<IDBPDatabase<PwaDb>> {
@@ -175,9 +195,104 @@ export async function loadMyWorkSnapshot(now: number = Date.now()): Promise<MyWo
   }
 }
 
+/** Bumped when a purge starts, so a load that began before it cannot save after it. */
+let purgeGeneration = 0;
+
+/** Read before a fetch whose answer will be saved; see {@link saveTimesheetWeek}. */
+export function pwaPurgeGeneration(): number {
+  return purgeGeneration;
+}
+
 /**
- * Delete what the PWA stored for the signed-in user. The My Work snapshot always
- * goes. The outbox of queued writes goes on an explicit sign-out (ADR-1523 §6:
+ * Save one week as the server answered it, for `userId`. Drops expired weeks and all but
+ * the {@link MAX_SAVED_WEEKS} last saved for that person. Saves nothing when a purge has
+ * started since `generation` was read: that answer belongs to a session that is over.
+ */
+export async function saveTimesheetWeek(
+  userId: string,
+  weekStart: string,
+  payload: WeeklyResponse,
+  generation: number,
+  now: number = Date.now(),
+): Promise<void> {
+  if (!idbAvailable()) return;
+  try {
+    const database = await db();
+    if (generation !== purgeGeneration) return;
+    const tx = database.transaction('timesheetWeeks', 'readwrite');
+    const others = (await tx.store.getAll()).filter(
+      (w) => w.userId !== userId || w.weekStart !== weekStart,
+    );
+    const mine = others
+      .filter((w) => w.userId === userId)
+      .sort((a, b) => b.savedAt - a.savedAt)
+      .slice(MAX_SAVED_WEEKS - 1);
+    const dropped = others.filter((w) => now - w.savedAt > SNAPSHOT_TTL_MS || mine.includes(w));
+    await Promise.all([
+      ...dropped.map((w) => tx.store.delete([w.userId, w.weekStart])),
+      tx.store.put({ userId, weekStart, savedAt: now, schema: 1, payload }),
+      tx.done,
+    ]);
+  } catch {
+    // Storage full or blocked: the offline read is a convenience, not a contract.
+  }
+}
+
+/** `userId`'s saved week, or null when absent or expired (an expired one is deleted). */
+export async function loadTimesheetWeek(
+  userId: string,
+  weekStart: string,
+  now: number = Date.now(),
+): Promise<SavedTimesheetWeek | null> {
+  if (!idbAvailable()) return null;
+  try {
+    const database = await db();
+    const week = await database.get('timesheetWeeks', [userId, weekStart]);
+    if (!week) return null;
+    if (now - week.savedAt > SNAPSHOT_TTL_MS) {
+      await database.delete('timesheetWeeks', [userId, weekStart]);
+      return null;
+    }
+    return week.schema === 1 ? week : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Delete every saved week that is not `userId`'s, once the live session confirms them. */
+export async function discardForeignWeeks(userId: string): Promise<void> {
+  if (!idbAvailable()) return;
+  try {
+    const database = await db();
+    for (const key of await database.getAllKeys('timesheetWeeks')) {
+      if (!isSameUser(key[0], userId)) await database.delete('timesheetWeeks', key);
+    }
+  } catch {
+    // Storage unavailable: nothing can be read from it either.
+  }
+}
+
+/**
+ * Whose data this device holds, for a cold offline launch where nobody can be confirmed:
+ * the owner of the My Work copy, else of the saved timesheet weeks when they all belong
+ * to one person. Every sign-out and sign-in purges both, so it is the last person who
+ * was signed in here.
+ */
+export async function loadDeviceOwner(): Promise<string | null> {
+  const snap = await loadMyWorkSnapshot();
+  if (snap) return snap.userId;
+  if (!idbAvailable()) return null;
+  try {
+    const owners = new Set((await (await db()).getAllKeys('timesheetWeeks')).map(([u]) => u));
+    return owners.size === 1 ? [...owners][0] : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Delete what the PWA stored for the signed-in user. The My Work snapshot and
+ * the saved timesheet weeks always go. The outbox of queued writes goes on an explicit sign-out (ADR-1523 §6:
  * "purged on logout and user switch"), but a sign-in passes `keepOutbox`: the same
  * user signing back in after a refused refresh must not lose the hours they logged
  * offline, and a different user's sign-in is the user switch the replayer handles
@@ -185,10 +300,12 @@ export async function loadMyWorkSnapshot(now: number = Date.now()): Promise<MyWo
  * (`discardForeignEntries`) before anything is sent or shown. Never throws.
  */
 export async function purgePwaUserData(opts: { keepOutbox?: boolean } = {}): Promise<void> {
+  purgeGeneration += 1;
   if (!idbAvailable()) return;
   try {
     const database = await db();
     await database.clear('myWorkSnapshot');
+    await database.clear('timesheetWeeks');
     if (!opts.keepOutbox) await database.clear('outbox');
   } catch {
     // Nothing stored, or storage unavailable: nothing to purge.
