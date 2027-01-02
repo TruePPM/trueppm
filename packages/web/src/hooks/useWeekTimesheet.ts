@@ -4,9 +4,10 @@
  * The grid **read** reuses the shipped `GET /me/time-entries/?start=&end=` (ADR-0185 §4):
  * the caller's entries across every accessible project plus precomputed `totals` and the
  * week's `submission` marker. Per-cell **writes** map onto the existing entry endpoints —
- * a cell is 0 or 1 entry (create / PATCH / DELETE); a ≥2-entry cell is read-only in the
- * grid (ADR-0224) and never reaches `useTimesheetCell`. The `submit` action toggles the
- * per-user-per-week marker.
+ * a typed cell holds 0 or 1 entry (create / PATCH / DELETE). A cell with several entries,
+ * or one read from elsewhere, is not typed into and never reaches `useTimesheetCell`: it
+ * opens its list of entries instead (`cellOpensList`, ADR-1810 §1). The `submit` action
+ * toggles the per-user-per-week marker.
  *
  * Cell writes are optimistic against the weekly cache with rollback: `totals` are
  * recomputed locally from the mutated `results` (`computeTotals`) so the row/day/week

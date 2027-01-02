@@ -72,14 +72,21 @@ The form is the same on both surfaces:
 - **Task** — search starts against your own assigned work; once you type two or more characters it
   also searches every task across your projects, so logging time on a task you're helping with but
   not assigned to is never a dead end.
-- **Duration** — four preset chips (**15m / 30m / 1h / 2h**) or type your own: `2`, `2.5`, and
-  `2:30` all parse to two-and-a-half hours.
+- **Duration** — four preset chips (**15m / 30m / 1h / 2h**) or type your own: `2.5` and `2:30`
+  both mean two and a half hours, and a whole number on its own, such as `90`, means minutes.
 - **Date** — defaults to today; no future dates (the server enforces this too).
 - **Note** — optional, up to 500 characters.
 
 Logging shows a success toast with **Undo**, matching the timer's confirmation pattern — the same
 `useCreateTimeEntry` mutation backs both surfaces, so the experience of logging time is identical
 whichever entry point you used.
+
+:::note[Ships in 0.5]
+This will become the one log time form that every surface uses. It will have five preset chips
+(**15m / 30m / 1h / 2h / 4h**), a plain number will be hours (`2` is 2:00), and a plain number over
+10 will ask whether you mean hours or minutes. See
+[Log time on My Work](/features/my-work/#log-time-shipped-in-04).
+:::
 
 :::note[Ships in 0.5]
 You will also be able to log time from a task's detail page and drawer: a **Log time** section
@@ -99,7 +106,7 @@ Monday to Sunday.
 
 - **Rows are your tasks, across every project.** Each row shows the task and its project; the grid spans all the projects you're a member of, so a cross-project week is one screen, not a tab per project.
 - **Columns are the seven days** of the selected week (Mon … Sun). Each cell is the hours you logged on that task that day; an empty cell reads as a muted `·`.
-- **Type hours however is fastest** — `2`, `2.5`, or `2:30` all mean two-and-a-half hours. `Tab` moves between cells, `Enter` saves the cell, `Esc` discards the edit. Clearing a cell removes that day's entry.
+- **Type hours however is fastest** — `2.5` and `2:30` both mean two and a half hours, and `2` means two hours. `Tab` moves between cells, `Enter` saves the cell, `Esc` discards the edit. Clearing a cell removes that day's entry.
 - **Totals update as you type** — a row total per task, a daily total under each day, and the week total in the header. A daily total over eight hours is flagged amber so an over-long day is obvious.
 - **Weekends are shaded** and today's column is tinted, so you can orient at a glance.
 
@@ -188,7 +195,7 @@ A **banner takes the toolbar row** (the one that holds **Copy last week's rows**
 - **Submitted** says the week is waiting for your manager and offers **Withdraw**, which takes it back to draft (the 0.4 button called **Reopen week**).
 - A submit that fails says the week was not submitted, that your hours are saved, and offers **Retry**.
 
-**Submit week**, **Resubmit** and **Retry** will wait until everything you typed has reached your week, and will say which of these is in the way: a cell still asking for hours or minutes (pressing the button will take you to it), no connection, or time saved on this device that is still syncing.
+**Submit week**, **Resubmit** and **Retry** will wait until everything you typed has reached your week, and will say which of these is in the way: a cell still asking for hours or minutes (pressing the button will take you to it), no connection, time saved on this device that is still syncing, or a change that was refused, expired or conflicts with another device, which you settle on [My Work](/features/my-work/) first. The phone's [whole-day sheet](/features/my-work/#log-time-shipped-in-04) will wait in the same way.
 
 An approved week is read-only and has no Withdraw.
 
@@ -207,7 +214,7 @@ On an empty week, **Fill from assignments** adds a row for every open task assig
 - **The weeks you last opened** will be saved on your device for up to 7 days, and `/me/timesheet` will open without a connection, showing when its copy was saved. Signing out will delete them, and so will anyone signing in.
 - **Hours you type offline** will be saved on the device. They will survive a reload or a closed tab, and will be sent once when you reconnect, for up to 7 days. A small pill will say how many changes are waiting.
 - **A week this device has no copy of** can still take hours. The page will say that time you already logged is not shown, so check before you type the same hours again.
-- **Hours that could not be saved**, for example because the week was approved meanwhile, will keep their value in the cell with the reason. Settle them under **Offline changes that weren't saved** on [My Work](/features/my-work/).
+- **Hours that could not be saved**, for example because the week was approved meanwhile, will keep their value in the cell with the reason. Settle them under **Offline changes that weren't saved** on [My Work](/features/my-work/); the week cannot be submitted until you do.
 
 Starting a timer needs a connection. See [Without a signal](/getting-started/install-on-your-phone/#without-a-signal) for everything the app does offline.
 :::

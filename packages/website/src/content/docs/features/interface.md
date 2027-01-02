@@ -150,13 +150,13 @@ See [My Assets](/features/assets/#my-assets).
 **Log time on your last task** is not in the current release. It lands in 0.5: the palette
 will offer a **Log time on *\<task name\>*** action whenever you have opened a task
 and you are a Member or above on its project (Viewers never see it). Pick it and the
-palette swaps to a one-field form: type minutes (`45`), hours (`1.5`) or `h:mm`
-(`1:30`) and press Enter. The time is logged against today and the palette closes
-with the usual **Undo** toast. If the server refuses the entry (for example, a
-backdate window), the reason appears in the form and the palette stays open so you
-can correct it. "Last task" is remembered in your browser, per signed-in user, so
-it does not follow you to another browser or device. Until then, log time from **My
-Work** or the **Log time** button in the top bar.
+palette will close and the same **Log time** form as everywhere else will open with
+that task chosen. A plain number will be hours, `1:30`, `1.5` and `90m` will also
+work, and a plain number over 10, such as `45`, will ask whether you mean hours or
+minutes before it can be logged. The time is logged against today unless you change
+the date, and a message offers **Undo**. "Last task" is remembered in your browser,
+per signed-in user, so it does not follow you to another browser or device. Until
+then, log time from **My Work** or the **Log time** button in the top bar.
 
 The new layout will have no top-bar **Log time** button. The full quick-log form will
 open from **Log time…** in the ⌘K palette or, on a desktop or tablet, in your account
@@ -817,7 +817,7 @@ after the upgrade never sees it. The read-only demo does not show it.
 | **Customize views** | **More › Customize views…** |
 | The settings gear in the sidebar | Your account menu: **Workspace settings** for an admin, **General** for your own. |
 | **My Assets** in the sidebar | The link at the top of **My Work**, or ⌘K. |
-| **Timesheet** in the sidebar and top bar | Your account menu: **Timesheet**. On a phone, **Log time › Open full timesheet** also gets you there. |
+| **Timesheet** in the sidebar and top bar | Your account menu: **Timesheet**. On a phone, **Log time › Open timesheet** also gets you there. |
 | Sprint, forecast and critical counts in the top bar | The project header shows the health band and the P80 finish. |
 
 Removed, with no replacement planned:
