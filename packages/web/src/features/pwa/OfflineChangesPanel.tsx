@@ -5,9 +5,10 @@
  * a 403 for a role lost while offline, or a week approved meanwhile), overtaken by another
  * change (`conflict`: for a status the server's value stands, for a time entry the user
  * picks one), or time that waited too long to be sent on its own (`expired`). Each can be
- * discarded, and each time entry says what is already logged for that task and day, so the
- * user can tell whether it went through. Renders nothing when there is nothing to act on.
+ * discarded, and each time entry says what is already logged for that task and day (time read
+ * from Jira apart), so the user can tell whether it went through. Renders nothing when there is nothing to act on.
  */
+import { jiraMinutes } from '@/features/timeentry/externalTime';
 import { useWeekTimesheet } from '@/hooks/useWeekTimesheet';
 import { mondayOf } from '@/features/timesheet/weekModel';
 import { fmtUtcParts } from '@/lib/formatUtcDate';
@@ -75,15 +76,21 @@ function AlreadyLogged({ entry }: { entry: Extract<OutboxEntry, { kind: 'log_tim
     queued: false,
   });
   if (!data || offlineWithoutCopy) return null;
-  const minutes = data.results
-    .filter((e) => (e.task ?? '') === taskId && e.entry_date === entryDate)
-    .filter((e) => (e.category ?? 'task') === category)
-    .reduce((sum, e) => sum + e.minutes, 0);
+  const held = data.results.filter(
+    (e) =>
+      (e.task ?? '') === taskId &&
+      e.entry_date === entryDate &&
+      (e.category ?? 'task') === category,
+  );
+  // Time read from Jira was never sent from here, so it must not make an unsent row look sent.
+  const jira = jiraMinutes(held);
+  const minutes = held.reduce((sum, e) => sum + e.minutes, 0) - jira;
   const when = savedAt === null ? '' : ' when this device last connected';
   return (
     <p className="text-xs text-neutral-text-secondary" data-testid="offline-already-logged">
       Already logged for that {taskId ? 'task' : 'kind of time'} on {dayLabel(entryDate)}
       {when}: {minutes === 0 ? 'nothing' : formatMinutesAsHm(minutes)}.
+      {jira > 0 && ` Jira also has ${formatMinutesAsHm(jira)}, which isn’t counted here.`}
     </p>
   );
 }

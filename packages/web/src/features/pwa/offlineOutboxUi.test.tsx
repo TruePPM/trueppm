@@ -179,6 +179,22 @@ describe('OfflineChangesPanel', () => {
     );
   });
 
+  it('does not count Jira time as already logged, and names it apart (AC4.13)', async () => {
+    const row = { task: 't1', entry_date: '2026-12-01', category: 'task', server_version: 1 };
+    getMock.mockResolvedValue({
+      data: {
+        results: [{ ...row, id: 'j', minutes: 60, source: 'jira', read_only: true }],
+        totals: {},
+        submission: {},
+      },
+    });
+    useOutboxStore.setState({ entries: [timeRow({ state: 'expired' })] });
+    render(withClient(<OfflineChangesPanel />));
+    expect(await screen.findByTestId('offline-already-logged')).toHaveTextContent(
+      /on .*Dec 1.*: nothing\. Jira also has 1:00, which isn’t counted here\./,
+    );
+  });
+
   it('a time conflict offers both values, and Use mine sends over the version shown', async () => {
     const row = timeRow(
       {
