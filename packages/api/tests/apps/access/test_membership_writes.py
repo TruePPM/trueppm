@@ -94,7 +94,8 @@ def _run_pair(
                 written.set()
                 deadline = time.monotonic() + _TIMEOUT
                 while not second_done.is_set() and not _has_waiter(pid):
-                    assert time.monotonic() < deadline, "second call did not wait or return"
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("second call did not wait or return")
                     second_done.wait(0.01)
                 if then is not None:
                     then()

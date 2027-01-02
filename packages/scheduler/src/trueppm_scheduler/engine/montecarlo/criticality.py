@@ -170,7 +170,7 @@ class _LinkTable:
             stop = k + part
         else:
             met = self._reached_cell(day, np.floor(early_start).astype(np.int64))
-            stop = np.where(whole_start & (part == 0.0), k, met + part)
+            stop = np.where(whole_start & (part <= 0.0), k, met + part)
         latest: np.ndarray = np.where(exact, stop, np.where(whole_start, k, k + 1.0))
         return latest
 

@@ -49,7 +49,7 @@ import { BoardCardContextProvider } from './BoardCardContextProvider';
 import { sortCards } from './boardSort';
 import { BoardLocalFilterRows, dropLocalKeys, useBoardLocalFilters } from './boardLocalFilters';
 import { toast } from '@/components/Toast/toast';
-import { fmtUtcLong } from '@/lib/formatUtcDate';
+import { fmtUtcLong, fmtUtcShort } from '@/lib/formatUtcDate';
 import { useBoardViewUrl } from './useBoardViewUrl';
 import { BoardPrintLayout } from '../export/BoardPrintLayout';
 import { buildBoardPrintData } from '../export/boardPrintData';
@@ -61,7 +61,6 @@ import {
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
-import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { useUrlSelectedId } from '@/hooks/useUrlSelectedId';
 import { useScrollLinkedCardIntoView } from '../useScrollLinkedCardIntoView';
 import { TaskDetailDrawer } from '@/features/schedule/TaskDetailDrawer';
@@ -763,6 +762,8 @@ export function Board2Page() {
   const submitNew = ({ name, phaseId }: NewCard) => {
     if (!adding) return;
     const status = adding;
+    // The lane this add was made from, kept so a failure can put the form back there.
+    const submittedLane = addLane;
     const into = phases.find((p) => p.id === phaseId)?.name ?? labelOf(status);
     // Named outright, so reordering the lanes later does not move the card.
     const firstLane = split.tracks.find((t) => t.status === status)?.laneKey;
@@ -779,7 +780,8 @@ export function Board2Page() {
       })
       .then(
         (created) => {
-          const outside = `, outside ${selectedSprint?.name ?? `the selected ${itl.lower}`}`;
+          const sprintName = selectedSprint?.name ?? `the selected ${itl.lower}`;
+          const outside = `, outside ${sprintName}`;
           setAnnounce(`${name} added to ${into}${hiddenBy ? outside : ''}`);
           if (hiddenBy) setAddedOutside({ id: created.id, name, sprintId: hiddenBy });
         },
@@ -792,7 +794,7 @@ export function Board2Page() {
           const at = document.activeElement;
           const takeFocus = at === null || at === document.body || at === addOpener.current;
           setUnsaved({ initialPhaseId: phaseId, initialName: name, takeFocus });
-          setAddLane(addLane);
+          setAddLane(submittedLane);
           setAdding(status);
         },
       );
@@ -803,7 +805,7 @@ export function Board2Page() {
   // because the card came into the sprint after all, or was deleted after the list held it.
   const addedSeen = useRef<string | null>(null);
   useEffect(() => {
-    if (!addedOutside || addedOutside.sprintId !== selectedSprintId) return;
+    if (addedOutside?.sprintId !== selectedSprintId) return;
     const listed = (tasks ?? []).some((t) => t.id === addedOutside.id);
     if (listed) addedSeen.current = addedOutside.id;
     const shown = committed.some((t) => t.id === addedOutside.id);
