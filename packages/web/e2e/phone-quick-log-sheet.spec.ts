@@ -324,7 +324,8 @@ test.describe('the phone’s whole-day list (#3358)', () => {
     await submit.click();
     await expect(sheet.getByTestId('daylog-submitted')).toContainText('Apr 6');
     await expect(submit).toHaveCount(0);
-    expect(server.submits).toEqual(['2026-04-06']);
+    // The banner is optimistic, so it shows before the request arrives.
+    await expect.poll(() => server.submits).toEqual(['2026-04-06']);
   });
 
   test('offline: says the 7-day limit above Save, then the queued writes drain on reconnect', async ({
