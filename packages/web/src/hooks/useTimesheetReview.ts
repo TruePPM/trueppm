@@ -6,6 +6,9 @@
  * 404 for a draft week, so the detail is only read for a row that has been submitted. Approve
  * and return answer with the updated week, which replaces the cached detail, and the queue
  * is invalidated so the row's chip follows.
+ *
+ * The two CSV exports are built by the server; they are fetched through the API client as
+ * blobs because a plain link would arrive unauthenticated.
  */
 import {
   useMutation,
@@ -17,6 +20,7 @@ import {
 import axios from 'axios';
 import { apiClient } from '@/api/client';
 import type { TimesheetReportRow, TimesheetReportWeek } from '@/api/types';
+import { saveBlob } from '@/utils/exportCsv';
 
 export const reportsKey = (weekIso: string) => ['timesheet', 'reports', weekIso] as const;
 export const reportWeekKey = (userId: number, weekIso: string) =>
@@ -107,4 +111,32 @@ export function useReviewWeek(weekIso: string) {
       }
     },
   });
+}
+
+interface ReportExport {
+  path: string;
+  filename: string;
+  params?: { start: string; end: string };
+}
+
+async function downloadReportCsv({ path, filename, params }: ReportExport): Promise<void> {
+  try {
+    const { data } = await apiClient.get<Blob>(path, { params, responseType: 'blob', timeout: 0 });
+    saveBlob(data, filename);
+  } catch (error) {
+    // A refusal arrives as a blob too: read its JSON back so its sentence can be shown.
+    if (axios.isAxiosError(error) && error.response?.data instanceof Blob) {
+      try {
+        error.response.data = JSON.parse(await error.response.data.text()) as unknown;
+      } catch {
+        // Not JSON (a proxy's error page): the caller's own wording applies.
+      }
+    }
+    throw error;
+  }
+}
+
+/** Download one of the reviewer's CSV exports: a range of weeks, or one report's week. */
+export function useReportExport() {
+  return useMutation({ mutationFn: downloadReportCsv });
 }

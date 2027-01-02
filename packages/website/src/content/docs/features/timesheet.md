@@ -237,19 +237,19 @@ Jira hours are not part of a project's [actual cost](/features/cost-model/), exp
 :::note[Ships in 0.5]
 If a workspace admin has made you someone's manager, **People › Timesheets** is your approval queue. The tab order is Capacity, Directory, Rates, Timesheets, Grants; Capacity stays the landing tab. Rates is shown to workspace admins and [Rate editors](/features/cost-model/#rate-editors), and Grants to workspace admins.
 
-- **One week at a time.** Step between weeks with the stepper. Each of your direct reports is a 48px row showing the hours **logged**, the **non-project** hours, a **◆ Check** when any day is over 10 hours, and a state chip (Not submitted, Submitted, Approved, Returned). A draft week shows as Not submitted with no hours: it is the person's own until they submit it.
-- **Select a person** to see their seven day totals. A day over 10 hours has a ◆ and an outline. You see an entry's task, project and note only on projects you are also a member of.
+- **One week at a time.** Step between weeks with the stepper. Each of your direct reports will be a row with a state chip (Not submitted, Submitted, Approved, Returned) and, for a week they submitted, the hours **logged of planned** and the **non-project** hours. Where some of the time is from Jira the row reads as, for example, `46:00 of 32:00 planned · 37:00 logged here · 9:00 in Jira`. The row also says when a day is over 10 hours (**◆ Check**), when the same work may be counted twice, and when the person changed something after submitting. A draft week shows as Not submitted with no hours: it is the person's own until they submit it.
+- **Select a person** to open their week: seven day totals (Jira time included), the split **by project** with planned, logged, and Jira hours, the **time from Jira** by day and task, and the changes made after they first submitted. A day over 10 hours has a ◆ and an outline. A project you can't open is counted as **Other projects**.
 - **Approve** accepts the week. **Return with reason** opens a dialog; the **Return week** button stays disabled until you have typed a reason. The person sees it in their timesheet banner and in their Inbox.
-- **See what changed after submitting.** The week will keep a list of the edits and deletions made since the person first submitted it. What they tidied up before that is their own business and is never shown.
+- **See what changed after submitting.** The week will list the edits and deletions made since the person first submitted it: what the entry was for, the old and new time, date, or note, when, and whether an API or agent token made the change. What they tidied up before that is their own business and is never shown.
 - **There is no bulk approve.** Each week is approved on its own, so a week with a flagged day is never approved as part of a batch.
 - If the person changed their entries after submitting, approving is refused with a message; ask them to resubmit.
-- On a phone the queue is a list of cards and **Approve** and **Return with reason** are 52px.
+- On a phone the opened week will follow the list, and **Approve**, **Return with reason**, and **Export week (CSV)** will be 52px.
 :::
 
 ### Planned hours and CSV exports
 
 :::note[Ships in 0.5]
-These figures and exports will be available through the API in 0.5. The current release has no reviewer view.
+These figures and exports will be on **People › Timesheets** and in the API in 0.5. The current release shows a reviewer logged hours only, with no planned figure and no export.
 :::
 
 For each submitted week a reviewer will be able to read the hours **planned** for the person beside the hours they **logged**, in total and by project:
@@ -259,7 +259,7 @@ For each submitted week a reviewer will be able to read the hours **planned** fo
 - **Projects you can't open** are added together as "other projects". You will see the hours, but not which projects or how many.
 - **A draft week shows nothing** but that it is a draft.
 
-Two CSV files will hold the same information: up to 13 weeks for everyone who reports to you, with one row per person, week, and project, and one submitted week with its entries, its Jira time, and the changes made after it was submitted. Both follow the reporting line as it is today: once someone no longer reports to you, you can't export their weeks, including past ones.
+Two CSV files will hold the same information. **Export CSV** above the list will download up to 13 weeks for everyone who reports to you, with one row per person, week, and project: you pick the first and last day, and the file covers whole weeks. **Export week (CSV)** in an opened week will download that one submitted week with its entries, its Jira time, and the changes made after it was submitted. Both follow the reporting line as it is today: once someone no longer reports to you, you can't export their weeks, including past ones.
 
 ## Your own time only
 

@@ -1,0 +1,1 @@
+- **Planned beside logged hours on People › Timesheets**: each direct report's submitted week now shows logged beside planned hours, with Jira time named apart and a note where the same work may be counted twice. Opening a person shows the split by project and what they changed after submitting, and you can export up to 13 weeks, or one week, as CSV.
