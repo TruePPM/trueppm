@@ -1420,7 +1420,7 @@ def _project_engine_rows(
             proj_exceptions,
             proj_cal_id,
         )
-    _fold_bookings(rows, projects, calendars, window_start, window_end, resource_id)
+    _fold_bookings(rows, projects, calendars, window_start, window_end, only_resource_ids)
     return rows
 
 
@@ -1495,7 +1495,7 @@ def _fold_bookings(
     calendars: Mapping[str, tuple[int, list[tuple[datetime.date, datetime.date]], Any]],
     window_start: datetime.date,
     window_end: datetime.date,
-    resource_id: Any,
+    only_resource_ids: Collection[Any] | None,
 ) -> None:
     """Put each person's booking on its project's engine row, adding the row if needed.
 
@@ -1515,8 +1515,8 @@ def _fold_bookings(
         .select_related("resource__calendar")
         .prefetch_related("resource__calendar__exceptions")
     )
-    if resource_id is not None:
-        booked = booked.filter(resource_id=resource_id)
+    if only_resource_ids is not None:
+        booked = booked.filter(resource_id__in=only_resource_ids)
     for entry in booked:
         pid, rid = str(entry.project_id), str(entry.resource_id)
         mask, hrs, exc_ranges, differs = _resolve_resource_calendar(
