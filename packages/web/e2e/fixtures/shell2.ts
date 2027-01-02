@@ -229,7 +229,8 @@ export async function setupScheduleColumns(
  * Shell v2 opens the chart on a 12-week window with today in its left fifth, and that scroll
  * lands up to a second after the first paint. A box read before then is off by the whole
  * scroll, so a click or drag aimed at it lands on empty canvas and nothing happens.
- * `toBeInViewport` does not catch it: the early box is often on screen too.
+ * `toBeInViewport` does not catch it: the early box is often on screen too. The page
+ * signals nothing when the scroll is done, so this samples twice, a fixed time apart.
  *
  * The window is placed from the clock, not from the plan, so pin the clock to a date just
  * before the bar (`page.clock.setFixedTime`) or the bar never comes on screen.

@@ -86,7 +86,8 @@ test.describe('Schedule load collapses WS invalidations (#4655)', () => {
     await expect.poll(() => listLoads, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
     await expect.poll(() => socket !== undefined, { timeout: 10_000 }).toBe(true);
 
-    // Five events, spread across the slow first load.
+    // Five events, spread across the slow first load. The spacing is the stimulus
+    // itself, not a wait for something the page will show, so it stays a fixed time.
     for (let i = 0; i < 5; i++) {
       socket!.send(
         JSON.stringify({ event_type: 'dependency_created', payload: { id: `dep-${i}` } }),
@@ -98,7 +99,9 @@ test.describe('Schedule load collapses WS invalidations (#4655)', () => {
     await expect(page.locator('[role="listbox"][aria-label="Schedule chart"]')).toBeVisible({
       timeout: 15_000,
     });
-    // Let any follow-up load finish, then confirm no further ones appear.
+    // Let any follow-up load finish, then confirm no further ones appear. Nothing
+    // happens after the last load that a further one could be ordered against, so the
+    // window is a fixed time.
     await page.waitForTimeout(SLOW_MS * 2 + 1000);
     expect(listLoads).toBeLessThanOrEqual(2);
   });

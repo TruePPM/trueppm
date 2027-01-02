@@ -114,7 +114,8 @@ test('tap pins the chain; same task and empty canvas clear it; another re-pins',
   const chip = page.getByTestId('sprint-blast-chip');
   // Tap a read-only date cell: a second tap on the name also opens its editor.
   // Taps are spaced past the double-click window: two quick taps are a
-  // double-click, which opens the row's name editor.
+  // double-click, which opens the row's name editor. The window is the browser's
+  // own and raises no event when it closes, so this pause is a fixed time.
   const tapRow = async (row: typeof upstream) => {
     await page.waitForTimeout(600);
     await row.getByRole('gridcell', { name: /finishes/ }).tap();

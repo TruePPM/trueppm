@@ -412,7 +412,8 @@ test.describe('Schedule toolbar — Today & Fit interactions (#1512)', () => {
       )
       .toBeGreaterThan(400);
     // Shell v2 makes its own opening scroll up to a second after the first paint. Parking
-    // before it lands reads the position it scrolls back to.
+    // before it lands reads the position it scrolls back to. The page signals nothing
+    // when that scroll is done, so this samples twice, a fixed time apart.
     await expect(async () => {
       const before = await readScrollLeft(page);
       await page.waitForTimeout(1_500);
