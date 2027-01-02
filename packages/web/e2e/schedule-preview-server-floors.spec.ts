@@ -109,8 +109,15 @@ async function pointerGesture(page: Page, x: number, y: number, dx: number): Pro
     { x, y, dx },
   );
   // Let the worker answer for the final position before the release, so the
-  // popover reads the preview of THIS drop (`heldDropPosition`).
-  await page.waitForTimeout(300);
+  // popover reads the preview of THIS drop (`heldDropPosition`). The engine posts
+  // moves from a frame callback, hence the two frames before comparing.
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  await page.waitForFunction(() => {
+    const { posted, answered } = (window as unknown as PreviewProbe).__preview;
+    return posted > 0 && answered >= posted;
+  });
   await page.evaluate(
     ({ x, y, dx }) => {
       const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-layer="interaction"]');
@@ -132,7 +139,32 @@ async function pointerGesture(page: Page, x: number, y: number, dx: number): Pro
   );
 }
 
+interface PreviewProbe {
+  __preview: { posted: number; answered: number };
+}
+
+/** Record the sequence numbers of the preview worker's moves and of its replies. */
+async function watchPreviewWorker(page: Page) {
+  await page.addInitScript(() => {
+    const probe = { posted: 0, answered: 0 };
+    (window as unknown as PreviewProbe).__preview = probe;
+    window.Worker = class extends window.Worker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        this.addEventListener('message', (event: MessageEvent<{ type?: string; seq?: number }>) => {
+          if (event.data.type === 'RESULT') probe.answered = event.data.seq ?? 0;
+        });
+      }
+      override postMessage(message: { type?: string; seq?: number }) {
+        if (message.type?.endsWith('_MOVE')) probe.posted = message.seq ?? 0;
+        super.postMessage(message);
+      }
+    };
+  });
+}
+
 async function open(page: Page, statusDate: string | null, tasks: unknown[], links: unknown[]) {
+  await watchPreviewWorker(page);
   await page.setViewportSize({ width: 1920, height: 1080 });
   await setupAuth(page);
   await setupCatchAll(page);

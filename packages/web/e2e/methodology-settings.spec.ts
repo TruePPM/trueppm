@@ -122,9 +122,12 @@ async function expectCardsReadable(page: Page, group: Locator, theme: Theme) {
     await card.click();
     await expect(card).toBeChecked();
     await expect(group.getByTestId('method-chip')).toHaveCount(3);
-    // Move off the card and let the `transition-colors` wash settle before sampling.
+    // Move off the card and let the `transition-colors` wash finish before sampling.
+    // Reading the animations flushes style, so the transition the move started is seen.
     await page.mouse.move(0, 0);
-    await page.waitForTimeout(300);
+    await group.evaluate((el) =>
+      Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+    );
     const { violations, passes } = await new AxeBuilder({ page })
       .include('[role="radio"][aria-checked="true"] > p')
       .include('[role="radio"][aria-checked="true"] > ul')
