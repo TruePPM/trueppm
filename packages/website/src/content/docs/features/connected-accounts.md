@@ -300,7 +300,9 @@ newest worklogs of an issue, so your time on a very busy issue can be missing. A
 administrator can lift that with the Jira setting `jira.safeguards.indexing.issue.worklogs`.
 
 **Turning it off** or disconnecting Jira will delete the time read so far. Hours in a week
-you have already submitted will stay as you submitted them.
+you have already submitted will stay as you submitted them. The timesheet page lists
+[what happens to each week](/features/timesheet/#time-you-log-in-jira), also when Jira changes
+later.
 
 The connection API behind the flow is documented under
 [Inbound Task Sync](/features/inbound-task-sync/) and ADR-0097. Once a source is

@@ -24,6 +24,7 @@ from django.http import Http404
 from django.utils import timezone
 from rest_framework.exceptions import APIException, ValidationError
 
+from trueppm_api.apps.timetracking import external_time
 from trueppm_api.apps.timetracking.models import (
     ReportingLine,
     ReportingLineChange,
@@ -69,7 +70,11 @@ _SUBJECT_MAX = 255
 
 
 def week_digest(user_id: Any, week_start: date) -> str:
-    """sha256 of the user's live entries in the week — what a reviewer is approving."""
+    """sha256 of what a reviewer is approving: the live entries and the submitted Jira copy.
+
+    A week without that copy hashes as it did before there was one, so digests stored by an
+    earlier release still match.
+    """
     rows = (
         TimeEntry.objects.filter(
             user_id=user_id,
@@ -83,6 +88,9 @@ def week_digest(user_id: Any, week_start: date) -> str:
     h = hashlib.sha256()
     for r in rows:
         h.update("|".join(str(v) for v in r).encode())
+        h.update(b"\n")
+    for line in external_time.submitted_digest_lines(user_id, week_start):
+        h.update(line.encode())
         h.update(b"\n")
     return h.hexdigest()
 
@@ -188,6 +196,18 @@ def _notify(*, recipient_id: Any, event_type: str, subject: str, body: str) -> N
     )
 
 
+def notify_external_change(sub: TimesheetSubmission) -> None:
+    """Tell the person that Jira no longer matches their approved week (ADR-1813 §5)."""
+    from trueppm_api.apps.notifications.models import NotificationEventType
+
+    _notify(
+        recipient_id=sub.user_id,
+        event_type=NotificationEventType.TIMESHEET_EXTERNAL_CHANGED,
+        subject=f"Jira no longer matches your approved week of {sub.week_start.isoformat()}",
+        body="The approved week keeps the hours you submitted.",
+    )
+
+
 def _display(user: Any) -> str:
     full = (user.get_full_name() or "").strip()
     return full or user.get_username()
@@ -195,7 +215,11 @@ def _display(user: Any) -> str:
 
 @transaction.atomic
 def submit_week(*, user: _User, week_start: date) -> TimesheetSubmission:
-    """Submit (or resubmit) the caller's own week. Refused (409) once approved."""
+    """Submit (or resubmit) the caller's own week. Refused (409) once approved.
+
+    Time read from Jira is copied into the submission here, in this transaction and before
+    the digest, which covers it.
+    """
     from trueppm_api.apps.notifications.models import NotificationEventType
 
     sub = (
@@ -206,7 +230,6 @@ def submit_week(*, user: _User, week_start: date) -> TimesheetSubmission:
     if sub is not None and sub.status == TimesheetStatus.APPROVED:
         raise TimesheetStateConflict("This week is approved; it can no longer be resubmitted.")
     now = timezone.now()
-    digest = week_digest(user.pk, week_start)
     if sub is None:
         sub = TimesheetSubmission.objects.create(
             user=user,
@@ -214,8 +237,10 @@ def submit_week(*, user: _User, week_start: date) -> TimesheetSubmission:
             submitted_at=now,
             first_submitted_at=now,
             status=TimesheetStatus.SUBMITTED,
-            entries_digest=digest,
         )
+        external_time.copy_for_submission(sub)
+        sub.entries_digest = week_digest(user.pk, week_start)
+        sub.save(update_fields=["entries_digest", "external_as_of"])
         _record(sub, actor=user, from_status=TimesheetStatus.DRAFT)
         return sub
     from_status = sub.status
@@ -231,7 +256,8 @@ def submit_week(*, user: _User, week_start: date) -> TimesheetSubmission:
     sub.submitted_at = now
     if sub.first_submitted_at is None:
         sub.first_submitted_at = now
-    sub.entries_digest = digest
+    external_time.copy_for_submission(sub)
+    sub.entries_digest = week_digest(user.pk, week_start)
     sub.return_reason = ""
     sub.reviewer = None
     sub.reviewed_at = None
@@ -269,6 +295,7 @@ def withdraw_week(*, user: _User, week_start: date) -> None:
     # ``reviewer`` is kept on purpose: it marks a withdrawn *returned* week, so the
     # resubmit still notifies the manager (see :func:`submit_week`).
     sub.return_reason = ""
+    external_time.drop_submitted_copy(sub)
     sub.save()
     _record(sub, actor=user, from_status=from_status)
 
@@ -304,6 +331,7 @@ def approve_week(*, reviewer: _User, user_id: Any, week_start: date) -> Timeshee
     sub.reviewer = reviewer
     sub.reviewed_at = timezone.now()
     sub.save()
+    external_time.tell_if_changed(sub)
     _record(sub, actor=reviewer, from_status=TimesheetStatus.SUBMITTED)
     return sub
 

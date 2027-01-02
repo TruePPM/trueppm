@@ -4,11 +4,12 @@
 
 Accepted (2027-01-01)
 
-> **Implementation status (2027-01-01):** Partly built, and not usable yet. The Jira client, the
-> worker and the `read_time` option are in `integrations/jira_worklogs.py`, `tasks.py` and
-> `connections.py`, and the Cloud search has moved (§7). The tables, the week, submitting and the
-> screens are not built: `timetracking/external_time.py` holds only the functions the worker
-> calls. Planned for 0.5, in the same release as ADR-1810.
+> **Implementation status (2027-01-01):** Partly built. The Jira client, the worker and the
+> `read_time` option are in `integrations/jira_worklogs.py`, `tasks.py` and `connections.py`, and
+> the Cloud search has moved (§7). The tables, the week over the API, submitting and approving are
+> in `timetracking/external_time.py` and `external_time_models.py`. Matching an issue to a task
+> (§2), the reviewer's figures and the screens are not built. Planned for 0.5, in the same release
+> as ADR-1810.
 
 ## Context
 
@@ -172,7 +173,11 @@ that copy, by the person and the reviewer. The digest that guards approval cover
 Submitting again replaces it, and withdrawing removes it.
 
 If Jira later differs, the week says so to the person. An approved week also puts one item in
-their Inbox. Weeks submitted before the option was turned on are never flagged.
+their Inbox: at approval if Jira differed by then, otherwise when it first does. The difference is
+worked out from the two copies on each read, by issue and day, so a change that is undone in Jira
+is no longer one. Weeks submitted before the option was turned on are never flagged. Turning it
+off and on, or another account, starts the live copy from nothing, so weeks submitted before that
+are not flagged either: an empty copy would look like deleted hours.
 
 The reviewer sees Jira hours as their own figure. For an issue with no matching task they see
 hours only, without key or title, since they may not have access to it in Jira.
@@ -263,8 +268,8 @@ cannot change them. Titles are withheld. No finding is left open.
 
 - **Layer and packages:** Operations; `api` (`timetracking`, `integrations`, `jiraimport`,
   `msproject`), `web`, `mcp`.
-- **Migration:** `timetracking`, after 0009: three tables and `external_as_of` on
-  `TimesheetSubmission`. Additive.
+- **Migration:** `timetracking`, after 0009: three tables, and `external_as_of` and
+  `external_change_notified_at` on `TimesheetSubmission`. Additive.
 - **API:** the fields in §4, `read_time` on the connection, Jira figures in `/me/reports/` and its
   exports, and the code `entry_read_only`. Old clients see rows with a `source` they do not know,
   which the schema tells them to expect.

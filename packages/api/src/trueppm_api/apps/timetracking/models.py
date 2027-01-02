@@ -33,10 +33,15 @@ from trueppm_api.core.extension_signals import dispatch_extension_signal
 
 
 class TimeEntrySource(models.TextChoices):
-    """Provenance of a logged entry — drives the UI/undo affordance."""
+    """Where logged time came from. An open list.
+
+    ``jira`` is never stored on a :class:`TimeEntry`: it marks the read-only rows that
+    ``external_time`` adds to the person's own week (ADR-1813 §4).
+    """
 
     MANUAL = "manual", "Manual"
     TIMER = "timer", "Timer"
+    JIRA = "jira", "Jira"
 
 
 class TimeEntryCategory(models.TextChoices):
@@ -645,6 +650,11 @@ class TimesheetSubmission(models.Model):
     # sha256 of the week's live entry set at submit time. Approve recomputes it and
     # answers 409 on a mismatch, so a reviewer can only approve what was submitted.
     entries_digest = models.CharField(max_length=64, blank=True, default="")
+    # How fresh the copy of time from another system was when this week was submitted with
+    # it. Null when reading was off: such a week is never compared with that system.
+    external_as_of = models.DateTimeField(null=True, blank=True, editable=False)
+    # When the person was told that this approved week no longer matches it. They are told once.
+    external_change_notified_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta:
         db_table = "timetracking_timesheet_submission"
@@ -756,3 +766,11 @@ class ReportingLineChange(models.Model):
 
     def __str__(self) -> str:
         return f"ReportingLineChange({self.user_id}: -> {self.new_manager_id})"
+
+
+# At the end, because Django only finds models through this module.
+from trueppm_api.apps.timetracking.external_time_models import (  # noqa: E402, F401
+    ExternalTimeEntry,
+    ExternalTimeState,
+    SubmittedExternalTime,
+)

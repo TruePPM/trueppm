@@ -9,7 +9,14 @@
  */
 import { OVER_DAILY_MINUTES } from '@/lib/parseHours';
 import { fmtUtcRange } from '@/lib/formatUtcDate';
-import type { TimeEntryCategory, TimesheetStatus, TimeEntryProvenance } from '@/api/types';
+import type {
+  DoubleCounted,
+  ExternalTimeRow,
+  ExternalTimeSummary,
+  TimeEntryCategory,
+  TimeEntryProvenance,
+  TimesheetStatus,
+} from '@/api/types';
 
 export { OVER_DAILY_MINUTES };
 
@@ -33,6 +40,8 @@ export interface WeeklyEntry extends TimeEntryProvenance {
   category?: TimeEntryCategory;
   server_version: number;
   created_at: string;
+  /** Set on a read-only row from Jira (`source` is `jira`). Absent before 0.5. */
+  external?: ExternalTimeRow | null;
 }
 
 export interface WeeklyTotals {
@@ -65,6 +74,9 @@ export interface WeeklyResponse {
   results: WeeklyEntry[];
   totals: WeeklyTotals;
   submission: Submission;
+  /** Time read from Jira; null when it was never turned on, absent before 0.5. */
+  external?: ExternalTimeSummary | null;
+  double_counted?: DoubleCounted[] | null;
 }
 
 /** A single day column of the grid. */

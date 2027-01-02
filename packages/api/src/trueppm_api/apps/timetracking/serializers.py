@@ -279,6 +279,73 @@ class TimeEntryCreateSerializer(TimeEntrySerializer):
             raise serializers.ValidationError({"entry_date": exc.detail}) from exc
 
 
+class ExternalTimeRowSerializer(serializers.Serializer[Any]):
+    """Where a read-only row of the week comes from. Describes the schema only."""
+
+    key = serializers.CharField(help_text="The issue the time was logged on, such as `MT-118`.")
+    title = serializers.CharField(
+        allow_blank=True,
+        help_text=(
+            "The issue's title, which other people wrote. Empty when withheld, and in a "
+            "submitted week once the issue is no longer in the copy read from the source."
+        ),
+    )
+    title_withheld = serializers.BooleanField(
+        help_text="True when the title was left out because the reader is an agent token."
+    )
+    url = serializers.CharField(allow_blank=True, help_text="Link to the issue. May be empty.")
+
+
+class ExternalTimeSummarySerializer(serializers.Serializer[Any]):
+    """The state of time read from another system. Describes the schema only."""
+
+    # The ignore: a field named like a ``Field`` attribute, as ``read_only`` above.
+    source = serializers.CharField(  # type: ignore[assignment]
+        help_text="`jira`. An open list."
+    )
+    enabled = serializers.BooleanField(
+        help_text=(
+            "Whether reading is on. When it is off, only submitted and approved weeks still "
+            "have rows from the source."
+        )
+    )
+    status = serializers.CharField(
+        allow_null=True,
+        help_text=(
+            "How the last read ended: `ok`, `partial`, `rate_limited`, `auth_failed`, "
+            "`unavailable` or `tracking_off`. An open list. Null while reading is off and "
+            "before the first read."
+        ),
+    )
+    as_of = serializers.DateTimeField(
+        allow_null=True, help_text="When the copy was last brought up to date. Null if never."
+    )
+    skipped_issues = serializers.IntegerField(
+        help_text="Issues whose time the last read could not get."
+    )
+    range_minutes = serializers.IntegerField(
+        help_text="Minutes from the source in the range. The totals already include them."
+    )
+    changed_since_submit = serializers.BooleanField(
+        help_text=(
+            "True when the source now differs from a submitted or approved week in the range. "
+            "The week keeps the hours that were submitted."
+        )
+    )
+
+
+class DoubleCountedSerializer(serializers.Serializer[Any]):
+    """One task and day with time both here and in the source. Describes the schema only."""
+
+    task = serializers.UUIDField()
+    entry_date = serializers.DateField()
+    entries = serializers.ListField(
+        child=serializers.UUIDField(), help_text="The time entries here, which can be deleted."
+    )
+    entry_minutes = serializers.IntegerField()
+    external_minutes = serializers.IntegerField()
+
+
 class TimeEntryWeeklySerializer(EntryProvenanceSerializer):
     """Enriched read serializer for the weekly cross-project grid (ADR-0185 §4).
 
@@ -302,6 +369,8 @@ class TimeEntryWeeklySerializer(EntryProvenanceSerializer):
     project_name = serializers.CharField(
         source="task.project.name", read_only=True, allow_null=True
     )
+    # Declared without the daily limit of an entry: a worklog read from Jira can exceed it.
+    minutes = serializers.IntegerField(read_only=True)
     # Not read-only, so the schema leaves it optional; no model attribute backs it, so
     # DRF skips it and only ``to_representation`` ever sets it.
     note_withheld = serializers.BooleanField(
@@ -310,6 +379,14 @@ class TimeEntryWeeklySerializer(EntryProvenanceSerializer):
             "Agent tokens only: true when this entry has a note that was left out because "
             "it is, or was, PTO, admin or training time. Otherwise absent."
         ),
+    )
+
+    external = serializers.SerializerMethodField(
+        help_text=(
+            "On a row read from another system (`source` is `jira`): the issue it was logged "
+            "on. Such a row has `read_only: true`, no task when the issue matches none, and "
+            "can be longer than a day. Null on a time entry."
+        )
     )
 
     class Meta:
@@ -332,7 +409,18 @@ class TimeEntryWeeklySerializer(EntryProvenanceSerializer):
             "server_version",
             "created_at",
             *PROVENANCE_FIELDS,
+            "external",
         ]
+        extra_kwargs = {
+            "source": {
+                "help_text": "Where the time came from. An open list: expect values not named here."
+            }
+        }
+
+    @extend_schema_field(ExternalTimeRowSerializer(allow_null=True))
+    def get_external(self, obj: TimeEntry) -> None:
+        """Always null here: ``external_time.ExternalRow`` renders the rows that have one."""
+        return None
 
     def to_representation(self, instance: TimeEntry) -> dict[str, Any]:
         """Blank a personal note, whether or not the entry has a task, and say so."""

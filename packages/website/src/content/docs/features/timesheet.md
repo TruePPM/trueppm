@@ -202,6 +202,26 @@ On an empty week, **Fill from assignments** adds a row for every open task assig
 Starting a timer needs a connection. See [Without a signal](/getting-started/install-on-your-phone/#without-a-signal) for everything the app does offline.
 :::
 
+### Time you log in Jira
+
+:::note[Ships in 0.5]
+The current release does not read time from Jira.
+:::
+
+If you [turn on reading your Jira time](/features/connected-accounts/#read-the-time-you-log-in-jira), your own worklogs will be part of your week and its totals. They are read-only here: change them in Jira. When you have time on the same task and day in both places, TruePPM will point it out and keep counting both, because two real sessions look the same as one entered twice. Delete the entry here if it is the same work.
+
+What happens to those hours depends on the week:
+
+| Week | Jira changes later | You turn it off or disconnect Jira | Jira cannot be reached |
+|---|---|---|---|
+| **Draft or returned** | The week follows Jira | The Jira hours leave at once | The last copy stays, with its age |
+| **Submitted** | The hours you submitted stay, and your week says that Jira differs | The hours you submitted stay | The same |
+| **Approved** | The same, and you get one Inbox item | The same | The same |
+
+Submitting a week again takes a fresh copy, and withdrawing it goes back to following Jira. With reading turned off, submitting again leaves the Jira hours out. A week you submitted before you turned reading on, or before you turned it off and on again, is never marked as changed.
+
+Jira hours are not part of a project's [actual cost](/features/cost-model/), exports, or offline sync.
+
 ## Approving your reports' timesheets
 
 :::note[Ships in 0.5]

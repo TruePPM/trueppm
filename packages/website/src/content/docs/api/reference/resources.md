@@ -887,6 +887,29 @@ The body also carries `total_count` and `truncated`: at most 500 changes are ret
 Nobody can read another person's changes here, whatever their role: an `entry` that is not the
 caller's gives an empty list, the same as one that never existed.
 
+### Time read from Jira
+
+:::note[Ships in 0.5]
+The fields below ship in 0.5. The current release does not read time from Jira.
+:::
+
+If you turn on [reading the time you log in Jira](/features/connected-accounts/#read-the-time-you-log-in-jira),
+`GET /api/v1/me/time-entries/` will list your worklogs beside your entries:
+
+| Field | Meaning |
+|---|---|
+| `results[].source` | `jira` on such a row. This is an open list: expect values you do not know. |
+| `results[].read_only` | `true`. `PATCH` and `DELETE` answer `403 entry_read_only`. |
+| `results[].external` | The issue: `key`, `title`, `title_withheld` and `url`. `null` on a time entry. |
+| `results[].task` | The matched task, or `null`. `category` is `task` either way. |
+| `results[].minutes` | As Jira states it. One worklog can be longer than a day. |
+| `totals` | Include these rows. The `by_cell` key of a row with no task is `jira:<key>\|<date>`. |
+| `external` | `null` if you never turned it on. Otherwise `enabled`, how the last read ended (`status`, an open list), how fresh the copy is (`as_of`), `skipped_issues`, `range_minutes`, and `changed_since_submit`. |
+| `double_counted` | Each task and day with time in both places: the `entries` here, `entry_minutes` and `external_minutes`. Both stay in the totals. `null` when `external` is. |
+
+A submitted or approved week returns the hours that were submitted, one row per issue and day,
+whatever Jira says later. `changed_since_submit` is `true` when Jira now differs.
+
 ### Reading your time as an agent
 
 :::note[Ships in 0.5]
@@ -901,7 +924,8 @@ full-access personal token get the same response as before. For an `mcp:read` to
 | Field | What differs |
 |---|---|
 | `results`, `totals` | Time on a project closed to agent reads is left out of both. Time with no project is included. |
-| `results[].note` | Blank on a `pto`, `admin` or `training` entry, with or without a task. `note_withheld: true` is present when there was a note. |
+| `results[].note` | Blank on an entry that is, or ever was, a `pto`, `admin` or `training` entry, with or without a task. `note_withheld: true` is present when there was a note. |
+| `results[].external.title` | Blank on a row [read from Jira](#time-read-from-jira), with `title_withheld: true`. |
 | `results[].original` | `note` is blank, with `note_withheld: true`, when the entry is or was a `pto`, `admin` or `training` entry and had a note. |
 | `results[].written_by_token_name` | Always `null`. |
 | `submission.return_reason` | Always blank. `return_reason_withheld: true` is present when there was a reason. |

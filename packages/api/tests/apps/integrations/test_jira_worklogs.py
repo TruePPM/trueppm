@@ -762,3 +762,35 @@ def test_a_reader_error_never_carries_the_token(jira: FakeJira) -> None:
     with pytest.raises(ExternalSourceError) as caught:
         _reader().read_account()
     assert "tok" not in str(caught.value).split()
+
+
+# --- From Jira to the week, with nothing stubbed but Jira ------------------------
+
+
+def test_a_pull_reaches_the_week_and_a_switch_or_disconnect_empties_it(
+    user: AbstractBaseUser, client: APIClient, jira: FakeJira
+) -> None:
+    today = timezone.now().date().isoformat()
+
+    def week() -> dict[str, Any]:
+        body = client.get("/api/v1/me/time-entries/", {"start": today, "end": today}).json()
+        return dict(body)
+
+    jira.worklogs["MT-1"] = [_worklog("1"), _worklog("2", author="acc-other")]
+    _connect(user, read_time=False)
+    for leave in (
+        lambda: client.patch(_URL, {"read_time": False}, format="json"),
+        lambda: client.delete(_URL),
+    ):
+        assert client.patch(_URL, {"read_time": True}, format="json").status_code == 200
+        _pull(user)
+        body = week()
+        assert [row["external"]["key"] for row in body["results"]] == ["MT-1"]
+        assert body["totals"]["week_minutes"] == 60
+        assert (body["external"]["enabled"], body["external"]["status"]) == (True, "ok")
+        assert _OTHER_NAME not in str(body)
+
+        assert leave().status_code in (200, 204)
+        body = week()
+        assert body["results"] == []
+        assert (body["external"]["enabled"], body["external"]["as_of"]) == (False, None)

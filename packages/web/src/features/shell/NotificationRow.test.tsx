@@ -372,6 +372,7 @@ describe('NotificationRow', () => {
 
   it.each([
     ['timesheet.returned', 'Check Monday.', '/me/timesheet'],
+    ['timesheet.external_changed', 'The approved week keeps the hours.', '/me/timesheet'],
     ['timesheet.resubmitted', 'Ada resubmitted her week', '/people?view=timesheets'],
   ])('sends a project-less %s row to %s, not the app root', (eventType, body, to) => {
     renderWithRouter(

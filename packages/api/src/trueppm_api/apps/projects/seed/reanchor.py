@@ -496,6 +496,10 @@ _DELIBERATELY_UNSHIFTED: dict[str, str] = {
     ),
     "timetracking.TimesheetSubmission.submitted_at": "See week_start.",
     "timetracking.TimesheetSubmission.first_submitted_at": "See week_start.",
+    "timetracking.TimesheetSubmission.external_as_of": (
+        "Set only for a person who has time read from Jira, which no sample has."
+    ),
+    "timetracking.TimesheetSubmission.external_change_notified_at": "See external_as_of.",
     "timetracking.TimesheetSubmission.reviewed_at": (
         "Set only by a real reviewer's approve or return; see week_start."
     ),

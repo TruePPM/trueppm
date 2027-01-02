@@ -13856,7 +13856,7 @@
         "/api/v1/me/time-entries/": {
             "get": {
                 "operationId": "v1_me_time_entries_retrieve",
-                "description": "``/api/v1/me/time-entries/?start=&end=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.\n\n**Agent tokens may read, not write (#5668).** ``McpReadableViewMixin`` admits the\nowner's own ``mcp:read`` token to GET; POST answers it 403. Logged time is governed\nby the Resources area. For such a token (:func:`is_agent_token`; a person's session\nand their own full-access token see everything) the read differs in four ways:\n\n* time on a project that opted out of agent reads is filtered **in the query**, so\n  it is missing from the rows and from every total alike;\n* the note is withheld on an entry that is, or ever was, PTO, admin or training time\n  (ADR-1495 §4): switching the entry to project work does not rewrite its note;\n* the reviewer's ``return_reason`` is withheld (:func:`_agent_submission_payload`);\n* the rows and ``by_cell`` stop at :data:`AGENT_TIME_ENTRY_ROWS`, flagged by\n  ``truncated``; the other totals still cover the whole range.\n\nEntries with no project have no team to opt out, so they are returned; the\nworkspace switch, pausing the agent and the Resources area are what stop them.",
+                "description": "``/api/v1/me/time-entries/?start=&end=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.\n\n**Agent tokens may read, not write (#5668).** ``McpReadableViewMixin`` admits the\nowner's own ``mcp:read`` token to GET; POST answers it 403. Logged time is governed\nby the Resources area. For such a token (:func:`is_agent_token`; a person's session\nand their own full-access token see everything) the read differs in five ways:\n\n* time on a project that opted out of agent reads is filtered **in the query**, so\n  it is missing from the rows and from every total alike;\n* the note is withheld on an entry that is, or ever was, PTO, admin or training time\n  (ADR-1495 §4): switching the entry to project work does not rewrite its note;\n* the reviewer's ``return_reason`` is withheld (:func:`_agent_submission_payload`);\n* the rows and ``by_cell`` stop at :data:`AGENT_TIME_ENTRY_ROWS`, flagged by\n  ``truncated``; the other totals still cover the whole range.\n\n* the title of a Jira issue is withheld, because other people wrote it.\n\n**Time read from Jira (ADR-1813 §4)** is listed among the entries, read-only, and is in\nevery total. Where it comes from depends on the week: ``external_time.read_week``.\n\nEntries with no project have no team to opt out, so they are returned; the\nworkspace switch, pausing the agent and the Resources area are what stop them.",
                 "parameters": [
                     {
                         "in": "query",
@@ -13966,7 +13966,7 @@
             },
             "post": {
                 "operationId": "v1_me_time_entries_create",
-                "description": "``/api/v1/me/time-entries/?start=&end=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.\n\n**Agent tokens may read, not write (#5668).** ``McpReadableViewMixin`` admits the\nowner's own ``mcp:read`` token to GET; POST answers it 403. Logged time is governed\nby the Resources area. For such a token (:func:`is_agent_token`; a person's session\nand their own full-access token see everything) the read differs in four ways:\n\n* time on a project that opted out of agent reads is filtered **in the query**, so\n  it is missing from the rows and from every total alike;\n* the note is withheld on an entry that is, or ever was, PTO, admin or training time\n  (ADR-1495 §4): switching the entry to project work does not rewrite its note;\n* the reviewer's ``return_reason`` is withheld (:func:`_agent_submission_payload`);\n* the rows and ``by_cell`` stop at :data:`AGENT_TIME_ENTRY_ROWS`, flagged by\n  ``truncated``; the other totals still cover the whole range.\n\nEntries with no project have no team to opt out, so they are returned; the\nworkspace switch, pausing the agent and the Resources area are what stop them.",
+                "description": "``/api/v1/me/time-entries/?start=&end=`` — weekly cross-project rollup (ADR-0185 §4).\n\nPOST records **non-project time** (PTO, admin, training) with no task (ADR-1495 §4\namendment, #5243). The entry belongs to no project, so no project role applies: any\nauthenticated user may record their own, ``user`` is server-set, and ``category``\nmust be one of the three non-project values (400 ``non_project_category_required``).\nProject work is still logged on ``tasks/{id}/time-entries/``, which checks the\nproject role. Inherits :class:`IdempotencyMixin` so a retried POST never double-logs.\n\nDrives both the #1435 grid and the #1234 header rollup. Returns the caller's entries\nin the window across **all accessible projects**, plus precomputed totals (by_day,\nby_cell, today, week) and the week's ``submission`` marker (ADR-0224). The membership\nre-check (defence-in-depth, mirrors ``/me/work``) drops entries on projects the user was\nremoved from. ``select_related`` on task→project keeps the read N+1-bounded (asserted by\n``assertNumQueries``); the totals are folded from the already-fetched rows, and the\nsubmission is a single indexed lookup, so the read stays a small constant of queries.\n\n**Agent tokens may read, not write (#5668).** ``McpReadableViewMixin`` admits the\nowner's own ``mcp:read`` token to GET; POST answers it 403. Logged time is governed\nby the Resources area. For such a token (:func:`is_agent_token`; a person's session\nand their own full-access token see everything) the read differs in five ways:\n\n* time on a project that opted out of agent reads is filtered **in the query**, so\n  it is missing from the rows and from every total alike;\n* the note is withheld on an entry that is, or ever was, PTO, admin or training time\n  (ADR-1495 §4): switching the entry to project work does not rewrite its note;\n* the reviewer's ``return_reason`` is withheld (:func:`_agent_submission_payload`);\n* the rows and ``by_cell`` stop at :data:`AGENT_TIME_ENTRY_ROWS`, flagged by\n  ``truncated``; the other totals still cover the whole range.\n\n* the title of a Jira issue is withheld, because other people wrote it.\n\n**Time read from Jira (ADR-1813 §4)** is listed among the entries, read-only, and is in\nevery total. Where it comes from depends on the week: ``external_time.read_week``.\n\nEntries with no project have no team to opt out, so they are returned; the\nworkspace switch, pausing the agent and the Resources area are what stop them.",
                 "tags": [
                     "me"
                 ],
@@ -14150,7 +14150,7 @@
         "/api/v1/me/time-entries/{id}/": {
             "patch": {
                 "operationId": "v1_me_time_entries_partial_update",
-                "description": "``/api/v1/me/time-entries/{id}/`` — author-only PATCH / DELETE (ADR-0185 §4).\n\nThe queryset is hard-scoped to ``user=request.user``, so PATCH or DELETE on another\nuser's entry returns **404** (existence-oracle close, matches #996) — never 403.\nDELETE is a ``soft_delete`` so the undo toast and mobile sync tombstone both work.\n\n**The approved-week lock is not here, deliberately (ADR-1495 §3).** It lives in\n``TimeEntry.save()``, so this view, the create path and timer stop share one guard\nand a write into (or out of) an approved week answers 409\n``time_week_locked``. A submitted or returned week stays editable.\n\n**Re-checks live Member+ and the archived-project gate on every write (#4318).**\nThe queryset above only proves the entry is *owned by the caller* — it says\nnothing about whether that caller is still a project member, or whether the\nproject has since been archived. A former member who still holds a valid\nsession could otherwise edit or delete their own historical entries in a\nproject they no longer belong to, or one that is now read-only. Both checks run\nagainst the entry's own ``task`` (object-level, via ``CanLogTime`` and\n``IsProjectNotArchived`` on ``permission_classes``) — a revoked member or an\narchived project answers **403**, matching the sibling write paths; this never\nleaks existence (the entry already resolved as the caller's own), so there is\nno 404 case to preserve here.",
+                "description": "``/api/v1/me/time-entries/{id}/`` — author-only PATCH / DELETE (ADR-0185 §4).\n\nThe queryset is hard-scoped to ``user=request.user``, so PATCH or DELETE on another\nuser's entry returns **404** (existence-oracle close, matches #996) — never 403.\nDELETE is a ``soft_delete`` so the undo toast and mobile sync tombstone both work.\n\n**The approved-week lock is not here, deliberately (ADR-1495 §3).** It lives in\n``TimeEntry.save()``, so this view, the create path and timer stop share one guard\nand a write into (or out of) an approved week answers 409\n``time_week_locked``. A submitted or returned week stays editable.\n\n**Re-checks live Member+ and the archived-project gate on every write (#4318).**\nThe queryset above only proves the entry is *owned by the caller* — it says\nnothing about whether that caller is still a project member, or whether the\nproject has since been archived. A former member who still holds a valid\nsession could otherwise edit or delete their own historical entries in a\nproject they no longer belong to, or one that is now read-only. Both checks run\nagainst the entry's own ``task`` (object-level, via ``CanLogTime`` and\n``IsProjectNotArchived`` on ``permission_classes``) — a revoked member or an\narchived project answers **403**, matching the sibling write paths; this never\nleaks existence (the entry already resolved as the caller's own), so there is\nno 404 case to preserve here.\n\nA row read from Jira (ADR-1813 §4) is listed beside the entries but is not one: PATCH\nand DELETE on the caller's own answer 403 ``entry_read_only``, and on anyone else's the\nsame 404 as an entry.",
                 "parameters": [
                     {
                         "in": "header",
@@ -14243,7 +14243,7 @@
                                 }
                             }
                         },
-                        "description": ""
+                        "description": "You can no longer log time on the entry's project, or the row was read from Jira and can only be changed there (`code: entry_read_only`)."
                     },
                     "409": {
                         "content": {
@@ -14322,7 +14322,7 @@
             },
             "delete": {
                 "operationId": "v1_me_time_entries_destroy",
-                "description": "``/api/v1/me/time-entries/{id}/`` — author-only PATCH / DELETE (ADR-0185 §4).\n\nThe queryset is hard-scoped to ``user=request.user``, so PATCH or DELETE on another\nuser's entry returns **404** (existence-oracle close, matches #996) — never 403.\nDELETE is a ``soft_delete`` so the undo toast and mobile sync tombstone both work.\n\n**The approved-week lock is not here, deliberately (ADR-1495 §3).** It lives in\n``TimeEntry.save()``, so this view, the create path and timer stop share one guard\nand a write into (or out of) an approved week answers 409\n``time_week_locked``. A submitted or returned week stays editable.\n\n**Re-checks live Member+ and the archived-project gate on every write (#4318).**\nThe queryset above only proves the entry is *owned by the caller* — it says\nnothing about whether that caller is still a project member, or whether the\nproject has since been archived. A former member who still holds a valid\nsession could otherwise edit or delete their own historical entries in a\nproject they no longer belong to, or one that is now read-only. Both checks run\nagainst the entry's own ``task`` (object-level, via ``CanLogTime`` and\n``IsProjectNotArchived`` on ``permission_classes``) — a revoked member or an\narchived project answers **403**, matching the sibling write paths; this never\nleaks existence (the entry already resolved as the caller's own), so there is\nno 404 case to preserve here.",
+                "description": "``/api/v1/me/time-entries/{id}/`` — author-only PATCH / DELETE (ADR-0185 §4).\n\nThe queryset is hard-scoped to ``user=request.user``, so PATCH or DELETE on another\nuser's entry returns **404** (existence-oracle close, matches #996) — never 403.\nDELETE is a ``soft_delete`` so the undo toast and mobile sync tombstone both work.\n\n**The approved-week lock is not here, deliberately (ADR-1495 §3).** It lives in\n``TimeEntry.save()``, so this view, the create path and timer stop share one guard\nand a write into (or out of) an approved week answers 409\n``time_week_locked``. A submitted or returned week stays editable.\n\n**Re-checks live Member+ and the archived-project gate on every write (#4318).**\nThe queryset above only proves the entry is *owned by the caller* — it says\nnothing about whether that caller is still a project member, or whether the\nproject has since been archived. A former member who still holds a valid\nsession could otherwise edit or delete their own historical entries in a\nproject they no longer belong to, or one that is now read-only. Both checks run\nagainst the entry's own ``task`` (object-level, via ``CanLogTime`` and\n``IsProjectNotArchived`` on ``permission_classes``) — a revoked member or an\narchived project answers **403**, matching the sibling write paths; this never\nleaks existence (the entry already resolved as the caller's own), so there is\nno 404 case to preserve here.\n\nA row read from Jira (ADR-1813 §4) is listed beside the entries but is not one: PATCH\nand DELETE on the caller's own answer 403 ``entry_read_only``, and on anyone else's the\nsame 404 as an entry.",
                 "parameters": [
                     {
                         "in": "path",
@@ -14381,7 +14381,7 @@
                                 }
                             }
                         },
-                        "description": ""
+                        "description": "You can no longer log time on the entry's project, or the row was read from Jira and can only be changed there (`code: entry_read_only`)."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -93815,6 +93815,41 @@
                 "description": "* `idea` - Idea\n* `refine` - Refine\n* `ready` - Ready",
                 "x-trueppm-enum": "open"
             },
+            "DoubleCounted": {
+                "type": "object",
+                "description": "One task and day with time both here and in the source. Describes the schema only.",
+                "properties": {
+                    "task": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "entry_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "entries": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "The time entries here, which can be deleted."
+                    },
+                    "entry_minutes": {
+                        "type": "integer"
+                    },
+                    "external_minutes": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "entries",
+                    "entry_date",
+                    "entry_minutes",
+                    "external_minutes",
+                    "task"
+                ]
+            },
             "DrivingChainDurationUnitEnum": {
                 "enum": [
                     "working_days",
@@ -94971,6 +95006,80 @@
                     "project_id",
                     "project_name",
                     "title"
+                ]
+            },
+            "ExternalTimeRow": {
+                "type": "object",
+                "description": "Where a read-only row of the week comes from. Describes the schema only.",
+                "properties": {
+                    "key": {
+                        "type": "string",
+                        "description": "The issue the time was logged on, such as `MT-118`."
+                    },
+                    "title": {
+                        "type": "string",
+                        "description": "The issue's title, which other people wrote. Empty when withheld, and in a submitted week once the issue is no longer in the copy read from the source."
+                    },
+                    "title_withheld": {
+                        "type": "boolean",
+                        "description": "True when the title was left out because the reader is an agent token."
+                    },
+                    "url": {
+                        "type": "string",
+                        "description": "Link to the issue. May be empty."
+                    }
+                },
+                "required": [
+                    "key",
+                    "title",
+                    "title_withheld",
+                    "url"
+                ]
+            },
+            "ExternalTimeSummary": {
+                "type": "object",
+                "description": "The state of time read from another system. Describes the schema only.",
+                "properties": {
+                    "source": {
+                        "type": "string",
+                        "description": "`jira`. An open list."
+                    },
+                    "enabled": {
+                        "type": "boolean",
+                        "description": "Whether reading is on. When it is off, only submitted and approved weeks still have rows from the source."
+                    },
+                    "status": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "How the last read ended: `ok`, `partial`, `rate_limited`, `auth_failed`, `unavailable` or `tracking_off`. An open list. Null while reading is off and before the first read."
+                    },
+                    "as_of": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true,
+                        "description": "When the copy was last brought up to date. Null if never."
+                    },
+                    "skipped_issues": {
+                        "type": "integer",
+                        "description": "Issues whose time the last read could not get."
+                    },
+                    "range_minutes": {
+                        "type": "integer",
+                        "description": "Minutes from the source in the range. The totals already include them."
+                    },
+                    "changed_since_submit": {
+                        "type": "boolean",
+                        "description": "True when the source now differs from a submitted or approved week in the range. The week keeps the hours that were submitted."
+                    }
+                },
+                "required": [
+                    "as_of",
+                    "changed_since_submit",
+                    "enabled",
+                    "range_minutes",
+                    "skipped_issues",
+                    "source",
+                    "status"
                 ]
             },
             "ExternalWorkItem": {
@@ -97431,6 +97540,23 @@
                     "submission": {
                         "$ref": "#/components/schemas/MeTimeEntriesWeeklySubmission"
                     },
+                    "external": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ExternalTimeSummary"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Time read from another system, such as Jira. Null when the person never turned it on."
+                    },
+                    "double_counted": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DoubleCounted"
+                        },
+                        "nullable": true,
+                        "description": "Tasks and days with time both here and in the other system. Both are in the totals. Null when `external` is null. At most 500."
+                    },
                     "truncated": {
                         "type": "boolean",
                         "description": "Agent tokens only: true when the range holds more entries than `results` and `totals.by_cell` carry. The other totals still cover the whole range."
@@ -97441,6 +97567,8 @@
                     }
                 },
                 "required": [
+                    "double_counted",
+                    "external",
                     "results",
                     "submission",
                     "totals"
@@ -137623,10 +137751,11 @@
             "TimeEntrySourceEnum": {
                 "enum": [
                     "manual",
-                    "timer"
+                    "timer",
+                    "jira"
                 ],
                 "type": "string",
-                "description": "* `manual` - Manual\n* `timer` - Timer",
+                "description": "* `manual` - Manual\n* `timer` - Timer\n* `jira` - Jira",
                 "x-trueppm-enum": "open"
             },
             "TimeEntryWeekLocked": {
@@ -137700,8 +137829,7 @@
                     },
                     "minutes": {
                         "type": "integer",
-                        "maximum": 1440,
-                        "minimum": 1
+                        "readOnly": true
                     },
                     "entry_date": {
                         "type": "string",
@@ -137716,7 +137844,12 @@
                         "description": "Agent tokens only: true when this entry has a note that was left out because it is, or was, PTO, admin or training time. Otherwise absent."
                     },
                     "source": {
-                        "$ref": "#/components/schemas/TimeEntrySourceEnum"
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TimeEntrySourceEnum"
+                            }
+                        ],
+                        "description": "Where the time came from. An open list: expect values not named here.\n\n* `manual` - Manual\n* `timer` - Timer\n* `jira` - Jira"
                     },
                     "category": {
                         "$ref": "#/components/schemas/TimeEntryCategoryEnum"
@@ -137770,11 +137903,22 @@
                         "type": "boolean",
                         "description": "True on a row that cannot be edited or deleted here.",
                         "readOnly": true
+                    },
+                    "external": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ExternalTimeRow"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "On a row read from another system (`source` is `jira`): the issue it was logged on. Such a row has `read_only: true`, no task when the issue matches none, and can be longer than a day. Null on a time entry."
                     }
                 },
                 "required": [
                     "created_at",
                     "edited_at",
+                    "external",
                     "id",
                     "minutes",
                     "original",

@@ -94,6 +94,7 @@ SELF_RENDERED_CODES = frozenset(
         "entry_changed",
         "entry_deleted",
         "entry_id_conflict",
+        "entry_read_only",
         "guardrail_blocked",
         "idempotency_key_conflict",
         "invalid_body",

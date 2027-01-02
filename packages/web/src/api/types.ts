@@ -2038,6 +2038,41 @@ export interface TimeEntryProvenance {
   read_only?: boolean;
 }
 
+/** The Jira issue a read-only row of the week was logged on (ADR-1813 §4). */
+export interface ExternalTimeRow {
+  key: string;
+  /** Other people's words. Empty when withheld, and possibly in a submitted week. */
+  title: string;
+  /** True only for an agent token. */
+  title_withheld: boolean;
+  /** May be empty. */
+  url: string;
+}
+
+/** `external` on `GET /me/time-entries/`; null when reading was never turned on. */
+export interface ExternalTimeSummary {
+  /** `jira`. An open list. */
+  source: string;
+  enabled: boolean;
+  /** Open list: ok, partial, rate_limited, auth_failed, unavailable, tracking_off. Null before the first read. */
+  status: string | null;
+  as_of: string | null;
+  skipped_issues: number;
+  /** Already part of the totals. */
+  range_minutes: number;
+  /** Jira differs from a submitted or approved week in the range. Its hours did not move. */
+  changed_since_submit: boolean;
+}
+
+/** One task and day with time both here and in Jira. Both are in the totals. */
+export interface DoubleCounted {
+  task: string;
+  entry_date: string;
+  entries: string[];
+  entry_minutes: number;
+  external_minutes: number;
+}
+
 /** What a time entry said on one side of a change. `note` is null only when `note_withheld`. */
 export interface TimeEntryChangeSide {
   minutes: number;

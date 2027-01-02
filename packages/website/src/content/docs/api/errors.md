@@ -785,6 +785,16 @@ Each arrives in the body as `{"detail": "...", "code": "..."}`.
 | `timesheet_state_conflict` | 409 | The week is not in a state that allows the transition: resubmitting or withdrawing an approved week, or approving or returning a week that is not submitted. |
 | `timesheet_changed_since_submit` | 409 | Approve was refused because the week's entries changed after it was submitted. The submitter resubmits. |
 
+### 403 — time read from Jira
+
+:::note[Ships in 0.5]
+This code ships in 0.5; the current release never emits it.
+:::
+
+| Code | Status | Meaning |
+|------|--------|---------|
+| `entry_read_only` | 403 | `PATCH` or `DELETE /me/time-entries/{id}/` named a row that was read from your Jira worklogs (`read_only: true`, `source: "jira"`). Change it in Jira. Anyone else gets `404`. |
+
 ### 410 and 422 — a time entry id that cannot be used
 
 :::note[Ships in 0.5]
