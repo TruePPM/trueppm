@@ -38,9 +38,9 @@ function dateAxis(items: PublicStatusUpdatePhase[]): Axis | null {
     .flatMap((p) => [p.cpm_start, p.cpm_finish, p.baseline_start, p.baseline_finish])
     .filter((d): d is string => d != null)
     .sort(compareCodeUnits);
-  if (dates.length === 0) return null;
+  const last = dates.at(-1);
+  if (last === undefined) return null;
   const first = dates[0];
-  const last = dates[dates.length - 1];
   // A finish date is the whole of that day, so the axis ends where the last one does.
   return {
     first,

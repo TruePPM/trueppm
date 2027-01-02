@@ -49,7 +49,7 @@ import { BoardCardContextProvider } from './BoardCardContextProvider';
 import { sortCards } from './boardSort';
 import { BoardLocalFilterRows, dropLocalKeys, useBoardLocalFilters } from './boardLocalFilters';
 import { toast } from '@/components/Toast/toast';
-import { fmtUtcLong } from '@/lib/formatUtcDate';
+import { fmtUtcLong, fmtUtcShort } from '@/lib/formatUtcDate';
 import { useBoardViewUrl } from './useBoardViewUrl';
 import { BoardPrintLayout } from '../export/BoardPrintLayout';
 import { buildBoardPrintData } from '../export/boardPrintData';
@@ -61,7 +61,6 @@ import {
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useProjectId } from '@/hooks/useProjectId';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
-import { fmtUtcShort } from '@/lib/formatUtcDate';
 import { useUrlSelectedId } from '@/hooks/useUrlSelectedId';
 import { useScrollLinkedCardIntoView } from '../useScrollLinkedCardIntoView';
 import { TaskDetailDrawer } from '@/features/schedule/TaskDetailDrawer';
@@ -781,7 +780,8 @@ export function Board2Page() {
       })
       .then(
         (created) => {
-          const outside = `, outside ${selectedSprint?.name ?? `the selected ${itl.lower}`}`;
+          const sprintName = selectedSprint?.name ?? `the selected ${itl.lower}`;
+          const outside = `, outside ${sprintName}`;
           setAnnounce(`${name} added to ${into}${hiddenBy ? outside : ''}`);
           if (hiddenBy) setAddedOutside({ id: created.id, name, sprintId: hiddenBy });
         },
@@ -805,7 +805,7 @@ export function Board2Page() {
   // because the card came into the sprint after all, or was deleted after the list held it.
   const addedSeen = useRef<string | null>(null);
   useEffect(() => {
-    if (!addedOutside || addedOutside.sprintId !== selectedSprintId) return;
+    if (addedOutside?.sprintId !== selectedSprintId) return;
     const listed = (tasks ?? []).some((t) => t.id === addedOutside.id);
     if (listed) addedSeen.current = addedOutside.id;
     const shown = committed.some((t) => t.id === addedOutside.id);
