@@ -351,6 +351,8 @@ only_mutate = [
 #     Overview KPI card). Scoped to the class, not the whole module.
 #   - test_people_load.py: compute_people_load, _project_engine_rows and
 #     bare_assignee_resource_ids.
+#   - test_people_load_bookings.py: _fold_bookings, the Team-tab bookings that
+#     compute_people_load counts.
 #   - test_availability_baseline_5113.py::TestWorstBreach:
 #     worst_capacity_breach. Scoped to the class, which needs no database.
 #   - test_planned_start_floor.py: first_working_day.
@@ -360,6 +362,7 @@ pytest_add_cli_args_test_selection = [
     "tests/apps/projects/test_utilization.py",
     "tests/apps/projects/test_overview.py::TestTeamUtilization",
     "tests/apps/projects/test_people_load.py",
+    "tests/apps/projects/test_people_load_bookings.py",
     "tests/apps/projects/test_availability_baseline_5113.py::TestWorstBreach",
     "tests/apps/projects/test_planned_start_floor.py",
 ]
