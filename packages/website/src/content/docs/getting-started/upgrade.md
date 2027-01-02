@@ -264,6 +264,18 @@ image returns `500` for a manager's week detail, approve, or return on a week th
 entry, and for an author's edit or delete of one. Retry the request: it succeeds on a 0.5 pod.
 With two or more API replicas this lasts only until the rollout finishes.
 
+### Personal webhooks and the webhook table
+
+:::note[Ships in 0.5]
+This describes the 0.5 upgrade. On 0.4 a webhook belongs to a project or a program.
+:::
+
+0.5 will let a person register webhooks for their own time. Its migration, `webhooks.0022`, adds an
+indexed `user` column to the webhook table and replaces the check that each webhook has one owner.
+Both lock that table until the migration commits: the index build blocks writes, and adding the
+check blocks reads too while it reads every row. The table holds one row per registered webhook.
+No row is rewritten and no data is lost.
+
 ### Time entry ids and a renamed error code
 
 Two changes matter only to your own API clients:
