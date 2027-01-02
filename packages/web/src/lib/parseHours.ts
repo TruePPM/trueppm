@@ -4,9 +4,7 @@
  * Time is stored as canonical integer **minutes** (the server's `TimeEntry.minutes`,
  * 1..1440); the contributor types it in whichever shorthand is fastest. These are
  * pure so a field can parse on each keystroke and format on render without a
- * round-trip. `parseTypedTime` is the one parser (ADR-1810 §2); new callers use it.
- * `parseHoursToMinutes` is the older rule (ADR-0224), kept only until its last callers
- * move over.
+ * round-trip. `parseTypedTime` is the one parser (ADR-1810 §2).
  */
 
 /** A day-total at or over this many minutes (8h) is flagged (amber) as an over-long day. */
@@ -14,48 +12,6 @@ export const OVER_DAILY_MINUTES = 8 * 60;
 
 /** Max minutes a single grid cell may hold — mirrors the server's `TimeEntry` 1..1440 cap. */
 const MAX_CELL_MINUTES = 24 * 60;
-
-/**
- * Parse a contributor's hours shorthand into whole minutes.
- *
- * Accepts three fast forms plus their obvious variants:
- *   - decimal hours: `2` → 120, `2.5` → 150, `.5` → 30, `0` → 0
- *   - clock hours:   `2:30` → 150, `0:15` → 15, `1:5` → 65
- *   - blank / whitespace → 0 (an empty cell / a cleared cell)
- *
- * Returns whole minutes, or `null` when the input is unparseable or out of range
- * (negative, or over 24h — the server would reject it anyway). `0` is a valid parse
- * (the grid treats it as "clear this cell"), distinct from `null` (invalid — reject the
- * edit and keep the prior value).
- */
-export function parseHoursToMinutes(raw: string): number | null {
-  const input = raw.trim();
-  if (input === '') return 0;
-
-  let minutes: number;
-  if (input.includes(':')) {
-    // Clock form h:mm — both parts must be digits; minutes 0..59.
-    const parts = input.split(':');
-    if (parts.length !== 2) return null;
-    const [h, m] = parts;
-    if (!/^\d+$/.test(h) || !/^\d+$/.test(m)) return null;
-    const mins = Number(m);
-    if (mins > 59) return null;
-    minutes = Number(h) * 60 + mins;
-  } else {
-    // Decimal-hours form — allow a leading dot (`.5`) and at most one dot. The
-    // decimal branch is written as three disjoint alternatives ("d", "d.d", ".d")
-    // rather than `\d*\.?\d+`, whose adjacent `\d*`/`\d+` split is ambiguous and
-    // backtracks super-linearly (S5852).
-    if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(input) && !/^\d+\.$/.test(input)) return null;
-    const hours = Number(input);
-    if (Number.isNaN(hours)) return null;
-    minutes = Math.round(hours * 60);
-  }
-
-  if (minutes < 0 || minutes > MAX_CELL_MINUTES) return null;
-  return minutes;
-}
 
 /**
  * What a typed time means. `question` is a bare whole number over 10: it is `amount`
