@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
-from django.db.models import Max, Q, QuerySet
+from django.db.models import Exists, Max, OuterRef, Q, QuerySet
 from rest_framework.request import Request
 
 from trueppm_api.apps.projects.mcp_settings import mcp_visible_project_ids
@@ -80,20 +80,29 @@ def own_changes(request: Request) -> QuerySet[TimeEntryChange]:
     return steps.filter(Q(task_id__isnull=True) | Q(project_id__in=readable.values("pk")))
 
 
+#: A history step that was, on either side, not project work.
+_PERSONAL_STEP = ~Q(old_category=TimeEntryCategory.TASK) | (
+    Q(new_category__isnull=False) & ~Q(new_category=TimeEntryCategory.TASK)
+)
+
+
+def had_personal_step() -> Exists:
+    """:func:`personal_entry_ids` as an annotation, for a ``TimeEntry`` queryset of any size."""
+    return Exists(TimeEntryChange.objects.filter(_PERSONAL_STEP, entry_id=OuterRef("pk")))
+
+
 def personal_entry_ids(entry_ids: Iterable[UUID]) -> set[UUID]:
     """Which of ``entry_ids`` have a history step that was not project work, in one query.
 
-    An agent gets no note from these: not from the entry, and not from **any** of its
-    steps. Judging by one category is not enough: a note written on paid time off is still
-    there after the entry became project work, and the next edit then holds it as the old
-    note of a step that is project work on both sides. An entry that never changed has no
-    step, so a reader of entries also checks the category the entry has now.
+    Neither an agent nor anyone but the owner gets a note from these: not from the entry,
+    and not from **any** of its steps. Judging by one category is not enough: a note written
+    on paid time off is still there after the entry became project work, and the next edit
+    then holds it as the old note of a step that is project work on both sides. An entry
+    that never changed has no step, so a reader of entries also checks the category the
+    entry has now.
     """
-    personal = ~Q(old_category=TimeEntryCategory.TASK) | (
-        Q(new_category__isnull=False) & ~Q(new_category=TimeEntryCategory.TASK)
-    )
     return set(
-        TimeEntryChange.objects.filter(personal, entry_id__in=set(entry_ids))
+        TimeEntryChange.objects.filter(_PERSONAL_STEP, entry_id__in=set(entry_ids))
         .values_list("entry_id", flat=True)
         .distinct()
     )

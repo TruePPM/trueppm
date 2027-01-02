@@ -231,6 +231,11 @@ def test_run_export_withholds_note_on_non_project_category_entries(
     pto = TimeEntry.objects.create(
         task=task, user=owner, minutes=480, note="dentist", category="pto"
     )
+    was_pto = TimeEntry.objects.create(
+        task=task, user=owner, minutes=30, note="surgery", category="pto"
+    )
+    was_pto.category = "task"
+    was_pto.save()
     job = ProjectExportJob.objects.create(project=project, requested_by=owner)
     _run_export(job)
     job.refresh_from_db()
@@ -242,6 +247,8 @@ def test_run_export_withholds_note_on_non_project_category_entries(
     assert by_id[str(kept.pk)]["note"] == "poured slab"
     assert by_id[str(pto.pk)]["note"] == ""
     assert by_id[str(pto.pk)]["minutes"] == 480  # the hours still ship
+    assert by_id[str(was_pto.pk)]["note"] == ""  # it was time off once
+    assert "was_personal" not in by_id[str(was_pto.pk)]
 
 
 def test_time_entry_export_keys_are_unchanged(project: Project, owner: Any) -> None:

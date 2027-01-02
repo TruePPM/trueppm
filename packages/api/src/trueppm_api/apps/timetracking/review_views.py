@@ -56,6 +56,7 @@ from trueppm_api.apps.scheduling.services import project_today
 from trueppm_api.apps.timetracking import report_export, review
 from trueppm_api.apps.timetracking.changes import (
     changed_after_submit,
+    personal_entry_ids,
     reviewer_visible,
     reviewer_week_changes,
 )
@@ -568,6 +569,8 @@ def _report_week_payload(manager: Any, user: Any, monday: Any) -> dict[str, Any]
         .order_by("entry_date", "created_at")
     )
     visible = openable_project_ids(manager)
+    # Time off that became project work still holds the note it was written with.
+    personal = personal_entry_ids(e.pk for e in entries)
     rows = []
     for e in entries:
         if e.task is None:
@@ -575,7 +578,7 @@ def _report_week_payload(manager: Any, user: Any, monday: Any) -> dict[str, Any]
             # no project ACL to withhold it behind: the reviewing manager sees its
             # category and hours — the time a line manager exists to approve. The note
             # is withheld (blank, as on a restricted row): PTO notes carry health detail.
-            # The same holds below for a non-"task" category on a task-bound row.
+            # The same holds below for a task-bound row that is, or ever was, not "task".
             rows.append(
                 {
                     "id": str(e.pk),
@@ -603,7 +606,7 @@ def _report_week_payload(manager: Any, user: Any, monday: Any) -> dict[str, Any]
                 "task_name": e.task.name if shown else None,
                 "project": str(e.task.project_id) if shown else None,
                 "project_name": e.task.project.name if shown else None,
-                "note": e.note if shown and e.category == "task" else "",
+                "note": e.note if shown and e.category == "task" and e.pk not in personal else "",
             }
         )
     # The reason is shown to the reviewer who wrote it (and, elsewhere, the submitter)

@@ -225,6 +225,24 @@ def test_notes_of_time_off_are_withheld_after_it_becomes_work(
     assert "surgery" not in resp.content.decode()
 
 
+def test_the_week_and_its_csv_withhold_the_note_of_time_off_turned_into_work(
+    boss: Any, aisha: Any, work: Any
+) -> None:
+    """The entry is project work now and still carries what was written on time off."""
+    entry = log(aisha, work, category="pto", note="surgery")
+    _edit(entry, category="task")
+    log(aisha, work, note="poured slab")
+    submit(aisha)
+
+    resp = _week(boss, aisha)
+    csv = session(boss).get(f"{REPORTS}{aisha.pk}/timesheets/{MONDAY}/export/")
+
+    assert sorted(row["note"] for row in resp.json()["entries"]) == ["", "poured slab"]
+    assert csv.status_code == 200
+    assert "poured slab" in csv.content.decode()
+    assert "surgery" not in resp.content.decode() + csv.content.decode()
+
+
 def test_no_token_name_and_no_other_person(boss: Any, aisha: Any, work: Any) -> None:
     ben = person("ben")
     reports_to(ben, boss)
