@@ -5,7 +5,8 @@ documentedFor: "0.5"
 ---
 
 :::note[Ships in 0.5]
-The `reencrypt_integration_secrets` and `diagnostics` commands and the starter refresh in migration `projects.0216` ship
+The `reencrypt_integration_secrets`, `diagnostics`, `dump_workspace_config` and
+`load_workspace_config` commands and the starter refresh in migration `projects.0216` ship
 in 0.5. Every other command on this page is in 0.4.
 :::
 
@@ -502,6 +503,10 @@ These exist for specific operational situations and are not part of routine use:
 - **`diagnostics dump`** (ships in 0.5) — prints a [diagnostics file](/administration/diagnostics/)
   for a bug report. It will hold no names, addresses, URLs or secrets, and will not be sent
   anywhere. Pass `--output PATH` to write it to a new file after you have seen it.
+- **`dump_workspace_config`** and **`load_workspace_config`** (ship in 0.5) — write the
+  workspace settings to a JSON file you can keep in version control, and compare or load one.
+  The load will be a **dry run by default** and will save only with `--apply`. See
+  [Configuration as a file](/administration/configuration-file/).
 - **`prune_forecast_snapshots`** — applies the tiered retention curve to project
   forecast snapshots (added in 0.3): keeps every snapshot younger than `daily_days`,
   one-per-ISO-week up to `weekly_days`, and one-per-calendar-month beyond that. TruePPM

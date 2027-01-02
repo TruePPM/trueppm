@@ -18,7 +18,7 @@ TruePPM treats Microsoft Project as a peer interchange format. You can:
 
 - **Create a new project from an MS Project file** — fastest path for migrators.
 - **Import tasks into an existing project** — refresh or land tasks alongside the existing record.
-- **Export any project back to MS Project XML** — round-trip with another tool.
+- **Export any project's schedule back to MS Project XML** — round-trip with another tool.
 - **Round-trip PERT three-point estimates** for Monte Carlo.
 - **See the import history** on a project's Overview ("Imported from … on … by …").
 
@@ -182,6 +182,36 @@ Open the Schedule toolbar's **More** menu and choose **Export MS Project (.xml)*
 
 When the project has [three-point estimates](#three-point--pert-estimates) set on at least one work task, the export emits the standard PERT custom-field definitions and per-task values so the file round-trips with a `.xml` re-import (your own or another tool's).
 
+### What the export includes
+
+:::note[Ships in 0.5]
+The export will hold only the schedule from 0.5. In the current release it also writes
+backlog cards, epics and recurring tasks, as if they were scheduled work, and there is no
+`include_backlog` parameter.
+:::
+
+The file will hold the same tasks as the Schedule, the PDF export and the Monte Carlo
+forecast: every task that is on the schedule, whatever its status.
+
+| Row | In the file |
+|---|---|
+| Tasks, phases, milestones, checklist subtasks | Yes |
+| Backlog cards (status **Backlog**) | Only with `include_backlog=true` |
+| Epics | Only with `include_backlog=true` |
+| Recurring tasks | Never. They repeat on the calendar and are not in the network |
+
+- **Links** are written only when both tasks are in the file. Two tasks linked through a
+  backlog card are not joined to each other, which is how the schedule treats them too.
+- **Resources** are the ones assigned to a task in the file.
+- **Outline numbers** match the WBS. If a task's parent is not in the file, such as a story
+  under an epic, the task moves up to its nearest parent that is, and the whole outline is
+  numbered again so MS Project builds the right tree.
+- A parent whose children are all in the backlog is written as an ordinary task with its own
+  duration, which is how it is scheduled.
+
+**More** → **Export MS Project (.xml)** always exports the schedule. To include the backlog,
+[use the API](#export-a-project-1).
+
 ## Project history
 
 After any file import (successful or failed), the project's **Overview** page shows a **Project history** section listing recent imports — filename, when, who initiated it, status pill (Queued / Running / Complete / Failed), and tasks imported. The section is self-hiding: projects with no recorded imports don't see an empty placeholder.
@@ -233,6 +263,11 @@ the request stays queued and is picked up automatically within ~30 seconds.
 curl -H "Authorization: Bearer $JWT" \
   https://trueppm.example.com/api/v1/projects/$PROJECT_ID/export/msproject.xml \
   -o project.xml
+
+# From 0.5: also write backlog cards and epics. Takes "true" or "false"; anything else is a 400.
+curl -H "Authorization: Bearer $JWT" \
+  "https://trueppm.example.com/api/v1/projects/$PROJECT_ID/export/msproject.xml?include_backlog=true" \
+  -o project-with-backlog.xml
 ```
 
 ### List recent imports (project history)
@@ -512,7 +547,7 @@ The import summary also includes counts you can use to confirm coverage at a gla
 
 ## Export details
 
-TruePPM exports projects to MS Project XML 2003+ format. All tasks, dependencies, resources, and assignments are written. Fields exported per task:
+TruePPM exports projects to MS Project XML 2003+ format, with the tasks listed under [What the export includes](#what-the-export-includes) and their dependencies, resources, and assignments. Fields exported per task:
 
 `UID`, `ID`, `Name`, `Duration` (hours), `Start`, `Finish`, `OutlineNumber`, `OutlineLevel`, `Milestone`, `PercentComplete`, `Notes`, `ConstraintType`, `ConstraintDate` (when the task has a `planned_start`), `ActualStart` / `ActualFinish` (when set), `PredecessorLink` (with `Type` and `LinkLag`), and the four PERT `ExtendedAttribute` values when three-point estimates are present (see above).
 

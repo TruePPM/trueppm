@@ -412,7 +412,8 @@ export (a project the caller cannot read) is dropped rather than left dangling.
 `seed_v2.json`; every earlier 2.x document is still valid). It ships in 0.5. An entry in
 `resources` can carry `resource_kind` (`person`, `ai_agent`, `machine` or `crew`; default
 `person`), `throughput`, `review_hours_per_day`, `review_minutes_per_unit`, `usage_ceiling`
-and `usage_ceiling_unit`. On a non-human, `max_units` is the number of tasks held at once, so
+and `usage_ceiling_unit`. `task_kinds` holds up to 20 kinds of task, each with a `name` and a
+`throughput`, a `review_minutes_per_unit`, or both. On a non-human, `max_units` is the number of tasks held at once, so
 it must be a whole number, and `account` is refused. The exporter will declare 2.3 only when
 the program uses a non-human resource. It leaves out the named reviewer and the linked agent,
 which only a workspace Admin may read.

@@ -348,6 +348,14 @@ The upgrade will mark every account that exists at that moment, so that person s
 [what moved](/features/interface/#what-moved-and-what-was-removed) notice once, the first time
 they open shell v2. Accounts created later will not see it. No operator step is needed.
 
+### The MS Project export holds only the schedule
+
+The export, and the MS Project file inside an export bundle, will stop writing backlog cards,
+epics and recurring tasks. A script that reads
+`GET /api/v1/projects/{id}/export/msproject.xml` and needs backlog cards and epics must add
+`?include_backlog=true`. Recurring tasks will not be in the file either way. See
+[what the export includes](/features/msproject-import-export/#what-the-export-includes).
+
 ### Project health compares the forecast with a commitment
 
 In 0.5 a project's health band will come from its P80 finish measured against its

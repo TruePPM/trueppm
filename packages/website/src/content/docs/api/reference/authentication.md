@@ -227,7 +227,7 @@ The token will authenticate on these routes only (`apiReadTokenAuth` in the sche
 | `projects/{id}/milestones/` | Milestones |
 | `projects/{id}/forecast-snapshots/` | Saved forecast snapshots |
 | `projects/{id}/monte-carlo/history/` | Past Monte Carlo runs |
-| `projects/{id}/export/msproject.xml` | The full schedule, with every task, its notes and resource assignments, as MS Project XML |
+| `projects/{id}/export/msproject.xml` | The schedule, with each scheduled task, its notes and resource assignments, as MS Project XML. Add `?include_backlog=true` for backlog cards and epics |
 | `programs/{id}/label-catalog/` | Labels used in the program |
 | `programs/{id}/label-tasks/` | Tasks that carry a program label |
 

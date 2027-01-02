@@ -40,7 +40,11 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from trueppm_api.apps.projects.actual_date_core import check_resolved_actual_dates
 from trueppm_api.apps.projects.seed.reldates import resolve_date
-from trueppm_api.apps.resources.profile_rules import NON_HUMAN_KINDS, profile_errors
+from trueppm_api.apps.resources.profile_rules import (
+    NON_HUMAN_KINDS,
+    profile_errors,
+    task_kind_errors,
+)
 
 # Schema majors this validator understands. The major component is the
 # compatibility boundary: a payload whose major is unknown is rejected outright.
@@ -587,6 +591,8 @@ def _check_resource_profiles(resources: list[dict[str, Any]], errors: list[str])
         units = Decimal(str(res.get("max_units", 1)))
         for name, error in profile_errors(kind, res, units).items():
             errors.append(f"$.resources[{i}].{name}: {error.message}")
+        for j, (name, error) in task_kind_errors(res.get("task_kinds", [])).items():
+            errors.append(f"$.resources[{i}].task_kinds[{j}].{name}: {error.message}")
         if kind in NON_HUMAN_KINDS and res.get("account"):
             errors.append(f"$.resources[{i}].account: only a person has a user account")
 

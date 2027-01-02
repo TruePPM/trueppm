@@ -123,6 +123,10 @@ From 0.5, attachments on a deleted task will not be packed, in a project bundle
 or a program bundle: the task is not in the JSON seed, so its files would belong
 to nothing. Restore the task before you export if you need them.
 
+From 0.5, the MS Project file will hold
+[only the schedule](/features/msproject-import-export/#what-the-export-includes), in both
+bundles. Backlog cards and epics will be in the JSON seed, not in that file.
+
 ### Web
 
 Open **Project → Settings → Lifecycle** and choose **Export bundle…**. The card

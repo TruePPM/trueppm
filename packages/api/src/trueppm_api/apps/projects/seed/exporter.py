@@ -804,6 +804,19 @@ class _Exporter:
                     figure = getattr(res, key)
                     if figure is not None:
                         block[key] = float(figure)
+                task_kinds = [
+                    {
+                        "name": row.name,
+                        **{
+                            key: float(figure)
+                            for key in ("throughput", "review_minutes_per_unit")
+                            if (figure := getattr(row, key)) is not None
+                        },
+                    }
+                    for row in res.task_kinds.all()
+                ]
+                if task_kinds:
+                    block["task_kinds"] = task_kinds
                 if res.usage_ceiling is not None:
                     block["usage_ceiling"] = res.usage_ceiling
                     block["usage_ceiling_unit"] = res.usage_ceiling_unit

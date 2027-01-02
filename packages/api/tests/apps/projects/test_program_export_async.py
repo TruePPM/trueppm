@@ -31,6 +31,7 @@ from trueppm_api.apps.projects.models import (
     Project,
     Task,
     TaskAttachment,
+    TaskStatus,
 )
 from trueppm_api.apps.timetracking.models import TimeEntry
 
@@ -205,6 +206,13 @@ def test_run_export_builds_and_stores_archive(populated_program: Program, owner:
     ProjectMembership.objects.create(
         project=populated_program.projects.get(), user=owner, role=Role.ADMIN
     )
+    Task.objects.create(
+        project=populated_program.projects.get(),
+        name="Backlog idea",
+        duration=1,
+        wbs_path="9",
+        status=TaskStatus.BACKLOG,
+    )
     job = ProgramExportJob.objects.create(program=populated_program, requested_by=owner)
     _run_export(job)
 
@@ -220,6 +228,10 @@ def test_run_export_builds_and_stores_archive(populated_program: Program, owner:
         raw = fh.read()
     with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
         names = set(tar.getnames())
+        seed = tar.extractfile("seed.json").read()  # type: ignore[union-attr]
+        mspdi = tar.extractfile(  # type: ignore[union-attr]
+            f"projects/{populated_program.projects.get().id}/msproject.xml"
+        ).read()
     assert "manifest.json" in names
     assert "seed.json" in names
     assert "counts.json" in names
@@ -233,6 +245,8 @@ def test_run_export_builds_and_stores_archive(populated_program: Program, owner:
         "attachments/index.json",
     ):
         assert f"{pfx}{suffix}" in names, f"{pfx}{suffix} missing from {names}"
+    assert b"Backlog idea" in seed
+    assert b"Backlog idea" not in mspdi
     # The file attachment binary is packed under the project namespace.
     assert any(n.startswith(f"{pfx}attachments/") and n.endswith("plan.txt") for n in names)
 

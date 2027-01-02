@@ -130,6 +130,8 @@ WIRE_REFUSAL_CODES = frozenset(
         "summary_rollup_locked",
         "summary_start_link",
         "sync_id_collision",
+        "task_kind_duplicate",
+        "task_kind_empty",
         "time_log_on_phase",
         "unschedulable_change",
         "usage_ceiling_incomplete",

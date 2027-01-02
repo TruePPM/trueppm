@@ -45043,9 +45043,18 @@
         "/api/v1/projects/{project_pk}/export/msproject.xml": {
             "get": {
                 "operationId": "v1_projects_export_msproject.xml_retrieve",
-                "description": "Export project schedule as MS Project XML.\n\nRequires project Member role (viewer or above).",
+                "description": "Export project schedule as MS Project XML.\n\nHolds the committed schedule: the tasks the Schedule, the PDF and the Monte Carlo use.\nBacklog cards and epics are left out unless ``include_backlog=true``.\n\nRequires project Member role (viewer or above).",
                 "summary": "Export the project schedule as MS Project XML",
                 "parameters": [
+                    {
+                        "in": "query",
+                        "name": "include_backlog",
+                        "schema": {
+                            "type": "boolean",
+                            "default": false
+                        },
+                        "description": "`true` also writes backlog cards and epics, which are not on the schedule and carry no dates. Any value other than `true` or `false` is refused with a 400."
+                    },
                     {
                         "in": "path",
                         "name": "project_pk",
@@ -102927,6 +102936,13 @@
                                 "$ref": "#/components/schemas/NullEnum"
                             }
                         ]
+                    },
+                    "task_kinds": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ResourceTaskKindRequest"
+                        },
+                        "description": "Kinds of task this resource does at its own pace, 20 at most. `throughput` covers any kind not listed. Sending the list replaces it; leaving it out changes nothing. Names are unique, ignoring case. Empty for a person."
                     }
                 }
             },
@@ -118410,6 +118426,13 @@
                         "readOnly": true,
                         "description": "The review verdict and effective rate. Null for a person."
                     },
+                    "task_kinds": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ResourceTaskKind"
+                        },
+                        "description": "Kinds of task this resource does at its own pace, 20 at most. `throughput` covers any kind not listed. Sending the list replaces it; leaving it out changes nothing. Names are unique, ignoring case. Empty for a person."
+                    },
                     "cost_rate": {
                         "type": "string",
                         "format": "decimal",
@@ -118640,6 +118663,13 @@
                                 "$ref": "#/components/schemas/NullEnum"
                             }
                         ]
+                    },
+                    "task_kinds": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ResourceTaskKindRequest"
+                        },
+                        "description": "Kinds of task this resource does at its own pace, 20 at most. `throughput` covers any kind not listed. Sending the list replaces it; leaving it out changes nothing. Names are unique, ignoring case. Empty for a person."
                     }
                 }
             },
@@ -118658,11 +118688,19 @@
                         ],
                         "nullable": true,
                         "description": "As `review` would read after the save. Null for a person."
+                    },
+                    "task_kinds": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TaskKindReview"
+                        },
+                        "description": "One verdict for each kind of task sent, in the order sent."
                     }
                 },
                 "required": [
                     "resource_kind",
-                    "review"
+                    "review",
+                    "task_kinds"
                 ]
             },
             "ResourceRateProject": {
@@ -118913,6 +118951,13 @@
                                 "$ref": "#/components/schemas/NullEnum"
                             }
                         ]
+                    },
+                    "task_kinds": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ResourceTaskKindRequest"
+                        },
+                        "description": "Kinds of task this resource does at its own pace, 20 at most. `throughput` covers any kind not listed. Sending the list replaces it; leaving it out changes nothing. Names are unique, ignoring case. Empty for a person."
                     }
                 },
                 "required": [
@@ -118987,6 +119032,68 @@
                 "required": [
                     "resource",
                     "skill"
+                ]
+            },
+            "ResourceTaskKind": {
+                "type": "object",
+                "description": "One kind of task a non-human resource does, with its own throughput.\n\nA null `throughput` or `review_minutes_per_unit` means the resource's own figure\napplies. `review` is the verdict for a day spent only on this kind of task, and its\ninputs are the figures that applied.",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 80
+                    },
+                    "throughput": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,8}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "review_minutes_per_unit": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "review": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ReviewLimit"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The review verdict for this kind of task, from its own figures where it has them and the resource's where it does not. The review hours are the resource's whole day, so two kinds' rates do not add up."
+                    }
+                },
+                "required": [
+                    "name",
+                    "review"
+                ]
+            },
+            "ResourceTaskKindRequest": {
+                "type": "object",
+                "description": "One kind of task a non-human resource does, with its own throughput.\n\nA null `throughput` or `review_minutes_per_unit` means the resource's own figure\napplies. `review` is the verdict for a day spent only on this kind of task, and its\ninputs are the figures that applied.",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                    },
+                    "throughput": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,8}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "review_minutes_per_unit": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "name"
                 ]
             },
             "ResponseEnum": {
@@ -122591,6 +122698,49 @@
                         "minimum": 1,
                         "maximum": 1000000000000000,
                         "description": "v2.3. ai_agent and machine only; needs usage_ceiling_unit."
+                    },
+                    "task_kinds": {
+                        "type": "array",
+                        "maxItems": 20,
+                        "description": "v2.3. Kinds of task a non-person does at its own pace. Names are unique, ignoring case; throughput covers any kind not listed.",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                                "name"
+                            ],
+                            "anyOf": [
+                                {
+                                    "required": [
+                                        "throughput"
+                                    ]
+                                },
+                                {
+                                    "required": [
+                                        "review_minutes_per_unit"
+                                    ]
+                                }
+                            ],
+                            "properties": {
+                                "name": {
+                                    "type": "string",
+                                    "maxLength": 80,
+                                    "pattern": "\\S"
+                                },
+                                "throughput": {
+                                    "type": "number",
+                                    "minimum": 0.01,
+                                    "maximum": 99999999.99,
+                                    "description": "Omit to use the resource's."
+                                },
+                                "review_minutes_per_unit": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 999999.99,
+                                    "description": "Omit to use the resource's."
+                                }
+                            }
+                        }
                     },
                     "usage_ceiling_unit": {
                         "enum": [
@@ -131700,6 +131850,27 @@
                 "required": [
                     "count_truncated",
                     "results"
+                ]
+            },
+            "TaskKindReview": {
+                "type": "object",
+                "description": "One kind of task in a preview: its name as sent, and its verdict.",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "review": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ReviewLimit"
+                            }
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "name",
+                    "review"
                 ]
             },
             "TaskLabelAttachRequest": {

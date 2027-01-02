@@ -399,6 +399,7 @@ export default defineConfig({
             { slug: "administration/project-settings" },
             { slug: "administration/program-settings" },
             { slug: "administration/management-commands" },
+            { slug: "administration/configuration-file" },
             { slug: "administration/data-export" },
             { slug: "administration/durability" },
             { slug: "administration/beat-liveness" },

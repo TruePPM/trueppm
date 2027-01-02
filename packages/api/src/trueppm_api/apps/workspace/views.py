@@ -8,7 +8,6 @@ authenticates with a one-time token, not a session.
 from __future__ import annotations
 
 from collections import defaultdict
-from functools import partial
 from typing import Any
 
 from django.contrib.auth import get_user_model
@@ -45,19 +44,12 @@ from trueppm_api.apps.access.permissions import (
     refuse_token_committed_delete,
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
-from trueppm_api.apps.projects.config_notice import (
-    capture_workspace_surfaces,
-    notify_workspace_surface_changes,
-)
 from trueppm_api.apps.projects.methodology_provenance import MethodologyProvenanceSerializer
 from trueppm_api.apps.projects.models import ApiToken, Project
 from trueppm_api.apps.workspace import services
 from trueppm_api.apps.workspace.capabilities import (
-    CAPABILITY_FIELDS,
     CAPABILITY_WRITE_FIELDS,
-    area_data_counts,
     capabilities_payload,
-    counts_echo_covers,
     may_see_capability_actor,
     sign_counts_as_of,
 )
@@ -115,11 +107,15 @@ from trueppm_api.apps.workspace.serializers import (
     display_name_for,
     initials_for,
 )
-from trueppm_api.apps.workspace.signals import capabilities_changed
+from trueppm_api.apps.workspace.settings_write import (
+    SwitchOffUnconfirmed,
+    apply_workspace_settings,
+    lock_workspace_settings,
+    plan_switch_changes,
+)
 from trueppm_api.core.credential_cutoff import lock_and_recheck_credential_cutoff
 from trueppm_api.core.dateparse import parse_date, parse_datetime
 from trueppm_api.core.export_downloads import stream_export_job_or_error
-from trueppm_api.core.extension_signals import dispatch_extension_signal
 from trueppm_api.core.openapi import CURSOR_PAGINATION_PARAMETERS, state_refusal_400
 from trueppm_api.core.query_params import normalize_instant
 
@@ -320,109 +316,29 @@ def _invite_dict(invite: WorkspaceInvite) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def _broadcast_projects_updated(project_ids: list[str]) -> None:
-    """Tell open clients each project's resolved preset moved (best-effort push).
-
-    The notice says the team's views changed; a client that never hears
-    ``project_updated`` would keep rendering the old surface and make it look wrong.
-    """
-    from trueppm_api.apps.sync.broadcast import broadcast_board_event
-
-    for project_id in project_ids:
-        broadcast_board_event(project_id, "project_updated", {"id": project_id})
-
-
-def _broadcast_capabilities_changed(project_ids: list[str], changes: list[dict[str, Any]]) -> None:
-    """Tell every open project board to re-read the area switches (ADR-1460).
-
-    There is no workspace channel, so the event goes to each project's group.
-    """
-    from trueppm_api.apps.sync.broadcast import broadcast_board_event
-
-    for project_id in project_ids:
-        broadcast_board_event(project_id, "capability_changed", {"changes": changes})
-
-
-class _ConfirmRequired(Exception):
-    """A switch-off the admin has not confirmed: missing name or counts echo (ADR-1460)."""
-
-    def __init__(self, active: int, counts: dict[str, dict[str, int]], areas: list[str]) -> None:
-        super().__init__(active)
-        self.active = active
-        self.counts = counts
-        self.areas = areas
-
-    def response(self) -> Response:
-        detail = "This hides data. Send counts_as_of back to confirm."
-        if self.active:
-            # Name both fields: the name may already be right and the echo missing
-            # or expired, which is the only reason this request was refused.
-            detail = (
-                f"{self.active} sprint(s) are active. To turn Agile off, set "
-                "confirm_text to the workspace's exact name"
-            )
-            if self.counts:
-                detail += " and send back the counts_as_of from this response"
-            detail += "."
-        body: dict[str, Any] = {
-            "code": "confirm_required" if self.active else "counts_required",
-            "detail": detail,
-        }
-        if self.active:
-            body["active_sprint_count"] = self.active
-        if self.counts:
-            body["counts"] = self.counts
-            body["counts_as_of"] = sign_counts_as_of(self.areas)
-        return Response(body, status=status.HTTP_400_BAD_REQUEST)
-
-
-class _SwitchChanges(dict[str, bool]):
-    """Area key -> new value for each switch a PATCH actually flips, plus its reason."""
-
-    reason: str = ""
-    active_sprints: int = 0
-
-
-def _capability_changes(
-    request: Request, view: APIView, workspace: Workspace, data: dict[str, Any]
-) -> _SwitchChanges:
-    """Check a settings PATCH's area-switch writes and return what will change (ADR-1460).
-
-    Pops the write-only ``capability_reason``, ``confirm_text`` and ``counts_as_of``
-    so the model save never sees them. Refuses any API token that touches a switch, including
-    ``mcp_enabled``: a token that could turn Agents back on would unlock itself. Turning
-    Agile off while a sprint is active needs ``confirm_text`` set to the workspace's
-    exact name, so a stray click cannot hide a running sprint from its team. Turning off
-    a hide-only area that holds data needs ``counts_as_of`` echoed from the refusing
-    400, so the admin has been shown what will be hidden.
-    """
-
-    reason = (data.pop("capability_reason", "") or "").strip()
-    confirm = data.pop("confirm_text", "") or ""
-    echo = data.pop("counts_as_of", "") or ""
-    changes = _SwitchChanges()
-    changes.reason = reason
-    if not CAPABILITY_WRITE_FIELDS & set(data):
-        return changes
-    if refuse_token_capability_change(request, view):
-        raise PermissionDenied(
-            "API tokens cannot turn workspace areas on or off. Sign in to change them."
+def _unconfirmed_response(refusal: SwitchOffUnconfirmed) -> Response:
+    """The 400 that shows an admin what a switch-off would hide, and how to confirm it."""
+    detail = "This hides data. Send counts_as_of back to confirm."
+    if refusal.active:
+        # Name both fields: the name may already be right and the echo missing
+        # or expired, which is the only reason this request was refused.
+        detail = (
+            f"{refusal.active} sprint(s) are active. To turn Agile off, set "
+            "confirm_text to the workspace's exact name"
         )
-    for key, field in CAPABILITY_FIELDS.items():
-        if field in data and bool(data[field]) != bool(getattr(workspace, field)):
-            changes[key] = bool(data[field])
-    turning_off = [key for key, enabled in changes.items() if not enabled]
-    active = 0
-    if "agile" in turning_off:
-        from trueppm_api.apps.projects.models import Sprint, SprintState
-
-        active = Sprint.objects.filter(state=SprintState.ACTIVE, is_deleted=False).count()
-    counts = area_data_counts(turning_off)
-    unconfirmed = bool(active) and confirm != workspace.name
-    if unconfirmed or (counts and not counts_echo_covers(echo, list(counts))):
-        raise _ConfirmRequired(active, counts, list(counts))
-    changes.active_sprints = active
-    return changes
+        if refusal.counts:
+            detail += " and send back the counts_as_of from this response"
+        detail += "."
+    body: dict[str, Any] = {
+        "code": "confirm_required" if refusal.active else "counts_required",
+        "detail": detail,
+    }
+    if refusal.active:
+        body["active_sprint_count"] = refusal.active
+    if refusal.counts:
+        body["counts"] = refusal.counts
+        body["counts_as_of"] = sign_counts_as_of(list(refusal.counts))
+    return Response(body, status=status.HTTP_400_BAD_REQUEST)
 
 
 class WorkspaceSettingsView(IdempotencyMixin, APIView):
@@ -455,105 +371,33 @@ class WorkspaceSettingsView(IdempotencyMixin, APIView):
         ),
     )
     def patch(self, request: Request) -> Response:
-        # Locked for the request's transaction: an overlapping save would otherwise
-        # write its stale copy back over this one, and its before/after compare would
-        # record nothing (#3297). NO KEY so membership inserts are not blocked.
-        workspace = Workspace.objects.select_for_update(no_key=True).get(pk=Workspace.load().pk)
-        # The workspace calendar (or its override policy) is the root of the calendar
-        # inheritance chain (ADR-0441): changing either re-points every project that
-        # inherits up to the workspace, so capture the before-values to fan out a CPM
-        # recompute only when they actually change (a no-op PATCH must not recompute).
-        old_calendar_id = workspace.calendar_id
-        old_calendar_policy = workspace.calendar_override_policy
+        workspace = lock_workspace_settings()
         serializer = WorkspaceSettingsSerializer(
             workspace, data=request.data, partial=True, context={"request": request}
         )
         serializer.is_valid(raise_exception=True)
-        try:
-            switches = _capability_changes(request, self, workspace, serializer.validated_data)
-        except _ConfirmRequired as refusal:
-            return refusal.response()
-        # The methodology default and its override policy are the root of the
-        # methodology chain (ADR-0107): under INHERIT the workspace value wins for
-        # EVERY project, resolved on read, so no project row changes and nothing
-        # else would tell those teams their tabs moved (#3292). Snapshot every
-        # project's effective surface before the save mutates the instance.
-        methodology_keys = {"methodology", "methodology_override_policy"}
-        surface_before = (
-            capture_workspace_surfaces(workspace)
-            if methodology_keys & set(serializer.validated_data)
-            else None
-        )
-        # The client may send every field on the page, so what it sent is not what moved.
-        # Compare each stored value across the save instead (#3297).
-        sent = list(serializer.validated_data)
-        before = {key: getattr(workspace, key) for key in sent}
-        with transaction.atomic():
-            serializer.save()
-            for key, enabled in switches.items():
-                services.record_audit_event(
-                    event_type=AuditEventType.CAPABILITY_CHANGED,
-                    actor=request.user,
-                    target_type="workspace",
-                    target_label=f"Area: {key}",
-                    metadata={"key": key, "enabled": enabled, "reason": switches.reason},
-                )
-            notified: list[dict[str, Any]] = []
-            if switches:
-                if switches.get("agile") is False and switches.active_sprints:
-                    notified = services.notify_agile_hidden(request.user)
-                changed_areas = [{"key": k, "enabled": v} for k, v in switches.items()]
-                dispatch_extension_signal(
-                    capabilities_changed, sender=Workspace, changes=changed_areas
-                )
-                project_ids = [
-                    str(pk)
-                    for pk in Project.objects.filter(is_deleted=False).values_list("pk", flat=True)
-                ]
-                transaction.on_commit(
-                    partial(_broadcast_capabilities_changed, project_ids, changed_areas)
-                )
-            if surface_before is not None:
-                moved = notify_workspace_surface_changes(
-                    workspace, before=surface_before, actor=request.user
-                )
-                if moved:
-                    transaction.on_commit(partial(_broadcast_projects_updated, moved))
-        if (
-            workspace.calendar_id != old_calendar_id
-            or workspace.calendar_override_policy != old_calendar_policy
-        ):
-            from trueppm_api.apps.projects.views import _recalc_projects_for_workspace_calendar
-
-            _recalc_projects_for_workspace_calendar(actor=request.user)
-        # Audit the change (ADR-0157). Record which settings changed, not their values,
-        # which may be large or sensitive (e.g. branding blobs). ``fields_basis`` marks the
-        # row as one that can support an attribution: rows written before it list whatever
-        # the client sent. A save that set nothing leaves no row.
-        changed = sorted(key for key in sent if getattr(workspace, key) != before[key])
-        # Naming the stored methodology is a choice the first time only (#3430).
-        if (
-            "methodology" in sent
-            and "methodology" not in changed
-            and not services.workspace_methodology_recorded()
-        ):
-            changed = sorted([*changed, "methodology"])
-        if changed:
-            metadata: dict[str, Any] = {
-                "fields": changed,
-                "fields_basis": services.FIELDS_BASIS_CHANGED,
-            }
-            if isinstance(request.auth, ApiToken):
-                metadata["via_api_token"] = True
-            services.record_audit_event(
-                event_type=AuditEventType.SETTINGS_CHANGED,
-                actor=request.user,
-                target_type="workspace",
-                target_label="Workspace settings",
-                metadata=metadata,
+        # Refuses any API token that touches an area switch, including ``mcp_enabled``: a
+        # token that could turn Agents back on would unlock itself (ADR-1460).
+        if CAPABILITY_WRITE_FIELDS & set(
+            serializer.validated_data
+        ) and refuse_token_capability_change(request, self):
+            raise PermissionDenied(
+                "API tokens cannot turn workspace areas on or off. Sign in to change them."
             )
+        try:
+            switches = plan_switch_changes(workspace, serializer.validated_data)
+        except SwitchOffUnconfirmed as refusal:
+            return _unconfirmed_response(refusal)
+        notified = apply_workspace_settings(
+            serializer,
+            switches=switches,
+            actor=request.user,
+            audit_metadata=(
+                {"via_api_token": True} if isinstance(request.auth, ApiToken) else None
+            ),
+        )
         payload = dict(serializer.data)
-        if switches.get("agile") is False:
+        if switches.values.get("agile") is False:
             payload["notified"] = notified
         return Response(payload)
 

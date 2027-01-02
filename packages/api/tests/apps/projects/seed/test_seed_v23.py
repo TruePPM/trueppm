@@ -25,6 +25,10 @@ RIG = {
     "throughput": 12.0,
     "review_hours_per_day": 2.0,
     "review_minutes_per_unit": 15.0,
+    "task_kinds": [
+        {"name": "Replay", "review_minutes_per_unit": 5.0},
+        {"name": "Soak run", "throughput": 3.0, "review_minutes_per_unit": 60.0},
+    ],
     "usage_ceiling": 500,
     "usage_ceiling_unit": "iterations",
 }
@@ -88,6 +92,13 @@ def test_a_program_of_people_keeps_its_old_version() -> None:
     ("change", "path"),
     [
         ({"resource_kind": "person"}, "$.resources[0].throughput"),
+        ({"resource_kind": "person"}, "$.resources[0].task_kinds"),
+        (
+            {"task_kinds": [{"name": "a", "throughput": 1}, {"name": " A ", "throughput": 2}]},
+            "$.resources[0].task_kinds[1].name",
+        ),
+        ({"task_kinds": [{"name": "a"}]}, "$.resources[0].task_kinds[0]"),
+        ({"task_kinds": [{"name": " ", "throughput": 1}]}, "$.resources[0].task_kinds[0].name"),
         ({"max_units": 1.5}, "$.resources[0].max_units"),
         ({"account": "alex"}, "$.resources[0].account"),
         ({"resource_kind": "crew"}, "$.resources[0].usage_ceiling"),

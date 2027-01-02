@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_PROFILE, FIELDS_BY_KIND, fieldErrors, profileBody, tileKind } from './resourceKind';
+import {
+  EMPTY_PROFILE,
+  FIELDS_BY_KIND,
+  fieldErrors,
+  profileBody,
+  storedTaskKinds,
+  tileKind,
+  withoutTaskKindErrors,
+} from './resourceKind';
 
 const FULL = {
   throughput: '12',
@@ -10,6 +18,7 @@ const FULL = {
   usage_ceiling: '5000',
   usage_ceiling_unit: 'tokens',
   agent: 'a1',
+  task_kinds: [],
 } as const;
 
 describe('kind to fields', () => {
@@ -61,7 +70,53 @@ describe('kind to fields', () => {
   });
 });
 
+describe('kinds of task', () => {
+  const row = (key: string, name: string, throughput = '', review_minutes_per_unit = '') => ({
+    key,
+    name,
+    throughput,
+    review_minutes_per_unit,
+  });
+
+  it('sends the filled rows, a blank figure as null, and no untouched row', () => {
+    const values = {
+      ...EMPTY_PROFILE,
+      task_kinds: [row('a', ' Review ', '5'), row('b', ''), row('c', 'Draft', '', '0')],
+    };
+    expect(profileBody('crew', values).task_kinds).toEqual([
+      { name: 'Review', throughput: '5', review_minutes_per_unit: null },
+      { name: 'Draft', throughput: null, review_minutes_per_unit: '0' },
+    ]);
+    expect(profileBody('person', values)).toEqual({});
+  });
+
+  it('sends the whole list on a change, an empty one to clear it, and nothing otherwise', () => {
+    const stored = {
+      ...EMPTY_PROFILE,
+      task_kinds: storedTaskKinds([
+        { name: 'Review', throughput: '5.00', review_minutes_per_unit: null, review: null },
+      ]),
+    };
+    expect(profileBody('crew', { ...stored }, stored)).toEqual({});
+    const added = { ...stored, task_kinds: [...stored.task_kinds, row('b', '')] };
+    expect(profileBody('crew', added, stored)).toEqual({});
+    expect(profileBody('crew', { ...stored, task_kinds: [] }, stored)).toEqual({ task_kinds: [] });
+  });
+});
+
 describe('fieldErrors', () => {
+  it('keys a row message by its place in the list, and a list message by the list', () => {
+    const errors = fieldErrors({
+      task_kinds: { '1': { name: ['Listed twice.'] } },
+      code: 'task_kind_duplicate',
+    });
+    expect(errors).toEqual({ 'task_kinds.1.name': 'Listed twice.' });
+    expect(fieldErrors({ task_kinds: { non_field_errors: ['Too many.'] } })).toEqual({
+      task_kinds: 'Too many.',
+    });
+    expect(withoutTaskKindErrors({ ...errors, throughput: 'No.' })).toEqual({ throughput: 'No.' });
+  });
+
   it('reads field messages and skips the machine code', () => {
     expect(fieldErrors({ concurrency: ['Required.'], code: 'concurrency_required' })).toEqual({
       concurrency: 'Required.',

@@ -1165,6 +1165,7 @@ disables autoscaling, the PodDisruptionBudget, and backups.
 
 - [Deployment Sizing](/administration/sizing/) — how many of each to run, with the team-of-25 and team-of-250 profiles.
 - [Configuration](/administration/configuration/) — the full application environment-variable catalog.
+- [Configuration as a file](/administration/configuration-file/) — the settings that live in the database, as a file to keep beside your values.
 - [Deployment](/administration/deployment/) — the stateful services and Docker Compose topology.
 - [Backup & Restore](/administration/backup-restore/) — the backup CronJob runbook.
 - [OpenShift Deployment](/administration/openshift/) — `podSecurityContext` / `containerSecurityContext` under the `restricted-v2` SCC, and Ingress→Route conversion.

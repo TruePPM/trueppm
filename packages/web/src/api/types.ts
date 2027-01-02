@@ -1801,11 +1801,25 @@ export interface ReviewLimit {
   effective_rate: string | null;
 }
 
+/** A kind of task a non-human resource does at its own pace. */
+export interface ResourceTaskKind {
+  name: string;
+  /** Null here or in `review_minutes_per_unit`: the resource's own figure applies. */
+  throughput: string | null;
+  review_minutes_per_unit: string | null;
+  /** For a day spent only on this kind; its inputs are the figures that applied. */
+  review: ReviewLimit | null;
+}
+
+export type TaskKindReview = Pick<ResourceTaskKind, 'name' | 'review'>;
+
 /** `POST /resources/preview/`: the verdict on a resource that is not saved. */
 export interface ResourcePreviewResult {
   resource_kind: ResourceKind;
   /** Null for a person. */
   review: ReviewLimit | null;
+  /** In the order sent. */
+  task_kinds: TaskKindReview[];
 }
 
 export interface RosterLoadPerson {

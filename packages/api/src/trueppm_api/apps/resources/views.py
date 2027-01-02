@@ -68,6 +68,7 @@ from trueppm_api.apps.resources.models import (
     Resource,
     ResourceKind,
     ResourceSkill,
+    ResourceTaskKind,
     Skill,
     TaskResource,
     TaskSkillRequirement,
@@ -500,7 +501,11 @@ class ProjectResourceViewSet(
             "resource__reviewer",
             "resource__agent",
         )
-        .prefetch_related("resource__skills__skill", "resource__user__workspace_memberships")
+        .prefetch_related(
+            "resource__skills__skill",
+            "resource__task_kinds",
+            "resource__user__workspace_memberships",
+        )
     )
 
     def get_queryset(self) -> QuerySet[ProjectResource]:
@@ -522,7 +527,11 @@ class ProjectResourceViewSet(
                 "resource__reviewer",
                 "resource__agent",
             )
-            .prefetch_related("resource__skills__skill", "resource__user__workspace_memberships")
+            .prefetch_related(
+                "resource__skills__skill",
+                "resource__task_kinds",
+                "resource__user__workspace_memberships",
+            )
             .filter(project_id__in=member_project_ids)
             .order_by("resource__name")
         )
@@ -1238,7 +1247,7 @@ class ResourceViewSet(
 
     queryset = (
         Resource.objects.select_related("calendar", "reviewer", "agent")
-        .prefetch_related("skills__skill")
+        .prefetch_related("skills__skill", "task_kinds")
         .order_by("name")
     )
     serializer_class = ResourceSerializer
@@ -1329,7 +1338,7 @@ class ResourceViewSet(
     def get_queryset(self) -> QuerySet[Resource]:
         qs = (
             Resource.objects.select_related("calendar", "reviewer", "agent")
-            .prefetch_related("skills__skill")
+            .prefetch_related("skills__skill", "task_kinds")
             .order_by("name")
         )
 
@@ -1624,9 +1633,20 @@ class ResourceViewSet(
             review_hours_per_day=attrs.get("review_hours_per_day"),
             review_minutes_per_unit=attrs.get("review_minutes_per_unit"),
         )
+        task_kinds = [
+            {
+                "name": row["name"],
+                "review": review_limit(unsaved, ResourceTaskKind(resource=unsaved, **row)),
+            }
+            for row in attrs.get("task_kinds", [])
+        ]
         return Response(
             ResourcePreviewResultSerializer(
-                {"resource_kind": unsaved.resource_kind, "review": review_limit(unsaved)}
+                {
+                    "resource_kind": unsaved.resource_kind,
+                    "review": review_limit(unsaved),
+                    "task_kinds": task_kinds,
+                }
             ).data
         )
 
