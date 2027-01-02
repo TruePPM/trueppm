@@ -4,13 +4,10 @@
 
 Accepted (2027-01-01)
 
-> **Implementation status (2027-01-01):** Partly built. The Jira client, the worker and the
-> `read_time` option are in `integrations/jira_worklogs.py`, `tasks.py` and `connections.py`, and
-> the Cloud search has moved (§7). The tables, the week over the API, submitting and approving are
-> in `timetracking/external_time.py` and `external_time_models.py`. Matching (§2) is in
-> `external_match.py` and the Jira import, and the reviewer's figures in `report_weeks.py`. The
-> screens are not built. Planned for 0.5, in the same release
-> as ADR-1810.
+> **Implementation status (2027-01-01):** Built, to ship in 0.5, in the same release as ADR-1810:
+> the Jira client, worker and `read_time` option (`integrations/`), the tables, the week over the
+> API, submitting and approving (`timetracking/external_time.py`), matching (`external_match.py`
+> and the Jira import), the reviewer's figures and exports (`report_weeks.py`) and the screens.
 
 ## Context
 

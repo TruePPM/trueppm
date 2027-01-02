@@ -15774,7 +15774,7 @@ class MeWorkTaskSerializer(serializers.Serializer[Any]):
     short_id = serializers.CharField(read_only=True)
     # Server-formatted display references (#2430, #2671) — see TaskSerializer's
     # fields of the same name. My Work is a cross-project list rendered in the
-    # global "Log time" picker (QuickLogTime, #2671), so the raw hex short_id
+    # global "Log time" picker (the log time form, #2671), so the raw hex short_id
     # was leaking there both as a label AND as the search predicate (typing a
     # task number never matched, since the filter matched against the hex).
     short_id_display = serializers.SerializerMethodField()

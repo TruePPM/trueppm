@@ -4,11 +4,10 @@
 
 Accepted (2027-01-01)
 
-> **Implementation status (2027-01-01):** Nothing here is built. Checked at `131256d0c5`: an
-> edit overwrites the old time (`timetracking/models.py`, `TimeEntry.save()`), an `id` sent
-> with a new entry is ignored (`timetracking/serializers.py`), the device queue gives up on
-> time after 24 hours (`packages/web/src/lib/pwa/outbox.ts`, `LOG_TIME_TTL_MS`), and the web
-> app has six log time forms. Planned for 0.5.
+> **Implementation status (2027-01-01):** Built, to ship in 0.5: the one typed-time field and log
+> time form, the timesheet's entry list, the edit history and what a reviewer sees of it,
+> client-made ids, offline timesheet cells and the 7-day send, the phone's day list, planned beside
+> logged with its CSV exports, and the personal webhooks. The Context below describes 0.4.
 
 ## Context
 
