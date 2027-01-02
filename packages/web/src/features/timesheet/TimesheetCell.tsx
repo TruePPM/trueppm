@@ -68,14 +68,16 @@ const FIELD_IN_CELL = [
   '[&_input]:bg-transparent [&_input]:text-right [&_input]:text-sm [&_input]:text-neutral-text-primary',
   '[&_input]:placeholder:text-neutral-text-secondary [&_input:focus]:bg-neutral-surface-raised',
   '[&_input:focus]:ring-2 [&_input:focus]:ring-inset [&_input:focus]:ring-brand-primary',
-  '[&_[role=group]]:absolute [&_[role=group]]:right-0 [&_[role=group]]:top-full [&_[role=group]]:z-30',
   '[&_[role=group]]:ml-0 [&_[role=group]]:w-max [&_[role=group]]:rounded-control [&_[role=group]]:border',
   '[&_[role=group]]:border-neutral-border [&_[role=group]]:bg-neutral-surface [&_[role=group]]:p-1',
-  '[&_p:not(.sr-only)]:absolute [&_p:not(.sr-only)]:right-0 [&_p:not(.sr-only)]:top-full',
-  '[&_p:not(.sr-only)]:z-20 [&_p:not(.sr-only)]:w-max [&_p:not(.sr-only)]:max-w-[14rem]',
+  '[&_p:not(.sr-only)]:w-max [&_p:not(.sr-only)]:max-w-[14rem]',
   '[&_p:not(.sr-only)]:rounded-control [&_p:not(.sr-only)]:border [&_p:not(.sr-only)]:border-neutral-border',
   '[&_p:not(.sr-only)]:bg-neutral-surface [&_p:not(.sr-only)]:px-2 [&_p:not(.sr-only)]:py-1',
 ].join(' ');
+
+// One float for the field's question, choices and refusal. In flow, not portaled
+// (web rule 260): portaled choices would leave the cell's tab order.
+const FIELD_ASIDE = 'absolute right-0 top-full z-30 flex w-max max-w-[14rem] flex-col items-end';
 
 // Opaque, not the translucent tint (web-rule 286): these overhang the neighboring cells,
 // whose digits would otherwise read through.
@@ -313,6 +315,7 @@ function EditableCell({
       <TimeField
         compact
         hideLabel
+        asideClassName={FIELD_ASIDE}
         label=""
         value={field.draft}
         onChange={field.change}

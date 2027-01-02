@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useId,
   useRef,
   useState,
@@ -28,6 +29,11 @@ type TimeFieldProps = Omit<
   /** Controls on the input's own line, such as the day list's stepper. Compact layout only. */
   before?: ReactNode;
   after?: ReactNode;
+  /**
+   * Wraps the question, its choices and a refusal in one element with this class, so a
+   * grid cell can float them together without stretching its row.
+   */
+  asideClassName?: string;
 };
 
 const REFUSALS = {
@@ -63,6 +69,7 @@ export function TimeField({
   onChoose,
   before,
   after,
+  asideClassName,
   id,
   onBlur,
   onKeyDown,
@@ -87,6 +94,7 @@ export function TimeField({
       ? REFUSALS[parsed.reason]
       : null;
   const stepped = Boolean(before || after);
+  const Aside = asideClassName ? 'div' : Fragment;
   // Narrow enough to sit between two steppers, and wide enough for "24:00".
   const size =
     before || after ? 'w-16 px-1 text-center' : compact ? 'w-20 px-3' : 'w-full pl-3 pr-44';
@@ -159,48 +167,50 @@ export function TimeField({
         </span>
       </div>
       {after}
-      {/* Always mounted: a live region inserted with its text is not reliably announced. */}
-      <div aria-live="polite" className={compact && refusal ? 'basis-full' : undefined}>
-        {question && (
-          <p
-            id={questionId}
-            className={compact ? 'sr-only' : 'mt-2 text-sm font-semibold text-p1-text-1'}
-          >
-            {question.hoursFit
-              ? 'Is that hours or minutes?'
-              : `${question.amount} hours is more than a day. Did you mean minutes?`}
-          </p>
-        )}
-        {refusal && (
-          <p id={refusalId} className="mt-2 text-sm text-p1-risk-text">
-            {refusal}
-          </p>
-        )}
-      </div>
-      {question && (
-        <div
-          role="group"
-          aria-labelledby={questionId}
-          className={compact ? 'ml-2 flex gap-2' : 'mt-2 flex gap-2'}
-        >
-          {[
-            { unit: 'minutes', minutes: question.amount },
-            ...(question.hoursFit ? [{ unit: 'hours', minutes: question.amount * 60 }] : []),
-          ].map((choice) => (
-            <button
-              key={choice.unit}
-              type="button"
-              disabled={inputProps.disabled}
-              // Keeps focus in the field on a pointer pick, so a cell's blur does not fire first.
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => choose(choice.minutes)}
-              className={CHOICE}
+      <Aside {...(asideClassName ? { className: asideClassName } : {})}>
+        {/* Always mounted: a live region inserted with its text is not reliably announced. */}
+        <div aria-live="polite" className={compact && refusal ? 'basis-full' : undefined}>
+          {question && (
+            <p
+              id={questionId}
+              className={compact ? 'sr-only' : 'mt-2 text-sm font-semibold text-p1-text-1'}
             >
-              {question.amount} {choice.unit}
-            </button>
-          ))}
+              {question.hoursFit
+                ? 'Is that hours or minutes?'
+                : `${question.amount} hours is more than a day. Did you mean minutes?`}
+            </p>
+          )}
+          {refusal && (
+            <p id={refusalId} className="mt-2 text-sm text-p1-risk-text">
+              {refusal}
+            </p>
+          )}
         </div>
-      )}
+        {question && (
+          <div
+            role="group"
+            aria-labelledby={questionId}
+            className={compact ? 'ml-2 flex gap-2' : 'mt-2 flex gap-2'}
+          >
+            {[
+              { unit: 'minutes', minutes: question.amount },
+              ...(question.hoursFit ? [{ unit: 'hours', minutes: question.amount * 60 }] : []),
+            ].map((choice) => (
+              <button
+                key={choice.unit}
+                type="button"
+                disabled={inputProps.disabled}
+                // Keeps focus in the field on a pointer pick, so a cell's blur does not fire first.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => choose(choice.minutes)}
+                className={CHOICE}
+              >
+                {question.amount} {choice.unit}
+              </button>
+            ))}
+          </div>
+        )}
+      </Aside>
     </div>
   );
 }

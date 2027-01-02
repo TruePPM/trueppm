@@ -138,6 +138,10 @@ describe('TimesheetCell', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: '15 hours' })).toBeInTheDocument();
+    // The question and its choices are one float below the cell (web rule 260).
+    const panel = screen.getByRole('group').parentElement;
+    expect(panel).toHaveClass('absolute', 'top-full');
+    expect(panel).toContainElement(screen.getByText('Is that hours or minutes?'));
     fireEvent.click(screen.getByRole('button', { name: '15 minutes' }));
     expect(onSave).toHaveBeenCalledExactlyOnceWith(15);
     expect(input).toHaveValue('0:15');
