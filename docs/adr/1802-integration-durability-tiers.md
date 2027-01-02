@@ -87,7 +87,7 @@ These break the rules above. Each has an open issue.
 1. **Most webhook rows are written after commit.** `dispatch_webhooks` asks to be called
    from `on_commit`, and writes `WebhookDelivery` there unless the caller passes
    `enqueue_on_commit=True`. About twenty call sites in `projects` and `resources` are
-   inside a callback; nine pass the flag. A process that dies between commit and callback
+   inside a callback, without the flag. A process that dies between commit and callback
    loses the event with no record. The on-commit gate lists these helpers as `outbox`, so
    it does not see this. Tracked in #5701.
 2. **Several notifications are written after commit.** `projects` views defer

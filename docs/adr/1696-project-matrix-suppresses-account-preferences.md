@@ -88,7 +88,8 @@ opposite error is invisible, so the reset stands and the docs disclose it.
 
 **Decided 2027-01-02 (#5678): option A for 0.5, then option C (#5700).** Option A changes nothing for people who
 already receive this email. Option B was rejected because it loses email without a sign. Option C is the goal and
-needs its own migration.
+needs its own migration. The same answer covers every other project notice (§4 and ADR-1797), and #5700 also
+covers mentions.
 
 | Option | Effect | Cost |
 |---|---|---|
@@ -97,8 +98,8 @@ needs its own migration.
 | **C. Defer it to the end of the window** | Nothing lost and nobody interrupted | Needs a send-after time on the notification, a drain that honors it, a migration, and a rule for a task reassigned overnight. If adopted, mentions should follow it too |
 
 The switch is one call in `_build_project_matrix_gate`. Do Not Disturb (ADR-0292) is a separate,
-account-wide gate and applies to assignment email under every option. ADR-1463 expects quiet
-hours to apply to web push, so it depends on this answer.
+account-wide gate and applies to assignment email under every option. ADR-1463 (web push)
+follows #5700.
 
 ### 4. Risk and sprint rows are opt-in, open to every member
 
