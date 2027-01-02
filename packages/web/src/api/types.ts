@@ -2038,7 +2038,7 @@ export interface TimeEntryProvenance {
   read_only?: boolean;
 }
 
-/** What a time entry said on one side of a change. `note` is null only when withheld from an agent. */
+/** What a time entry said on one side of a change. `note` is null only when `note_withheld`. */
 export interface TimeEntryChangeSide {
   minutes: number;
   entry_date: string;
@@ -2089,13 +2089,31 @@ export interface TimesheetPerson {
   name: string;
 }
 
-/** `GET /me/reports/?week=` row — one direct report's week. `week_minutes` is null for a draft. */
+/** One line of a report's week: a project you can open, or a lump of the rest. */
+export interface TimesheetReportProject {
+  /** An open list (`project`, `other_projects`, `non_project`): tolerate a value not named here. */
+  kind: string;
+  /** Null, with `name`, for every kind but `project`. */
+  project: string | null;
+  name: string | null;
+  /** Null when the person has no linked resource: not the same as 0. */
+  planned_minutes: number | null;
+  logged_minutes: number;
+}
+
+/** `GET /me/reports/?week=` row — one direct report's week. For a draft every figure is null. */
 export interface TimesheetReportRow {
   user: TimesheetPerson;
   week_start: string;
   status: TimesheetStatus;
   submitted_at: string | null;
   week_minutes: number | null;
+  logged_minutes: number | null;
+  /** Also null on a submitted week when the person has no linked resource. */
+  planned_minutes: number | null;
+  planned_includes_estimate: boolean | null;
+  changed_after_submit: boolean | null;
+  projects: TimesheetReportProject[];
 }
 
 /** One entry of a report's week; `restricted` entries hide task, project and note. */
@@ -2112,6 +2130,27 @@ export interface TimesheetReportEntry {
   note: string;
 }
 
+/** One change to a report's entry, made after the week was first submitted (ADR-1810 §4). */
+export interface TimesheetReportChange {
+  id: string;
+  entry: string;
+  /** An open list: tolerate a value not named here. */
+  kind: 'edited' | 'deleted';
+  at: string;
+  restricted: boolean;
+  task: string | null;
+  task_name: string | null;
+  project: string | null;
+  project_name: string | null;
+  /** Set when the change moved the entry into or out of this week; the other side is null. */
+  moved: 'in' | 'out' | null;
+  old: TimeEntryChangeSide | null;
+  new: TimeEntryChangeSide | null;
+  written_by: TimeEntryWriter;
+  after_first_submit: boolean;
+  note_withheld: boolean;
+}
+
 /** `GET /me/reports/{user_id}/timesheets/{week_start}/` and the approve / return responses. */
 export interface TimesheetReportWeek {
   user: TimesheetPerson;
@@ -2122,6 +2161,8 @@ export interface TimesheetReportWeek {
   return_reason: string;
   week_minutes: number;
   entries: TimesheetReportEntry[];
+  /** Newest first. */
+  changes_after_submit: TimesheetReportChange[];
 }
 
 /** Workspace role ordinals an invite may carry (`WorkspaceRole` on the server). */

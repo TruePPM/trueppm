@@ -934,10 +934,42 @@ will refuse every write into it with `409 time_week_locked`. See
 | GET | `/api/v1/reporting-lines/{user_id}/` | One person's manager; workspace Admin+ |
 | PUT | `/api/v1/reporting-lines/{user_id}/` | Set a manager (`{manager: <user id>}`); self and cycles are `400`; every change is audited |
 | DELETE | `/api/v1/reporting-lines/{user_id}/` | Clear a person's manager |
-| GET | `/api/v1/me/reports/` | The caller's direct reports, each with the week's `status` and `week_minutes` (`?week=`, default this week); a draft week reads `status: draft`, `submitted_at: null`, `week_minutes: null` |
-| GET | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/` | One direct report's submitted, approved or returned week; entry detail outside the caller's projects is `restricted`; a non-project entry (no task) returns `task`, `task_name`, `project` and `project_name` as `null`, `restricted: false`, its `category` and `minutes`, and a blank `note`; the `note` of any `pto`, `admin` or `training` entry is blank for a reviewer whether or not the entry has a task, because PTO notes can carry health detail, and only a `task` entry shows its note, under the membership rule; `404` for a draft week and for anyone who is not a direct report (the same body) |
+| GET | `/api/v1/me/reports/` | The caller's direct reports, each with the week's `status` and `week_minutes` (`?week=`, default this week); a draft week reads `status: draft`, no `projects`, and `null` for everything else. A week you can see also has [planned and logged time](#planned-beside-logged) |
+| GET | `/api/v1/me/reports/export/` | The same rows as CSV for the whole weeks that hold `?start=` and `?end=`, 13 at most (`400 range_too_long`); one row per person, week and project, and a draft is one row with no figures; not open to agent tokens |
+| GET | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/` | One direct report's submitted, approved or returned week; entry detail outside the caller's projects is `restricted`; a non-project entry (no task) returns `task`, `task_name`, `project` and `project_name` as `null`, `restricted: false`, its `category` and `minutes`, and a blank `note`; the `note` of any `pto`, `admin` or `training` entry is blank for a reviewer whether or not the entry has a task, because PTO notes can carry health detail, and only a `task` entry shows its note, under the membership rule; `404` for a draft week and for anyone who is not a direct report (the same body). `changes_after_submit` lists [what was changed after submitting](#changes-a-reviewer-can-see) |
+| GET | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/export/` | That week as CSV: its entries, then those changes; `404` as above; not open to agent tokens |
 | POST | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/approve/` | Approve a submitted week; `409` if not submitted or its entries changed since submit; API tokens `403` |
 | POST | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/return/` | Return a submitted week with a required `{reason}` (blank is `400`); the reason goes to the submitter's Inbox; API tokens `403` |
+
+#### Planned beside logged
+
+Each submitted, approved or returned week in `GET /api/v1/me/reports/` will carry:
+
+| Field | Meaning |
+|---|---|
+| `week_minutes`, `logged_minutes` | All time in the week, and the time logged in TruePPM |
+| `planned_minutes` | Time booked for the person in the schedule as it stands now, not as it stood when they submitted. `null` when the person has no linked resource, `0` when they have one and nothing is booked |
+| `planned_includes_estimate` | `true` when part of it is a full-time estimate for an open task they are only the assignee of |
+| `changed_after_submit` | `true` when the week's detail has changes to show |
+| `projects` | The same figures by project. `kind` is `project`, `other_projects` or `non_project`; accept values you do not know |
+
+Every project the caller cannot open is added into one `other_projects` line, with no name and no
+count. Paid time off, admin and training are `non_project`, even on an entry that names a task.
+Bookings on draft and deleted projects are not counted as planned.
+
+#### Changes a reviewer can see
+
+`changes_after_submit` will list edits and deletions made at or after the moment the week was
+**first** submitted, newest first. Resubmitting does not reset it. Earlier edits are never shown, and
+neither is anything while the week is a draft.
+
+| Field | Meaning |
+|---|---|
+| `kind`, `at`, `written_by` | `edited` or `deleted`, when, and who wrote it (`person`, `token` or `system`) |
+| `old`, `new` | `minutes`, `entry_date`, `note` and `category` before and after. `new` is `null` for a deletion |
+| `moved` | `in` or `out` when the change moved the entry into or out of this week. Only this week's side is given; the other is `null` |
+| `restricted` | `true` on a project the caller cannot open: the task, project and notes are `null` |
+| `note_withheld` | `true` when the notes were left out, because of `restricted` or because the entry is, or ever was, a `pto`, `admin` or `training` entry |
 
 The approve, return and reporting-line writes honor the `Idempotency-Key` header,
 so a retried request is replayed instead of run again.

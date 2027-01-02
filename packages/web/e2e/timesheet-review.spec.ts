@@ -214,6 +214,7 @@ async function setupQueue(page: Page) {
           note: '',
         },
       ],
+      changes_after_submit: [],
     };
   };
   await page.clock.setFixedTime(CLOCK);
@@ -240,6 +241,22 @@ async function setupQueue(page: Page) {
           status: statusOf(x.user.id, x.status),
           submitted_at: x.status === 'draft' ? null : '2026-06-16T10:00:00Z',
           week_minutes: x.status === 'draft' ? null : 660,
+          logged_minutes: x.status === 'draft' ? null : 660,
+          planned_minutes: x.status === 'draft' ? null : 2400,
+          planned_includes_estimate: x.status === 'draft' ? null : false,
+          changed_after_submit: x.status === 'draft' ? null : false,
+          projects:
+            x.status === 'draft'
+              ? []
+              : [
+                  {
+                    kind: 'project',
+                    project: 'proj-1',
+                    name: 'Riverside',
+                    planned_minutes: 2400,
+                    logged_minutes: 660,
+                  },
+                ],
         })),
       }),
     ),

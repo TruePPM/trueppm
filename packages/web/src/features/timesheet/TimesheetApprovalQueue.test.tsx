@@ -24,6 +24,11 @@ function row(id: number, name: string, status: TimesheetReportRow['status'], min
     status,
     submitted_at: status === 'draft' ? null : '2026-06-16T10:00:00Z',
     week_minutes: minutes,
+    logged_minutes: minutes,
+    planned_minutes: null,
+    planned_includes_estimate: status === 'draft' ? null : false,
+    changed_after_submit: status === 'draft' ? null : false,
+    projects: [],
   };
 }
 
@@ -48,6 +53,7 @@ function week(id: number, name: string, status: TimesheetReportWeek['status'], e
       project_name: 'P',
       note: '',
     })),
+    changes_after_submit: [],
   };
 }
 

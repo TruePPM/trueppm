@@ -187,10 +187,25 @@ If a workspace admin has made you someone's manager, **People › Timesheets** i
 - **One week at a time.** Step between weeks with the stepper. Each of your direct reports is a 48px row showing the hours **logged**, the **non-project** hours, a **◆ Check** when any day is over 10 hours, and a state chip (Not submitted, Submitted, Approved, Returned). A draft week shows as Not submitted with no hours: it is the person's own until they submit it.
 - **Select a person** to see their seven day totals. A day over 10 hours has a ◆ and an outline. You see an entry's task, project and note only on projects you are also a member of.
 - **Approve** accepts the week. **Return with reason** opens a dialog; the **Return week** button stays disabled until you have typed a reason. The person sees it in their timesheet banner and in their Inbox.
+- **See what changed after submitting.** The week will keep a list of the edits and deletions made since the person first submitted it. What they tidied up before that is their own business and is never shown.
 - **There is no bulk approve.** Each week is approved on its own, so a week with a flagged day is never approved as part of a batch.
 - If the person changed their entries after submitting, approving is refused with a message; ask them to resubmit.
 - On a phone the queue is a list of cards and **Approve** and **Return with reason** are 52px.
 :::
+
+### Planned hours and CSV exports
+
+:::note[Ships in 0.5]
+These figures and exports will be available through the API in 0.5. The current release has no reviewer view.
+:::
+
+For each submitted week a reviewer will be able to read the hours **planned** for the person beside the hours they **logged**, in total and by project:
+
+- **Planned** is what the schedule books for them in that week, as the schedule stands now. Someone with no [resource](/features/resources/) linked to their account has no planned figure, which is not the same as zero. A figure that includes an estimate, for an open task that names them only as assignee, says so.
+- **Projects you can't open** are added together as "other projects". You will see the hours, but not which projects or how many.
+- **A draft week shows nothing** but that it is a draft.
+
+Two CSV files will hold the same information: up to 13 weeks for everyone who reports to you, with one row per person, week, and project, and one submitted week with its entries and the changes made after it was submitted. Both follow the reporting line as it is today: once someone no longer reports to you, you can't export their weeks, including past ones.
 
 ## Your own time only
 
@@ -214,8 +229,10 @@ A **running timer** is treated differently from a logged entry, and the archived
 | `GET` | `/api/v1/me/time-entries/recent-tasks/` | From 0.5: the tasks you logged to lately and still can, for a task picker. |
 | `GET` | `/api/v1/me/time-entry-changes/` | From 0.5: [every edit and deletion](/api/reference/resources/#edit-history) of your own entries. |
 | `POST`/`DELETE` | `/api/v1/me/timesheets/{week_start}/submit/` | Submit or un-submit a week (`week_start` is normalized to its ISO Monday). |
-| `GET` | `/api/v1/me/reports/?week=` | From 0.5: your direct reports and each one's state and total minutes for the week. A draft week shows as `draft` with no minutes (`null`) and no submit time. |
-| `GET` | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/` | From 0.5: one direct report's submitted, approved, or returned week. `404` for a draft week and for anyone who is not your direct report, with the same response. |
+| `GET` | `/api/v1/me/reports/?week=` | From 0.5: your direct reports and each one's state and total minutes for the week. Also planned beside logged time, by project. A draft week shows as `draft` with no figures (`null`) and no submit time. |
+| `GET` | `/api/v1/me/reports/export/?start=&end=` | From 0.5: those rows as CSV, for up to 13 weeks. |
+| `GET` | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/` | From 0.5: one direct report's submitted, approved, or returned week. Lists the changes made after it was first submitted. `404` for a draft week and for anyone who is not your direct report, with the same response. |
+| `GET` | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/export/` | From 0.5: that week as CSV, with its entries and those changes. |
 | `POST` | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/approve/` | From 0.5: approve a submitted week. `409` if it isn't submitted, or its entries changed since submit. API tokens are refused (`403`): a person approves. |
 | `POST` | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/return/` | From 0.5: return a submitted week with `{"reason": "..."}`. A blank reason is `400`. |
 | `GET` | `/api/v1/me/timer/` | The caller's running timer, if any, with server-computed `elapsed_seconds` and `stale`. |

@@ -211,7 +211,7 @@ by project. A draft shows nothing but its status.
 - **A project the manager cannot open** is added into one "other projects" line.
 - **`GET /me/reports/export/`** returns CSV for whole weeks, 13 at most: one row per person,
   project and week, with a draft as one row without figures.
-- **`GET /me/reports/{user}/weeks/{week}/export/`** returns one submitted week: its entries and
+- **`GET /me/reports/{user}/timesheets/{week}/export/`** returns one submitted week: its entries and
   the changes the reviewer may see.
 - Both follow today's reporting line, and both pass every cell through the formula guard in
   `projects/risk_export.py:46`.

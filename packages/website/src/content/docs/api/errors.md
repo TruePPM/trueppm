@@ -449,6 +449,7 @@ When one request trips several of these, `code` names the first.
 | `phase_estimate_rollup_locked` | `400` | A phase has no three-point estimate of its own (clearing a leftover one is allowed from 0.5) |
 | `assignee_on_phase` | `400` | A phase cannot be assigned (clearing a leftover assignee is allowed from 0.5) |
 | `phase_in_sprint_forbidden` | `400` | A phase cannot be placed in a sprint |
+| `range_too_long` | `400` | Ships in 0.5. `GET /me/reports/export/`: the days asked for touch more than 13 weeks |
 | `time_log_on_phase` | `400` | Time cannot be logged against a phase. From 0.5, starting a timer answers this as an object (`detail` and `code`) where 0.4 answered a bare array |
 | `invalid_filter_value` | `400` | On `GET /tasks/`, from 0.5: a shared filter key carries a value it does not take. The body is keyed by the parameter ([Task filters](/api/reference/tasks/#filters)) |
 | `invalid_three_point_estimate` | `400` | The three-point estimates are out of order |

@@ -2901,6 +2901,7 @@ SPECTACULAR_SETTINGS = {
         "TimeEntryChangeKindEnum": (
             "trueppm_api.apps.timetracking.models.TimeEntryChangeKind.choices"
         ),
+        "TimesheetChangeMovedEnum": ["in", "out"],
         "TimeEntryWeekLockedCodeEnum": ["time_week_locked"],
         "TimeEntryDeletedCodeEnum": ["entry_deleted"],
         "TimeEntryIdConflictCodeEnum": ["entry_id_conflict"],

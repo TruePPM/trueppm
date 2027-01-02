@@ -573,6 +573,11 @@ def test_draft_week_is_invisible_to_the_manager(world: dict[str, Any], history: 
         "status": "draft",
         "submitted_at": None,
         "week_minutes": None,
+        "logged_minutes": None,
+        "planned_minutes": None,
+        "planned_includes_estimate": None,
+        "changed_after_submit": None,
+        "projects": [],
     }
     draft = _detail(m, r.pk)
     stranger = _detail(m, world["peer"].pk)

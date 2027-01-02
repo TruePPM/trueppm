@@ -13091,7 +13091,7 @@
         "/api/v1/me/reports/": {
             "get": {
                 "operationId": "v1_me_reports_retrieve",
-                "description": "``GET /api/v1/me/reports/?week=`` — the caller's direct reports and their week.\n\nOne row per direct report with the week's review state and total minutes, so a\nmanager sees who has submitted. Three queries regardless of team size.",
+                "description": "``GET /api/v1/me/reports/?week=`` — the caller's direct reports and their week.\n\nOne row per direct report: who has submitted, and planned beside logged time, with the\nsame split by project. Time on a project the caller cannot open is added into one\n``other_projects`` line. The number of queries does not depend on the team's size.",
                 "parameters": [
                     {
                         "in": "query",
@@ -13379,6 +13379,96 @@
                 "summary": "Approve timesheet"
             }
         },
+        "/api/v1/me/reports/{user_id}/timesheets/{week_start}/export/": {
+            "get": {
+                "operationId": "v1_me_reports_timesheets_export_retrieve",
+                "description": "``GET /api/v1/me/reports/{user_id}/timesheets/{week_start}/export/`` — a week as CSV.\n\nRenders the week's own payload, so it holds what the page shows and nothing else, and\nanswers **404** for a draft and for anyone who is not a direct report. Not open to agent\ntokens.",
+                "summary": "Export a direct report's submitted week as CSV",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "user_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "The direct report's user id.",
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "week_start",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Any day in the week, as YYYY-MM-DD.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "The week's entries (`record` is `entry`), then the changes made after it was first submitted (`change`): `record`, `change` (`edited`, `deleted`, `moved_in`, `moved_out`), `date`, `project`, `task`, `category`, `minutes`, `note`, `previous_date`, `previous_category`, `previous_minutes`, `previous_note`, `changed_at`, `written_by`. Both `record` and `change` are open lists. Columns may be added at the end."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/reports/{user_id}/timesheets/{week_start}/return/": {
             "post": {
                 "operationId": "v1_me_reports_timesheets_return_create",
@@ -13545,6 +13635,120 @@
                     }
                 },
                 "summary": "Return timesheet"
+            }
+        },
+        "/api/v1/me/reports/export/": {
+            "get": {
+                "operationId": "v1_me_reports_export_retrieve",
+                "description": "``GET /api/v1/me/reports/export/?start=&end=`` — the list as CSV, for up to 13 weeks.\n\nThe list's own rows, so its rules hold: the caller's direct reports today, one line of\n\"Other projects\", and no figures for a draft. Not open to agent tokens.",
+                "summary": "Export your direct reports' planned and logged hours as CSV",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "end",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Any day in the last week. The export covers whole weeks.",
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "start",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Any day in the first week. The export covers whole weeks.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "One row per person, week and project: `person`, `username`, `week_start`, `status`, `project`, `planned_hours`, `logged_hours`. A draft is one row with no project and no figures. `planned_hours` is blank for a person with no linked resource. Columns may be added at the end."
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "$ref": "#/components/schemas/ValidationErrorDetail"
+                                            },
+                                            "properties": {
+                                                "code": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "range_too_long"
+                                                    ],
+                                                    "description": "Stable refusal code — branch on this, not on ``detail``.",
+                                                    "x-trueppm-enum": "open"
+                                                }
+                                            }
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/NulByteError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/InputRefusalError"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "`start` or `end` is missing or is not an ISO date, they are in the wrong order, or they span more than 13 weeks (`range_too_long`)."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         "/api/v1/me/search/": {
@@ -136592,6 +136796,15 @@
                     "task"
                 ]
             },
+            "TimesheetChangeMovedEnum": {
+                "enum": [
+                    "in",
+                    "out"
+                ],
+                "type": "string",
+                "description": "* `in` - in\n* `out` - out",
+                "x-trueppm-enum": "open"
+            },
             "TimesheetPerson": {
                 "type": "object",
                 "properties": {
@@ -136609,6 +136822,106 @@
                     "id",
                     "name",
                     "username"
+                ]
+            },
+            "TimesheetReportChange": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "entry": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/TimeEntryChangeKindEnum"
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "restricted": {
+                        "type": "boolean",
+                        "description": "True when the time is on a project you cannot open."
+                    },
+                    "task": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "task_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "project": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "project_name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "moved": {
+                        "nullable": true,
+                        "description": "`in` or `out` when the change moved the entry into or out of this week. Only this week's side is given; the other side is null.\n\n* `in` - in\n* `out` - out",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/TimesheetChangeMovedEnum"
+                            },
+                            {
+                                "$ref": "#/components/schemas/NullEnum"
+                            }
+                        ]
+                    },
+                    "old": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TimeEntryChangeSide"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Null when the entry came from another week."
+                    },
+                    "new": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TimeEntryChangeSide"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Null when the entry was deleted or went to another week."
+                    },
+                    "written_by": {
+                        "$ref": "#/components/schemas/TimeEntryWriterEnum"
+                    },
+                    "after_first_submit": {
+                        "type": "boolean",
+                        "description": "Always true here."
+                    },
+                    "note_withheld": {
+                        "type": "boolean",
+                        "description": "True when both notes were left out: the change is `restricted`, or the entry is, or was, not project work. It does not say whether there was a note."
+                    }
+                },
+                "required": [
+                    "after_first_submit",
+                    "at",
+                    "entry",
+                    "id",
+                    "kind",
+                    "moved",
+                    "new",
+                    "note_withheld",
+                    "old",
+                    "project",
+                    "project_name",
+                    "restricted",
+                    "task",
+                    "task_name",
+                    "written_by"
                 ]
             },
             "TimesheetReportEntry": {
@@ -136666,6 +136979,41 @@
                     "task_name"
                 ]
             },
+            "TimesheetReportProject": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "description": "`project`, `other_projects` (all projects you cannot open, as one line) or `non_project` (paid time off, admin and training). An open list: accept values you do not know."
+                    },
+                    "project": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "Null unless `project`."
+                    },
+                    "name": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Null unless `project`."
+                    },
+                    "planned_minutes": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Minutes booked for them in the schedule as it stands now. Null when the person has no linked resource, so nothing could be planned for them; 0 when they have one and nothing is booked."
+                    },
+                    "logged_minutes": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "kind",
+                    "logged_minutes",
+                    "name",
+                    "planned_minutes",
+                    "project"
+                ]
+            },
             "TimesheetReportRow": {
                 "type": "object",
                 "properties": {
@@ -136686,10 +137034,43 @@
                     },
                     "week_minutes": {
                         "type": "integer",
-                        "nullable": true
+                        "nullable": true,
+                        "description": "All time in the week. Null for a draft."
+                    },
+                    "logged_minutes": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Time logged here. Null for a draft."
+                    },
+                    "planned_minutes": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Minutes booked for them in the schedule as it stands now. Null when the person has no linked resource, so nothing could be planned for them; 0 when they have one and nothing is booked. Also null for a draft."
+                    },
+                    "planned_includes_estimate": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "description": "True when the planned time includes a full-time estimate for an open task they are the assignee of without a resource assignment. Null for a draft."
+                    },
+                    "changed_after_submit": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "description": "True when an entry was edited or deleted after the week was first submitted. The week's detail lists the changes. Null for a draft."
+                    },
+                    "projects": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TimesheetReportProject"
+                        },
+                        "description": "The same figures by project. Empty for a draft."
                     }
                 },
                 "required": [
+                    "changed_after_submit",
+                    "logged_minutes",
+                    "planned_includes_estimate",
+                    "planned_minutes",
+                    "projects",
                     "status",
                     "submitted_at",
                     "user",
@@ -136731,9 +137112,17 @@
                         "items": {
                             "$ref": "#/components/schemas/TimesheetReportEntry"
                         }
+                    },
+                    "changes_after_submit": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TimesheetReportChange"
+                        },
+                        "description": "Edits and deletions made after the week was first submitted, newest first."
                     }
                 },
                 "required": [
+                    "changes_after_submit",
                     "entries",
                     "return_reason",
                     "reviewed_at",

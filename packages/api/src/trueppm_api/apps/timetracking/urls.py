@@ -7,7 +7,9 @@ from django.urls import path, re_path
 from trueppm_api.apps.timetracking.review_views import (
     MeReportApproveView,
     MeReportReturnView,
+    MeReportsExportView,
     MeReportsView,
+    MeReportWeekExportView,
     MeReportWeekView,
     ReportingLineDetailView,
     ReportingLineListView,
@@ -75,10 +77,16 @@ urlpatterns = [
         name="reporting-line-detail",
     ),
     path("me/reports/", MeReportsView.as_view(), name="me-reports"),
+    path("me/reports/export/", MeReportsExportView.as_view(), name="me-reports-export"),
     path(
         "me/reports/<int:user_id>/timesheets/<str:week_start>/",
         MeReportWeekView.as_view(),
         name="me-report-week",
+    ),
+    path(
+        "me/reports/<int:user_id>/timesheets/<str:week_start>/export/",
+        MeReportWeekExportView.as_view(),
+        name="me-report-week-export",
     ),
     path(
         "me/reports/<int:user_id>/timesheets/<str:week_start>/approve/",

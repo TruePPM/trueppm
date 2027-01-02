@@ -1270,12 +1270,25 @@ PEOPLE_LOAD_REASON_CHOICES = [
 PEOPLE_LOAD_CELL_REASON_CHOICES = [PEOPLE_LOAD_NO_CAPACITY]
 
 
+def _may_load(resource_ids: Collection[Any]) -> Q:
+    """Tasks that can load any of *resource_ids*: a row of theirs, or their user as assignee."""
+    from trueppm_api.apps.resources.models import Resource, TaskResource
+
+    return Q(
+        pk__in=TaskResource.objects.filter(resource_id__in=resource_ids).values("task_id")
+    ) | Q(
+        assignee_id__in=Resource.objects.filter(pk__in=resource_ids, user_id__isnull=False).values(
+            "user_id"
+        )
+    )
+
+
 def _project_engine_rows(
     project_ids: Sequence[Any],
     window_start: datetime.date,
     window_end: datetime.date,
     span_overrides: Mapping[str, tuple[datetime.date, datetime.date]] | None = None,
-    resource_id: Any = None,
+    only_resource_ids: Collection[Any] | None = None,
 ) -> dict[str, dict[str, dict[str, Any]]]:
     """Run the daily engine over many projects in a constant number of queries.
 
@@ -1293,14 +1306,14 @@ def _project_engine_rows(
     whatever its stored dates, since a move can bring an unscheduled or
     out-of-window task into the window; nothing is written.
 
-    ``resource_id`` reads only the tasks that can load that one person: those they hold
-    a row on, and those assigned to the user linked to them. The person's own rows are
-    then the same as without it. Other people's rows are incomplete, so ignore them.
+    ``only_resource_ids`` reads only the tasks that can load those people
+    (:func:`_may_load`). Their own rows are then the same as without it. Other people's
+    rows are incomplete, so ignore them.
     """
     from trueppm_api.apps.projects.models import Project, Task
 
     overrides = dict(span_overrides or {})
-    from trueppm_api.apps.resources.models import Resource, TaskResource
+    from trueppm_api.apps.resources.models import TaskResource
 
     projects = {
         str(p.pk): p
@@ -1326,15 +1339,8 @@ def _project_engine_rows(
             "assignments__resource__calendar__exceptions",
         )
     )
-    if resource_id is not None:
-        tasks = tasks.filter(
-            Q(pk__in=TaskResource.objects.filter(resource_id=resource_id).values("task_id"))
-            | Q(
-                assignee_id__in=Resource.objects.filter(
-                    pk=resource_id, user_id__isnull=False
-                ).values("user_id")
-            )
-        )
+    if only_resource_ids is not None:
+        tasks = tasks.filter(_may_load(only_resource_ids))
     rows: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
     bare: list[tuple[str, Any, datetime.date, datetime.date]] = []
     for task in tasks:
@@ -1388,6 +1394,71 @@ def _project_engine_rows(
             proj_cal_id,
         )
     return rows
+
+
+class PlannedHours(NamedTuple):
+    """Hours booked for one person on one project in one week."""
+
+    hours: float
+    includes_estimate: bool
+
+
+def booking_project_ids(
+    resource_ids: Collection[Any], window_start: datetime.date, window_end: datetime.date
+) -> list[Any]:
+    """The live, non-draft projects with dated work in the window that can load these people.
+
+    Takes no reader: a caller that shows the projects, and not only their sum, has to
+    decide which of them its reader may see. Drafts are left out as ``/me/people-load/``
+    leaves them out: a half-built plan's bookings are not yet anyone's work.
+    """
+    from trueppm_api.apps.projects.lifecycle import exclude_draft_projects
+    from trueppm_api.apps.projects.models import Task
+
+    tasks = (
+        Task.objects.filter(
+            _may_load(resource_ids),
+            is_deleted=False,
+            project__is_deleted=False,
+            early_start__isnull=False,
+        )
+        .annotate(_span_start=Coalesce("scheduled_start", "early_start", output_field=DateField()))
+        .filter(_span_start__lte=window_end, early_finish__gte=window_start)
+    )
+    return list(
+        exclude_draft_projects(tasks).order_by().values_list("project_id", flat=True).distinct()
+    )
+
+
+def planned_hours_by_week(
+    project_ids: Sequence[Any],
+    week_dates: Sequence[tuple[datetime.date, datetime.date]],
+    resource_ids: Collection[Any],
+) -> dict[tuple[str, str, datetime.date], PlannedHours]:
+    """Hours booked per ``(resource id, project id, Monday)``, from the daily engine.
+
+    **Hours, not the unit-days of** :func:`people_weeks`: this is compared with logged
+    time, and a full-time day on a 10-hour calendar is 10 hours of work. Only weeks with
+    something booked have a key. *week_dates* must be consecutive.
+    """
+    wanted = {str(rid) for rid in resource_ids}
+    if not project_ids or not wanted:
+        return {}
+    weeks = list(week_dates)
+    rows = _project_engine_rows(
+        project_ids, weeks[0][0], weeks[-1][1], only_resource_ids=resource_ids
+    )
+    out: dict[tuple[str, str, datetime.date], PlannedHours] = {}
+    for pid, by_resource in rows.items():
+        for rid, row in by_resource.items():
+            if rid not in wanted:
+                continue
+            flags = _weekly_estimate_flags(row["_days"], weeks)
+            for (monday, sunday), estimated in zip(weeks, flags, strict=True):
+                hours = _sum_week_hours(row["_days"], monday, sunday)
+                if hours > 0:
+                    out[rid, pid, monday] = PlannedHours(hours, estimated)
+    return out
 
 
 @dataclasses.dataclass(frozen=True)
@@ -1717,7 +1788,7 @@ def compute_person_week(
     if resource is None:
         return None
     week = week_ranges(week_start, 1)
-    rows = _project_engine_rows(ids, week[0][0], week[0][1], resource_id=resource.pk)
+    rows = _project_engine_rows(ids, week[0][0], week[0][1], only_resource_ids=[resource.pk])
     unit_days, by_project = _unit_days_by_person(rows)
     if rid not in unit_days and not _has_load_in_scope(ids, resource):
         return None

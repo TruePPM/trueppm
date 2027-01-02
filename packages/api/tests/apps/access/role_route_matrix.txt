@@ -253,6 +253,8 @@
 -++++++  GET api/v1/me/recent-projects/::get
 -++++++  GET api/v1/me/reports/::get
 -++++++  GET api/v1/me/reports/<int:user_id>/timesheets/<str:week_start>/::get
+-++++++  GET api/v1/me/reports/<int:user_id>/timesheets/<str:week_start>/export/::get
+-++++++  GET api/v1/me/reports/export/::get
 -++++++  GET api/v1/me/search/::get
 -++++++  GET api/v1/me/time-entries/::get
 -++++++  GET api/v1/me/time-entries/recent-tasks/::get
