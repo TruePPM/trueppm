@@ -598,7 +598,7 @@ class PasswordResetConfirmView(APIView):
         """
         try:
             pk = force_str(urlsafe_base64_decode(uid))
-        except (TypeError, ValueError, OverflowError, UnicodeDecodeError):
+        except (TypeError, ValueError, OverflowError):
             return None
         try:
             return User.objects.get(pk=pk, is_active=True)

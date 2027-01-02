@@ -1174,7 +1174,7 @@ function EditableStrip({
       <FieldWriteStatus write={durationWrite} className={durationWrite ? 'px-3.5 py-2' : ''} />
       <FieldWriteStatus write={deadlineWrite} className={deadlineWrite ? 'px-3.5 py-2' : ''} />
 
-      {recalcPrompt && recalcPrompt.taskId === task.id && (
+      {recalcPrompt?.taskId === task.id && (
         <div className="px-3.5 py-2 border-t border-neutral-border">
           <RecalcPercentChip
             prompt={recalcPrompt}

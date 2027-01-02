@@ -506,7 +506,7 @@ class _SeedImporter:
             self._create_risks(project, project_data.get("risks", []), project_data["slug"])
 
         self._warn_refused_skills()
-        self._create_program_risks(program)
+        self._create_program_risks()
         # v2.1 program sections (#3603). After Pass B so a pulled backlog item can
         # link a task in any project.
         self._create_backlog_items(program)
@@ -2975,7 +2975,7 @@ class _SeedImporter:
             batch_size=_BULK_BATCH_SIZE,
         )
 
-    def _create_program_risks(self, program: Program) -> None:
+    def _create_program_risks(self) -> None:
         """Program-scoped risks attach to the first project (Risk is project-FK).
 
         TruePPM has no program-level Risk model; a program-scoped seed risk is

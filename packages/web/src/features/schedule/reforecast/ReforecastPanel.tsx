@@ -73,9 +73,8 @@ export function ReforecastPanel({
   // — returned null here and the panel simply was not there.
   if (rows.length === 0 && !unitemizedRun) return null;
 
-  const summary = causesKnown
-    ? summarizeCausalChain(rows)
-    : `${rows.length === 1 ? '1 date' : `${rows.length} dates`} changed.`;
+  const dateCount = rows.length === 1 ? '1 date' : `${rows.length} dates`;
+  const summary = causesKnown ? summarizeCausalChain(rows) : `${dateCount} changed.`;
 
   return (
     <section

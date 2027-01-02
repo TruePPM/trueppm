@@ -1250,7 +1250,7 @@ async function duplicateSubtreeRoots(
       const rootSprint = rootNode.task.sprintId
         ? sprintsById.get(rootNode.task.sprintId)
         : undefined;
-      if (rootSprint && rootSprint.state === 'ACTIVE') {
+      if (rootSprint?.state === 'ACTIVE') {
         sprintUndo = {
           label: 'Undo',
           onClick: whenOnline(

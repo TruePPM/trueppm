@@ -157,11 +157,12 @@ export function StatusSlot() {
   const hint = [model.kind === 'offline' ? OFFLINE_WARNING : null, ...model.folded]
     .filter(Boolean)
     .join(' · ');
+  const moreSuffix = model.more > 0 ? `; ${model.more} more` : '';
   const detailButton = (
     <button
       type="button"
       aria-haspopup="dialog"
-      aria-label={`${model.label}${model.more > 0 ? `; ${model.more} more` : ''}. Sync status`}
+      aria-label={`${model.label}${moreSuffix}. Sync status`}
       className={PILL_BUTTON}
       onClick={() => setDetailOpen(true)}
     >

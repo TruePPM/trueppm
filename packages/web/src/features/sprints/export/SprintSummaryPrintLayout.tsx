@@ -27,7 +27,7 @@ function PrintBurndown({ points, metric }: { points: NormPoint[]; metric: string
     <div data-print-keep>
       <p data-print-text="legend" className="mb-1 text-xs text-neutral-text-secondary">
         Remaining {metric} (solid) against the ideal line (dashed) · peak {max} ·{' '}
-        {fmtUtcMedium(points[0].date)} to {fmtUtcMedium(points[points.length - 1].date)}
+        {fmtUtcMedium(points[0].date)} to {fmtUtcMedium(points.at(-1)!.date)}
       </p>
       <svg viewBox={`-4 -4 ${W + 8} ${H + 8}`} width="100%" height={H}>
         <line x1="0" y1={H} x2={W} y2={H} stroke="currentColor" strokeWidth="1" opacity="0.3" />
