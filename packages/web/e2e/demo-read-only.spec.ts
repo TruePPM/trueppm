@@ -21,6 +21,7 @@ import { test, expect } from './fixtures/coverage';
 import { pinShellV1 } from './fixtures/shell-pin';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { setupTaskStore } from './fixtures/task-store';
+import { flushPage } from './fixtures/settle';
 
 const FIXTURE_PROJECT_ID = 'e2e-demo-00000000-0000-0000-0000-000000003926';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}/schedule`;
@@ -290,13 +291,19 @@ test.describe('Read-only demo — the refusal and the preview (ADR-1197 D3/D4)',
   test('shows no connection fault — /ws/ is 404 by design (#4048)', async ({ page }) => {
     // The real deployment's nginx 404s the socket; mirror that so a client that still
     // tried to connect would land in the fault states this test forbids.
-    await page.routeWebSocket('**/ws/**', (ws) => void ws.close({ code: 1006 }));
+    let socketAttempts = 0;
+    await page.routeWebSocket('**/ws/**', (ws) => {
+      socketAttempts += 1;
+      void ws.close({ code: 1006 });
+    });
     await page.goto(BASE_URL);
     await expect(page.getByRole('option', { name: /Foundation/ })).toBeVisible();
     await expect(page.getByTestId('demo-marker')).toBeVisible();
     await expect(page.getByTestId('shell2-status-slot')).toContainText('Synced');
-    // Long enough for a retrying socket to have reached `stale`/`failed`.
-    await page.waitForTimeout(2000);
+    // A client that connects does so as the project view mounts, which the rows above
+    // are past. No attempt at all means no retry can later reach `stale`/`failed`.
+    await flushPage(page);
+    expect(socketAttempts).toBe(0);
     await expect(page.getByText(/Connection lost|Not live|Disconnected/)).toHaveCount(0);
   });
 
@@ -304,6 +311,8 @@ test.describe('Read-only demo — the refusal and the preview (ADR-1197 D3/D4)',
     page,
   }) => {
     const refusals = await refuseTaskWrites(page, DEMO_403);
+    // Installed before the load so the fallback poll's timer is on the test's clock.
+    await page.clock.install();
     await page.goto(BASE_URL);
     await expect(page.getByRole('option', { name: /Foundation/ })).toBeVisible();
 
@@ -315,16 +324,20 @@ test.describe('Read-only demo — the refusal and the preview (ADR-1197 D3/D4)',
       "Read-only demo — that change wasn't saved.",
     );
 
-    // D4 — the load-bearing assertion. `expect.poll` across several seconds spans the
-    // 30 s fallback refetch window's early ticks AND the mutation's own rollback; a
-    // single `toBeVisible()` would pass on the optimistic frame alone, whether or not
-    // the overlay exists at all.
+    // D4 — the load-bearing assertion: the date must outlive the mutation's rollback
+    // AND the next refetch, which re-serves the server's date. A single check here
+    // would pass on the optimistic frame alone, whether or not the overlay exists.
     const option = page.getByRole('option', { name: /Foundation/ });
     await expect
       .poll(async () => option.getAttribute('aria-label'), { timeout: 8000, intervals: [500] })
       .toContain('starts Apr 7');
-    // …and it is still there a moment later, not a frame that happened to be caught.
-    await page.waitForTimeout(1500);
+    // …and it is still there after the 30 s fallback poll has re-read the task list.
+    const refetched = page.waitForResponse(
+      (r) => /\/api\/v1\/tasks\/\?/.test(r.url()) && r.request().method() === 'GET',
+    );
+    await page.clock.runFor(31_000);
+    await refetched;
+    await flushPage(page);
     await expect(option).toHaveAttribute('aria-label', /starts Apr 7/);
 
     // A full page reload is the mode's own reset: nothing was persisted, so the
@@ -576,7 +589,8 @@ test.describe('Read-only demo — opening a project (the visit ping)', () => {
     await page.goto(BASE_URL);
     await refused;
     await expect(page.getByRole('option', { name: /Foundation/ })).toBeVisible();
-    await page.waitForTimeout(500);
+    // The interceptor raises the toast as the response reaches the page.
+    await flushPage(page);
     await expect(page.getByTestId('toast-pill')).toHaveCount(0);
   });
 });

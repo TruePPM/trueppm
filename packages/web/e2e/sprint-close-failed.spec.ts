@@ -304,12 +304,17 @@ test.describe('Terminal sprint-close failure (#2992)', () => {
       }),
     );
 
+    let closeReads = 0;
+    page.on('request', (request) => {
+      if (/\/close-request\/$/.test(request.url())) closeReads += 1;
+    });
     await closeTheSprint(page);
 
     // The success handoff still stands, and no failure alert exists.
     await expect(page.getByRole('button', { name: /Run the Sprint Alpha retro/ })).toBeVisible();
-    // Wait past a poll cycle so this is a real absence, not an early read.
-    await page.waitForTimeout(4_000);
+    // A read is only scheduled once the answer before it has been processed, so by
+    // the third one two answers, a poll cycle apart, have had their say.
+    await expect.poll(() => closeReads, { timeout: 15_000 }).toBeGreaterThanOrEqual(3);
     await expect(page.getByRole('alert').filter({ hasText: "didn't close" })).toHaveCount(0);
   });
 

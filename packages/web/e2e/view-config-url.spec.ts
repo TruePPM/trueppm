@@ -8,6 +8,7 @@ import { test, expect, type Page } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { openBoardOptions, setScheduleLayout } from './fixtures/shell2';
 import { setupTaskStore } from './fixtures/task-store';
+import { flushPage } from './fixtures/settle';
 
 const PROJECT_ID = 'e2e-url-00000000-0000-0000-0000-000000003886';
 const SCHEDULE = `/projects/${PROJECT_ID}/schedule`;
@@ -118,10 +119,13 @@ test('a zoom in a link outranks the stored zoom and is not saved over it', async
     },
     [key, stored] as const,
   );
+  await page.clock.install();
   await open(page, `${SCHEDULE}?zoom=30`);
   await expect(tier(page, 'Day')).toBeVisible();
-  // The URL is written only once the opening zoom has settled, so give a wrong save that long.
-  await page.waitForTimeout(1_000);
+  // The URL is written only once the opening zoom has settled (a debounce), so run
+  // the clock past it to give a wrong save its chance.
+  await page.clock.runFor(1_000);
+  await flushPage(page);
   await expect(tier(page, 'Day')).toBeVisible();
   expect(param(page, 'zoom')).toBe('30');
   expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBe(stored);

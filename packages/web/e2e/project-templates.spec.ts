@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { flushPage } from './fixtures/settle';
 
 /**
  * #2729 / ADR-0789, superseded layout per #2728 — the template list as the Start
@@ -189,7 +190,10 @@ test.describe('Project template list — the Start sheet Template way (#2729, #2
       return r.fulfill({ status: 202, contentType: 'application/json', body: pj({ queued: true }) });
     });
     await dialog.getByRole('button', { name: /create project/i }).click();
-    await page.waitForTimeout(300);
+    // An apply is sent from the create's success handler, the same one that closes
+    // the sheet.
+    await expect(dialog).toBeHidden();
+    await flushPage(page);
     expect(applyCalled).toBe(false);
   });
 

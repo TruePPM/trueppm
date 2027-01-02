@@ -11,6 +11,7 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { flushPage } from './fixtures/settle';
 import type { Page } from '@playwright/test';
 
 const PROJECT_ID = 'e2e-demo-00000000-0000-0000-0000-000000004500';
@@ -102,11 +103,13 @@ test.describe('Demo silent re-login (#4500)', () => {
       demoMarked: true,
       loginOk: false,
     });
+    await page.clock.install();
     await page.goto(`/projects/${PROJECT_ID}/schedule`);
 
     await expect(page.getByRole('dialog', { name: /You've been signed out/ })).toBeVisible();
-    // Settle past any slower second attempt before counting: the cap is per page load.
-    await page.waitForTimeout(1000);
+    // Run out any delayed second attempt before counting: the cap is per page load.
+    await page.clock.runFor(10_000);
+    await flushPage(page);
     expect(posts).toHaveLength(1);
   });
 
@@ -114,10 +117,14 @@ test.describe('Demo silent re-login (#4500)', () => {
     page,
   }) => {
     const posts = await setup(page, { demo: true, hadSession: true });
+    await page.clock.install();
     await page.goto(`/projects/${PROJECT_ID}/schedule`);
 
+    // The guard blanks the screen while a silent login is deciding, so the modal is
+    // already past that decision; the clock run covers a delayed attempt.
     await expect(page.getByRole('dialog', { name: /You've been signed out/ })).toBeVisible();
-    await page.waitForTimeout(1000);
+    await page.clock.runFor(10_000);
+    await flushPage(page);
     expect(posts).toHaveLength(0);
   });
 

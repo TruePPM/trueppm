@@ -22,6 +22,7 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { flushPage } from './fixtures/settle';
 
 const PROJECT_ID = 'e2e-demo-board-0000-0000-0000-000000003967';
 const BASE_URL = `/projects/${PROJECT_ID}`;
@@ -158,6 +159,8 @@ test.describe('Read-only demo — board card preview (ADR-1198)', () => {
   }) => {
     await setup(page, { demoReadOnly: true });
     const refusals = await refuseTaskWrites(page, DEMO_403);
+    // Installed before the load so the fallback poll's timer is on the test's clock.
+    await page.clock.install();
     await page.goto(BASE_URL);
 
     // Page-rendered signal: the card only exists once the tasks fetch resolves.
@@ -187,7 +190,13 @@ test.describe('Read-only demo — board card preview (ADR-1198)', () => {
         intervals: [500],
       })
       .toBe(1);
-    await page.waitForTimeout(1500);
+    // The 30 s fallback poll re-reads the list, which still serves the old column.
+    const refetched = page.waitForResponse(
+      (r) => /\/api\/v1\/tasks\/\?/.test(r.url()) && r.request().method() === 'GET',
+    );
+    await page.clock.runFor(31_000);
+    await refetched;
+    await flushPage(page);
     await expect(doneCell.getByText('Checkout retry banner')).toBeVisible();
     await expect(inProgressCell.getByText('Checkout retry banner')).toHaveCount(0);
 

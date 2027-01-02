@@ -21,6 +21,7 @@
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { flushPage } from './fixtures/settle';
 
 const PROJECT_ID = 'e2e-actuals-0000-0000-0000-000000003529';
 const TASK_ID = 'actuals-task-a';
@@ -395,8 +396,12 @@ test.describe('#3529 — editable actual dates in the task detail drawer', () =>
     await expect(drawer.getByRole('alert')).toContainText(
       'Actual finish cannot be earlier than actual start (2026-04-05).',
     );
-    await page.waitForTimeout(300);
-    expect(patches).toHaveLength(0);
+    // A valid edit afterwards is the sentinel: a PATCH for the rejected value would
+    // have been sent ahead of this one, so the list holding only this one proves it.
+    await drawer.getByLabel('Actual finish', { exact: true }).fill('2026-04-09');
+    await expect.poll(() => patches.length).toBeGreaterThan(0);
+    await flushPage(page);
+    expect(patches).toEqual([{ actual_finish: '2026-04-09' }]);
   });
 
   test('a server 400 surfaces inline and keeps the typed value', async ({ page }) => {

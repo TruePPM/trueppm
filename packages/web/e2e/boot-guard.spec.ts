@@ -1,6 +1,7 @@
 import type { Page, Route } from '@playwright/test';
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures';
+import { flushPage } from './fixtures/settle';
 
 /**
  * Boot guard (#4408) — public/boot-guard.js recovers from a hashed boot asset
@@ -109,13 +110,21 @@ test.describe('Boot guard — rollout skew on boot assets', () => {
     }, BOOT_KEY);
     const entryRequests = await failFirst(page, await entryScript(page), Number.MAX_SAFE_INTEGER);
 
+    // The reload is a timer in the boot guard, so the clock is the test's to advance.
+    await page.clock.install();
+    let documentRequests = 0;
+    page.on('request', (request) => {
+      if (request.isNavigationRequest()) documentRequests += 1;
+    });
     await page.goto('/login');
 
     const notice = page.getByRole('alert').filter({ hasText: 'TruePPM is being updated' });
     await expect(notice).toBeVisible();
     await expect(notice.getByRole('button', { name: 'Reload' })).toBeVisible();
-    // No reload follows: give a scheduled one (shortest backoff is 1 s) time to fire.
-    await page.waitForTimeout(2_000);
+    // No reload follows: run past every backoff step so a scheduled one would fire.
+    await page.clock.runFor(60_000);
+    await flushPage(page);
+    expect(documentRequests).toBe(1);
     expect(entryRequests()).toBe(1);
   });
 

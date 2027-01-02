@@ -16,6 +16,7 @@
  */
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { flushPage } from './fixtures/settle';
 
 const PROJECT_ID = 'e2e-dur-edit-00000000-0000-0000-0000-000000002106';
 const TASK_ID = 'dur-task-a';
@@ -396,8 +397,13 @@ test.describe('#2106 — editable Duration in the task detail drawer', () => {
     await expect(drawer.getByRole('alert')).toContainText(/whole number of days/i);
     // Still in edit mode so the user can fix it; nothing was written.
     await expect(drawer.getByRole('textbox', { name: 'Duration in days' })).toBeVisible();
-    await page.waitForTimeout(300);
-    expect(patches).toHaveLength(0);
+    // A valid commit afterwards is the sentinel: a PATCH for the rejected text would
+    // have been sent ahead of this one, so the list holding only this one proves it.
+    await input.fill('7');
+    await input.press('Enter');
+    await expect.poll(() => patches.length).toBeGreaterThan(0);
+    await flushPage(page);
+    expect(patches).toEqual([expect.objectContaining({ duration: 7 })]);
   });
 
   test('a server span-cap 400 surfaces inline (#1862)', async ({ page }) => {

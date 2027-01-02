@@ -179,8 +179,10 @@ test.describe('Recalc %? inline prompt — mobile suppressed', () => {
 
     await editDurationTo(page, '10');
 
-    // Give the chip a chance to (not) appear, then assert it never did.
-    await page.waitForTimeout(300);
+    // The chip would be raised by the same commit handler that closes the editor and
+    // paints the new duration, so once those show, its absence is settled.
+    await expect(page.locator('[data-editing="true"] input')).toHaveCount(0);
+    await expect(page.locator('[aria-label*="Duration: 10 days"]').first()).toBeVisible();
     await expect(page.getByTestId('recalc-percent-chip')).toHaveCount(0);
   });
 });

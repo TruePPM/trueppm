@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
+import { flushPage } from './fixtures/settle';
 
 /**
  * Program Settings → Rollup KPIs E2E (#527, ADR-0169).
@@ -207,6 +208,7 @@ test.describe('Program Settings → Rollup KPIs', () => {
     await setup(page, captures, {
       config: { ...FIXTURE_CONFIG, enabled_kpis: ['schedule_health', 'milestone_health'] },
     });
+    await page.clock.install();
     await page.goto(`/programs/${PROGRAM_ID}/settings/rollup`);
 
     const costVariance = page.getByRole('switch', { name: 'P80 completion date' });
@@ -224,7 +226,8 @@ test.describe('Program Settings → Rollup KPIs', () => {
     // Still off, and no PATCH — the defect was that this saved fine and then
     // rendered nothing on the overview forever.
     await expect(costVariance).toHaveAttribute('aria-checked', 'false');
-    await page.waitForTimeout(600); // past the 250ms toggle debounce
+    await page.clock.runFor(600); // past the 250ms toggle debounce
+    await flushPage(page);
     expect(captures.patchCount).toBe(0);
   });
 

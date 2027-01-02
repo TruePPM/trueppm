@@ -421,11 +421,6 @@ test.describe('Schedule "+ Phase" golden path (issue #1754)', () => {
     const grid = page.getByRole('treegrid', { name: 'Item list' });
     await expect(grid.getByText('Design Phase')).toBeVisible();
 
-    // Settle past `HOVER_SETTLE_MS` (80ms, useDependencyHover) so this reads the
-    // *steady* state rather than racing it (#2782), then assert the absence.
-    await page.waitForTimeout(200);
-    await expect(page.getByTestId('phase-in-waiting-hint')).toHaveCount(0);
-
     // And the task really is inside it — an assertion on the structure, not on the
     // request that produced it. `toHaveAttribute('aria-expanded', /true|false/)` would
     // pass for either value and therefore assert nothing; the depth is the claim.
@@ -433,6 +428,9 @@ test.describe('Schedule "+ Phase" golden path (issue #1754)', () => {
     await expect(phaseRow).toHaveAttribute('aria-level', '1');
     const childRow = grid.getByRole('row').filter({ hasText: 'New item' }).first();
     await expect(childRow).toHaveAttribute('aria-level', '2');
+    // Read only once the child is nested under the phase: before that the phase is
+    // legitimately childless.
+    await expect(page.getByTestId('phase-in-waiting-hint')).toHaveCount(0);
   });
 });
 

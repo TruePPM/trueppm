@@ -23,6 +23,7 @@ import {
 import { deleteReceipt, setupTaskStore } from './fixtures/task-store';
 import { setupScheduleColumns } from './fixtures/shell2';
 import { expectScheduleMode, openScheduleCheatsheet } from './fixtures/schedule-mode';
+import { flushPage } from './fixtures/settle';
 
 const FIXTURE_PROJECT_ID = 'e2e-build-00000000-0000-0000-0000-000000000349';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}/schedule`;
@@ -589,7 +590,9 @@ test.describe('Schedule build-mode — Enter inserts a sibling row (#1666)', () 
 
     // Double-Enter guard: Enter on the still-blank second row spawns nothing.
     await nameInput(page).press('Enter');
-    await page.waitForTimeout(300);
+    // A create is sent by the key handler itself, so one from the blank Enter has
+    // reached the mock by the time the flush resolves.
+    await flushPage(page);
     expect(createdCount).toBe(2);
     // Cursor stays — the editing cell is still open.
     await expect(nameInput(page)).toBeVisible();
@@ -636,7 +639,9 @@ test.describe('Schedule build-mode — Enter inserts a sibling row (#1666)', () 
     await input.fill('Homepage draft');
     await input.press('Escape');
     await expect(nameInput(page)).toHaveCount(0);
-    await page.waitForTimeout(200);
+    // A discard sends its DELETE from the Escape handler itself, so one has reached
+    // the mock by the time the flush resolves.
+    await flushPage(page);
     expect(deleteCount).toBe(0);
     expect(currentTasks.length).toBe(4);
   });

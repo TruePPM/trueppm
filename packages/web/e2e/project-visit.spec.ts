@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures';
+import { flushPage } from './fixtures/settle';
 
 /**
  * E2E coverage for the last-visited ping (ADR-0150, issue #1182).
@@ -168,10 +169,14 @@ test.describe('Project last-visited ping (#1182, ADR-0150)', () => {
 
     // The ping fires once on mount…
     await expect.poll(() => visits.length, { timeout: 10_000 }).toBe(1);
-    // …and stays singular. Re-check after a settle window so a render-loop ping
-    // storm (an effect that re-fires on every re-render) fails instead of
-    // sliding through a `>= 1` assertion (issue 1512).
-    await page.waitForTimeout(750);
+    // …and stays singular. Force the shell to re-render with a navigation inside the
+    // same project, so an effect that re-fires on every render fails here instead of
+    // sliding through a `>= 1` assertion.
+    await page.evaluate(() => {
+      window.history.pushState({}, '', `${window.location.pathname}?again=1`);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await flushPage(page);
     expect(visits.length).toBe(1);
     expect(visits.every((m) => m === 'POST')).toBe(true);
   });

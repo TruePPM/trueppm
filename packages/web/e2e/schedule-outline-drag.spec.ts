@@ -21,6 +21,7 @@
  */
 import { test, expect } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
+import { flushPage } from './fixtures/settle';
 
 const PROJECT_ID = 'e2e-drag-00000000-0000-0000-0000-000000002954';
 const BASE_URL = `/projects/${PROJECT_ID}/schedule`;
@@ -96,6 +97,26 @@ async function captureStructuralWrites(
     await route.fulfill({ json: { updated: [] } });
   });
   return captured;
+}
+
+/**
+ * Prove the gesture before this wrote nothing: make one drop that does write, and
+ * require its reparent to be the only structural write there has been. A write from
+ * the earlier gesture would have been sent ahead of it.
+ */
+async function expectOnlySentinelWrite(
+  page: import('@playwright/test').Page,
+  captured: Captured,
+) {
+  const target = await rowBox(page, 'Closeout');
+  await liftRow(page, 'Survey', target.y + target.height / 2);
+  await expect(page.getByTestId('outline-drop-consequence')).toBeVisible();
+  await page.mouse.up();
+  await expect.poll(() => captured.reparents.length).toBeGreaterThan(0);
+  await flushPage(page);
+  expect(captured.reparents).toHaveLength(1);
+  expect(captured.reparents[0].url).toContain('/tasks/dsurvey/reparent/');
+  expect(captured.reorders).toHaveLength(0);
 }
 
 /** Centre of a row's band, in client coordinates. */
@@ -178,9 +199,7 @@ test.describe('Schedule outline — drag to reorder or reparent (#2954)', () => 
 
     await page.mouse.up();
     // Nothing was written. The client refused before the server had to.
-    await page.waitForTimeout(200);
-    expect(captured.reparents).toHaveLength(0);
-    expect(captured.reorders).toHaveLength(0);
+    await expectOnlySentinelWrite(page, captured);
   });
 
   test('Escape mid-drag abandons the move and writes nothing', async ({ page }) => {
@@ -196,9 +215,7 @@ test.describe('Schedule outline — drag to reorder or reparent (#2954)', () => 
     await expect(page.getByTestId('outline-drop-indicator')).toHaveCount(0);
 
     await page.mouse.up();
-    await page.waitForTimeout(200);
-    expect(captured.reparents).toHaveLength(0);
-    expect(captured.reorders).toHaveLength(0);
+    await expectOnlySentinelWrite(page, captured);
   });
 
   test('a same-level drop reorders rather than reparenting', async ({ page }) => {

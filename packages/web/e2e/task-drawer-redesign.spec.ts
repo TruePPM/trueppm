@@ -1,6 +1,7 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import { setupCatchAll } from './fixtures/api-mocks';
 import { toggleAuthorMode } from './fixtures/schedule-mode';
+import { flushPage } from './fixtures/settle';
 
 /**
  * E2E coverage for the redesigned TaskDetailDrawer (#962, "Direction B").
@@ -634,14 +635,17 @@ test.describe('TaskDetailDrawer redesign — tabs', () => {
     const slider = drawer.getByRole('slider', { name: /Task progress/i });
     await expect(slider).toBeVisible();
     await slider.focus();
+    // The debounce is a timer armed by these key presses, so it lands on the test's clock.
+    await page.clock.install();
 
     // Five discrete keyboard steps. The old handler committed on every keyup → 5
     // PATCHes; the debounced handler collapses them to one.
     for (let i = 0; i < 5; i++) {
       await page.keyboard.press('ArrowRight');
     }
-    // Wait past the 500ms debounce window, then assert exactly one commit fired.
-    await page.waitForTimeout(800);
+    // Run past the 500ms debounce window, then assert exactly one commit fired.
+    await page.clock.runFor(800);
+    await flushPage(page);
     expect(progressPatches).toBe(1);
   });
 });

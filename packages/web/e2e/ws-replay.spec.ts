@@ -17,6 +17,7 @@ import { test, expect, type WebSocketRoute } from './fixtures/coverage';
 import { setupAuth, setupApiMocks, setupCatchAll } from './fixtures';
 import { setupTaskStore } from './fixtures/task-store';
 import { statusSlot } from './fixtures/shell2';
+import { flushPage } from './fixtures/settle';
 
 const FIXTURE_PROJECT_ID = 'e2e-ws-00000000-0000-0000-0000-000000000321';
 const BASE_URL = `/projects/${FIXTURE_PROJECT_ID}`;
@@ -159,6 +160,7 @@ test.describe('WebSocket event replay (#321)', () => {
       if (req.method() === 'GET' && /\/api\/v1\/tasks\/(\?|$)/.test(req.url())) listGets += 1;
     });
 
+    await page.clock.install();
     await page.goto(`${BASE_URL}/schedule`);
     await expect.poll(() => socket !== undefined, { timeout: 10_000 }).toBe(true);
     await expect(page.getByText('Alpha Phase').first()).toBeVisible();
@@ -177,7 +179,8 @@ test.describe('WebSocket event replay (#321)', () => {
     await expect(page.getByText('Renamed Remotely').first()).toBeVisible({ timeout: 10_000 });
     expect(detailGets).toBe(1);
     // Past the 300 ms invalidate debounce: a full refetch would have fired by now.
-    await page.waitForTimeout(800);
+    await page.clock.runFor(800);
+    await flushPage(page);
     expect(listGets).toBe(listBefore);
   });
 });
