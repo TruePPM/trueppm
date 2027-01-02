@@ -11,7 +11,12 @@ export function TimeEditHost() {
   const close = useTimeEditStore((s) => s.close);
   if (target) {
     return (
-      <LogTimePopover key={target.entry.id} task={target.task} entry={target.entry} onClose={close} />
+      <LogTimePopover
+        key={target.entry.id}
+        task={target.task}
+        entry={target.entry}
+        onClose={close}
+      />
     );
   }
   return adding ? <LogTimePopover initialTask={adding.initialTask} onClose={close} /> : null;

@@ -172,7 +172,10 @@ test.describe('Route error with queued offline writes (#2834)', () => {
     await context.setOffline(true);
     const { dialog, search } = await openCommandPalette(page);
     await search.fill('Design App');
-    await dialog.getByRole('option', { name: /Design App/ }).first().hover();
+    await dialog
+      .getByRole('option', { name: /Design App/ })
+      .first()
+      .hover();
     await page.keyboard.press('Alt+p');
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
