@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.db import transaction
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
 
@@ -35,6 +36,12 @@ def record_hard_delete(sender: type[TimeEntry], instance: TimeEntry, **kwargs: A
     )
     if stored.is_deleted:
         return
-    TimeEntryChange.build(
+    step = TimeEntryChange.build(
         instance.pk, stored, TimeEntryChangeKind.DELETED, instance._author or SYSTEM_AUTHOR
-    ).save()
+    )
+    step.save()
+    # After the commit, unlike an edit. A webhook delivery written in here would outlive
+    # the webhook when the cascade is removing the person who owns both, and would lock
+    # webhooks while the rest of the cascade is still taking its own locks.
+    # on-commit-ok: the step is already committed; a lost announcement loses only the notice
+    transaction.on_commit(step.announce)

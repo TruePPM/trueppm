@@ -205,6 +205,7 @@ the envelope uses; every other field key is unambiguous.
 | `weak_password` | The new password failed validation | `messages` |
 | `last_plan_layout` | Ships in 0.5. A write to `/api/v1/projects/{id}/views/` (hiding a view, `apply-seed/` or `reset/`) would leave the Plan tab with no layout. Nothing was saved; show another Plan layout first | — |
 | `pin_limit_reached` | Pinning this project/program would exceed the account's configured pin cap | — |
+| `webhook_limit_reached` | You already have five [personal webhooks](/features/webhooks/#personal-webhooks), the most one person can have. Delete one first (ships in 0.5) | — |
 | `invalid_graph_input` | The submitted dependency graph is malformed and cannot be interpreted | — |
 | `self_reference` | A task in the graph depends on itself. Restoring a task from the trash (`POST /tasks/{id}/restore/`) also returns it, in 400 form, when the restored rows would link a summary to its own subtask; nothing is restored. A whole-project restore (`POST /projects/{id}/restore/`) does not refuse for that: it leaves that link deleted and lists it under `skipped_links`, and answers this code only when the cause is not a link the restore brings back (ships in 0.5) | `offending` |
 | `cross_project_dependencies` | Ships in 0.5. `PATCH /projects/{id}/` changing `program`, or `POST /programs/{id}/split/`, would put the two ends of a dependency in different programs. Answered with `409`; nothing is changed | `count`, `dependencies` (at most 50) |

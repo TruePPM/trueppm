@@ -27,6 +27,7 @@ from trueppm_api.apps.timetracking.models import (
     TimesheetSubmission,
     week_monday,
 )
+from trueppm_api.apps.timetracking.review import manager_id_for
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import User as _User
@@ -122,6 +123,38 @@ def reviewer_visible(sub: TimesheetSubmission | None) -> bool:
         TimesheetStatus.APPROVED,
         TimesheetStatus.RETURNED,
     )
+
+
+def week_readers(owner_id: int, weeks: Collection[date]) -> dict[date, set[int]]:
+    """Who may read each of these weeks of ``owner_id``'s right now, by its Monday.
+
+    The person always, and their current manager once the week is theirs to review
+    (:func:`reviewer_visible`). Asked when something is about to be sent, not remembered.
+    """
+    readers = {week: {owner_id} for week in weeks}
+    manager_id = manager_id_for(owner_id)
+    if manager_id is None or manager_id == owner_id:
+        return readers
+    for sub in TimesheetSubmission.objects.filter(user_id=owner_id, week_start__in=weeks):
+        if reviewer_visible(sub):
+            readers[sub.week_start].add(manager_id)
+    return readers
+
+
+def change_readers(change_id: UUID) -> set[int]:
+    """Who may read this step of the history right now; nobody if there is no such step.
+
+    The same rule as :func:`reviewer_week_changes`, for one step: a reviewer needs a week
+    the step touches that they can see and that was first submitted before the change.
+    """
+    step = TimeEntryChange.objects.filter(pk=change_id).first()
+    if step is None:
+        return set()
+    weeks = {week_monday(day) for day in (step.old_date, step.new_date) if day}
+    submitted = first_submissions(step.owner_id, [step])
+    open_weeks = [w for w in weeks if w in submitted and step.created_at >= submitted[w]]
+    readers = {step.owner_id}
+    return readers.union(*week_readers(step.owner_id, open_weeks).values())
 
 
 def _touches_week(monday: date) -> Q:

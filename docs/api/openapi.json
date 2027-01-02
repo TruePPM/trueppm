@@ -15108,6 +15108,1010 @@
                 "summary": "Delete submit"
             }
         },
+        "/api/v1/me/webhooks/": {
+            "get": {
+                "operationId": "v1_me_webhooks_list",
+                "description": "CRUD for the caller's own webhooks (ADR-1810 §7).\n\nA personal webhook receives `time_entry.changed` and `timesheet.status_changed`, which\nno project or program webhook can, for your own time and for the time of the people\nyou review. At most five per person. Requires a signed-in session: every API token\nis refused, on reads too. Another person's webhook answers 404.",
+                "parameters": [
+                    {
+                        "name": "ordering",
+                        "required": false,
+                        "in": "query",
+                        "description": "Which field to use when ordering the results.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "required": false,
+                        "in": "query",
+                        "description": "A page number within the paginated result set.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaginatedWebhookList"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials, sign-in configuration or exports requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "List webhooks"
+            },
+            "post": {
+                "operationId": "v1_me_webhooks_create",
+                "description": "CRUD for the caller's own webhooks (ADR-1810 §7).\n\nA personal webhook receives `time_entry.changed` and `timesheet.status_changed`, which\nno project or program webhook can, for your own time and for the time of the people\nyou review. At most five per person. Requires a signed-in session: every API token\nis refused, on reads too. Another person's webhook answers 404.",
+                "summary": "Register a personal webhook",
+                "tags": [
+                    "me"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WebhookRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WebhookRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WebhookRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WebhookCreateResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "description": "Validation error, or you already have five personal webhooks (`code: webhook_limit_reached`)."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials, sign-in configuration or exports requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/webhooks/{id}/": {
+            "get": {
+                "operationId": "v1_me_webhooks_retrieve",
+                "description": "CRUD for the caller's own webhooks (ADR-1810 §7).\n\nA personal webhook receives `time_entry.changed` and `timesheet.status_changed`, which\nno project or program webhook can, for your own time and for the time of the people\nyou review. At most five per person. Requires a signed-in session: every API token\nis refused, on reads too. Another person's webhook answers 404.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this webhook.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Webhook"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials, sign-in configuration or exports requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Retrieve webhook"
+            },
+            "put": {
+                "operationId": "v1_me_webhooks_update",
+                "description": "CRUD for the caller's own webhooks (ADR-1810 §7).\n\nA personal webhook receives `time_entry.changed` and `timesheet.status_changed`, which\nno project or program webhook can, for your own time and for the time of the people\nyou review. At most five per person. Requires a signed-in session: every API token\nis refused, on reads too. Another person's webhook answers 404.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this webhook.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WebhookRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WebhookRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WebhookRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Webhook"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request was rejected. Either a field failed validation — in which case the body is keyed by field name with a list of messages — or the request was refused as a whole, in which case it carries ``detail`` and, when the failure is one a client is expected to handle rather than merely report, a stable ``code``. Branch on ``code`` **when it is a string**; a list or object under ``code`` or ``detail`` is field validation of the field of that name, not the envelope. ``detail`` is prose and may be reworded at any time. See the error reference for the code vocabulary.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                            "example": "Request body must be a JSON object."
+                                        },
+                                        "code": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                            "example": "invalid_body"
+                                        }
+                                    },
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials, sign-in configuration or exports requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Update webhook"
+            },
+            "patch": {
+                "operationId": "v1_me_webhooks_partial_update",
+                "description": "CRUD for the caller's own webhooks (ADR-1810 §7).\n\nA personal webhook receives `time_entry.changed` and `timesheet.status_changed`, which\nno project or program webhook can, for your own time and for the time of the people\nyou review. At most five per person. Requires a signed-in session: every API token\nis refused, on reads too. Another person's webhook answers 404.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this webhook.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedWebhookRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedWebhookRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedWebhookRequest"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Webhook"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request was rejected. Either a field failed validation — in which case the body is keyed by field name with a list of messages — or the request was refused as a whole, in which case it carries ``detail`` and, when the failure is one a client is expected to handle rather than merely report, a stable ``code``. Branch on ``code`` **when it is a string**; a list or object under ``code`` or ``detail`` is field validation of the field of that name, not the envelope. ``detail`` is prose and may be reworded at any time. See the error reference for the code vocabulary.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                            "example": "Request body must be a JSON object."
+                                        },
+                                        "code": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                }
+                                            ],
+                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                            "example": "invalid_body"
+                                        }
+                                    },
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials, sign-in configuration or exports requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Partially update webhook"
+            },
+            "delete": {
+                "operationId": "v1_me_webhooks_destroy",
+                "description": "CRUD for the caller's own webhooks (ADR-1810 §7).\n\nA personal webhook receives `time_entry.changed` and `timesheet.status_changed`, which\nno project or program webhook can, for your own time and for the time of the people\nyou review. At most five per person. Requires a signed-in session: every API token\nis refused, on reads too. Another person's webhook answers 404.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this webhook.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials, sign-in configuration or exports requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Delete webhook"
+            }
+        },
+        "/api/v1/me/webhooks/{id}/deliveries/": {
+            "get": {
+                "operationId": "v1_me_webhooks_deliveries_list",
+                "description": "Newest first. `payload` is an empty object for a delivery about someone else's time that was not sent, for example because you no longer review them.",
+                "summary": "List recent deliveries of a personal webhook",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "cursor",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Opaque continuation token. Pass the `cursor` value taken from the `next` or `previous` URL of the previous response; omit it for the first page."
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this webhook.",
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "page_size",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "Rows per page. Default 50, maximum 200."
+                    },
+                    {
+                        "in": "query",
+                        "name": "status",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "failed",
+                                "pending",
+                                "success"
+                            ],
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "Only deliveries in this state. `failed` is the dead-letter list."
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WebhookDeliveryCursorPage"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Refused because the caller authenticated with an API token. Managing credentials, sign-in configuration or exports requires a session or JWT — a token can neither mint, list or revoke tokens, nor read or reconfigure SSO providers — so that revoking a leaked credential is actual containment. The ``refusal`` envelope carries ``reason: policy`` and ``constraint: capability_scope``. A token that is revoked, expired, or carries the wrong scope for this surface is rejected earlier, by the authenticator, and receives ``401`` with ``reason: identity`` instead. This status is also returned to a *session* caller who lacks the required role; that refusal carries ``detail`` alone, with no ``refusal`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "API tokens cannot manage credentials, sign-in configuration, memberships or exports. Sign in to perform this action."
+                                        },
+                                        "refusal": {
+                                            "type": "object",
+                                            "properties": {
+                                                "verdict": {
+                                                    "type": "string",
+                                                    "example": "refused"
+                                                },
+                                                "reason": {
+                                                    "type": "string",
+                                                    "example": "policy"
+                                                },
+                                                "constraint": {
+                                                    "type": "string",
+                                                    "example": "capability_scope"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/webhooks/{id}/deliveries/{delivery_id}/replay/": {
+            "post": {
+                "operationId": "v1_me_webhooks_deliveries_replay_create",
+                "description": "Re-send a permanently failed delivery to the webhook's current URL.\n\nAt-least-once, same identity: the delivery keeps its ``delivery_id``\n(``X-TruePPM-Delivery``) and its per-subscription sequence number, so a\nconsumer that already saw it deduplicates on those. Only a ``failed``\ndelivery is replayable, and only while the subscription is active. The\nstored payload is re-sent byte for byte; the signature is recomputed.",
+                "summary": "Replay a dead-lettered webhook delivery",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "delivery_id",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-fA-F-]{32,36}$"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the delivery."
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this webhook.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WebhookDeliveryReplayResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "403": {
+                        "description": "Caller lacks Admin on the webhook's scope, or the token is a full-access (`api:full`) token: replay is for a session or a `webhooks:manage` token. A personal webhook refuses every API token and has no role to lack."
+                    },
+                    "404": {
+                        "description": "No such delivery on this webhook."
+                    },
+                    "409": {
+                        "description": "The delivery is not dead-lettered (`status` is not `failed`), or the subscription is inactive, so a replay could not be sent."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/webhooks/{id}/test/": {
+            "post": {
+                "operationId": "v1_me_webhooks_test_create",
+                "description": "Send a test ping to the webhook URL.\n\nThe ping takes exactly the same path as a real delivery: it renders through\nthe subscription's registered format, is signed identically, and consumes a\nsequence number with a matching ``_meta.sequence``. A test therefore fails\nwherever a real delivery would, and never shows up as a gap in the\nconsumer's sequence counter.\n\nReturns 202 with the ``delivery_id``. That acknowledges the *enqueue*, not\nthe receiver's answer — read the ``deliveries`` action back for that row's\nterminal ``status`` and ``response_status`` to learn what the receiver said.",
+                "summary": "Send a test webhook ping",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "A UUID string identifying this webhook.",
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WebhookTestPingResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "403": {
+                        "description": "Caller lacks Admin on the webhook's scope. The same status is also how an archived project refuses (#3414), and a closed program refuses the same way. On a personal webhook it means only that an API token was used."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/work/": {
             "get": {
                 "operationId": "v1_me_work_list",
@@ -27551,7 +28555,7 @@
                         "description": ""
                     },
                     "403": {
-                        "description": "Caller lacks Admin on the webhook's scope, or the token is a full-access (`api:full`) token: replay is for a session or a `webhooks:manage` token."
+                        "description": "Caller lacks Admin on the webhook's scope, or the token is a full-access (`api:full`) token: replay is for a session or a `webhooks:manage` token. A personal webhook refuses every API token and has no role to lack."
                     },
                     "404": {
                         "description": "No such delivery on this webhook."
@@ -27644,7 +28648,7 @@
                         "description": ""
                     },
                     "403": {
-                        "description": "Caller lacks Admin on the webhook's scope. The same status is also how an archived project refuses (#3414), and a closed program refuses the same way. Declared once because this handler is shared by both viewsets."
+                        "description": "Caller lacks Admin on the webhook's scope. The same status is also how an archived project refuses (#3414), and a closed program refuses the same way. On a personal webhook it means only that an API token was used."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -60690,7 +61694,7 @@
                         "description": ""
                     },
                     "403": {
-                        "description": "Caller lacks Admin on the webhook's scope, or the token is a full-access (`api:full`) token: replay is for a session or a `webhooks:manage` token."
+                        "description": "Caller lacks Admin on the webhook's scope, or the token is a full-access (`api:full`) token: replay is for a session or a `webhooks:manage` token. A personal webhook refuses every API token and has no role to lack."
                     },
                     "404": {
                         "description": "No such delivery on this webhook."
@@ -60783,7 +61787,7 @@
                         "description": ""
                     },
                     "403": {
-                        "description": "Caller lacks Admin on the webhook's scope. The same status is also how an archived project refuses (#3414), and a closed program refuses the same way. Declared once because this handler is shared by both viewsets."
+                        "description": "Caller lacks Admin on the webhook's scope. The same status is also how an archived project refuses (#3414), and a closed program refuses the same way. On a personal webhook it means only that an API token was used."
                     },
                     "429": {
                         "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
@@ -93190,10 +94194,12 @@
                     "decision.recorded",
                     "backlog_item.status_changed",
                     "capabilities.changed",
+                    "time_entry.changed",
+                    "timesheet.status_changed",
                     "ping"
                 ],
                 "type": "string",
-                "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `task.restored` - Task Restored\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept\n* `time_entry.logged` - Time Entry Logged\n* `resource.assigned` - Resource Assigned\n* `resource.unassigned` - Resource Unassigned\n* `decision.recorded` - Decision Recorded\n* `backlog_item.status_changed` - Backlog Item Status Changed\n* `capabilities.changed` - Workspace Areas Changed\n* `ping` - Test Ping",
+                "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `task.restored` - Task Restored\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept\n* `time_entry.logged` - Time Entry Logged\n* `resource.assigned` - Resource Assigned\n* `resource.unassigned` - Resource Unassigned\n* `decision.recorded` - Decision Recorded\n* `backlog_item.status_changed` - Backlog Item Status Changed\n* `capabilities.changed` - Workspace Areas Changed\n* `time_entry.changed` - Time Entry Changed\n* `timesheet.status_changed` - Timesheet Status Changed\n* `ping` - Test Ping",
                 "x-trueppm-enum": "open"
             },
             "EventsEnum": {
@@ -93231,10 +94237,12 @@
                     "resource.unassigned",
                     "decision.recorded",
                     "backlog_item.status_changed",
-                    "capabilities.changed"
+                    "capabilities.changed",
+                    "time_entry.changed",
+                    "timesheet.status_changed"
                 ],
                 "type": "string",
-                "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `task.restored` - Task Restored\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept\n* `time_entry.logged` - Time Entry Logged\n* `resource.assigned` - Resource Assigned\n* `resource.unassigned` - Resource Unassigned\n* `decision.recorded` - Decision Recorded\n* `backlog_item.status_changed` - Backlog Item Status Changed\n* `capabilities.changed` - Workspace Areas Changed",
+                "description": "* `task.created` - Task Created\n* `task.updated` - Task Updated\n* `task.deleted` - Task Deleted\n* `task.restored` - Task Restored\n* `dependency.created` - Dependency Created\n* `dependency.deleted` - Dependency Deleted\n* `schedule.recalculated` - Schedule Recalculated\n* `project.created` - Project Created\n* `task.assigned` - Task Assigned\n* `task.assignee_changed` - Task Assignee Changed\n* `task.mentioned` - Task Mentioned\n* `task.due_date_changed` - Task Due Date Changed\n* `sprint.activated` - Sprint Activated\n* `sprint.closed` - Sprint Closed\n* `sprint.scope_changed` - Sprint Scope Changed\n* `risk.opened` - Risk Opened\n* `risk.escalated` - Risk Escalated\n* `risk.closed` - Risk Closed\n* `baseline.captured` - Baseline Captured\n* `comment.created` - Comment Created\n* `schedule.finish_changed` - Schedule Finish Changed\n* `schedule.change_undone` - Schedule Change Undone\n* `sprint.scope_change_requested` - Sprint Scope Change Requested\n* `sprint.commitment_at_risk` - Sprint Commitment At Risk\n* `changeset.opened` - Changeset Opened\n* `changeset.entry_added` - Changeset Entry Added\n* `changeset.entry_reasoned` - Changeset Entry Reasoned\n* `baseline.kept` - Baseline Kept\n* `time_entry.logged` - Time Entry Logged\n* `resource.assigned` - Resource Assigned\n* `resource.unassigned` - Resource Unassigned\n* `decision.recorded` - Decision Recorded\n* `backlog_item.status_changed` - Backlog Item Status Changed\n* `capabilities.changed` - Workspace Areas Changed\n* `time_entry.changed` - Time Entry Changed\n* `timesheet.status_changed` - Timesheet Status Changed",
                 "x-trueppm-enum": "open"
             },
             "ExcludedPhase": {
@@ -138205,14 +139213,20 @@
                         "format": "uuid",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Set when the webhook fires for events on a single project. Exactly one of project/program is non-null (DB constraint)."
+                        "description": "Set when the webhook fires for events on a single project. Exactly one of project/program/user is non-null (DB constraint)."
                     },
                     "program": {
                         "type": "string",
                         "format": "uuid",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Set when the webhook fires for events on any project within this program. Exactly one of project/program is non-null (DB constraint)."
+                        "description": "Set when the webhook fires for events on any project within this program. Exactly one of project/program/user is non-null (DB constraint)."
+                    },
+                    "user": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Set when the webhook belongs to a person and fires for their own time and the time they review. Exactly one of project/program/user is non-null (DB constraint)."
                     },
                     "url": {
                         "type": "string",
@@ -138286,7 +139300,8 @@
                     "program",
                     "project",
                     "secret_set",
-                    "url"
+                    "url",
+                    "user"
                 ]
             },
             "WebhookCreateResponse": {
@@ -138303,14 +139318,20 @@
                         "format": "uuid",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Set when the webhook fires for events on a single project. Exactly one of project/program is non-null (DB constraint)."
+                        "description": "Set when the webhook fires for events on a single project. Exactly one of project/program/user is non-null (DB constraint)."
                     },
                     "program": {
                         "type": "string",
                         "format": "uuid",
                         "readOnly": true,
                         "nullable": true,
-                        "description": "Set when the webhook fires for events on any project within this program. Exactly one of project/program is non-null (DB constraint)."
+                        "description": "Set when the webhook fires for events on any project within this program. Exactly one of project/program/user is non-null (DB constraint)."
+                    },
+                    "user": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true,
+                        "description": "Set when the webhook belongs to a person and fires for their own time and the time they review. Exactly one of project/program/user is non-null (DB constraint)."
                     },
                     "url": {
                         "type": "string",
@@ -138390,7 +139411,8 @@
                     "project",
                     "secret",
                     "secret_set",
-                    "url"
+                    "url",
+                    "user"
                 ]
             },
             "WebhookDelivery": {

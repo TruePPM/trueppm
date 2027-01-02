@@ -437,9 +437,10 @@ def dispatch_workspace_webhooks(event_type: str, payload: dict[str, Any]) -> Non
     scoped: dict[tuple[str | None, UUID | None], list[Any]] = {}
     # A trashed project is hidden from everyone, so nothing about the workspace
     # goes to its webhooks. exclude() keeps program webhooks (no project row).
-    subscribed = Webhook.objects.filter(is_active=True, events__contains=[event_type]).exclude(
-        project__is_deleted=True
-    )
+    # A personal webhook has neither scope, so no gate below would apply to it.
+    subscribed = Webhook.objects.filter(
+        is_active=True, user__isnull=True, events__contains=[event_type]
+    ).exclude(project__is_deleted=True)
     for webhook in subscribed:
         project = str(webhook.project_id) if webhook.project_id else None
         scoped.setdefault((project, webhook.program_id), []).append(webhook)
@@ -459,6 +460,7 @@ def _create_and_enqueue(
     project_id: str | None,
     *,
     enqueue_on_commit: bool,
+    subject: dict[str, Any] | None = None,
 ) -> None:
     from trueppm_api.apps.webhooks.models import WebhookDelivery, _next_delivery_sequence
 
@@ -511,6 +513,7 @@ def _create_and_enqueue(
                 event_type=event_type,
                 payload=body,
                 sequence_number=sequence,
+                subject=subject,
             )
             for sequence, body in bodies
         )

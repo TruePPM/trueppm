@@ -89,7 +89,8 @@ withdrawn in a coordinated, announced release.
 | `agent_action_prune_requested` | `apps.agents.signals` | `AgentAction` | `cutoff_sequence`, `cutoff_at`, `actor` | inline, plain `send()` | Fail-closed legal-hold veto (ADR-0361); additive-only kwargs |
 | `history_record_created` | `apps.history.signals` | `Historical<Model>` | `instance`, `history_instance`, `history_type` | inline | Documented; skipped by bulk history paths |
 | `timesheet_review_changed` | `apps.timetracking.signals` | `TimesheetSubmission` | `submission_id`, `user_id`, `week_start`, `from_status`, `to_status`, `actor_id` | after each review transition | Identifiers and scalars only (ADR-1495) |
-| `webhook_auto_deactivated` | `apps.webhooks.signals` | `Webhook` | `webhook_id`, `project_id`, `program_id`, `reason`, `failure_count`, `deactivated_at` | `on_commit` | Identifiers and scalars only |
+| `time_entry_changed` | `apps.timetracking.signals` | `TimeEntryChange` | `change_id`, `entry_id`, `owner_id` | inline; after commit for an entry removed by a cascade | Ships in 0.5 (ADR-1810). Identifiers only; the history is private to the owner and, in part, their reviewer |
+| `webhook_auto_deactivated` | `apps.webhooks.signals` | `Webhook` | `webhook_id`, `project_id`, `program_id`, `user_id`, `reason`, `failure_count`, `deactivated_at` | `on_commit` | Identifiers and scalars only |
 
 The module docstring of `trueppm_api/core/extension_signals.py` is the
 authority for the sender and kwarg rules; each signal's own declaration is the

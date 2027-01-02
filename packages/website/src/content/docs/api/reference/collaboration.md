@@ -11,7 +11,7 @@ Polling that starts on for a new external connection also ships in 0.5. In 0.4 i
 
 ## Webhooks
 
-Webhooks are scoped to a project or a program:
+Webhooks are scoped to a project or a program, and from 0.5 also to a person:
 
 | Method | Path | Description |
 |--------|------|-------------|
@@ -24,6 +24,14 @@ Webhooks are scoped to a project or a program:
 | GET | `/api/v1/projects/{id}/webhooks/{wid}/deliveries/` | Delivery history, cursor-paginated (**Admin**, session or full-access token; a `webhooks:manage`-only token is refused, so it can replay a dead letter by id but cannot list them) |
 | POST | `/api/v1/projects/{id}/webhooks/{wid}/deliveries/{delivery_id}/replay/` | Replay a `failed` delivery (**Admin**, session or `webhooks:manage` token; ships in 0.5) |
 | POST | `/api/v1/programs/{id}/webhooks/{wid}/deliveries/{delivery_id}/replay/` | The same, for a program webhook; registrant only (ships in 0.5) |
+| GET | `/api/v1/me/webhooks/` | List your own [personal webhooks](/features/webhooks/#personal-webhooks) (signed-in session only, like the rest of these; ships in 0.5) |
+| POST | `/api/v1/me/webhooks/` | Create one, five at most (ships in 0.5) |
+| GET | `/api/v1/me/webhooks/{wid}/` | Retrieve one (ships in 0.5) |
+| PUT / PATCH | `/api/v1/me/webhooks/{wid}/` | Update one (ships in 0.5) |
+| DELETE | `/api/v1/me/webhooks/{wid}/` | Delete one (ships in 0.5) |
+| POST | `/api/v1/me/webhooks/{wid}/test/` | Send a test ping (ships in 0.5) |
+| GET | `/api/v1/me/webhooks/{wid}/deliveries/` | Delivery history (ships in 0.5) |
+| POST | `/api/v1/me/webhooks/{wid}/deliveries/{delivery_id}/replay/` | Replay a `failed` delivery (ships in 0.5) |
 
 On a **closed program**, creating or updating a program webhook returns `403`.
 Deleting one still works: the program's projects keep accepting writes, so its
@@ -34,7 +42,7 @@ replay a dead letter on a closed program's webhook and on an archived project's
 (the webhook may keep failing after close, and those failures stay recoverable).
 
 TruePPM emits **19 event types** across tasks, dependencies, schedule, projects,
-sprints, risks, baselines, and comments (0.5 will add fifteen more, for 34: `task.restored`, `schedule.finish_changed`, `schedule.change_undone`, `sprint.scope_change_requested`, `sprint.commitment_at_risk`, `changeset.opened`, `changeset.entry_added`, `changeset.entry_reasoned`, `baseline.kept`, `time_entry.logged`, `resource.assigned`, `resource.unassigned`, `decision.recorded`, `backlog_item.status_changed` and `capabilities.changed`). The full catalog — every event name, what
+sprints, risks, baselines, and comments (0.5 will add seventeen more, for 36: `task.restored`, `schedule.finish_changed`, `schedule.change_undone`, `sprint.scope_change_requested`, `sprint.commitment_at_risk`, `changeset.opened`, `changeset.entry_added`, `changeset.entry_reasoned`, `baseline.kept`, `time_entry.logged`, `resource.assigned`, `resource.unassigned`, `decision.recorded`, `backlog_item.status_changed`, `capabilities.changed`, `time_entry.changed` and `timesheet.status_changed`). The full catalog — every event name, what
 triggers it, the payload shape, HMAC signature verification, request headers,
 delivery ordering and gap detection, and the retry schedule — is documented in
 [Webhooks](/features/webhooks/). Start there before subscribing:

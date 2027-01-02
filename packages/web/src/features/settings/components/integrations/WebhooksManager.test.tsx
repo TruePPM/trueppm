@@ -49,6 +49,7 @@ const WEBHOOK: ApiWebhook = {
   id: 'wh-1',
   project: 'p-1',
   program: null,
+  user: null,
   url: 'https://hooks.slack.com/services/X/Y/Z',
   events: ['task.created', 'task.assigned'],
   format: 'slack',

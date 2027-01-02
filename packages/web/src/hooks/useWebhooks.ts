@@ -48,6 +48,8 @@ export interface ApiWebhook {
   id: string;
   project: string | null;
   program: string | null;
+  /** The owner of a personal webhook. Always null on a project or program webhook. */
+  user: number | null;
   url: string;
   events: string[];
   format: string;

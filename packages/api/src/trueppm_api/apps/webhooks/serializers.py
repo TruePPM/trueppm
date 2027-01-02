@@ -10,8 +10,10 @@ from urllib.parse import urlsplit
 from rest_framework import serializers
 
 from trueppm_api.apps.webhooks.models import (
+    PERSONAL_ONLY_EVENTS,
     PROGRAM_ONLY_EVENTS,
     WEBHOOK_DELIVERY_EVENT_CHOICES,
+    DeliveryStatus,
     Webhook,
     WebhookDelivery,
     WebhookEventType,
@@ -92,6 +94,7 @@ class WebhookSerializer(serializers.ModelSerializer[Webhook]):
             "id",
             "project",
             "program",
+            "user",
             "url",
             "secret",
             "secret_set",
@@ -110,6 +113,7 @@ class WebhookSerializer(serializers.ModelSerializer[Webhook]):
             "id",
             "project",
             "program",
+            "user",
             "created_at",
             "created_by",
             # Delivery health is written only by the delivery task (#2884) — a
@@ -157,8 +161,24 @@ class WebhookSerializer(serializers.ModelSerializer[Webhook]):
         return value
 
     def validate_events(self, value: list[str]) -> list[str]:
-        """Refuse a program-only event on a project webhook, where it could never fire."""
+        """Refuse an event this kind of webhook can never receive.
+
+        The personal events are refused everywhere but on a personal webhook, and a
+        personal webhook takes nothing else (``PERSONAL_ONLY_EVENTS``).
+        """
         view = self.context.get("view")
+        if getattr(view, "personal_scope", False):
+            others = sorted(set(value) - PERSONAL_ONLY_EVENTS)
+            if others:
+                raise serializers.ValidationError(
+                    f"A personal webhook cannot receive: {', '.join(others)}."
+                )
+            return value
+        personal = sorted(PERSONAL_ONLY_EVENTS.intersection(value))
+        if personal:
+            raise serializers.ValidationError(
+                f"Only a personal webhook can receive: {', '.join(personal)}."
+            )
         if view is not None and "project_pk" in view.kwargs:
             unreachable = sorted(PROGRAM_ONLY_EVENTS.intersection(value))
             if unreachable:
@@ -282,8 +302,10 @@ class WebhookSerializer(serializers.ModelSerializer[Webhook]):
                 "the payload and the signed delivery to anyone on the network path."
             )
 
+        # A personal webhook gets no allowed-host exemption, as at delivery.
+        personal = getattr(self.context.get("view"), "personal_scope", False)
         try:
-            assert_url_allowed(value, purpose=EgressPurpose.WEBHOOKS)
+            assert_url_allowed(value, purpose=None if personal else EgressPurpose.WEBHOOKS)
         except EgressBlocked as exc:
             # Return a curated message only. EgressBlocked can embed the
             # DNS-resolved address (e.g. "resolves to non-public address
@@ -349,6 +371,21 @@ class WebhookDeliverySerializer(serializers.ModelSerializer[WebhookDelivery]):
             "completed_at",
         ]
         read_only_fields = fields
+
+    def to_representation(self, instance: WebhookDelivery) -> dict[str, Any]:
+        """Leave out the payload of an unsent delivery about someone else's time.
+
+        A former manager still owns their webhook and its log. What already reached them
+        is theirs to see; what was held back, or never arrived, is not (ADR-1810 §7).
+        """
+        data = super().to_representation(instance)
+        if (
+            instance.subject is not None
+            and instance.status != DeliveryStatus.SUCCESS
+            and instance.subject.get("owner") != self.context.get("reader_id")
+        ):
+            data["payload"] = {}
+        return data
 
 
 class WebhookCreateResponseSerializer(WebhookSerializer):

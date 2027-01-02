@@ -35,6 +35,7 @@ const HOOK: ApiWebhook = {
   id: 'wh1',
   project: 'p1',
   program: null,
+  user: null,
   url: 'https://example.test/hook',
   events: ['task.updated'],
   format: 'json',

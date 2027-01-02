@@ -8,6 +8,8 @@ class WebhooksConfig(AppConfig):
     name = "trueppm_api.apps.webhooks"
 
     def ready(self) -> None:
+        from trueppm_api.apps.webhooks.personal import connect_time_receivers
         from trueppm_api.apps.webhooks.signals import connect_workspace_receivers
 
         connect_workspace_receivers()
+        connect_time_receivers()

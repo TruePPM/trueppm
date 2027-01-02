@@ -345,15 +345,20 @@ def test_an_author_is_used_once(user: Any, entry: TimeEntry) -> None:
 # --- cost and coverage ----------------------------------------------------------
 
 
-def test_an_edit_costs_one_insert_more(entry: TimeEntry, django_assert_num_queries: Any) -> None:
-    """The stored row is read once, and that read replaces the existence probe."""
+def test_an_edit_costs_one_insert_and_one_lookup_more(
+    entry: TimeEntry, django_assert_num_queries: Any
+) -> None:
+    """The stored row is read once, and that read replaces the existence probe.
+
+    The lookup asks whether the person or their reviewer has a personal webhook.
+    """
     entry = TimeEntry.objects.get(pk=entry.pk)
     with django_assert_num_queries(8) as unchanged:
         entry.save()
     entry.minutes = 60
-    with django_assert_num_queries(9) as edited:
+    with django_assert_num_queries(10) as edited:
         entry.save()
-    assert len(edited) == len(unchanged) + 1
+    assert len(edited) == len(unchanged) + 2
 
 
 #: Every module outside ``timetracking`` that names the model, and why it cannot change

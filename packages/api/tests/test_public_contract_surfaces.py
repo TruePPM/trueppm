@@ -82,11 +82,20 @@ FROZEN_EXTENSION_SIGNALS: dict[str, frozenset[str]] = {
         {"project_id", "proposal_id", "signal_key", "status"}
     ),
     "team_signal_consent_changed": frozenset({"change", "new", "old", "project_id", "signal_key"}),
+    "time_entry_changed": frozenset({"change_id", "entry_id", "owner_id"}),
     "timesheet_review_changed": frozenset(
         {"actor_id", "from_status", "submission_id", "to_status", "user_id", "week_start"}
     ),
     "webhook_auto_deactivated": frozenset(
-        {"deactivated_at", "failure_count", "program_id", "project_id", "reason", "webhook_id"}
+        {
+            "deactivated_at",
+            "failure_count",
+            "program_id",
+            "project_id",
+            "reason",
+            "user_id",
+            "webhook_id",
+        }
     ),
 }
 

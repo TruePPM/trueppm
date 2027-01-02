@@ -55,6 +55,10 @@ _BACKOFF_BASE = 30
 # and the connection is refused (#3849); the guard is implemented once.
 _no_redirect_opener = build_guarded_opener(purpose=EgressPurpose.WEBHOOKS)
 
+# Every member can create a personal webhook, so it gets none of the operator's
+# allowed-host exemptions, which are trust in project and program admins (ADR-1810 §7).
+_personal_opener = build_guarded_opener(purpose=None)
+
 # 4xx statuses that are nonetheless worth retrying (#2884). Everything else in
 # the 4xx range is a *permanent* client error — the request itself is wrong, so
 # replaying it byte-for-byte cannot succeed. Before this split, a revoked Slack
@@ -190,6 +194,7 @@ def _emit_auto_deactivated(webhook: Webhook, reason: str) -> None:
         "webhook_id": str(webhook.pk),
         "project_id": str(webhook.project_id) if webhook.project_id else None,
         "program_id": str(webhook.program_id) if webhook.program_id else None,
+        "user_id": webhook.user_id,
         "reason": reason[:255],
         "failure_count": webhook.consecutive_failures,
         "deactivated_at": (webhook.disabled_at or timezone.now()).isoformat(),
@@ -371,6 +376,7 @@ def deliver_webhook(self: object, delivery_id: str) -> None:
     consecutive-failure guard, and is parked in the dead-letter queue.
     """
     from trueppm_api.apps.webhooks.models import DeliveryStatus, WebhookDelivery
+    from trueppm_api.apps.webhooks.personal import may_still_receive
 
     # Terminal-state guard: a SUCCESS or FAILED row is never sent again, so a
     # second dispatch of one row (the on-commit enqueue and a drain tick, or a
@@ -382,7 +388,7 @@ def deliver_webhook(self: object, delivery_id: str) -> None:
     # close that too, but would also hold a transaction open for up to the
     # 30-second soft limit and roll back the pre-retry save on ``task.retry``.
     try:
-        delivery = WebhookDelivery.objects.select_related("webhook").get(pk=delivery_id)
+        delivery = WebhookDelivery.objects.select_related("webhook__user").get(pk=delivery_id)
     except WebhookDelivery.DoesNotExist:
         logger.warning("deliver_webhook: delivery %s not found, skipping", delivery_id)
         return
@@ -399,6 +405,15 @@ def deliver_webhook(self: object, delivery_id: str) -> None:
         # already gave up on it), so re-parking every skipped delivery would bury
         # the genuine failures under noise from a webhook nobody expects to fire.
         logger.info("deliver_webhook: webhook %s is inactive, skipping", webhook.pk)
+        delivery.status = DeliveryStatus.FAILED
+        delivery.completed_at = timezone.now()
+        delivery.save(update_fields=["status", "completed_at"])
+        return
+
+    if not may_still_receive(delivery):
+        # Asked before every attempt, so a former manager gets nothing that was still
+        # waiting or being retried. Not a receiver failure: neither counted nor parked.
+        logger.info("deliver_webhook: delivery %s is no longer allowed, dropping", delivery.pk)
         delivery.status = DeliveryStatus.FAILED
         delivery.completed_at = timezone.now()
         delivery.save(update_fields=["status", "completed_at"])
@@ -454,7 +469,7 @@ def deliver_webhook(self: object, delivery_id: str) -> None:
     # integrations PAT / git-link calls. Without this, an admin could point a
     # webhook at 169.254.169.254 (cloud metadata) or an RFC1918 cluster service.
     try:
-        assert_url_allowed(webhook.url, purpose=EgressPurpose.WEBHOOKS)
+        assert_url_allowed(webhook.url, purpose=None if webhook.user_id else EgressPurpose.WEBHOOKS)
     except EgressBlocked as exc:
         _fail_ssrf_blocked(self, delivery, webhook, exc)
         return
@@ -509,6 +524,7 @@ def deliver_webhook(self: object, delivery_id: str) -> None:
         method="POST",
     )
 
+    opener = _personal_opener if webhook.user_id else _no_redirect_opener
     try:
         # Redirect-disabled opener (#808): a webhook receiver returning
         # 302/307 Location: http://169.254.169.254/... (cloud metadata) or an
@@ -516,7 +532,7 @@ def deliver_webhook(self: object, delivery_id: str) -> None:
         # SSRF guard, with the original signed payload preserved on a 307/308.
         # NoRedirectHandler surfaces the 3xx as-is so callers see it and retry
         # via the existing non-2xx path.
-        with _no_redirect_opener.open(req, timeout=10) as resp:  # nosec B310 — URL passed the assert_url_allowed() SSRF guard above (ADR-0049 §3); redirects disabled
+        with opener.open(req, timeout=10) as resp:  # nosec B310 — URL passed the assert_url_allowed() SSRF guard above (ADR-0049 §3); redirects disabled
             status_code = resp.status
     except urllib.error.HTTPError as exc:
         status_code = exc.code

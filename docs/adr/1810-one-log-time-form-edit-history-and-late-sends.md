@@ -273,7 +273,8 @@ the history records token writes. No part of it decides anything for a person.
   `mcp`.
 - **Migrations:** `timetracking` 0009 (new table, nullable columns, a backfill through frozen
   helpers in `timetracking/backfill.py`) and one in `webhooks` (nullable `user`, the scope
-  constraint replaced).
+  constraint replaced, and on a delivery a nullable `subject`: whose time it is about, kept
+  beside the rendered body because a Slack body holds no ids to check the right against).
 - **Frozen by:** the OpenAPI drift check and the role and token matrices for routes, the
   documented-codes check for error codes, `OSS_WEBHOOK_EVENT_CAP` for events, and the MCP
   tool-surface test for the tool.

@@ -62,6 +62,7 @@ function makeWebhook(overrides: Partial<ApiWebhook> = {}): ApiWebhook {
     id: 'w1',
     project: 'p1',
     program: null,
+    user: null,
     url: 'https://old.example/hook',
     events: ['task.created'],
     format: 'slack',

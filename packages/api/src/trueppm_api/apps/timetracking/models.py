@@ -28,6 +28,8 @@ from trueppm_api.apps.projects.models import (
     SyncProjectMixin,
     VersionedModel,
 )
+from trueppm_api.apps.timetracking.signals import time_entry_changed
+from trueppm_api.core.extension_signals import dispatch_extension_signal
 
 
 class TimeEntrySource(models.TextChoices):
@@ -350,6 +352,7 @@ class TimeEntry(SyncProjectMixin, VersionedModel):
             super().save(*args, **kwargs)
             if step is not None:
                 step.save()
+                step.announce()
 
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         """Refuse a hard delete of an entry in an approved week (ADR-1495 §3).
@@ -519,6 +522,16 @@ class TimeEntryChange(models.Model):
 
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         raise ImmutableModelError(f"TimeEntryChange {self.pk} cannot be deleted.")
+
+    def announce(self) -> None:
+        """Tell listeners this saved step exists (``signals.time_entry_changed``)."""
+        dispatch_extension_signal(
+            time_entry_changed,
+            sender=TimeEntryChange,
+            change_id=str(self.pk),
+            entry_id=str(self.entry_id),
+            owner_id=self.owner_id,
+        )
 
     @classmethod
     def build(

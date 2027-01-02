@@ -89,6 +89,10 @@ class WebhookEventType(models.TextChoices):
     # ADR-1460 / #4888: a workspace area was switched on or off. Workspace-wide, so
     # every subscribed webhook receives it; area keys and booleans only.
     CAPABILITIES_CHANGED = "capabilities.changed", "Workspace Areas Changed"
+    # ADR-1810 §7: an entry was edited or deleted, and a timesheet week changed status.
+    # Ids only, and only to a person's own webhook: see PERSONAL_ONLY_EVENTS.
+    TIME_ENTRY_CHANGED = "time_entry.changed", "Time Entry Changed"
+    TIMESHEET_STATUS_CHANGED = "timesheet.status_changed", "Timesheet Status Changed"
 
 
 ALL_WEBHOOK_EVENTS = [e.value for e in WebhookEventType]
@@ -102,17 +106,26 @@ ALL_WEBHOOK_EVENTS = [e.value for e in WebhookEventType]
 # then 27→32 by ADR-1687 (time entry, resource assignment, decision, backlog item),
 # then 32→33 by ADR-1719 (task.restored).
 # then 33→34 by ADR-1460 (capabilities.changed, #4888).
-# Adding a 35th event requires its own ADR — this is the gate
+# then 34→36 by ADR-1810 (time_entry.changed, timesheet.status_changed).
+# Adding a 37th event requires its own ADR — this is the gate
 # against the per-customer event proliferation that is the explicit Enterprise
 # upsell. These are all first-party domain events, not custom/user-defined events,
 # so the upsell line is unaffected. ``test_event_type_cap`` fails loudly if
 # WebhookEventType drifts from this number.
-OSS_WEBHOOK_EVENT_CAP = 34
+OSS_WEBHOOK_EVENT_CAP = 36
 
 # Events whose object belongs to a program and no project (ADR-1687): only a
 # program-scoped webhook can ever receive them, so a project webhook may not
 # subscribe.
 PROGRAM_ONLY_EVENTS = frozenset({"backlog_item.status_changed"})
+
+# The only events a personal webhook takes, and the only webhooks that take them
+# (ADR-1810 §7). Every admin of a project reads its webhooks' delivery log, so there these
+# would tell them that someone tidied their own timesheet.
+PERSONAL_ONLY_EVENTS = frozenset({"time_entry.changed", "timesheet.status_changed"})
+
+# Any member can create a personal webhook, and each one makes the server send requests.
+MAX_PERSONAL_WEBHOOKS = 5
 
 # Reserved, non-domain event type used by the "Send test" action (#2884). It is
 # deliberately NOT a WebhookEventType member: no subscription can select it and
@@ -159,10 +172,11 @@ DEAD_LETTER_RETENTION_DAYS = 14
 class Webhook(models.Model):
     """A registered outbound webhook subscription.
 
-    Polymorphically scoped to either a Project or a Program (ADR-0076).
+    Polymorphically scoped to a Project, a Program (ADR-0076) or a person (ADR-1810 §7).
     A program-scoped webhook fires for events on any project within the
-    program; a project-scoped webhook fires only for that project. The DB
-    constraint enforces XOR — exactly one of project/program is set.
+    program; a project-scoped webhook fires only for that project. A personal webhook
+    fires for that person's own time and the time they review. The DB constraint
+    enforces that exactly one of project/program/user is set.
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -173,7 +187,7 @@ class Webhook(models.Model):
         null=True,
         blank=True,
         help_text="Set when the webhook fires for events on a single project. "
-        "Exactly one of project/program is non-null (DB constraint).",
+        "Exactly one of project/program/user is non-null (DB constraint).",
     )
     program = models.ForeignKey(
         "projects.Program",
@@ -182,7 +196,17 @@ class Webhook(models.Model):
         null=True,
         blank=True,
         help_text="Set when the webhook fires for events on any project within "
-        "this program. Exactly one of project/program is non-null (DB constraint).",
+        "this program. Exactly one of project/program/user is non-null (DB constraint).",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="personal_webhooks",
+        null=True,
+        blank=True,
+        help_text="Set when the webhook belongs to a person and fires for their own time "
+        "and the time they review. Exactly one of project/program/user is non-null "
+        "(DB constraint).",
     )
     url = models.URLField(max_length=2048)
     # Fernet ciphertext of the HMAC signing secret (#2885, ADR-0049 §3). This was
@@ -263,8 +287,9 @@ class Webhook(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=(
-                    models.Q(project__isnull=False, program__isnull=True)
-                    | models.Q(project__isnull=True, program__isnull=False)
+                    models.Q(project__isnull=False, program__isnull=True, user__isnull=True)
+                    | models.Q(project__isnull=True, program__isnull=False, user__isnull=True)
+                    | models.Q(project__isnull=True, program__isnull=True, user__isnull=False)
                 ),
                 name="webhook_scope_xor",
             ),
@@ -568,6 +593,11 @@ class WebhookDelivery(models.Model):
     # here as a real delivery.
     event_type = models.CharField(max_length=30, choices=WebhookEventType.choices)
     payload = models.JSONField()
+    # What a personal webhook's event is about, kept apart from ``payload`` because that is
+    # rendered per format (a Slack body holds no ids to check). Read before each attempt to
+    # ask whether the registrant may still read it (ADR-1810 §7). Null on every other
+    # delivery. Internal: never serialized.
+    subject = models.JSONField(null=True, blank=True, editable=False)
     # Monotonic per-subscription sequence, allocated once on INSERT and never
     # changed across retries (the same row keeps its number). Sent to the
     # consumer in the X-TruePPM-Webhook-Sequence header so it can detect gaps

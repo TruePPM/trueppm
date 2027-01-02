@@ -24,8 +24,9 @@ import django.dispatch
 # Keyword arguments (identifiers and plain scalars, never the model instance):
 #   sender          - the Webhook class
 #   webhook_id      - str(UUID) of the webhook
-#   project_id      - str(UUID) of the owning project, or None for a program webhook
-#   program_id      - str(UUID) of the owning program, or None for a project webhook
+#   project_id      - str(UUID) of the owning project, or None
+#   program_id      - str(UUID) of the owning program, or None
+#   user_id         - int, the person a personal webhook belongs to, or None
 #   reason          - the short, curated failure reason (already readable by a project
 #                     Viewer on the webhook row; carries no URL, secret or host detail)
 #   failure_count   - consecutive terminal failures at the moment of deactivation
@@ -33,7 +34,7 @@ import django.dispatch
 #
 # Dispatched with ``dispatch_extension_signal`` from ``transaction.on_commit``, so a
 # receiver reads committed state and its exception cannot fail the delivery task.
-# Exactly one of project_id / program_id is non-null (the Webhook XOR constraint).
+# Exactly one of project_id / program_id / user_id is non-null (the scope constraint).
 webhook_auto_deactivated = django.dispatch.Signal()
 
 

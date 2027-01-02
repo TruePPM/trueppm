@@ -107,6 +107,7 @@ SELF_RENDERED_CODES = frozenset(
         "template_retired",
         "time_week_locked",
         "timesheet_state_conflict",
+        "webhook_limit_reached",
         "zero_duration_not_milestone",
     }
 )

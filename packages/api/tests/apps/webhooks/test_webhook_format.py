@@ -38,6 +38,7 @@ from trueppm_api.apps.projects.models import Calendar, Project, StructuralOperat
 from trueppm_api.apps.webhooks.models import (
     ALL_WEBHOOK_EVENTS,
     OSS_WEBHOOK_EVENT_CAP,
+    PERSONAL_ONLY_EVENTS,
     Webhook,
     WebhookDelivery,
     WebhookEventType,
@@ -80,7 +81,7 @@ def admin_client(user: object, project: Project) -> APIClient:
 
 
 def test_event_type_cap() -> None:
-    """The OSS webhook event set is capped at 33 — a 34th requires its own ADR.
+    """The OSS webhook event set is capped at 36 — a 37th requires its own ADR.
 
     If this fails because someone added a new WebhookEventType, do not just bump
     the number: the cap is the gate against per-customer event proliferation
@@ -91,10 +92,12 @@ def test_event_type_cap() -> None:
     added six more (change_undone, scope_change_requested, changeset.opened,
     changeset.entry_added, changeset.entry_reasoned, baseline.kept), 20→26;
     #5127 added sprint.commitment_at_risk, 26→27; ADR-1687 added five
-    record-keeping events, 27→32; ADR-1719 added task.restored, 32→33.
+    record-keeping events, 27→32; ADR-1719 added task.restored, 32→33;
+    ADR-1460 added capabilities.changed, 33→34; ADR-1810 added time_entry.changed and
+    timesheet.status_changed, for personal webhooks only, 34→36.
     """
     assert len(ALL_WEBHOOK_EVENTS) == OSS_WEBHOOK_EVENT_CAP
-    assert OSS_WEBHOOK_EVENT_CAP == 34
+    assert OSS_WEBHOOK_EVENT_CAP == 36
     assert set(ALL_WEBHOOK_EVENTS) == {
         "sprint.commitment_at_risk",
         "time_entry.logged",
@@ -103,6 +106,8 @@ def test_event_type_cap() -> None:
         "decision.recorded",
         "backlog_item.status_changed",
         "capabilities.changed",
+        "time_entry.changed",
+        "timesheet.status_changed",
         "task.created",
         "task.updated",
         "task.deleted",
@@ -202,8 +207,11 @@ def test_web_event_catalog_covers_every_backend_event() -> None:
     assert _WEB_EVENT_CATALOG.is_file(), f"web event catalog not found at {_WEB_EVENT_CATALOG}"
     ts_ids = set(_TS_EVENT_ID_RE.findall(_WEB_EVENT_CATALOG.read_text(encoding="utf-8")))
 
-    missing = set(ALL_WEBHOOK_EVENTS) - ts_ids
+    # The picker edits project and program webhooks, which refuse the personal events.
+    # Personal webhooks have no settings page, so those must be absent, not optional.
+    missing = set(ALL_WEBHOOK_EVENTS) - ts_ids - PERSONAL_ONLY_EVENTS
     assert missing == set(), f"web event picker is missing: {sorted(missing)}"
+    assert not ts_ids & PERSONAL_ONLY_EVENTS, "the picker offers an event the API refuses"
     # The reverse direction matters too: an id the backend cannot emit would be an
     # unfireable subscription offered to an admin.
     extra = ts_ids - set(ALL_WEBHOOK_EVENTS)
