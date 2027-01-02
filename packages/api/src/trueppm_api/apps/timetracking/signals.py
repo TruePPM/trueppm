@@ -20,7 +20,17 @@ entry's owner and, in part, their reviewer (``changes.change_readers``).
 
 from __future__ import annotations
 
+from contextvars import ContextVar
+from typing import Any
+
 import django.dispatch
 
 timesheet_review_changed = django.dispatch.Signal()
 time_entry_changed = django.dispatch.Signal()
+
+#: Set while the steps of one cascade are announced, one ``time_entry_changed`` each: a
+#: receiver may keep here what it would otherwise look up again for every step. ``None`` at
+#: any other time. Not an extension point.
+announcement_memo: ContextVar[dict[Any, Any] | None] = ContextVar(
+    "time_entry_announcement_memo", default=None
+)

@@ -244,6 +244,24 @@ def test_an_entry_removed_by_a_cascade_is_sent_after_the_commit(
     assert [p["id"] for p in sent_to(mine)] == [str(entry.pk)]
 
 
+def test_a_cascade_looks_up_webhooks_once_per_person(
+    ana: Any, boss: Any, django_capture_on_commit_callbacks: Any
+) -> None:
+    mine = hook(ana)
+    made = project("P", ana, boss)
+    on = task(made)
+    for owner in (ana, boss):
+        for _ in range(3):
+            log(owner, on)
+    with (
+        CaptureQueriesContext(connection) as captured,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        made.tasks.all().delete()
+    assert len(sent_to(mine)) == 3
+    assert len([q for q in captured if 'FROM "webhooks_webhook"' in q["sql"]]) == 2
+
+
 def test_deleting_an_account_with_a_personal_webhook_works(
     ana: Any, boss: Any, django_capture_on_commit_callbacks: Any
 ) -> None:

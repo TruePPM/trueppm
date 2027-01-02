@@ -11,6 +11,8 @@ from typing import Any
 import pytest
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, connection, transaction
+from django.db.models.signals import pre_delete
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -260,6 +262,40 @@ def test_every_hard_delete_writes_one_step(
         user.delete()
     step = TimeEntryChange.objects.get()
     assert (step.entry_id, step.kind, step.old_minutes) == (pk, "deleted", 65)
+
+
+def test_a_hard_delete_costs_the_same_however_many_entries(
+    user: Any, django_capture_on_commit_callbacks: Any
+) -> None:
+    """A permanent program delete runs inside a web request, over thousands of entries."""
+    costs = []
+    for count in (2, 20):
+        project = Project.objects.create(name=f"P{count}", start_date=date(2026, 4, 1))
+        task = Task.objects.create(project=project, name="Pour", duration=1)
+        for _ in range(count):
+            TimeEntry.objects.create(user=user, task=task, minutes=5, entry_date=TODAY)
+        with (
+            CaptureQueriesContext(connection) as captured,
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            hard_delete_projects([project.pk])
+        costs.append(len(captured))
+    assert costs[0] == costs[1]
+    assert TimeEntryChange.objects.count() == 22
+
+
+def test_a_delete_that_failed_leaves_no_step_for_the_next_one(entry: TimeEntry) -> None:
+    def fail(**kwargs: Any) -> None:
+        raise RuntimeError
+
+    pre_delete.connect(fail, sender=TimeEntry)
+    try:
+        with pytest.raises(RuntimeError), transaction.atomic():
+            entry.delete()
+    finally:
+        pre_delete.disconnect(fail, sender=TimeEntry)
+    entry.delete()
+    assert TimeEntryChange.objects.count() == 1
 
 
 # --- the table itself -----------------------------------------------------------

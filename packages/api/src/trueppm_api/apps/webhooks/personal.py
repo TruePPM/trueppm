@@ -17,6 +17,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from trueppm_api.apps.timetracking.changes import change_readers, week_readers
+from trueppm_api.apps.timetracking.signals import announcement_memo
 from trueppm_api.apps.webhooks.dispatch import _create_and_enqueue
 
 if TYPE_CHECKING:
@@ -66,15 +67,22 @@ def dispatch_personal_webhooks(
     from trueppm_api.apps.webhooks.models import Webhook
 
     owner_id = subject["owner"]
-    managers = ReportingLine.objects.filter(user_id=owner_id).values("manager_id")
-    webhooks = list(
-        Webhook.objects.filter(
-            Q(user_id=owner_id) | Q(user_id__in=managers),
-            user__is_active=True,
-            is_active=True,
-            events__contains=[event_type],
+    # A cascade announces thousands of steps at once: one lookup per person, not per step.
+    memo = announcement_memo.get()
+    key = ("personal_webhooks", owner_id, event_type)
+    webhooks = None if memo is None else memo.get(key)
+    if webhooks is None:
+        managers = ReportingLine.objects.filter(user_id=owner_id).values("manager_id")
+        webhooks = list(
+            Webhook.objects.filter(
+                Q(user_id=owner_id) | Q(user_id__in=managers),
+                user__is_active=True,
+                is_active=True,
+                events__contains=[event_type],
+            )
         )
-    )
+        if memo is not None:
+            memo[key] = webhooks
     if not webhooks:
         return
     readers = _readers(event_type, subject)
