@@ -1171,6 +1171,9 @@ class DrivingChainSprintSerializer(serializers.Serializer[dict[str, Any]]):
     """
 
     id = serializers.CharField()
+    qualified_id = serializers.CharField(
+        required=False, help_text="Project-qualified sprint reference, such as PLAT-SP-3."
+    )
     name = serializers.CharField()
     finish_date = serializers.DateField(allow_null=True)
 

@@ -267,6 +267,18 @@ each list of task ids) do the same for the tasks they name.
 `why.top_driver`, and its `why` sentence names that driver by it. `get_sprint_commitment_status`
 carries `task_qualified_id` on each `at_risk` and `open_scope_changes` row.
 
+Ships in 0.5: more payloads carry the citable form. `get_resource_allocation`,
+`get_resource_contention` and `get_task_classification` name tasks by `qualified_id`;
+`list_my_assets` adds it to each task and the project key (`code`) to each project;
+`get_unscheduled` returns a `qualified_ids` map from task id to reference;
+`get_sprint_velocity`, `list_my_work` (active sprints) and `get_schedule_driving_chain`
+name sprints by `qualified_id`. `get_program_health` carries `code` on each project you
+are a member of, and `list_program_status_updates` returns it as `project_key`.
+
+Tool arguments still take UUIDs. To start from a reference, call `resolve_reference`
+first. Some fields still give an id only: a task's or My Work row's `sprint`, and the
+cross-project cards on a dependency (they carry the project name, not its key).
+
 In 0.5 the same references will also cover `blocking_task_detail` in `list_tasks`
 and `get_task`; `list_my_work`; `list_my_time_entries` (`task_qualified_id`); `list_project_decisions` (`task.qualified_id`); the next milestone in `get_project` and
 `get_program_health`; forecast milestones in `get_release_forecast`; `list_risks`

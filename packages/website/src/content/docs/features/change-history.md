@@ -31,6 +31,9 @@ chronological list of changes, each tagged with its type:
   new value.
 - **`−` Deleted** — the object was removed.
 
+From 0.5, a task deleted or restored along with its parent, and a task removed by undoing a
+template, will have its own entry. In 0.4 some of these leave none.
+
 Each entry shows how long ago the change happened and who made it; every project member
 sees the author of a change on the task's own timeline. Long histories paginate with a
 **Load more** control.

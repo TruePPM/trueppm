@@ -180,16 +180,24 @@ def snapshot_before_delete(project_id: Any, tasks: list[Task]) -> DeleteSnapshot
     )
 
 
-def build_receipt(
-    snapshot: DeleteSnapshot | None, sprint_impact: list[dict[str, Any]], actor: Any
-) -> dict[str, Any] | None:
-    """Describe what the delete actually removed, or ``None`` when it removed nothing.
+@dataclasses.dataclass(frozen=True)
+class _Removed:
+    """What one delete turned out to take, in outline order."""
+
+    rows: list[Task]
+    #: The receipt's ``deleted`` entry for each of ``rows``.
+    deleted: list[dict[str, Any]]
+    links: list[dict[str, Any]]
+    #: ``deleted_version`` of each of ``links``.
+    link_versions: dict[str, int]
+
+
+def _removed_by(snapshot: DeleteSnapshot) -> _Removed | None:
+    """Read back what the delete took, or ``None`` when it took nothing.
 
     Re-read rather than assumed: a batch op can be refused after the snapshot, and a
     refused row must not be reported as deleted.
     """
-    if snapshot is None:
-        return None
     rows = list(
         Task.objects.filter(pk__in=snapshot.task_ids, is_deleted=True)
         .only("id", "name", "type", "wbs_path", "deleted_version")
@@ -205,16 +213,41 @@ def build_receipt(
         labels = str(row.wbs_path).split(".") if row.wbs_path else []
         return any(".".join(labels[:depth]) in paths for depth in range(1, len(labels)))
 
-    deleted = [
+    gone_links = (
         {
-            "id": str(r.pk),
-            "name": r.name,
-            "type": r.type,
-            "wbs_path": str(r.wbs_path) if r.wbs_path else "",
-            "cascaded": cascaded(r),
+            str(pk): version or 0
+            for pk, version in Dependency.objects.filter(
+                pk__in=[link["id"] for link in snapshot.links], is_deleted=True
+            ).values_list("pk", "deleted_version")
         }
-        for r in rows
-    ]
+        if snapshot.links
+        else {}
+    )
+    return _Removed(
+        rows=rows,
+        deleted=[
+            {
+                "id": str(r.pk),
+                "name": r.name,
+                "type": r.type,
+                "wbs_path": str(r.wbs_path) if r.wbs_path else "",
+                "cascaded": cascaded(r),
+            }
+            for r in rows
+        ],
+        links=[link for link in snapshot.links if link["id"] in gone_links],
+        link_versions=gone_links,
+    )
+
+
+def build_receipt(
+    snapshot: DeleteSnapshot | None, sprint_impact: list[dict[str, Any]], actor: Any
+) -> dict[str, Any] | None:
+    """Describe what the delete actually removed, or ``None`` when it removed nothing."""
+    removed = _removed_by(snapshot) if snapshot is not None else None
+    if snapshot is None or removed is None:
+        return None
+    rows, deleted, gone_links = removed.rows, removed.deleted, removed.link_versions
     roots = [r for r, entry in zip(rows, deleted, strict=True) if not entry["cascaded"]]
     epic_ids = [r.pk for r in rows if r.type == TaskType.EPIC]
     epic_children = (
@@ -226,16 +259,6 @@ def build_receipt(
         ]
         if epic_ids
         else []
-    )
-    gone_links = (
-        {
-            str(pk): version or 0
-            for pk, version in Dependency.objects.filter(
-                pk__in=[link["id"] for link in snapshot.links], is_deleted=True
-            ).values_list("pk", "deleted_version")
-        }
-        if snapshot.links
-        else {}
     )
     expires_at = timezone.now() + UNDO_WINDOW
     token = UndoToken(
@@ -255,7 +278,7 @@ def build_receipt(
     )
     return {
         "deleted": deleted,
-        "links_removed": [link for link in snapshot.links if link["id"] in gone_links],
+        "links_removed": removed.links,
         "epic_children": epic_children,
         "sprint_impact": sprint_impact,
         # The engine reruns after commit; the recalculation broadcast carries the result.
@@ -270,32 +293,95 @@ def build_receipt(
     }
 
 
+def watch_deletes(project_id: Any, tasks: Iterable[Task]) -> DeleteSnapshot | None:
+    """Snapshot ``tasks`` for :func:`announce_deletes`, or ``None`` when nobody listens.
+
+    For a delete that answers with no receipt: an undo, an ungroup, a sweep, a sync
+    upload. One query on a project with no ``task.deleted`` webhook. Call it before the
+    first delete.
+    """
+    from trueppm_api.apps.projects.views import task_deletes_have_webhooks
+
+    going = list(tasks)
+    if not going or not task_deletes_have_webhooks(str(project_id)):
+        return None
+    return snapshot_before_delete(project_id, going)
+
+
+def announce_deletes(snapshot: DeleteSnapshot | None, actor: Any) -> None:
+    """Send ``task.deleted`` for what was really deleted since ``watch_deletes``.
+
+    Call it once, at the end of the delete's transaction: the delivery rows commit or roll
+    back with the delete.
+    """
+    from trueppm_api.apps.projects.views import _dispatch_webhook_batch
+
+    removed = _removed_by(snapshot) if snapshot is not None else None
+    if snapshot is None or removed is None:
+        return
+    _dispatch_webhook_batch(
+        snapshot.project_id,
+        "task.deleted",
+        _deleted_payloads(removed.deleted, removed.links, snapshot.project_id, _actor_id(actor)),
+    )
+
+
+def _actor_id(actor: Any) -> Any:
+    return actor.pk if getattr(actor, "is_authenticated", False) else None
+
+
 def webhook_payloads(receipt: dict[str, Any], project_id: str) -> list[dict[str, Any]]:
-    """One ``task.deleted`` payload per restore root, from the receipt.
+    """The ``task.deleted`` payloads of a delete that has a receipt."""
+    return _deleted_payloads(
+        receipt["deleted"], receipt["links_removed"], project_id, receipt["actor"]["id"]
+    )
+
+
+def _deleted_payloads(
+    deleted: list[dict[str, Any]], links: list[dict[str, Any]], project_id: str, actor_id: Any
+) -> list[dict[str, Any]]:
+    """One ``task.deleted`` payload per restore root.
 
     Ids and counts only, like every other task event: names stay behind the REST read.
     A cascaded row is counted on its root and gets no event of its own.
     """
-    roots = [d for d in receipt["deleted"] if not d["cascaded"]]
-    payloads = []
-    for root in roots:
-        prefix = f"{root['wbs_path']}." if root["wbs_path"] else None
-        subtree = {root["id"]} | {
-            d["id"]
-            for d in receipt["deleted"]
-            if d["cascaded"] and prefix is not None and d["wbs_path"].startswith(prefix)
+    payloads = {
+        d["id"]: {
+            "id": d["id"],
+            "project": project_id,
+            "actor": actor_id,
+            "subtree_count": 0,
+            "links_removed": [],
         }
-        payloads.append(
-            {
-                "id": root["id"],
-                "project": project_id,
-                "actor": receipt["actor"]["id"],
-                "subtree_count": len(subtree) - 1,
-                "links_removed": [
-                    link["id"]
-                    for link in receipt["links_removed"]
-                    if link["predecessor"] in subtree or link["successor"] in subtree
-                ],
-            }
-        )
-    return payloads
+        for d in deleted
+        if not d["cascaded"]
+    }
+    root_at = {d["wbs_path"]: d["id"] for d in deleted if not d["cascaded"]}
+    root_of = {pk: pk for pk in payloads}
+    for d in deleted:
+        if d["cascaded"]:
+            labels = d["wbs_path"].split(".")
+            above = (".".join(labels[:depth]) for depth in range(1, len(labels)))
+            root = next(root_at[path] for path in above if path in root_at)
+            root_of[d["id"]] = root
+            payloads[root]["subtree_count"] += 1
+    for link in links:
+        # A link between two roots went with both, so each names it.
+        for root in {root_of.get(link["predecessor"]), root_of.get(link["successor"])} - {None}:
+            payloads[root]["links_removed"].append(link["id"])
+    return list(payloads.values())
+
+
+def restored_payload(task: Task, actor: Any, *, via: str) -> dict[str, Any]:
+    """The ``task.restored`` payload for ``task``. Build it while the row is still deleted."""
+    return {
+        "id": str(task.pk),
+        "project": str(task.project_id),
+        "actor": _actor_id(actor),
+        # Says the task existed before, so a consumer that dropped it on task.deleted
+        # does not count it as new work.
+        "restored_from": {
+            "via": via,
+            "deleted_at": task.deleted_at.isoformat() if task.deleted_at else None,
+        },
+    }

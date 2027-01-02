@@ -938,7 +938,7 @@ class CsvImportUndoView(IdempotencyMixin, APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        summary = undo_import_fix_operation(req)
+        summary = undo_import_fix_operation(req, undone_by=request.user)
         req.refresh_from_db()
         return Response(
             {"id": str(req.id), "status": req.status, "undo": summary},

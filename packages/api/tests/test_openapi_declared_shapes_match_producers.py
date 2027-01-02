@@ -108,6 +108,8 @@ def test_shipped_entry_keys_and_nullability_are_declared() -> None:
 def test_velocity_sprint_entries_keys_are_declared() -> None:
     sprint = SimpleNamespace(
         pk="00000000-0000-0000-0000-000000000001",
+        short_id="00000001",
+        project=SimpleNamespace(code="PLAT"),
         name="S",
         start_date=date(2026, 1, 1),
         finish_date=date(2026, 1, 14),

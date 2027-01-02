@@ -9,7 +9,7 @@ import functools
 import logging
 import re
 import uuid
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar, cast
 
@@ -458,9 +458,12 @@ from trueppm_api.apps.projects.task_delete import (
     RESTORE_UNAVAILABLE,
     InvalidUndoToken,
     UndoToken,
+    announce_deletes,
     build_receipt,
+    restored_payload,
     snapshot_before_delete,
     tombstone_retention_days,
+    watch_deletes,
     webhook_payloads,
 )
 from trueppm_api.apps.projects.task_filters import (
@@ -8225,7 +8228,7 @@ _TASK_LIST_RESPONSE = PolymorphicProxySerializer(
 
 
 def _announce_deleted_tasks(receipt: dict[str, Any], project_id: str) -> None:
-    """Send one ``task.deleted`` webhook per deleted root, once the delete commits."""
+    """Send one ``task.deleted`` webhook per deleted root, in the delete's transaction."""
     _dispatch_webhook_batch(project_id, "task.deleted", webhook_payloads(receipt, project_id))
 
 
@@ -8234,18 +8237,25 @@ def task_deletes_have_webhooks(project_id: str) -> bool:
     return bool(_webhook_dispatch().project_event_has_subscribers(project_id, "task.deleted"))
 
 
+@contextlib.contextmanager
+def collect_webhooks() -> Iterator[None]:
+    """``webhooks.dispatch.collect_webhooks``, for the write paths in this app."""
+    with _webhook_dispatch().collect_webhooks():
+        yield
+
+
+@contextlib.contextmanager
+def webhook_savepoint() -> Iterator[None]:
+    """``webhooks.dispatch.webhook_savepoint``, for the write paths in this app."""
+    with _webhook_dispatch().webhook_savepoint():
+        yield
+
+
 def _dispatch_webhook_batch(
     project_id: str, event_type: str, payloads: list[dict[str, Any]]
 ) -> None:
-    """Send one webhook per payload after commit, at one query when nobody listens."""
-    if len(payloads) > 1 and not _webhook_dispatch().project_event_has_subscribers(
-        project_id, event_type
-    ):
-        return
-    for payload in payloads:
-        transaction.on_commit(
-            functools.partial(_dispatch_webhooks, project_id, event_type, payload)
-        )
+    """Write one webhook delivery per payload with the change, and enqueue them on commit."""
+    _webhook_dispatch().dispatch_webhook_batch(project_id, event_type, payloads)
 
 
 def _invalid_undo_token_response() -> Response:
@@ -9260,6 +9270,7 @@ class TaskViewSet(
         """Delete one task and answer with its receipt (ADR-1719)."""
         return Response(self._delete_with_receipt(self.get_object()))
 
+    @collect_webhooks()
     def _delete_with_receipt(self, instance: Task) -> dict[str, Any]:
         """Soft-delete ``instance`` and describe what went with it.
 
@@ -9626,6 +9637,7 @@ class TaskViewSet(
             return refused
         return Response({"restored": ids}, status=status.HTTP_200_OK)
 
+    @collect_webhooks()
     def _restore_trashed(
         self, request: Request, tasks: Sequence[Task], token: UndoToken | None
     ) -> Response | None:
@@ -9653,23 +9665,11 @@ class TaskViewSet(
 
         project_id = str(tasks[0].project_id)
         undo = token if token is not None and token.undoes(tasks) else None
-        payloads = [
-            {
-                "id": str(t.pk),
-                "project": project_id,
-                "actor": cast(Any, request.user).pk,
-                # Says the task existed before, so a consumer that dropped it on
-                # task.deleted does not count it as new work.
-                "restored_from": {
-                    "via": "undo" if undo is not None else "trash",
-                    "deleted_at": t.deleted_at.isoformat() if t.deleted_at else None,
-                },
-            }
-            for t in tasks
-        ]
+        via = "undo" if undo is not None else "trash"
+        payloads = [restored_payload(t, request.user, via=via) for t in tasks]
         task = tasks[0]
         try:
-            with transaction.atomic():
+            with webhook_savepoint(), transaction.atomic():
                 before = capture_graph_state(project_id)
                 # #5046: a parent whose live children are all backlog, epic or
                 # recurring is a leaf to the CPM, so the check below (no live child at
@@ -9790,6 +9790,7 @@ class TaskViewSet(
         },
     )
     @action(detail=False, methods=["post"], url_path="delete-untouched-seeded")
+    @collect_webhooks()
     def delete_untouched_seeded(self, request: Request) -> Response:
         """ "Delete untouched rows (N)" from the seed banner (#2731, ADR-0799 §3).
 
@@ -9822,7 +9823,10 @@ class TaskViewSet(
         """
         from trueppm_api.apps.access.permissions import _membership_role
         from trueppm_api.apps.projects.models import Task as TaskModel
-        from trueppm_api.apps.projects.models import rows_whose_delete_spares_all_others
+        from trueppm_api.apps.projects.models import (
+            outermost_tasks,
+            rows_whose_delete_spares_all_others,
+        )
         from trueppm_api.apps.sync.broadcast import broadcast_board_event
 
         # Two independent type confusions, and guarding one does not guard the other.
@@ -9875,7 +9879,9 @@ class TaskViewSet(
 
         rows = list(TaskModel.objects.untouched_seeded(project))
         safe = rows_whose_delete_spares_all_others(row.pk for row in rows)
-        deleted = 0
+        # Every row below one of these is in ``safe`` too, so its delete takes them all.
+        roots = outermost_tasks(row for row in rows if row.pk in safe)
+        deleted = len(safe)
         with transaction.atomic():
             if safe:
                 # #5046: a seeded row can be the only child of a row that stays (one a
@@ -9885,13 +9891,13 @@ class TaskViewSet(
             from trueppm_api.apps.projects.services import record_scope_removals_for_delete
 
             cross_edges = cross_project_edge_rows(tasks=TaskModel.objects.filter(pk__in=safe))
-            for row in rows:
-                if row.pk in safe:
-                    # #5282: a seeded row can sit in an ACTIVE sprint; deleting it
-                    # takes it out of the commitment like any other delete.
-                    record_scope_removals_for_delete(row, request.user)
-                    row.soft_delete()
-                    deleted += 1
+            snapshot = watch_deletes(project.pk, roots)
+            for row in roots:
+                # #5282: a seeded row can sit in an ACTIVE sprint; deleting it
+                # takes it out of the commitment like any other delete.
+                record_scope_removals_for_delete(row, request.user)
+                row.soft_delete()
+            announce_deletes(snapshot, request.user)
 
         if deleted:
             project_id_str = str(project.pk)
@@ -13711,7 +13717,7 @@ class _TaskGroupingViewBase(IdempotencyMixin, APIView):
             # reconcile and nothing for the client to compensate (#2914).
             # The collector covers a dissolved phase's cross-project links, whose far
             # ends are enqueued inside ``perform_ungroup``.
-            with transaction.atomic(), collect_recalculates():
+            with transaction.atomic(), collect_webhooks(), collect_recalculates():
                 if operation == "group":
                     body = perform_group(
                         project, request, payload.get("task_ids"), payload.get("name")
@@ -14110,7 +14116,7 @@ class TaskBulkView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView):
 
         # The collector holds the deleted-edge fan-out and the batch's own recalc list
         # for one sorted enqueue at the end of the block.
-        with transaction.atomic(), collect_recalculates():
+        with transaction.atomic(), collect_webhooks(), collect_recalculates():
             # One edge query for the whole batch, collected before any delete op
             # cascades its edges away (#4592).
             bulk_cross_edges = cross_project_edge_rows(tasks=task_subtrees(doomed_rows))
@@ -14523,9 +14529,14 @@ class TaskClassificationStateView(McpReadableViewMixin, APIView):
                     "max": str(exc.cap),
                 }
             ) from exc
-        return Response(
-            stamp_answer(state, engine_inputs={"state": state, "query": dataclasses.asdict(spec)})
+        body = stamp_answer(
+            state, engine_inputs={"state": state, "query": dataclasses.asdict(spec)}
         )
+        # After the stamp: a citation label is not an input of the answer it hashes.
+        body["qualified_id"] = format_qualified_ref(
+            project.code, format_short_id_display(task.short_id, "T")
+        )
+        return Response(body)
 
 
 def _lock_bulk_targets(
@@ -19890,18 +19901,12 @@ class PhaseViewSet(McpReadableViewMixin, ProjectScopedViewSet, viewsets.ModelVie
             )
         project_id_str = str(instance.project_id)
         task_id_str = str(instance.pk)
-        snapshot = (
-            snapshot_before_delete(project_id_str, [instance])
-            if task_deletes_have_webhooks(project_id_str)
-            else None
-        )
+        snapshot = watch_deletes(project_id_str, [instance])
         instance.soft_delete()
         from trueppm_api.apps.projects import amend
 
         amend.record_from_request(self.request, instance.project, "delete", [instance.pk])
-        receipt = build_receipt(snapshot, [], self.request.user)
-        if receipt is not None:
-            _announce_deleted_tasks(receipt, project_id_str)
+        announce_deletes(snapshot, self.request.user)
         transaction.on_commit(
             lambda: broadcast_board_event(project_id_str, "task_deleted", {"id": task_id_str})
         )

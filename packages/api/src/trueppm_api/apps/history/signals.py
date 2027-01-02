@@ -30,8 +30,10 @@ any caller of them. A receiver that must see every history row
 (immutable audit stamping) has to read those rows from the table rather than rely
 on this signal. Current callers: ``_clear_sprint_ranks`` (sprint close, #1542, via
 ``bulk_update_with_history``), the seed importer (``projects/seed/importer.py``, via
-``bulk_create_with_history``), and the inbound sync write in
-``projects/inbound_sync.py`` (via ``bulk_history_create``). Dispatching per row would
+``bulk_create_with_history``), the inbound sync write in
+``projects/inbound_sync.py`` (via ``bulk_history_create``), and the two task
+cascades in ``projects/models.py``, ``bulk_soft_delete_tasks`` (a template undo) and
+``cascade_task_children_restore`` (also via ``bulk_history_create``). Dispatching per row would
 need a read-back of the inserted rows (``bulk_update_with_history`` returns only a count); that was
 judged not worth the plumbing on the sprint-close hot path.
 """

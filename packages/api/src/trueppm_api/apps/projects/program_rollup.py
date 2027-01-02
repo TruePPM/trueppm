@@ -653,6 +653,8 @@ def program_project_rows(
         row: dict[str, Any] = {
             "id": str(project.id),
             "name": project.name,
+            # Filled only for a member: a key is a reference the resolver hides from others.
+            "code": "",
             "accessible": False,
             "schedule_health": None,
             "spi": None,
@@ -682,6 +684,7 @@ def program_project_rows(
             row.update(
                 {
                     "accessible": True,
+                    "code": project.code,
                     "schedule_health": bands.get(project.id, "unknown"),
                     "spi": spi_by_project.get(project.id, (None, None))[0],
                     "spi_basis": spi_by_project.get(project.id, (None, None))[1],
@@ -947,18 +950,24 @@ def worst_project(project_ids: list[Any], bands: dict[Any, str]) -> dict[str, An
             .annotate(c=Count("id"))
         )
     }
-    names = dict(Project.objects.filter(id__in=ranked_ids).values_list("id", "name"))
+    labels = {
+        pk: (name, code)
+        for pk, name, code in Project.objects.filter(id__in=ranked_ids).values_list(
+            "id", "name", "code"
+        )
+    }
 
     # Sort by (health ordinal asc = worst first, critical count desc, name asc).
     ranked.sort(
         key=lambda pair: (
             _HEALTH_ORDINAL[pair[1]],
             -critical_counts.get(pair[0], 0),
-            names.get(pair[0], ""),
+            labels.get(pair[0], ("", ""))[0],
         )
     )
     worst_id, worst_band = ranked[0]
-    return {"id": worst_id, "name": names.get(worst_id, ""), "health": worst_band}
+    name, code = labels.get(worst_id, ("", ""))
+    return {"id": worst_id, "name": name, "code": code, "health": worst_band}
 
 
 def _resolve_todays(

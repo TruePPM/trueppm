@@ -92,6 +92,11 @@ class UnscheduledProvenanceSerializer(serializers.Serializer[dict[str, Any]]):
 
 class UnscheduledSerializer(serializers.Serializer[dict[str, Any]]):
     counts = UnscheduledCountsSerializer()
+    qualified_ids = serializers.DictField(
+        child=serializers.CharField(),
+        required=False,
+        help_text="Task id to PLAT-T-10 reference, for this project's tasks listed here.",
+    )
     placeable = PlaceableTaskSerializer(many=True)
     unlinked_ids = serializers.ListField(child=serializers.UUIDField())
     successor_only_ids = serializers.ListField(
@@ -277,6 +282,7 @@ class UnscheduledAcceptView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView)
         from trueppm_api.apps.projects.views import (
             _lock_bulk_targets,
             _register_bulk_commit_hooks,
+            collect_webhooks,
         )
         from trueppm_api.apps.scheduling.services import collect_recalculates
 
@@ -295,7 +301,7 @@ class UnscheduledAcceptView(CommitmentSlipAuditMixin, IdempotencyMixin, APIView)
             .first()
         )
         out = BulkOutcome()
-        with transaction.atomic(), collect_recalculates():
+        with transaction.atomic(), collect_webhooks(), collect_recalculates():
             # Task rows before the project row, the order ``save()`` takes them in.
             locked, foreign = _lock_bulk_targets(
                 project, [{"op": "update", "id": tid} for tid in task_ids]

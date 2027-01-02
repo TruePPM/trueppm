@@ -25,6 +25,7 @@ from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
 from trueppm_api.apps.integrations.outgoing import (
+    _SLACK_OPERATION_KINDS,
     GenericOutgoingChannelProvider,
     SlackOutgoingChannelProvider,
 )
@@ -32,7 +33,8 @@ from trueppm_api.apps.integrations.registry import (
     OUTGOING_CHANNEL_PROVIDERS,
     OutgoingChannelEvent,
 )
-from trueppm_api.apps.projects.models import Calendar, Project
+from trueppm_api.apps.projects.batch_ledgers import BatchOperationKind
+from trueppm_api.apps.projects.models import Calendar, Project, StructuralOperationKind
 from trueppm_api.apps.webhooks.models import (
     ALL_WEBHOOK_EVENTS,
     OSS_WEBHOOK_EVENT_CAP,
@@ -534,3 +536,47 @@ def test_create_webhook_accepts_new_event_types(admin_client: APIClient, project
         "task.mentioned",
         "task.due_date_changed",
     }
+
+
+@pytest.mark.parametrize(
+    ("kind", "words"), [("bulk_edit", "Bulk edit"), ("reparent", "Move to another parent")]
+)
+def test_slack_render_change_undone_names_the_act(kind: str, words: str) -> None:
+    payload = {
+        "project": "p1",
+        "event_id": "e1",
+        "operation_kind": kind,
+        "project_finish_before": "2026-06-30",
+    }
+    event = OutgoingChannelEvent(
+        event_type="schedule.change_undone", project_id="p1", payload=payload
+    )
+    rendered = SlackOutgoingChannelProvider().render(event)
+
+    assert rendered["text"] == f"*Schedule change undone* — {words}"
+    assert {f["title"]: f["value"] for f in rendered["attachments"][0]["fields"]} == {
+        "Change undone": words,
+        "Project finish before undo": "2026-06-30",
+    }
+
+
+def test_slack_knows_every_undoable_kind() -> None:
+    kinds = {*StructuralOperationKind.values, *BatchOperationKind.values}
+    assert set(_SLACK_OPERATION_KINDS) == kinds
+
+
+@pytest.mark.parametrize(
+    ("event_type", "extra", "fields"),
+    [
+        ("task.deleted", {"subtree_count": 3}, {"Subtasks deleted with it": "3"}),
+        ("task.restored", {"restored_from": {"via": "trash"}}, {"Restored from": "Trash"}),
+    ],
+)
+def test_slack_render_delete_and_restore_fields(
+    event_type: str, extra: dict[str, object], fields: dict[str, str]
+) -> None:
+    payload = {"id": "t1", "project": "p1", **extra}
+    event = OutgoingChannelEvent(event_type=event_type, project_id="p1", payload=payload)
+    rendered = SlackOutgoingChannelProvider().render(event)
+
+    assert {f["title"]: f["value"] for f in rendered["attachments"][0]["fields"]} == fields

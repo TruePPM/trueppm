@@ -7,7 +7,7 @@
  * connection, "Try again", "Send anyway") — always once the live session has
  * confirmed who is signed in (`/auth/me/`), because authority is never cached: an
  * entry is only ever sent as the user who queued it, and that is re-checked before
- * each send. On confirmation it deletes every entry another user queued, even
+ * each send (a reconnect asks again if nobody is confirmed yet). On confirmation it deletes every entry another user queued, even
  * offline, since a sign-in keeps the outbox. After a transient failure it retries
  * with backoff; after entries sync it refreshes My Work and the timesheet, and
  * prunes the `synced` entries once their badge has shown.
@@ -51,6 +51,17 @@ export function OutboxReplayer() {
       cancelled = true;
     };
   }, [userId]);
+
+  // A cold offline launch fails `/auth/me/`, and nothing asks again on reconnect:
+  // TanStack Query assumes it started online, so the `online` event is no change to
+  // it and `refetchOnReconnect` never fires. Without this the outbox waits for a
+  // reload to learn who is signed in.
+  useEffect(() => {
+    if (userId) return undefined;
+    const confirm = () => void queryClient.refetchQueries({ queryKey: ['current-user'] });
+    window.addEventListener('online', confirm);
+    return () => window.removeEventListener('online', confirm);
+  }, [userId, queryClient]);
 
   useEffect(() => {
     if (!userId) return undefined;

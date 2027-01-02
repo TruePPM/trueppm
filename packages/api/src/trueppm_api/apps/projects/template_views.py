@@ -1441,7 +1441,7 @@ class TemplateApplicationViewSet(
                     f"{application.status})."
                 }
             )
-        summary = undo_template_application(application)
+        summary = undo_template_application(application, undone_by=request.user)
         application.refresh_from_db()
         data: dict[str, Any] = self.get_serializer(application).data
         data["undo"] = summary

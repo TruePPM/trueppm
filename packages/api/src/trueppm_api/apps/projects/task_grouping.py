@@ -813,8 +813,10 @@ def perform_ungroup(project: Project, request: Request, raw_id: Any) -> dict[str
         record_scope_removals_for_delete,
         soft_delete_task_with_cross_fanout,
     )
+    from trueppm_api.apps.projects.task_delete import announce_deletes, watch_deletes
 
     record_scope_removals_for_delete(container, request.user)
+    snapshot = watch_deletes(project.pk, [container])
     # The wrapper alone is left in its subtree. Its cross-project links go with it, and
     # their far ends must recompute like after any other task delete.
     soft_delete_task_with_cross_fanout(container)
@@ -852,6 +854,7 @@ def perform_ungroup(project: Project, request: Request, raw_id: Any) -> dict[str
         removed_dependency_ids=[uuid.UUID(dep_id) for dep_id in removed_dependency_ids],
         removed_synced_child_ids=removed_synced_child_ids,
     )
+    announce_deletes(snapshot, request.user)
 
     return {
         "container_id": str(container.pk),

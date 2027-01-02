@@ -4507,6 +4507,14 @@ class ProgramRollupProjectRowSerializer(serializers.Serializer[dict[str, Any]]):
 
     id = serializers.UUIDField(read_only=True)
     name = serializers.CharField(read_only=True)
+    code = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text=(
+            "The project key, such as PLAT. Blank when the project has none or "
+            "`accessible` is false."
+        ),
+    )
     accessible = serializers.BooleanField(
         read_only=True,
         help_text=(
@@ -4678,6 +4686,11 @@ class ProgramRollupCriticalProjectSerializer(serializers.Serializer[dict[str, An
 
     id = serializers.UUIDField(read_only=True)
     name = serializers.CharField(read_only=True)
+    code = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text="The project key, such as PLAT. Blank when the project has none.",
+    )
     health = serializers.ChoiceField(
         choices=["on_track", "at_risk", "critical"],
         read_only=True,
@@ -4949,6 +4962,9 @@ class ProgramResourceContentionTaskSerializer(serializers.Serializer[dict[str, A
     assignment_id = serializers.UUIDField(read_only=True)
     id = serializers.UUIDField(read_only=True)
     name = serializers.CharField(read_only=True)
+    qualified_id = serializers.CharField(
+        required=False, help_text="Project-qualified task reference, such as PLAT-T-10."
+    )
     project_id = serializers.UUIDField(read_only=True)
     project_name = serializers.CharField(read_only=True)
     early_start = serializers.DateField(read_only=True, allow_null=True)
@@ -10462,6 +10478,9 @@ class TaskClassificationStateSerializer(serializers.Serializer[Any]):
     """One task's delivery mode and governance class, explained."""
 
     task_id = serializers.UUIDField()
+    qualified_id = serializers.CharField(
+        required=False, help_text="Project-qualified task reference, such as PLAT-T-10."
+    )
     delivery_mode = serializers.ChoiceField(choices=DeliveryMode.choices)
     governance_class = serializers.ChoiceField(
         choices=GovernanceClass.choices,
@@ -14872,6 +14891,9 @@ class ProjectVelocitySprintEntrySerializer(serializers.Serializer[dict[str, Any]
 
     id = serializers.CharField(read_only=True)
     name = serializers.CharField(read_only=True)
+    qualified_id = serializers.CharField(
+        required=False, help_text="Project-qualified sprint reference, such as PLAT-SP-3."
+    )
     start_date = serializers.DateField(read_only=True)
     finish_date = serializers.DateField(read_only=True)
     committed_points = serializers.IntegerField(read_only=True, allow_null=True)
@@ -15223,6 +15245,9 @@ class VelocitySprintEntrySerializer(serializers.Serializer[dict[str, Any]]):
 
     id = serializers.UUIDField()
     name = serializers.CharField()
+    qualified_id = serializers.CharField(
+        required=False, help_text="Project-qualified sprint reference, such as PLAT-SP-3."
+    )
     start_date = serializers.CharField()
     finish_date = serializers.CharField()
     committed_points = serializers.IntegerField(allow_null=True)
@@ -15910,11 +15935,18 @@ class MeWorkActiveSprintSerializer(serializers.Serializer[Any]):
 
     id = serializers.UUIDField(read_only=True)
     name = serializers.CharField(read_only=True)
+    qualified_id = serializers.SerializerMethodField(
+        help_text="Project-qualified sprint reference, such as PLAT-SP-3."
+    )
     project_id = serializers.UUIDField(read_only=True)
     project_name = serializers.SerializerMethodField()
     finish_date = serializers.DateField(read_only=True)
     days_remaining = serializers.SerializerMethodField()
     task_count = serializers.IntegerField(read_only=True)
+
+    def get_qualified_id(self, obj: Any) -> str:
+        # ``project`` is already read for ``project_name``, so this adds no query.
+        return format_qualified_ref(obj.project.code, format_short_id_display(obj.short_id, "SP"))
 
     def get_project_name(self, obj: Any) -> str:
         return str(obj.project.name)
@@ -18082,6 +18114,9 @@ class ProjectResourceAllocationTaskSerializer(serializers.Serializer[dict[str, A
     assignment_id = serializers.CharField(read_only=True)
     id = serializers.CharField(read_only=True)
     name = serializers.CharField(read_only=True)
+    qualified_id = serializers.CharField(
+        required=False, help_text="Project-qualified task reference, such as PLAT-T-10."
+    )
     early_start = serializers.DateField(read_only=True, allow_null=True)
     early_finish = serializers.DateField(read_only=True, allow_null=True)
     scheduled_start = serializers.DateField(read_only=True, allow_null=True)

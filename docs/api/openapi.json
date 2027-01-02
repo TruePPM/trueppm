@@ -86127,6 +86127,10 @@
                     },
                     "name": {
                         "type": "string"
+                    },
+                    "code": {
+                        "type": "string",
+                        "description": "The project key, such as PLAT. Blank when the project has none."
                     }
                 },
                 "required": [
@@ -86143,6 +86147,10 @@
                     },
                     "name": {
                         "type": "string"
+                    },
+                    "qualified_id": {
+                        "type": "string",
+                        "description": "Project-qualified task reference, such as PLAT-T-10."
                     }
                 },
                 "required": [
@@ -92396,6 +92404,10 @@
                     "id": {
                         "type": "string"
                     },
+                    "qualified_id": {
+                        "type": "string",
+                        "description": "Project-qualified sprint reference, such as PLAT-SP-3."
+                    },
                     "name": {
                         "type": "string"
                     },
@@ -96005,6 +96017,11 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "qualified_id": {
+                        "type": "string",
+                        "readOnly": true,
+                        "description": "Project-qualified sprint reference, such as PLAT-SP-3."
+                    },
                     "project_id": {
                         "type": "string",
                         "format": "uuid",
@@ -96035,6 +96052,7 @@
                     "name",
                     "project_id",
                     "project_name",
+                    "qualified_id",
                     "task_count"
                 ]
             },
@@ -107422,6 +107440,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "qualified_id": {
+                        "type": "string",
+                        "description": "Project-qualified task reference, such as PLAT-T-10."
+                    },
                     "project_id": {
                         "type": "string",
                         "format": "uuid",
@@ -107710,6 +107732,10 @@
                     "name": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "code": {
+                        "type": "string",
+                        "description": "The project key, such as PLAT. Blank when the project has none."
                     },
                     "health": {
                         "allOf": [
@@ -108153,6 +108179,10 @@
                     "name": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "code": {
+                        "type": "string",
+                        "description": "The project key, such as PLAT. Blank when the project has none or `accessible` is false."
                     },
                     "accessible": {
                         "type": "boolean",
@@ -113699,6 +113729,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "qualified_id": {
+                        "type": "string",
+                        "description": "Project-qualified task reference, such as PLAT-T-10."
+                    },
                     "early_start": {
                         "type": "string",
                         "format": "date",
@@ -116569,6 +116603,10 @@
                     "name": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "qualified_id": {
+                        "type": "string",
+                        "description": "Project-qualified sprint reference, such as PLAT-SP-3."
                     },
                     "start_date": {
                         "type": "string",
@@ -130657,6 +130695,10 @@
                         "type": "string",
                         "format": "uuid"
                     },
+                    "qualified_id": {
+                        "type": "string",
+                        "description": "Project-qualified task reference, such as PLAT-T-10."
+                    },
                     "delivery_mode": {
                         "$ref": "#/components/schemas/DeliveryModeEnum"
                     },
@@ -136003,6 +136045,13 @@
                     "counts": {
                         "$ref": "#/components/schemas/UnscheduledCounts"
                     },
+                    "qualified_ids": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "Task id to PLAT-T-10 reference, for this project's tasks listed here."
+                    },
                     "placeable": {
                         "type": "array",
                         "items": {
@@ -136494,6 +136543,10 @@
                     },
                     "name": {
                         "type": "string"
+                    },
+                    "qualified_id": {
+                        "type": "string",
+                        "description": "Project-qualified sprint reference, such as PLAT-SP-3."
                     },
                     "start_date": {
                         "type": "string"

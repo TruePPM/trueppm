@@ -221,8 +221,9 @@ for (const shell of SHELLS) {
       await expect(page.getByTestId('outbox-badge-pending')).toBeVisible();
 
       // Reconnect: the API answers again, the replay is held so "syncing" shows.
-      await goOnline(page);
-      await setupSignedInMyWork(page, shell);
+      // The replay's route goes in BEFORE the network returns: the app sends the
+      // queued entry as soon as it is back online and `/auth/me/` answers, and an
+      // earlier mock would swallow that POST.
       await page.route(`**/api/v1/tasks/${TASK.id}/time-entries/`, async (route) => {
         posts.push(route.request().postDataJSON());
         await held;
@@ -242,6 +243,7 @@ for (const shell of SHELLS) {
           }),
         });
       });
+      await goOnline(page);
       await page.evaluate(() => window.dispatchEvent(new Event('online')));
 
       await expect.poll(() => posts.length).toBe(1);

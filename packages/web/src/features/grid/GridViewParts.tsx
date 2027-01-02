@@ -27,6 +27,7 @@ export function GridModeBody({
   filteredEmptyState,
   onOpenDetail,
   canEdit,
+  onDeleteRow,
   expandAllCounter,
   collapseAllCounter,
 }: {
@@ -37,6 +38,8 @@ export function GridModeBody({
   filteredEmptyState: ReactNode;
   onOpenDetail: (task: Task) => void;
   canEdit: boolean;
+  /** Outline only: it has no checkboxes, so Del acts on the focused row. */
+  onDeleteRow: (task: Task) => void;
   expandAllCounter: number;
   collapseAllCounter: number;
 }) {
@@ -48,6 +51,7 @@ export function GridModeBody({
         filteredEmptyState={filteredEmptyState}
         expandAllCounter={expandAllCounter}
         collapseAllCounter={collapseAllCounter}
+        onDelete={canEdit ? onDeleteRow : undefined}
       />
     );
   }

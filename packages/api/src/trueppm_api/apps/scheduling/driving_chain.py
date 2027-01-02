@@ -303,6 +303,9 @@ def build_driving_chain(
                 "sprint": (
                     {
                         "id": str(sprint.pk),
+                        "qualified_id": format_qualified_ref(
+                            project_code, format_short_id_display(sprint.short_id, "SP")
+                        ),
                         "name": sprint.name,
                         "finish_date": sprint.finish_date,
                     }

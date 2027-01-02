@@ -34,7 +34,7 @@ from trueppm_api.apps.projects.models import (
 from trueppm_api.apps.projects.services import record_scope_injections_for_restore
 from trueppm_api.apps.projects.task_delete import UNDO_WINDOW, UndoToken
 from trueppm_api.apps.teams.models import Team, TeamMembership, TeamRole
-from trueppm_api.apps.webhooks.models import Webhook
+from trueppm_api.apps.webhooks.models import Webhook, WebhookDelivery
 
 User = get_user_model()
 
@@ -501,9 +501,12 @@ def test_batch_undo_refuses_when_a_task_left_trash(owner: Any, project: Project)
 # --- history, webhooks, Trash -----------------------------------------------
 
 
-def test_delete_and_restore_reach_history_and_webhooks(
-    owner: Any, project: Project, django_capture_on_commit_callbacks: Any
-) -> None:
+def _deliveries() -> list[tuple[str, dict[str, Any]]]:
+    rows = WebhookDelivery.objects.order_by("sequence_number")
+    return list(rows.values_list("event_type", "payload"))
+
+
+def test_delete_and_restore_reach_history_and_webhooks(owner: Any, project: Project) -> None:
     t = _tree(project)
     client = _client(owner)
     Webhook.objects.create(
@@ -513,18 +516,12 @@ def test_delete_and_restore_reach_history_and_webhooks(
         secret="s3cret",
         created_by=owner,
     )
-    with patch("trueppm_api.apps.projects.views._dispatch_webhooks") as dispatch:
-        with django_capture_on_commit_callbacks(execute=True):
-            token = client.delete(f"/api/v1/tasks/{t['build'].pk}/").json()["undo_token"]
-        with django_capture_on_commit_callbacks(execute=True):
-            assert _undo(client, token).status_code == 200
-        with django_capture_on_commit_callbacks(execute=True):
-            _bulk_delete(client, project, t["frame"], t["move"])
-        with django_capture_on_commit_callbacks(execute=True):
-            assert client.post(f"/api/v1/tasks/{t['move'].pk}/restore/").status_code == 200
-    events = [
-        (c.args[1], c.args[2]) for c in dispatch.call_args_list if c.args[1].startswith("task.")
-    ]
+    token = client.delete(f"/api/v1/tasks/{t['build'].pk}/").json()["undo_token"]
+    assert _undo(client, token).status_code == 200
+    _bulk_delete(client, project, t["frame"], t["move"])
+    assert client.post(f"/api/v1/tasks/{t['move'].pk}/restore/").status_code == 200
+    # Read with no on-commit callback run: the rows are written with the change itself.
+    events = _deliveries()
     assert [name for name, _ in events] == [
         "task.deleted",
         "task.restored",
@@ -545,9 +542,7 @@ def test_delete_and_restore_reach_history_and_webhooks(
 
 
 @pytest.mark.parametrize("path", ["phase", "sync"])
-def test_every_way_to_delete_a_task_tells_webhooks(
-    owner: Any, project: Project, path: str, django_capture_on_commit_callbacks: Any
-) -> None:
+def test_every_way_to_delete_a_task_tells_webhooks(owner: Any, project: Project, path: str) -> None:
     """A phase removed on the Workflow page and an offline delete are deletes too."""
     t = _tree(project)
     client = _client(owner)
@@ -558,33 +553,26 @@ def test_every_way_to_delete_a_task_tells_webhooks(
         secret="s3cret",
         created_by=owner,
     )
-    with (
-        patch("trueppm_api.apps.projects.views._dispatch_webhooks") as dispatch,
-        django_capture_on_commit_callbacks(execute=True),
-    ):
-        if path == "phase":
-            resp = client.delete(f"/api/v1/projects/{project.pk}/phases/{t['move'].pk}/")
-        else:
-            # The child is named before its parent, and one id is unknown here.
-            ids = [str(t["frame"].pk), str(t["build"].pk), str(project.pk)]
-            resp = client.post(
-                f"/api/v1/projects/{project.pk}/sync/",
-                {
-                    "client_batch_id": str(uuid.uuid4()),
-                    "last_pulled_at": 0,
-                    "changes": {"tasks": {"created": [], "updated": [], "deleted": ids}},
-                },
-                format="json",
-            )
+    if path == "phase":
+        resp = client.delete(f"/api/v1/projects/{project.pk}/phases/{t['move'].pk}/")
+    else:
+        # The child is named before its parent, and one id is unknown here.
+        ids = [str(t["frame"].pk), str(t["build"].pk), str(project.pk)]
+        resp = client.post(
+            f"/api/v1/projects/{project.pk}/sync/",
+            {
+                "client_batch_id": str(uuid.uuid4()),
+                "last_pulled_at": 0,
+                "changes": {"tasks": {"created": [], "updated": [], "deleted": ids}},
+            },
+            format="json",
+        )
     assert resp.status_code in (200, 204), resp.content
     root = t["move"] if path == "phase" else t["build"]
     links = {
         str(pk) for pk in Dependency.objects.filter(is_deleted=True).values_list("pk", flat=True)
     }
-    ((project_id, _, payload),) = [
-        c.args for c in dispatch.call_args_list if c.args[1] == "task.deleted"
-    ]
-    assert project_id == str(project.pk)
+    ((_, payload),) = _deliveries()
     assert (payload["id"], payload["project"], payload["actor"]) == (
         str(root.pk),
         str(project.pk),
@@ -594,16 +582,10 @@ def test_every_way_to_delete_a_task_tells_webhooks(
     assert set(payload["links_removed"]) == links and links
 
 
-def test_a_batch_nobody_listens_to_dispatches_nothing(
-    owner: Any, project: Project, django_capture_on_commit_callbacks: Any
-) -> None:
+def test_a_batch_nobody_listens_to_dispatches_nothing(owner: Any, project: Project) -> None:
     t = _tree(project)
-    with (
-        patch("trueppm_api.apps.projects.views._dispatch_webhooks") as dispatch,
-        django_capture_on_commit_callbacks(execute=True),
-    ):
-        assert _bulk_delete(_client(owner), project, t["frame"], t["move"]).status_code == 207
-    assert [c for c in dispatch.call_args_list if c.args[1] == "task.deleted"] == []
+    assert _bulk_delete(_client(owner), project, t["frame"], t["move"]).status_code == 207
+    assert _deliveries() == []
 
 
 def test_an_empty_trash_still_states_the_retention_period(

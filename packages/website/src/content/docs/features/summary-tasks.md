@@ -10,6 +10,12 @@ This is for anyone building or reading a project plan who wants to group related
 
 Use summary tasks to group related work into phases, deliverables, or work packages.
 
+:::note[Ships in 0.5]
+In the Grid's Outline mode, <kbd>Delete</kbd> or <kbd>Backspace</kbd> will delete the focused
+row and everything under it, without asking first. The message that follows will offer
+**Undo**, and <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>Z</kbd> will do the same.
+:::
+
 ## What rolls up
 
 | Field | Rollup rule |

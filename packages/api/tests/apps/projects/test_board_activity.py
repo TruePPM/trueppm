@@ -8,7 +8,7 @@ keyset pagination via ``until``, and the RBAC boundary (Viewer+ reads; non-membe
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 import pytest
@@ -16,6 +16,8 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 from trueppm_api.apps.access.models import ProjectMembership, Role
+from trueppm_api.apps.projects import board_activity
+from trueppm_api.apps.projects.board_activity import build_board_activity
 from trueppm_api.apps.projects.models import (
     Calendar,
     Project,
@@ -375,6 +377,68 @@ def test_to_status_pages_past_the_bounded_scan(project: Project, dev: Any) -> No
     assert len(second["results"]) == 1
     assert second["results"][0]["id"] != first["results"][0]["id"]
     assert second["next_until"] is None
+
+
+def test_rows_without_an_event_do_not_end_the_feed(
+    project: Project, dev: Any, django_assert_max_num_queries: Any
+) -> None:
+    """A restore or undo writes one row per task; older events stay reachable (#1779)."""
+    task = Task.objects.create(project=project, name="Card", duration=5)
+    _move(task, dev, TaskStatus.IN_PROGRESS)
+    for _ in range(12):  # three windows of rows that change nothing the feed shows
+        _save(task, dev)
+
+    with django_assert_max_num_queries(25):
+        page = build_board_activity(project, limit=1, event_types={"task_updated"})
+
+    assert [e["changes"][0]["new"] for e in page["results"]] == ["IN_PROGRESS"]
+
+
+def test_a_page_that_hits_the_read_bound_returns_a_cursor(
+    project: Project,
+    dev: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    django_assert_max_num_queries: Any,
+) -> None:
+    monkeypatch.setattr(board_activity, "_DEEP_BATCH", 4)
+    monkeypatch.setattr(board_activity, "_MAX_BATCHES", 2)
+    task = Task.objects.create(project=project, name="Card", duration=5)
+    _move(task, dev, TaskStatus.IN_PROGRESS)
+    for _ in range(19):  # leaves the move as the last row of the third page's first batch
+        _save(task, dev)
+    # Newer than every unread row, so it belongs to the first page.
+    TaskComment.objects.create(task=task, author=dev, body="note")
+
+    pages: list[dict[str, Any]] = []
+    until = None
+    for _ in range(10):
+        with django_assert_max_num_queries(15):
+            pages.append(build_board_activity(project, limit=1, until=until))
+        if pages[-1]["next_until"] is None:
+            break
+        until = datetime.fromisoformat(pages[-1]["next_until"])
+
+    assert pages[1]["results"] == [] and pages[1]["next_until"] is not None
+    assert [e["event_type"] for p in pages for e in p["results"]] == [
+        "comment_added",
+        "task_updated",  # the move, diffed against a row in another batch
+        "task_created",
+    ]
+
+
+def test_comments_filtered_out_of_a_full_window_do_not_end_the_feed(
+    project: Project, pm: Any, dev: Any
+) -> None:
+    task = Task.objects.create(project=project, name="Card", duration=5)
+    mine = TaskComment.objects.create(task=task, author=dev, body="mine")
+    for _ in range(6):
+        TaskComment.objects.create(task=task, author=pm, body="theirs")
+    params = {"limit": 1, "type": "comment_added", "actor": str(dev.pk)}
+
+    first = _client(dev).get(_url(project), params).data
+    assert first["results"] == [] and first["next_until"] is not None
+    second = _client(dev).get(_url(project), {**params, "until": first["next_until"]}).data
+    assert [e["id"] for e in second["results"]] == [f"comment:{mine.pk}"]
 
 
 def test_to_status_combines_with_actor_sprint_and_type(project: Project, pm: Any, dev: Any) -> None:

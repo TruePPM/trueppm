@@ -158,6 +158,7 @@ def test_no_kpis_enabled_still_names_the_worst_project_and_next_milestone(
     assert data["critical_project"] == {
         "id": str(behind.pk),
         "name": "Bravo",
+        "code": behind.code,
         "health": data["projects"][[r["name"] for r in data["projects"]].index("Bravo")][
             "schedule_health"
         ],

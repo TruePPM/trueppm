@@ -95,7 +95,7 @@ describe('KeyboardShortcutsModal', () => {
     ['Program backlog', 'Pull the selected item into a project', ['P']],
     ['Program backlog', 'Move the focused item up or down the ranking', ['Alt', '↑', '↓']],
     ['Grid', 'Rename the focused row', ['F2']],
-    ['Grid', 'Delete selected rows', ['⌫', 'Del']],
+    ['Grid', 'Delete selected rows, or the focused outline row', ['⌫', 'Del']],
     ['Grid', 'Undo the last row delete', ['CtrlZ']],
     ['Grid', 'Move between rows (outline)', ['↑', '↓']],
     ['Grid', 'Outdent or indent the selected row (outline)', ['Alt', '←', '→']],

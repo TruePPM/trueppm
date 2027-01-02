@@ -159,6 +159,44 @@ def _broadcast_and_recalc(project_id: Any, task_ids: list[uuid.UUID]) -> None:
     )
 
 
+def _delete_created_rows(project_id: Any, doomed: list[uuid.UUID], actor: Any) -> None:
+    """Delete the rows a paste or an import created, as one act. Caller is in its transaction.
+
+    Refused whole, before any write, when the recalculation could not survive the removal
+    (#5046: a row can be the only child of a parent that was there before it), so the undo
+    stays available.
+    """
+    from trueppm_api.apps.projects.models import (
+        Task,
+        cross_project_edge_rows,
+        outermost_tasks,
+    )
+    from trueppm_api.apps.projects.services import (
+        fan_out_cross_project_edges,
+        record_scope_removals_for_delete,
+    )
+    from trueppm_api.apps.projects.summary_link_guard import refuse_unschedulable_set_delete
+    from trueppm_api.apps.projects.task_delete import announce_deletes, watch_deletes
+    from trueppm_api.apps.scheduling.services import collect_recalculates
+
+    refuse_unschedulable_set_delete(project_id, doomed)
+    cross_edges = cross_project_edge_rows(tasks=Task.objects.filter(pk__in=doomed))
+    # ``doomed`` holds every row under each of its rows (`_rows_to_delete`), so deleting
+    # the outermost ones takes the rest, each once.
+    roots = outermost_tasks(Task.objects.filter(pk__in=doomed, is_deleted=False))
+    snapshot = watch_deletes(project_id, roots)
+    for row in roots:
+        # #5282: a pasted/imported row in an ACTIVE sprint is a PENDING injection;
+        # undoing it must close that injection REVERTED rather than leave it on the
+        # accept list.
+        record_scope_removals_for_delete(row, None)
+        row.soft_delete()
+    with collect_recalculates():
+        _broadcast_and_recalc(project_id, doomed)
+        fan_out_cross_project_edges(cross_edges, created=False, skip_project_ids={str(project_id)})
+    announce_deletes(snapshot, actor)
+
+
 # ── Paste-many (#2724) ──────────────────────────────────────────────────────────
 
 
@@ -184,7 +222,9 @@ def record_paste_many_operation(
     )
 
 
-def undo_paste_many_operation(operation: PasteManyOperation) -> dict[str, int]:
+def undo_paste_many_operation(
+    operation: PasteManyOperation, *, undone_by: Any = None
+) -> dict[str, int]:
     """Reverse one paste-many batch — soft-deletes the rows it created.
 
     Idempotent: a second call against an already-undone operation is a no-op that
@@ -197,18 +237,11 @@ def undo_paste_many_operation(operation: PasteManyOperation) -> dict[str, int]:
     undo is a mutation collaborators are watching for, same as the paste it reverses.
     """
     from trueppm_api.apps.access.permissions import assert_project_not_archived
-    from trueppm_api.apps.projects.models import (
-        PasteManyOperation,
-        SyncBatchOperationStatus,
-        Task,
-        cross_project_edge_rows,
-    )
-    from trueppm_api.apps.projects.services import (
-        fan_out_cross_project_edges,
-        record_scope_removals_for_delete,
-    )
-    from trueppm_api.apps.projects.summary_link_guard import refuse_unschedulable_set_delete
-    from trueppm_api.apps.scheduling.services import collect_recalculates
+    from trueppm_api.apps.projects import amend
+    from trueppm_api.apps.projects.batch_ledgers import BatchOperationKind
+    from trueppm_api.apps.projects.change_undone import announce_change_undone
+    from trueppm_api.apps.projects.models import PasteManyOperation, SyncBatchOperationStatus
+    from trueppm_api.apps.projects.views import collect_webhooks
 
     # Archived is *lifecycle state, not authority*, so it is a property of the plan
     # rather than of the caller and does not belong to the view layer alone (#3354).
@@ -218,32 +251,15 @@ def undo_paste_many_operation(operation: PasteManyOperation) -> dict[str, int]:
     # transaction so nothing is opened on a write that must not happen.
     assert_project_not_archived(operation.project_id)
 
-    with transaction.atomic():
+    with transaction.atomic(), collect_webhooks():
         operation = PasteManyOperation.objects.select_for_update().get(pk=operation.pk)
         if operation.undone_at is not None:
             return dict(operation.result_summary.get("undo") or {"deleted": 0, "kept": 0})
 
+        finish_before = amend.current_finish(operation.project_id)
         doomed, kept = _rows_to_delete(operation.created_task_versions or {}, operation.project_id)
-        # #5046: a row this undo removes can be the only child of a parent that
-        # was there before it. Refused whole, before any write, when the
-        # recalculation could not survive the removal; the undo stays available.
-        refuse_unschedulable_set_delete(operation.project_id, doomed)
-        cross_edges = cross_project_edge_rows(tasks=Task.objects.filter(pk__in=doomed))
-        for row in Task.objects.filter(pk__in=doomed, is_deleted=False):
-            # #5282: a pasted/imported row in an ACTIVE sprint is a PENDING
-            # injection; undoing it must close that injection REVERTED rather
-            # than leave it on the accept list. Re-checked per row because an
-            # earlier row's cascade may already have removed this one.
-            record_scope_removals_for_delete(row, None)
-            row.soft_delete()
-        with collect_recalculates():
-            _broadcast_and_recalc(operation.project_id, doomed)
-            fan_out_cross_project_edges(
-                cross_edges, created=False, skip_project_ids={str(operation.project_id)}
-            )
+        _delete_created_rows(operation.project_id, doomed, undone_by)
         # ADR-1477 §3: undoing a paste retracts the `add` it recorded.
-        from . import amend
-
         amend.retract(operation.project_id, list(doomed), kind="add")
 
         result = {"deleted": len(doomed), "kept": kept}
@@ -251,6 +267,14 @@ def undo_paste_many_operation(operation: PasteManyOperation) -> dict[str, int]:
         operation.undone_at = timezone.now()
         operation.result_summary = {**(operation.result_summary or {}), "undo": result}
         operation.save(update_fields=["status", "undone_at", "result_summary"])
+        announce_change_undone(
+            operation,
+            kind=BatchOperationKind.PASTE.value,
+            undone_by=undone_by,
+            applied_by_id=operation.applied_by_id,
+            summary=result,
+            finish_before=finish_before,
+        )
     return result
 
 
@@ -322,7 +346,7 @@ def _revert_classification_rows(
 
 
 def undo_cascade_classification_operation(
-    operation: CascadeClassificationOperation,
+    operation: CascadeClassificationOperation, *, undone_by: Any = None
 ) -> dict[str, int]:
     """Reverse one cascade — restores each untouched row's prior classification.
 
@@ -335,6 +359,9 @@ def undo_cascade_classification_operation(
     a reverted ``delivery_mode`` can move CPM dates the same way applying it did.
     """
     from trueppm_api.apps.access.permissions import assert_project_not_archived
+    from trueppm_api.apps.projects.amend import current_finish
+    from trueppm_api.apps.projects.batch_ledgers import BatchOperationKind
+    from trueppm_api.apps.projects.change_undone import announce_change_undone
     from trueppm_api.apps.projects.models import (
         CascadeClassificationOperation,
         SyncBatchOperationStatus,
@@ -354,6 +381,7 @@ def undo_cascade_classification_operation(
 
         if not untouched:
             raise nothing_to_undo(_NOTHING_LEFT_TO_REVERT)
+        finish_before = current_finish(operation.project_id)
         reverted_ids = _revert_classification_rows(untouched, snapshots)
         _broadcast_and_recalc(operation.project_id, reverted_ids)
 
@@ -362,6 +390,14 @@ def undo_cascade_classification_operation(
         operation.undone_at = timezone.now()
         operation.result_summary = {**(operation.result_summary or {}), "undo": result}
         operation.save(update_fields=["status", "undone_at", "result_summary"])
+        announce_change_undone(
+            operation,
+            kind=BatchOperationKind.CLASSIFICATION.value,
+            undone_by=undone_by,
+            applied_by_id=operation.applied_by_id,
+            summary=result,
+            finish_before=finish_before,
+        )
     return result
 
 
@@ -629,12 +665,16 @@ def undo_bulk_edit_operation(operation: BulkEditOperation, request: Request) -> 
     reason as :func:`undo_paste_many_operation`.
     """
     from trueppm_api.apps.access.permissions import _membership_role, assert_project_not_archived
+    from trueppm_api.apps.projects.amend import current_finish
+    from trueppm_api.apps.projects.batch_ledgers import BatchOperationKind
+    from trueppm_api.apps.projects.change_undone import announce_change_undone
     from trueppm_api.apps.projects.models import (
         BulkEditOperation,
         SyncBatchOperationStatus,
         Task,
     )
     from trueppm_api.apps.projects.services import CommitmentSlipDeferred
+    from trueppm_api.apps.projects.views import collect_webhooks, webhook_savepoint
     from trueppm_api.apps.resources.services import assignment_units
     from trueppm_api.apps.scheduling.services import collect_recalculates
     from trueppm_api.apps.sync.broadcast import broadcast_board_event
@@ -642,7 +682,7 @@ def undo_bulk_edit_operation(operation: BulkEditOperation, request: Request) -> 
     # Same lifecycle floor as `undo_paste_many_operation` — see its comment (#3354).
     assert_project_not_archived(operation.project_id)
 
-    with transaction.atomic(), collect_recalculates():
+    with transaction.atomic(), collect_webhooks(), collect_recalculates():
         operation = BulkEditOperation.objects.select_for_update().get(pk=operation.pk)
         if operation.undone_at is not None:
             return dict(
@@ -674,6 +714,7 @@ def undo_bulk_edit_operation(operation: BulkEditOperation, request: Request) -> 
             # One `tasks_bulk_mutated` below covers every row (#3643).
             "suppress_owner_broadcast": True,
         }
+        finish_before = current_finish(operation.project_id)
         reverted: list[uuid.UUID] = []
         refusals: list[str] = []
         start_shifted = False
@@ -682,7 +723,7 @@ def undo_bulk_edit_operation(operation: BulkEditOperation, request: Request) -> 
                 continue
             task = rows[task_id]
             try:
-                with transaction.atomic():
+                with webhook_savepoint(), transaction.atomic():
                     _restore_bulk_edit_row(task, entry, request.user, context)
             except (
                 APIException,
@@ -718,6 +759,14 @@ def undo_bulk_edit_operation(operation: BulkEditOperation, request: Request) -> 
         operation.undone_at = timezone.now()
         operation.result_summary = {**(operation.result_summary or {}), "undo": result}
         operation.save(update_fields=["status", "undone_at", "result_summary"])
+        announce_change_undone(
+            operation,
+            kind=BatchOperationKind.BULK_EDIT.value,
+            undone_by=request.user,
+            applied_by_id=operation.applied_by_id,
+            summary=result,
+            finish_before=finish_before,
+        )
     return result
 
 
@@ -880,7 +929,9 @@ def finalize_import_fix_operation(
     )
 
 
-def undo_import_fix_operation(csv_import_request: CsvImportRequest) -> dict[str, int]:
+def undo_import_fix_operation(
+    csv_import_request: CsvImportRequest, *, undone_by: Any = None
+) -> dict[str, int]:
     """Reverse one CSV import — soft-deletes the rows it created.
 
     Mirrors :func:`undo_paste_many_operation`, including the row lock and the
@@ -895,16 +946,10 @@ def undo_import_fix_operation(csv_import_request: CsvImportRequest) -> dict[str,
     """
     from trueppm_api.apps.access.permissions import assert_project_not_archived
     from trueppm_api.apps.csvimport.models import CsvImportRequest, CsvImportStatus
-    from trueppm_api.apps.projects.models import (
-        Task,
-        cross_project_edge_rows,
-    )
-    from trueppm_api.apps.projects.services import (
-        fan_out_cross_project_edges,
-        record_scope_removals_for_delete,
-    )
-    from trueppm_api.apps.projects.summary_link_guard import refuse_unschedulable_set_delete
-    from trueppm_api.apps.scheduling.services import collect_recalculates
+    from trueppm_api.apps.projects import amend
+    from trueppm_api.apps.projects.batch_ledgers import BatchOperationKind
+    from trueppm_api.apps.projects.change_undone import announce_change_undone
+    from trueppm_api.apps.projects.views import collect_webhooks
 
     # Same lifecycle floor as the two undos above (#3354). `CsvImportUndoView` has
     # always carried `IsProjectNotArchived`, so this closes no open hole — it is here
@@ -912,40 +957,21 @@ def undo_import_fix_operation(csv_import_request: CsvImportRequest) -> dict[str,
     # is the one exception is the one a non-view caller will reach for.
     assert_project_not_archived(csv_import_request.project_id)
 
-    with transaction.atomic():
+    with transaction.atomic(), collect_webhooks():
         csv_import_request = CsvImportRequest.objects.select_for_update().get(
             pk=csv_import_request.pk
         )
         if csv_import_request.status != CsvImportStatus.DONE:
             return dict(csv_import_request.result_summary.get("undo") or {"deleted": 0, "kept": 0})
 
+        finish_before = amend.current_finish(csv_import_request.project_id)
         doomed, kept = _rows_to_delete(
             csv_import_request.created_task_versions or {}, csv_import_request.project_id
         )
-        # #5046: a row this undo removes can be the only child of a parent that
-        # was there before it. Refused whole, before any write, when the
-        # recalculation could not survive the removal; the undo stays available.
-        refuse_unschedulable_set_delete(csv_import_request.project_id, doomed)
-        cross_edges = cross_project_edge_rows(tasks=Task.objects.filter(pk__in=doomed))
-        for row in Task.objects.filter(pk__in=doomed, is_deleted=False):
-            # #5282: a pasted/imported row in an ACTIVE sprint is a PENDING
-            # injection; undoing it must close that injection REVERTED rather
-            # than leave it on the accept list. Re-checked per row because an
-            # earlier row's cascade may already have removed this one.
-            record_scope_removals_for_delete(row, None)
-            row.soft_delete()
-        with collect_recalculates():
-            _broadcast_and_recalc(csv_import_request.project_id, doomed)
-            fan_out_cross_project_edges(
-                cross_edges,
-                created=False,
-                skip_project_ids={str(csv_import_request.project_id)},
-            )
+        _delete_created_rows(csv_import_request.project_id, doomed, undone_by)
         # ADR-1477 §3: undoing an import retracts the `add` entry
         # `csvimport.tasks` recorded for it, or the undone rows would keep
         # blocking Take v2 with nothing left on the plan to explain.
-        from . import amend
-
         amend.retract(csv_import_request.project_id, list(doomed), kind="add")
 
         result = {"deleted": len(doomed), "kept": kept}
@@ -956,6 +982,14 @@ def undo_import_fix_operation(csv_import_request: CsvImportRequest) -> dict[str,
             "undo": result,
         }
         csv_import_request.save(update_fields=["status", "undone_at", "result_summary"])
+        announce_change_undone(
+            csv_import_request,
+            kind=BatchOperationKind.CSV_IMPORT.value,
+            undone_by=undone_by,
+            applied_by_id=csv_import_request.initiated_by_id,
+            summary=result,
+            finish_before=finish_before,
+        )
     return result
 
 

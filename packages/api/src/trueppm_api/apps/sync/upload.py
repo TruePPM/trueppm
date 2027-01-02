@@ -502,10 +502,10 @@ def _save_or_defer_slip(ser: Any, row_id: Any, ctx: _ApplyContext, result: Batch
         UNSCHEDULABLE_CHANGE_CODE,
         UnschedulableTaskChange,
     )
-    from trueppm_api.apps.projects.views import save_task_unless_noop
+    from trueppm_api.apps.projects.views import save_task_unless_noop, webhook_savepoint
 
     try:
-        with transaction.atomic():
+        with webhook_savepoint(), transaction.atomic():
             saved, _changed, noop = save_task_unless_noop(ser)
             if noop:
                 return _NOOP_ROW
@@ -667,31 +667,20 @@ def apply_task_changes(
         _apply_updated_row(row, ctx, result)
 
     # --- deleted --------------------------------------------------------------
-    from trueppm_api.apps.projects.task_delete import build_receipt, snapshot_before_delete
-    from trueppm_api.apps.projects.views import (
-        _announce_deleted_tasks,
-        task_deletes_have_webhooks,
-    )
+    from trueppm_api.apps.projects.task_delete import announce_deletes, watch_deletes
 
     deleted_ids = [str(del_id) for del_id in tasks.get("deleted", []) or []]
-    # An offline delete is a delete to a webhook consumer too. The sync response has no
-    # receipt, so one is built only when somebody listens. Read before the first row
+    # An offline delete is a delete to a webhook consumer too. Read before the first row
     # goes, and once for the batch, so a child deleted with its parent is counted on it.
     going = [
         target
         for target in map(ctx.existing_by_id.get, deleted_ids)
         if target is not None and target.project_id == project.pk and not target.is_deleted
     ]
-    snapshot = (
-        snapshot_before_delete(project.pk, going)
-        if going and task_deletes_have_webhooks(str(project.pk))
-        else None
-    )
+    snapshot = watch_deletes(project.pk, going)
     for del_id in deleted_ids:
         _apply_deleted_row(del_id, ctx, result)
-    receipt = build_receipt(snapshot, [], request.user)
-    if receipt is not None:
-        _announce_deleted_tasks(receipt, str(project.pk))
+    announce_deletes(snapshot, request.user)
 
     # ADR-1477 §2: an offline add or delete on a committed plan is an amendment
     # like any other, or sync is a bypass of the changeset (threat model, "Sync

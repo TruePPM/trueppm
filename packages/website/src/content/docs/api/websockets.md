@@ -619,7 +619,7 @@ configured webhook endpoints:
 | `sprint.scope_changed` | Same fact as the WS `sprint_scope_changed` event (one vocabulary, #4406). Fires when a mid-sprint injection is accepted (ADR-0102). From 0.5 it will fire on every decision, a reject included, and when the system closes a pending slip (ADR-1485 D6). |
 | `sprint.scope_change_requested` | No WS broadcast. A scope change is awaiting a decision (ADR-1485 D6). Ships in 0.5. |
 | `sprint.commitment_at_risk` | No WS broadcast. Committed tasks are forecast past the sprint end after a recalculation (ADR-1485 D6). Ships in 0.5. |
-| `schedule.change_undone` | No WS broadcast. A structural act was undone (ADR-1485 D6). Ships in 0.5. |
+| `schedule.change_undone` | No WS broadcast. An act on the plan was undone: an outline change, a paste, a bulk edit, a cascade classification, a template or a CSV import (ADR-1485 D6). Ships in 0.5. |
 | `changeset.opened` | No WS broadcast under this name (a counts-only `changeset_updated` WS event exists). Ships in 0.5. |
 | `changeset.entry_added` | No WS broadcast under this name (a counts-only `changeset_updated` WS event exists). Each later changeset entry (ADR-1477). Ships in 0.5. |
 | `changeset.entry_reasoned` | No WS broadcast under this name (a counts-only `changeset_updated` WS event exists). An entry was given its reason (ADR-1477). Ships in 0.5. |

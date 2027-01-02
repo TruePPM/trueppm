@@ -3921,7 +3921,12 @@ class ProgramViewSet(
         payload["critical_project"] = (
             None
             if worst is None
-            else {"id": str(worst["id"]), "name": worst["name"], "health": worst["health"]}
+            else {
+                "id": str(worst["id"]),
+                "name": worst["name"],
+                "code": worst["code"],
+                "health": worst["health"],
+            }
         )
         payload["next_milestone"] = next_program_milestone(member_of, zones=zones)
         # The lead P80 and the rows are defined whether or not the KPI is enabled.

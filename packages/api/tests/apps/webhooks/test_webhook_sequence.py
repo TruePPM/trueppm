@@ -590,10 +590,10 @@ def test_dispatch_one_failing_webhook_does_not_drop_the_others(
 
     original = wh_models._next_delivery_sequence
 
-    def flaky(webhook_id: object) -> int:
+    def flaky(webhook_id: object, *, count: int = 1) -> int:
         if webhook_id == bad.id:
             raise Webhook.DoesNotExist
-        return original(webhook_id)
+        return original(webhook_id, count=count)
 
     with (
         patch.object(wh_models, "_next_delivery_sequence", flaky),
@@ -620,7 +620,7 @@ def test_dispatch_soft_time_limit_is_not_swallowed_as_one_bad_webhook(
 
     _make_hooks(project, user, 2)
 
-    def soft_limit(webhook_id: object) -> int:
+    def soft_limit(webhook_id: object, *, count: int = 1) -> int:
         raise SoftTimeLimitExceeded
 
     with (

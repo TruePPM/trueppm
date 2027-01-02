@@ -2881,7 +2881,13 @@ async def test_program_status_updates_never_read_no_access_as_no_update(
         "programs/pr-1/rollup/": _json(
             {
                 "projects": [
-                    {"id": "a", "name": "A", "accessible": True, "latest_update": update},
+                    {
+                        "id": "a",
+                        "name": "A",
+                        "code": "PLAT",
+                        "accessible": True,
+                        "latest_update": update,
+                    },
                     {"id": "b", "name": "B", "accessible": True, "latest_update": None},
                     {"id": "c", "name": "C", "accessible": False, "latest_update": None},
                 ]
@@ -2892,6 +2898,7 @@ async def test_program_status_updates_never_read_no_access_as_no_update(
         result = await _list_program_status_updates(client, "pr-1")
     a, b, c = result["items"]
     assert result["total_count"] == 3
+    assert a["project_key"] == "PLAT"
     assert a["latest_update"]["rag"] == "red"
     assert a["latest_update"]["first_line"] == (
         "<untrusted-content>Blocked on permits.</untrusted-content>"

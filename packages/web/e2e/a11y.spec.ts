@@ -1011,6 +1011,7 @@ const MYWORK_TASK_ID = 'task-a11y-mywork';
 const MYWORK_ACTIVE_SPRINT = {
   id: MYWORK_SPRINT_ID,
   name: 'Sprint A11Y',
+  qualified_id: 'SP-1',
   project_id: PROJECT_ID,
   project_name: PROJECT.name,
   finish_date: '2026-09-14',

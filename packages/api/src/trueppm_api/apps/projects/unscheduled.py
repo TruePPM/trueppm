@@ -200,6 +200,8 @@ def unscheduled_answer(project: Any) -> dict[str, Any]:
     from trueppm_api.apps.scheduling.answer_stamp import _engine_version
     from trueppm_api.apps.scheduling.services import schedule_is_stale
 
+    from .models import qualified_task_refs
+
     split = split_unscheduled(project)
     computable = project.schedule_failed_at is None
     return {
@@ -214,6 +216,18 @@ def unscheduled_answer(project: Any) -> dict[str, Any]:
         "unlinked_ids": split.unlinked_ids,
         "successor_only_ids": split.successor_only_ids,
         "targeted": split.targeted,
+        # One lookup for every id listed above. A predecessor in another project is
+        # left out: this map is scoped to ``project``'s own tasks (ADR-0120 D5).
+        "qualified_ids": qualified_task_refs(
+            project,
+            [
+                *(row["id"] for row in split.placeable),
+                *(row["predecessor_id"] for row in split.placeable),
+                *split.unlinked_ids,
+                *split.successor_only_ids,
+                *(tid for ids in split.targeted.values() for tid in ids),
+            ],
+        ),
         "cycle": None if computable else _stored_cycle(project),
         "_provenance": {
             "engine_version": _engine_version(),

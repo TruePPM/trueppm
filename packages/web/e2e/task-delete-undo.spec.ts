@@ -155,6 +155,38 @@ test.describe('Grid', () => {
   });
 });
 
+test.describe('Grid outline', () => {
+  const outlineRow = (page: Page, id: string) => page.locator(`[data-task-id="${id}"]`);
+
+  test('Del on a focused row deletes it, and Undo brings it back', async ({ page }) => {
+    const store = await open(page, 'grid');
+    await page.getByRole('button', { name: 'Outline tree' }).click();
+    await outlineRow(page, 'facade').click();
+    await page.keyboard.press('Delete');
+    await expect(outlineRow(page, 'facade')).toHaveCount(0);
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await expect(pill(page)).toContainText('Deleted “Facade mockup”.');
+    // Focus went to the next row, not to the page and not to the toast.
+    await expect(outlineRow(page, 'lift')).toBeFocused();
+    expect(store.deleteCalls).toEqual([['facade']]);
+
+    await pill(page).getByRole('button', { name: 'Undo' }).click();
+    await expect(outlineRow(page, 'facade')).toBeVisible();
+    expect(store.rows().map((r) => r.id)).toEqual(TASKS.map((t) => t.id));
+  });
+
+  test('Del on a phase takes its tasks, and Ctrl+Z brings them all back', async ({ page }) => {
+    await open(page, 'grid');
+    await page.getByRole('button', { name: 'Outline tree' }).click();
+    await outlineRow(page, 'build').focus();
+    await page.keyboard.press('Delete');
+    for (const t of TASKS) await expect(outlineRow(page, String(t.id))).toHaveCount(0);
+    await expect(pill(page)).toContainText('Deleted “Build” and 3 tasks.');
+    await page.keyboard.press('ControlOrMeta+z');
+    for (const t of TASKS) await expect(outlineRow(page, String(t.id))).toBeVisible();
+  });
+});
+
 test.describe('Schedule', () => {
   const scheduleRow = (page: Page, name: string) => page.getByRole('row').filter({ hasText: name });
 

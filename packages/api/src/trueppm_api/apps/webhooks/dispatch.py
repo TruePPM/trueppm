@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import logging
+from collections.abc import Iterator
 from functools import partial
-from typing import Any
+from itertools import groupby
+from typing import Any, NamedTuple
 from uuid import UUID
 
 import redis as redis_lib
@@ -13,6 +17,8 @@ from django.db import transaction
 from kombu.exceptions import (
     OperationalError as KombuOperationalError,
 )
+
+from trueppm_api.core.db import transaction_is_aborted
 
 logger = logging.getLogger(__name__)
 
@@ -241,7 +247,10 @@ def dispatch_webhooks(
     a caller whose delivery rows must commit atomically with its own writes
     calls it inside that transaction, and the delivery tasks are then enqueued
     only once the transaction commits, so a worker never reads a row that is
-    not committed yet and a rollback takes the rows with it.
+    not committed yet and a rollback takes the rows with it. A database error while
+    writing them is raised, since it has aborted that transaction. A caller that
+    dispatches more than once, or locks more rows afterwards, wraps its writes in
+    :func:`collect_webhooks`.
 
     Fans out to BOTH project-scoped webhooks (events on this project) and
     program-scoped webhooks (events on any project within the program that
@@ -258,6 +267,131 @@ def dispatch_webhooks(
     ``project_id=None`` with ``program_id``: only that program's webhooks match,
     and only the program-role gate applies.
     """
+    if enqueue_on_commit:
+        _write_in_transaction(_Held(project_id, program_id, event_type, [payload]))
+        return
+    webhooks = _live_subscribers(project_id, program_id, event_type)
+    _create_and_enqueue(webhooks, event_type, [payload], project_id, enqueue_on_commit=False)
+
+
+def dispatch_webhook_batch(
+    project_id: str, event_type: str, payloads: list[dict[str, Any]]
+) -> None:
+    """Dispatch one event per payload for one act that touched many objects.
+
+    Call it inside the transaction that made the change: the delivery rows commit or roll
+    back with it, and the delivery tasks are enqueued on commit. The subscribers are
+    resolved once and each one's rows are written together, so the query count depends on
+    how many webhooks listen and not on how many objects the act touched.
+    """
+    if not payloads:
+        return
+    _write_in_transaction(_Held(project_id, None, event_type, payloads))
+
+
+class _Held(NamedTuple):
+    """One event, or one batch of a kind, waiting for its delivery rows."""
+
+    project_id: str | None
+    program_id: UUID | None
+    event_type: str
+    payloads: list[dict[str, Any]]
+
+
+_HELD: contextvars.ContextVar[list[_Held] | None] = contextvars.ContextVar(
+    "webhook_collector", default=None
+)
+
+
+@contextlib.contextmanager
+def collect_webhooks() -> Iterator[None]:
+    """Hold every in-transaction dispatch in the block; write them together on exit.
+
+    Allocating a sequence number locks the webhook row until the transaction commits, so
+    the webhooks must be the **last** rows a transaction locks: after its tasks, its
+    project and its recalculation requests. A delete announces a sprint scope change
+    before it draws the project's sync cursor, so without this block it holds a webhook
+    while it waits for the project, and any other delete in that project holds them the
+    other way round. The block also takes the webhooks of all its events at once, in pk
+    order, where two separate dispatches could take them in opposite orders.
+
+    Put it inside the transaction and around the last write that locks a row. Payloads
+    are built when the event is dispatched and delivered in that order. Nothing is written
+    when the block raises. A nested block defers to the outermost one. Code in the block
+    that catches an error and carries on must use :func:`webhook_savepoint`.
+    """
+    if _HELD.get() is not None:
+        with webhook_savepoint():
+            yield
+        return
+    held: list[_Held] = []
+    token = _HELD.set(held)
+    try:
+        yield
+    finally:
+        _HELD.reset(token)
+    _write_held(held)
+
+
+@contextlib.contextmanager
+def webhook_savepoint() -> Iterator[None]:
+    """Forget the events held in this block when it raises.
+
+    Pair it with a database savepoint whose error the caller handles: the rows that
+    savepoint wrote are gone, so their events must not be sent. Outside
+    :func:`collect_webhooks` the delivery rows roll back with the savepoint and this does
+    nothing.
+    """
+    held = _HELD.get()
+    mark = len(held) if held is not None else 0
+    try:
+        yield
+    except BaseException:
+        if held is not None:
+            del held[mark:]
+        raise
+
+
+def _write_in_transaction(event: _Held) -> None:
+    held = _HELD.get()
+    if held is not None:
+        held.append(event)
+    else:
+        _write_held([event])
+
+
+def _write_held(held: list[_Held]) -> None:
+    from trueppm_api.apps.webhooks.models import Webhook
+
+    subscribers: dict[Any, list[Any]] = {}
+    writes: list[tuple[_Held, list[dict[str, Any]]]] = []
+    # A run of one kind is written as one batch, so fifty scope changes cost one insert.
+    for key, run in groupby(held, key=lambda event: event[:3]):
+        events = list(run)
+        if key not in subscribers:
+            subscribers[key] = _live_subscribers(*key)
+        if subscribers[key]:
+            writes.append((events[0], [p for event in events for p in event.payloads]))
+    if len(writes) > 1:
+        # All of them before the first write, in the order one dispatch takes its own.
+        # NO KEY UPDATE is the mode the allocation itself takes.
+        ids = {webhook.pk for event, _ in writes for webhook in subscribers[event[:3]]}
+        locks = Webhook.objects.select_for_update(no_key=True).filter(pk__in=ids)
+        list(locks.order_by("pk").values_list("pk", flat=True))
+    for event, payloads in writes:
+        _create_and_enqueue(
+            subscribers[event[:3]],
+            event.event_type,
+            payloads,
+            event.project_id,
+            enqueue_on_commit=True,
+        )
+
+
+def _live_subscribers(
+    project_id: str | None, program_id: UUID | None, event_type: str
+) -> list[Any]:
+    """The active webhooks ``event_type`` may be sent to, after the live-owner gates."""
     from django.db.models import Q
 
     from trueppm_api.apps.projects.models import Project
@@ -286,11 +420,7 @@ def dispatch_webhooks(
     )
     if project_id is not None:
         webhooks = _drop_webhooks_without_live_member_owner(webhooks, project_id)
-    webhooks = _drop_program_webhooks_without_live_program_admin_owner(webhooks, program_id)
-
-    _create_and_enqueue(
-        webhooks, event_type, payload, project_id, enqueue_on_commit=enqueue_on_commit
-    )
+    return _drop_program_webhooks_without_live_program_admin_owner(webhooks, program_id)
 
 
 def dispatch_workspace_webhooks(event_type: str, payload: dict[str, Any]) -> None:
@@ -319,13 +449,13 @@ def dispatch_workspace_webhooks(event_type: str, payload: dict[str, Any]) -> Non
             live += _drop_webhooks_without_live_member_owner(group, project_id)
         else:
             live += _drop_program_webhooks_without_live_program_admin_owner(group, program_id)
-    _create_and_enqueue(live, event_type, payload, None, enqueue_on_commit=True)
+    _create_and_enqueue(live, event_type, [payload], None, enqueue_on_commit=True)
 
 
 def _create_and_enqueue(
     webhooks: list[Any],
     event_type: str,
-    payload: dict[str, Any],
+    payloads: list[dict[str, Any]],
     project_id: str | None,
     *,
     enqueue_on_commit: bool,
@@ -335,7 +465,7 @@ def _create_and_enqueue(
     # Allocate in pk order: when this runs inside a caller's transaction the row
     # locks are held to commit, and two dispatches over overlapping webhook sets
     # taking them in opposite orders would deadlock. Each allocation is a single
-    # UPDATE ... RETURNING (#1545).
+    # UPDATE ... RETURNING (#1545), which reserves the whole batch's numbers at once.
     deliveries: list[Any] = []
     for webhook in sorted(webhooks, key=lambda w: str(w.id)):
         # Render per-webhook: each subscription may have a different format
@@ -348,15 +478,26 @@ def _create_and_enqueue(
         # number (#664) and write it as both the body value and ``sequence_number``
         # (ADR-0083 audit invariant: the stored row equals the wire body).
         try:
-            sequence = _next_delivery_sequence(webhook.id)
-            body = build_delivery_body(
-                webhook, event_type, payload, sequence, project_id and str(project_id)
-            )
+            last = _next_delivery_sequence(webhook.id, count=len(payloads))
+            bodies = [
+                (
+                    sequence,
+                    build_delivery_body(
+                        webhook, event_type, payload, sequence, project_id and str(project_id)
+                    ),
+                )
+                for sequence, payload in enumerate(payloads, start=last - len(payloads) + 1)
+            ]
         except SoftTimeLimitExceeded:
             # dispatch_webhooks runs inside Celery tasks: the soft limit must stop
             # the whole dispatch, not be logged as one bad webhook and skipped.
             raise
         except Exception:
+            # A database error in the caller's transaction (this allocation losing a
+            # deadlock) has undone the caller's write. Skipping it would report that
+            # write as saved.
+            if transaction_is_aborted():
+                raise
             # One bad subscription (deleted concurrently, unrenderable body) must
             # not cost every other subscriber its delivery now that rows are
             # inserted in a single batch. Drop only this webhook.
@@ -364,20 +505,22 @@ def _create_and_enqueue(
                 "dispatch_webhooks: skipping webhook %s for %s", webhook.pk, event_type
             )
             continue
-        deliveries.append(
+        deliveries.extend(
             WebhookDelivery(
                 webhook=webhook,
                 event_type=event_type,
                 payload=body,
                 sequence_number=sequence,
             )
+            for sequence, body in bodies
         )
     # One INSERT for every subscription. bulk_create skips WebhookDelivery.save(),
     # which only lazily allocates a sequence — already set above. Rows are inserted
     # (and committed) before any task is enqueued, so a worker never races an
     # uncommitted row.
-    if deliveries:
-        WebhookDelivery.objects.bulk_create(deliveries)
+    if not deliveries:
+        return
+    WebhookDelivery.objects.bulk_create(deliveries)
 
     if enqueue_on_commit:
         transaction.on_commit(partial(_enqueue_deliveries, deliveries, event_type))

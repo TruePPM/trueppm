@@ -142,9 +142,10 @@ beforeEach(() => {
   capturedHandlers.onDragCancel = undefined;
 });
 
-function renderOutline() {
+function renderOutline(onDelete?: (task: Task) => void) {
   return render(
     <OutlineMode
+      onDelete={onDelete}
       match={null}
       onClearFilters={vi.fn()}
       expandAllCounter={0}
@@ -152,6 +153,51 @@ function renderOutline() {
     />,
   );
 }
+
+describe('OutlineMode — Delete key (#1779)', () => {
+  const rowOf = (id: string) => document.querySelector<HTMLElement>(`[data-task-id="${id}"]`)!;
+  const deletedIds = (fn: ReturnType<typeof vi.fn>) =>
+    fn.mock.calls.map(([task]) => (task as Task).id);
+
+  it.each(['Delete', 'Backspace'])('%s deletes the focused row and focuses the next', (key) => {
+    const onDelete = vi.fn();
+    renderOutline(onDelete);
+    rowOf('t1').focus();
+    fireEvent.keyDown(rowOf('t1'), { key });
+    expect(deletedIds(onDelete)).toEqual(['t1']);
+    expect(rowOf('t2')).toHaveFocus();
+    expect(useWbsStore.getState().selectedTaskId).toBe('t2');
+  });
+
+  it('moves past the whole subtree when a phase goes', () => {
+    const onDelete = vi.fn();
+    renderOutline(onDelete);
+    fireEvent.keyDown(rowOf('p1'), { key: 'Delete' });
+    expect(deletedIds(onDelete)).toEqual(['p1']);
+    expect(rowOf('p2')).toHaveFocus();
+  });
+
+  it('moves back to the row above when nothing follows', () => {
+    const onDelete = vi.fn();
+    renderOutline(onDelete);
+    fireEvent.keyDown(rowOf('t3'), { key: 'Delete' });
+    expect(rowOf('p2')).toHaveFocus();
+  });
+
+  it('ignores a held key, a rename in progress, and a viewer who may not author', () => {
+    const onDelete = vi.fn();
+    const { unmount } = renderOutline(onDelete);
+    fireEvent.keyDown(rowOf('t1'), { key: 'Delete', repeat: true });
+    fireEvent.keyDown(rowOf('t1'), { key: 'F2' });
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Backspace' });
+    expect(onDelete).not.toHaveBeenCalled();
+    unmount();
+    renderOutline();
+    rowOf('t1').focus();
+    fireEvent.keyDown(rowOf('t1'), { key: 'Delete' });
+    expect(rowOf('t1')).toHaveFocus();
+  });
+});
 
 describe('OutlineMode — keyboard handlers', () => {
   it('Alt+ArrowRight triggers indent on the selected task', () => {

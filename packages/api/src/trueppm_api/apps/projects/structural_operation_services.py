@@ -451,7 +451,9 @@ def _raise_if_undo_blocked(locked: Any) -> None:
         )
 
 
-def _restore_deleted_rows(locked: Any, task_model: Any) -> int:
+def _restore_deleted_rows(
+    locked: Any, task_model: Any, undone_by: Any
+) -> tuple[int, list[dict[str, Any]]]:
     """Undo step 1 — restore soft-deleted rows: exact ids, project-scoped, no cascade.
 
     This is what returns an ungrouped wrapper with its original id, name, notes and
@@ -469,16 +471,22 @@ def _restore_deleted_rows(locked: Any, task_model: Any) -> int:
     re-asserts ``shape_before`` immediately after and will move most of these back where
     they belong; re-pathing here only has to make the row legal enough to reach it.
 
+    Returns the number restored and their ``task.restored`` payloads, which the caller
+    sends once the undo can no longer be refused.
+
     Caller holds ``transaction.atomic()`` — ``select_for_update()`` below requires it.
     """
     from trueppm_api.apps.projects.models import restore_task_synced_children_by_id
     from trueppm_api.apps.projects.services import revert_recorded_removals_for_restore
+    from trueppm_api.apps.projects.task_delete import restored_payload
 
     restored = 0
+    payloads = []
     restored_rows = []
     for row in task_model.objects.select_for_update().filter(
         pk__in=locked.deleted_task_ids, project_id=locked.project_id, is_deleted=True
     ):
+        payloads.append(restored_payload(row, undone_by, via="undo"))
         row.restore(on_conflict="repath")
         restored_rows.append(row)
         restored += 1
@@ -488,7 +496,7 @@ def _restore_deleted_rows(locked: Any, task_model: Any) -> int:
     # Children come back after their tasks so a relation's endpoints are live.
     if restored and locked.removed_synced_child_ids:
         restore_task_synced_children_by_id(locked.removed_synced_child_ids, locked.project_id)
-    return restored
+    return restored, payloads
 
 
 def _restore_dependencies(
@@ -666,24 +674,31 @@ def _restore_shape(locked: Any, task_model: Any) -> tuple[int, list[Any]]:
     return restored, former_ids
 
 
-def _unmint_created_rows(locked: Any, task_model: Any) -> int:
+def _unmint_created_rows(locked: Any, task_model: Any) -> tuple[int, Any]:
     """Undo step 4 — un-mint what the act minted.
+
+    Returns the number removed and the snapshot ``announce_deletes`` takes at the end.
 
     Caller holds ``transaction.atomic()`` — ``select_for_update()`` below requires it.
     """
     from trueppm_api.apps.projects.services import soft_delete_task_with_cross_fanout
+    from trueppm_api.apps.projects.task_delete import watch_deletes
 
     removed = 0
-    for row in task_model.objects.select_for_update().filter(
-        pk__in=locked.created_task_ids, project_id=locked.project_id, is_deleted=False
-    ):
+    rows = list(
+        task_model.objects.select_for_update().filter(
+            pk__in=locked.created_task_ids, project_id=locked.project_id, is_deleted=False
+        )
+    )
+    snapshot = watch_deletes(locked.project_id, rows)
+    for row in rows:
         # No sprint scope accounting (#5282): the minted rows are the group wrappers,
         # created with no sprint and only ever reachable through the outline, so
         # they were never part of any sprint's commitment. A wrapper can have been
         # linked to another project since, and a link does not count as an edit.
         soft_delete_task_with_cross_fanout(row)
         removed += 1
-    return removed
+    return removed, snapshot
 
 
 def undo_structural_operation(
@@ -703,6 +718,7 @@ def undo_structural_operation(
     ``undo_paste_many_operation``.
     """
     from trueppm_api.apps.access.permissions import assert_project_not_archived
+    from trueppm_api.apps.projects.change_undone import announce_change_undone
     from trueppm_api.apps.projects.models import (
         Dependency,
         StructuralOperation,
@@ -710,11 +726,13 @@ def undo_structural_operation(
         Task,
         restamp_wbs_lineage,
     )
+    from trueppm_api.apps.projects.task_delete import announce_deletes
     from trueppm_api.apps.projects.task_grouping import (
         GroupingRejected,
         assert_graph_feasible,
         capture_graph_state,
     )
+    from trueppm_api.apps.projects.views import _dispatch_webhook_batch, collect_webhooks
     from trueppm_api.apps.scheduling.services import collect_recalculates
 
     # `StructuralOperationViewSet` already carries `IsProjectNotArchived`, so this is
@@ -726,7 +744,7 @@ def undo_structural_operation(
     # and stays in the view's vocabulary (see this function's docstring).
     assert_project_not_archived(operation.project_id)
 
-    with transaction.atomic(), collect_recalculates():
+    with transaction.atomic(), collect_webhooks(), collect_recalculates():
         locked = StructuralOperation.objects.select_for_update().get(pk=operation.pk)
         if locked.status == SyncBatchOperationStatus.UNDONE:
             return dict(locked.result_summary.get("undo", {}))
@@ -736,6 +754,7 @@ def undo_structural_operation(
         # (raised below) rolls the retraction back with it.
         from trueppm_api.apps.projects import amend
 
+        finish_before = amend.current_finish(locked.project_id)
         # Every outline gesture (indent, outdent, reparent, reorder, group,
         # ungroup) is recorded as a `move` (views.py), so that is the kind undone.
         amend.retract(
@@ -777,13 +796,13 @@ def undo_structural_operation(
 
         # Steps 1-4 each run inside this transaction; see the helpers for why each
         # guards the way it does.
-        deleted_restored = _restore_deleted_rows(locked, Task)
+        deleted_restored, restored_payloads = _restore_deleted_rows(locked, Task, undone_by)
 
         restored_deps, deps_skipped = _restore_dependencies(locked, Task, Dependency)
 
         restored, former_parent_ids = _restore_shape(locked, Task)
 
-        created_removed = _unmint_created_rows(locked, Task)
+        created_removed, unminted = _unmint_created_rows(locked, Task)
 
         retired = _retire_restored_summary_start_links(locked, restored_deps)
         deps_restored = len(restored_deps) - retired
@@ -829,32 +848,18 @@ def undo_structural_operation(
         # payload and enqueue a recalculation; an undo is the same kind of mutation and
         # emits the same event.
         broadcast_tasks_restructured_and_recalc(locked.project_id)
-        _announce_undone(locked, summary)
+        if restored_payloads:
+            _dispatch_webhook_batch(str(locked.project_id), "task.restored", restored_payloads)
+        announce_deletes(unminted, undone_by)
+        announce_change_undone(
+            locked,
+            kind=locked.kind,
+            undone_by=undone_by,
+            applied_by_id=locked.applied_by_id,
+            summary=summary,
+            finish_before=finish_before,
+        )
         return summary
-
-
-def _announce_undone(operation: StructuralOperation, summary: dict[str, int]) -> None:
-    """``schedule.change_undone``, rows written in the undo transaction (ADR-1485 D6, #5131).
-
-    ``event_id`` is the ledger row this undo reversed, the same id the operations
-    list serves, so a consumer can match the undo to the change it saw. Ids, enums
-    and counts only; the finish shift an undo causes is not known at commit (the
-    recalculation is asynchronous), so it is read from ``schedule.recalculated``.
-    ``_dispatch_webhooks`` is a registered outbox helper (rows before enqueue).
-    """
-    from trueppm_api.apps.projects.views import _dispatch_webhooks
-
-    pid = str(operation.project_id)
-    payload = {
-        "project": pid,
-        "event_id": str(operation.pk),
-        "operation_kind": operation.kind,
-        "undone_by": str(operation.undone_by_id) if operation.undone_by_id else None,
-        "applied_by": str(operation.applied_by_id) if operation.applied_by_id else None,
-        "undone_at": operation.undone_at.isoformat() if operation.undone_at else None,
-        "summary": dict(summary),
-    }
-    _dispatch_webhooks(pid, "schedule.change_undone", payload, enqueue_on_commit=True)
 
 
 def _resync_shadow_values(operation: StructuralOperation) -> None:

@@ -54,7 +54,7 @@ class WebhookEventType(models.TextChoices):
     # ADR-1485 D4/D6 (#5130): the project's headline forecast kind switched
     # (CPM/Monte Carlo <-> team velocity). Ids and enums only, no velocity figures.
     SCHEDULE_FINISH_CHANGED = "schedule.finish_changed", "Schedule Finish Changed"
-    # ADR-1485 D6 (#5131): a structural act was reversed (references the reversed
+    # ADR-1485 D6 (#5131): a recorded act was reversed (references the reversed
     # ledger ``event_id``), and a sprint scope change is awaiting a decision. The
     # decided counterpart reuses ``sprint.scope_changed`` (one vocabulary with the
     # WS ``sprint_scope_changed`` fact, #4406). ``sprint.commitment_at_risk`` is
@@ -509,8 +509,10 @@ def deactivate_webhooks_set_by_token(api_token_id: uuid.UUID) -> int:
     )
 
 
-def _next_delivery_sequence(webhook_id: uuid.UUID | str) -> int:
+def _next_delivery_sequence(webhook_id: uuid.UUID | str, *, count: int = 1) -> int:
     """Atomically allocate the next per-subscription delivery sequence number.
+
+    ``count`` reserves that many consecutive numbers for one batch and returns the last.
 
     One ``UPDATE ... SET delivery_sequence = delivery_sequence + 1 RETURNING`` (via
     :func:`trueppm_api.core.db.increment_returning`) — a single statement, so there
@@ -539,7 +541,7 @@ def _next_delivery_sequence(webhook_id: uuid.UUID | str) -> int:
     """
     from trueppm_api.core.db import increment_returning
 
-    seq = increment_returning(Webhook, "delivery_sequence", webhook_id)
+    seq = increment_returning(Webhook, "delivery_sequence", webhook_id, by=count)
     if seq is None:
         raise Webhook.DoesNotExist(f"Webhook {webhook_id} does not exist")
     return seq

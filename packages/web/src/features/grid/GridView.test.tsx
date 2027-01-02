@@ -995,6 +995,24 @@ describe('GridView — bulk delete (ADR-1719)', () => {
     expect(deleteTasks).toHaveBeenCalledTimes(1);
   });
 
+  it('Del deletes the focused row in the outline, which has no checkboxes', async () => {
+    projectMethodology = 'WATERFALL';
+    await renderGrid();
+    const tree = await screen.findByRole('treegrid', { name: /outline task tree/i });
+    const row = within(tree).getAllByRole('row').at(-1)!;
+    fireEvent.keyDown(row, { key: 'Delete' });
+    const [targets] = deleteTasks.mock.calls[0] as [{ id: string }[]];
+    expect(targets.map((x) => x.id)).toEqual([row.getAttribute('data-task-id')]);
+  });
+
+  it('Del works on the flat list a drill-down shows over a saved outline', async () => {
+    projectMethodology = 'WATERFALL';
+    await renderGrid(['/projects/proj-1/grid?leaf=1']);
+    fireEvent.click(await screen.findByLabelText('Select Design'));
+    fireEvent.keyDown(document.body, { key: 'Delete' });
+    expect(deleteTasks).toHaveBeenCalledTimes(1);
+  });
+
   it('Del does nothing with no row selected', async () => {
     await renderGrid();
     await screen.findByLabelText('Select Design');

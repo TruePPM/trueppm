@@ -168,6 +168,9 @@ def test_rows_for_projects_the_caller_cannot_read_carry_only_the_name(
     pm: Any, outsider: Any, program: Program, calendar: Calendar
 ) -> None:
     project = _project(program, calendar, "Secret", pm)
+    # A key is a reference the resolver hides from non-members, so the row must not carry it.
+    project.code = "SECR"
+    project.save(update_fields=["code"])
     _run(project, datetime.date(2027, 1, 10), datetime.date(2027, 1, 20))
     status_update_services.post_status_update(project, pm, rag="red", narrative="Do not leak")
 
@@ -177,6 +180,7 @@ def test_rows_for_projects_the_caller_cannot_read_carry_only_the_name(
         {
             "id": str(project.pk),
             "name": "Secret",
+            "code": "",
             "accessible": False,
             "schedule_health": None,
             "spi": None,
