@@ -175,6 +175,22 @@ describe('ClassificationPopover', () => {
     );
   });
 
+  it('does not repeat the label of a Hybrid row that has nothing under it', () => {
+    // The server counts the row itself, so `hybrid` is 1 even with nothing under it.
+    answer = () => ({
+      data: classificationState({
+        governance_class: 'hybrid',
+        governance_counts: { flow: 0, gated: 0, hybrid: 1 },
+        mode_counts: { waterfall: 0, scrum: 0, kanban: 0 },
+        milestones_not_counted: 0,
+      }),
+    });
+    setup({ target: TREE[1] });
+    const now = screen.getByTestId('classification-now');
+    expect(now).toHaveTextContent('Governance: Hybrid');
+    expect(now).not.toHaveTextContent('those under it');
+  });
+
   it('disables the milestone delivery mode — a cascade cannot create gates', () => {
     setup();
     expect(screen.getByRole('radio', { name: 'Milestone' })).toBeDisabled();
