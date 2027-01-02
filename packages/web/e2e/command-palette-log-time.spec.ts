@@ -1,7 +1,6 @@
 import { test, expect, type Page } from './fixtures/coverage';
 import {
   openCommandPalette,
-  paletteSearch,
   setupAuth,
   setupApiMocks,
   setupCatchAll,
@@ -14,9 +13,10 @@ import { searchButton } from './fixtures/shell2';
  * E2E for the ⌘K "Log time on <last task>" quick action (#1211, carved from #647).
  *
  * The last-opened task is a client-side signal (localStorage, keyed by user id), so
- * the specs seed it directly. Golden path: open → action → enter minutes → submit.
- * Edge states: a refused write stays inline and keeps the palette open, a Viewer
- * never sees the action, and focus moves into and back out of the inline form.
+ * the specs seed it directly. Golden path: open → action → the palette closes and the
+ * log time popover opens on that task → type a time → submit. Edge states: a refused
+ * write stays in the form, a Viewer never sees the action, and focus moves into the form
+ * and back to the page.
  */
 
 const PROJECT: ProjectFixture = { id: 'cmdk-lt-proj', name: 'Apollo Redesign' };
@@ -68,8 +68,11 @@ const CREATED = {
 const lastTaskRow = (dialog: Locator) =>
   dialog.getByRole('option', { name: /Log time on Wire the settings form/ });
 
+const logForm = (page: Page) => page.getByRole('dialog', { name: 'Log time' });
+const timeField = (form: Locator) => form.getByRole('textbox', { name: 'Time' });
+
 test.describe('command palette: log time on last task', () => {
-  test('open → action → minutes → submit logs and closes the palette', async ({ page }) => {
+  test('open → action → time → submit logs once on that task', async ({ page }) => {
     await setup(page);
     let body: Record<string, unknown> | null = null;
     await page.route('**/api/v1/tasks/*/time-entries/', async (route) => {
@@ -87,19 +90,19 @@ test.describe('command palette: log time on last task', () => {
     await expect(option).toBeVisible();
     await option.click();
 
-    const minutes = dialog.getByLabel(/minutes/i);
-    await expect(minutes).toBeFocused();
-    await minutes.fill('45');
-    await minutes.press('Enter');
-
     await expect(dialog).toBeHidden();
-    await expect(page.getByText(/Logged 45m on APO-T-7 · Wire the settings form/)).toBeVisible();
+    const form = logForm(page);
+    await expect(form.getByText('Wire the settings form')).toBeVisible();
+    await expect(timeField(form)).toBeFocused();
+    await timeField(form).fill('45m');
+    await timeField(form).press('Enter');
+
+    await expect(form).toHaveCount(0);
+    await expect(page.getByText('Logged 0:45 to Wire the settings form')).toBeVisible();
     expect(body).toMatchObject({ minutes: 45 });
   });
 
-  test('a refused write stays inline with the server reason and keeps the palette open', async ({
-    page,
-  }) => {
+  test('a refused write stays in the form with the server reason (AC4.8)', async ({ page }) => {
     await setup(page);
     await page.route('**/api/v1/tasks/*/time-entries/', (route) =>
       route.fulfill({
@@ -112,24 +115,23 @@ test.describe('command palette: log time on last task', () => {
     const { dialog, search } = await openCommandPalette(page);
     await search.fill('log time');
     await lastTaskRow(dialog).click();
-    const minutes = dialog.getByLabel(/minutes/i);
-    await minutes.fill('30');
-    await minutes.press('Enter');
+    const form = logForm(page);
+    await timeField(form).fill('30m');
+    await timeField(form).press('Enter');
 
-    await expect(dialog.getByTestId('cmdk-log-time-error')).toHaveText(
-      'Time cannot be logged in the future.',
-    );
-    await expect(dialog).toBeVisible();
+    await expect(form.getByRole('alert')).toHaveText('Time cannot be logged in the future.');
+    await expect(timeField(form)).toHaveValue('30m');
   });
 
-  test('Back returns focus to the search field', async ({ page }) => {
+  test('Escape closes the form and puts focus back on the page', async ({ page }) => {
     await setup(page);
     const { dialog, search } = await openCommandPalette(page);
     await search.fill('log time');
     await lastTaskRow(dialog).click();
-    await expect(dialog.getByLabel(/minutes/i)).toBeFocused();
-    await dialog.getByRole('button', { name: 'Back' }).click();
-    await expect(paletteSearch(page, dialog)).toBeFocused();
+    await expect(timeField(logForm(page))).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(logForm(page)).toHaveCount(0);
+    await expect(page.locator('#main-content')).toBeFocused();
   });
 
   test('the action is absent for a Viewer', async ({ page }) => {
@@ -148,7 +150,7 @@ test.describe('command palette: log time on last task', () => {
     await expect(dialog.getByRole('option', { name: /Log time on/ })).toHaveCount(0);
   });
 
-  test('a 404 (task gone) is refused inline and the stale action is forgotten', async ({
+  test('a 404 (task gone) is refused in the form and the stale action is forgotten', async ({
     page,
   }) => {
     await setup(page);
@@ -163,13 +165,13 @@ test.describe('command palette: log time on last task', () => {
     const first = await openCommandPalette(page);
     await first.search.fill('log time');
     await lastTaskRow(first.dialog).click();
-    const minutes = first.dialog.getByLabel(/minutes/i);
-    await minutes.fill('30');
-    await minutes.press('Enter');
-    await expect(first.dialog.getByTestId('cmdk-log-time-error')).toBeVisible();
+    const form = logForm(page);
+    await timeField(form).fill('30m');
+    await timeField(form).press('Enter');
+    await expect(form.getByRole('alert')).toBeVisible();
 
     await page.keyboard.press('Escape');
-    await expect(first.dialog).toBeHidden();
+    await expect(form).toHaveCount(0);
     const again = await openCommandPalette(page);
     await again.search.fill('log time');
     await expect(again.dialog.getByRole('option', { name: /Log time on/ })).toHaveCount(0);

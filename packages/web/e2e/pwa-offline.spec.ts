@@ -215,6 +215,8 @@ for (const shell of SHELLS) {
       // Log time against the saved task: it waits on the device as Pending.
       await page.getByRole('button', { name: 'Log time · saves offline' }).click();
       const sheet = page.getByRole('dialog', { name: 'Log time' });
+      // The one log time form: pick the task, then the time.
+      await sheet.getByRole('option', { name: new RegExp(TASK.name) }).click();
       await sheet.getByRole('button', { name: /^30m$|^0\.5h$|^30 ?min$/ }).click();
       await sheet.getByRole('button', { name: /^Save / }).click();
       await expect(sheet).toHaveCount(0);

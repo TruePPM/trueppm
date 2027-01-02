@@ -17,7 +17,7 @@
  *    spec opts in the way a user does.
  *
  * Plus a contributor-surface exclusion check: a phase never appears in the
- * global quick-log task picker (My Work / QuickLogTime, issue #1754 Surface 2).
+ * global log time task picker (TaskPicker, issue #1754 Surface 2).
  */
 import { test, expect, type Route } from './fixtures/coverage';
 import {
@@ -653,12 +653,12 @@ test.describe('Contributor-surface exclusion — a phase never appears in Quick 
       .getByRole('menuitem', { name: 'Log time…', exact: true })
       .or(page.getByRole('button', { name: 'Log time…', exact: true }))
       .click();
-    // It opens the command palette on its log-time step.
-    const dialog = page.getByRole('dialog', { name: 'Command palette' });
-    await expect(dialog.getByRole('heading', { name: 'Log time' })).toBeVisible();
+    // It opens the one log time form, whose picker comes first.
+    const dialog = page.getByRole('dialog', { name: 'Log time' });
+    await expect(dialog.getByRole('combobox', { name: 'Task' })).toBeVisible();
 
     // The phase is absent from the picker entirely — not merely unselected.
-    await expect(dialog.getByRole('radio', { name: /Wireframes/ })).toBeVisible();
-    await expect(dialog.getByRole('radio', { name: /Design Phase/ })).toHaveCount(0);
+    await expect(dialog.getByRole('option', { name: /Wireframes/ })).toBeVisible();
+    await expect(dialog.getByRole('option', { name: /Design Phase/ })).toHaveCount(0);
   });
 });

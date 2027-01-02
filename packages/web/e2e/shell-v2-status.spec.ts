@@ -65,8 +65,8 @@ async function setup(page: Page, { timer = false } = {}) {
 const statusSlot = (page: Page) => page.getByTestId('shell2-status-slot');
 const syncDialog = (page: Page) => page.getByRole('dialog', { name: 'Sync status' });
 const palette = (page: Page) => page.getByRole('dialog', { name: 'Command palette' });
-const quickLogSearch = (page: Page) =>
-  palette(page).getByRole('textbox', { name: 'Search your tasks or projects' });
+const logForm = (page: Page) => page.getByRole('dialog', { name: 'Log time' });
+const quickLogSearch = (page: Page) => logForm(page).getByRole('combobox', { name: 'Task' });
 
 test.describe('shell v2 status and top bar parity', () => {
   test.describe('desktop 1440', () => {
@@ -104,17 +104,18 @@ test.describe('shell v2 status and top bar parity', () => {
       await palette(page)
         .getByRole('option', { name: /Log time…/ })
         .click();
-      await expect(quickLogSearch(page)).toBeFocused();
-      await expect(palette(page).getByLabel('Date')).toBeVisible();
-      await expect(palette(page).getByLabel('Note')).toBeVisible();
-      await palette(page).getByRole('button', { name: 'Cancel' }).click();
       await expect(palette(page)).toHaveCount(0);
+      await expect(quickLogSearch(page)).toBeFocused();
+      await expect(logForm(page).getByLabel('Date')).toBeVisible();
+      await expect(logForm(page).getByLabel(/Note/)).toBeVisible();
+      await logForm(page).getByRole('button', { name: 'Close' }).click();
+      await expect(logForm(page)).toHaveCount(0);
 
       await page.getByRole('button', { name: /account/i }).click();
       await page.getByRole('button', { name: 'Log time…' }).click();
       await expect(quickLogSearch(page)).toBeFocused();
       await page.keyboard.press('Escape');
-      await expect(palette(page)).toHaveCount(0);
+      await expect(logForm(page)).toHaveCount(0);
       await expect(page.getByRole('button', { name: /account/i })).toBeFocused();
     });
 

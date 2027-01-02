@@ -296,4 +296,71 @@ test.describe('Live running timer (#1415, ADR-0185 §C)', () => {
     ).toBeVisible();
     await expect(page.getByRole('group', { name: 'Running timer' })).toHaveCount(0);
   });
+
+  test('switching timers names the running task and logs it once (AC4.6)', async ({ page }) => {
+    await setupCatchAll(page);
+    await setupWithTask(page);
+
+    // Another task's timer is already running.
+    const other = {
+      ...ACTIVE_TIMER,
+      id: 'timer-e2e-0',
+      task: 'task-timer-other',
+      task_short_id: 'PRJ-09',
+      task_name: 'Permit submission',
+    };
+    let current: typeof ACTIVE_TIMER = other;
+    await page.route('**/api/v1/me/timer/', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ active: true, ...current }),
+      }),
+    );
+    const starts: unknown[] = [];
+    await page.route('**/api/v1/me/timer/start/', (route) => {
+      starts.push(route.request().postDataJSON());
+      current = ACTIVE_TIMER;
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          active_timer: ACTIVE_TIMER,
+          finalized_entry: {
+            id: 'entry-switch-1',
+            task: other.task,
+            user: 1,
+            minutes: 24,
+            entry_date: new Date().toISOString().slice(0, 10),
+            note: '',
+            source: 'timer',
+            server_version: 1,
+            created_at: new Date().toISOString(),
+          },
+        }),
+      });
+    });
+
+    await page.goto('/me/work');
+    const assigned = page.getByRole('region', { name: 'Assigned to me' });
+    await expect(page.getByRole('group', { name: 'Running timer' })).toContainText(
+      'Permit submission',
+    );
+
+    await assigned.getByRole('button', { name: 'Log time on Build the login form' }).click();
+    const form = page.getByRole('dialog', { name: 'Log time' });
+    await expect(form.getByText(/Permit submission is running/)).toBeVisible();
+    await expect(
+      form.getByText('Starting this timer stops that one and logs its 0:24.'),
+    ).toBeVisible();
+
+    await form.getByRole('button', { name: 'Switch timer' }).click();
+
+    await expect(form).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Running timer' })).toContainText(
+      'Build the login form',
+    );
+    expect(starts).toHaveLength(1);
+    expect(starts[0]).toMatchObject({ task: TASK_ID });
+  });
 });

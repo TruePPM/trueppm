@@ -241,14 +241,15 @@ test.describe('Board card popover — Log time (#609)', () => {
     const popover = page.getByRole('dialog', { name: /^Design Review$/ });
     await popover.getByRole('button', { name: 'Log time' }).click();
 
-    const hours = popover.getByLabel('Hours');
-    await expect(hours).toBeFocused();
-    await hours.fill('1.5');
-    await popover.getByLabel(/Note/).fill('pairing');
-    await popover.getByRole('form', { name: 'Log time on Design Review' }).getByRole('button', { name: 'Log time' }).click();
+    const form = popover.getByRole('group', { name: 'Log time on Design Review' });
+    const time = form.getByRole('textbox', { name: 'Time' });
+    await expect(time).toBeFocused();
+    await time.fill('1.5');
+    await form.getByLabel(/Note/).fill('pairing');
+    await form.getByRole('button', { name: 'Log 1:30' }).click();
 
     await expect(popover).not.toBeVisible();
-    await expect(page.getByRole('status').filter({ hasText: '1.5h logged on Design Review' })).toBeVisible();
+    await expect(page.getByText('Logged 1:30 to Design Review')).toBeVisible();
     expect(posts).toHaveLength(1);
     expect(posts[0].minutes).toBe(90);
     expect(posts[0].note).toBe('pairing');
@@ -266,9 +267,9 @@ test.describe('Board card popover — Log time (#609)', () => {
     const popover = page.getByRole('dialog', { name: /^Design Review$/ });
     const trigger = popover.getByRole('button', { name: 'Log time' });
     await trigger.click();
-    await expect(popover.getByLabel('Hours')).toBeVisible();
+    await expect(popover.getByRole('textbox', { name: 'Time' })).toBeFocused();
     await page.keyboard.press('Escape');
-    await expect(popover.getByLabel('Hours')).toHaveCount(0);
+    await expect(popover.getByRole('textbox', { name: 'Time' })).toHaveCount(0);
     await expect(popover).toBeVisible();
     await expect(trigger).toBeFocused();
     await page.keyboard.press('Escape');
@@ -281,10 +282,11 @@ test.describe('Board card popover — Log time (#609)', () => {
     await page.getByText('Design Review').click();
     const popover = page.getByRole('dialog', { name: /^Design Review$/ });
     await popover.getByRole('button', { name: 'Log time' }).click();
-    await popover.getByLabel('Hours').fill('2');
-    await popover.getByRole('form', { name: 'Log time on Design Review' }).getByRole('button', { name: 'Log time' }).click();
-    await expect(popover.getByRole('alert')).toContainText("Couldn't log time");
-    await expect(popover.getByLabel('Hours')).toHaveValue('2');
+    await popover.getByRole('textbox', { name: 'Time' }).fill('2');
+    await popover.getByRole('button', { name: 'Log 2:00' }).click();
+    // The server's own reason, and what was typed stays (AC4.8).
+    await expect(popover.getByRole('alert')).toContainText('nope');
+    await expect(popover.getByRole('textbox', { name: 'Time' })).toHaveValue('2');
   });
 
   test('no Log time action when the server says the user cannot log time', async ({ page }) => {

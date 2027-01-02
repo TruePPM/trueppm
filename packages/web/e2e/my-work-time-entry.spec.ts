@@ -123,7 +123,11 @@ async function setupWithTask(page: Page): Promise<void> {
     }),
   );
   await page.route('**/api/v1/me/timer/', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ active: false }) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ active: false }),
+    }),
   );
 
   // Weekly rollup (GET) + delete (undo) share the /me/time-entries/ prefix — branch on method.
@@ -138,24 +142,25 @@ async function setupWithTask(page: Page): Promise<void> {
     });
   });
 
-  // Create a time entry.
-  await page.route('**/api/v1/tasks/*/time-entries/', (route) =>
-    route.fulfill({
+  // Create a time entry, answering with what was sent, as the server does.
+  await page.route('**/api/v1/tasks/*/time-entries/', (route) => {
+    const sent = route.request().postDataJSON() as { minutes: number };
+    return route.fulfill({
       status: 201,
       contentType: 'application/json',
       body: JSON.stringify({
         id: 'entry-e2e-1',
         task: TASK_ID,
         user: 1,
-        minutes: 60,
+        minutes: sent.minutes,
         entry_date: ISO_TODAY,
         note: '',
         source: 'manual',
         server_version: 1,
         created_at: new Date().toISOString(),
       }),
-    }),
-  );
+    });
+  });
 }
 
 test.describe('My Work quick-log time (#1234, ADR-0185 §4)', () => {
@@ -175,7 +180,7 @@ test.describe('My Work quick-log time (#1234, ADR-0185 §4)', () => {
 
     // Open the row's quick-log popover.
     await assigned.getByRole('button', { name: 'Log time on Wire the settings form' }).click();
-    const dialog = page.getByRole('dialog', { name: /Log time · PRJ-07/ });
+    const dialog = page.getByRole('dialog', { name: 'Log time' });
     await expect(dialog).toBeVisible();
 
     // Pick 1h and log.
@@ -183,7 +188,7 @@ test.describe('My Work quick-log time (#1234, ADR-0185 §4)', () => {
     await dialog.getByRole('button', { name: 'Log 1:00' }).click();
 
     // Success toast with Undo, and the popover closes.
-    await expect(page.getByText('Logged 1:00 to PRJ-07')).toBeVisible();
+    await expect(page.getByText('Logged 1:00 to Wire the settings form')).toBeVisible();
     const undo = page.getByRole('button', { name: /Undo logging 1:00/ });
     await expect(undo).toBeVisible();
     await expect(dialog).toHaveCount(0);
@@ -206,7 +211,7 @@ test.describe('My Work quick-log time (#1234, ADR-0185 §4)', () => {
     // Focus a control in the row, then press L to open.
     await logButton.focus();
     await page.keyboard.press('l');
-    const dialog = page.getByRole('dialog', { name: /Log time · PRJ-07/ });
+    const dialog = page.getByRole('dialog', { name: 'Log time' });
     await expect(dialog).toBeVisible();
 
     // Escape cancels.
@@ -217,9 +222,46 @@ test.describe('My Work quick-log time (#1234, ADR-0185 §4)', () => {
     await logButton.focus();
     await page.keyboard.press('l');
     await expect(dialog).toBeVisible();
-    await dialog.getByLabel(/Custom/).fill('1:30');
+    // Opened from a task, so the time field is first and there is no picker (AC4.2).
+    await expect(dialog.getByRole('textbox', { name: 'Time' })).toBeFocused();
+    await expect(dialog.getByRole('combobox', { name: 'Task' })).toHaveCount(0);
+    await dialog.getByRole('textbox', { name: 'Time' }).fill('1:30');
     await page.keyboard.press('Enter');
 
-    await expect(page.getByText('Logged 1:30 to PRJ-07')).toBeVisible();
+    await expect(page.getByText('Logged 1:30 to Wire the settings form')).toBeVisible();
+  });
+
+  test('at 390px the form is a bottom sheet with 44px controls, and focus returns (AC4.11)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await setupCatchAll(page);
+    await setupWithTask(page);
+
+    await page.goto('/me/work');
+
+    const trigger = page
+      .getByRole('region', { name: 'Assigned to me' })
+      .getByRole('button', { name: 'Log time on Wire the settings form' });
+    await trigger.click();
+    const sheet = page.getByRole('dialog', { name: 'Log time' });
+    await expect(sheet).toBeVisible();
+    await expect(page.getByTestId('bottom-sheet-scrim')).toBeVisible();
+
+    const controls = await sheet.locator('button, input, a[href]').all();
+    // Close, five presets, time, date, note, timesheet link, Start timer and Log.
+    expect(controls.length).toBeGreaterThanOrEqual(12);
+    for (const control of controls) {
+      const box = await control.boundingBox();
+      const name = (await control.getAttribute('aria-label')) ?? (await control.innerText());
+      expect(box, name).not.toBeNull();
+      // Half a pixel of layout rounding.
+      expect(box!.height, name).toBeGreaterThanOrEqual(43.5);
+      expect(box!.x + box!.width, name).toBeLessThanOrEqual(390.5);
+    }
+
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    await expect(trigger).toBeFocused();
   });
 });

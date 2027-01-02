@@ -4,10 +4,9 @@ import { setupCatchAll } from './fixtures/api-mocks';
 /**
  * E2E for the global quick-log time popover (#1416, ADR-0185 §C, Pattern C).
  *
- * Golden path: open "Log time" from the top bar → the popover shows the user's
- * assigned tasks → pick a duration preset → Log → a TimeEntry is POSTed and a
- * success toast offers Undo. Plus the Viewer/permission path (403 → friendly
- * toast, popover already closed).
+ * Golden path: open "Log time…" from the account menu → the log time popover's picker
+ * offers tasks → pick one and a time → Log → a TimeEntry is POSTed and a success toast
+ * offers Undo. Plus the Viewer/permission path (403 → the refusal stays in the form).
  *
  * All API calls are Playwright-mocked; no server required.
  */
@@ -91,8 +90,32 @@ async function setupAuthenticatedPage(page: Page): Promise<void> {
   );
 }
 
+/** The form's own reads: nothing logged this week and no recent tasks. */
+async function setupTimeReads(page: Page): Promise<void> {
+  await page.route('**/api/v1/me/time-entries/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        results: [],
+        totals: { by_day: {}, by_cell: {}, today_minutes: 0, week_minutes: 0 },
+        submission: { week_start: '2026-07-06', submitted: false, submitted_at: null },
+      }),
+    }),
+  );
+  // Registered after, so it wins over the week's pattern above.
+  await page.route('**/api/v1/me/time-entries/recent-tasks/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ results: [] }),
+    }),
+  );
+}
+
 async function setupWithTask(page: Page): Promise<void> {
   await setupAuthenticatedPage(page);
+  await setupTimeReads(page);
 
   await page.route('**/api/v1/projects/', (route) =>
     route.fulfill({
@@ -132,6 +155,7 @@ async function setupWithTask(page: Page): Promise<void> {
 const SEARCH_TASK_ID = 'task-search-bbbb';
 async function setupNoAssignedWithSearch(page: Page): Promise<void> {
   await setupAuthenticatedPage(page);
+  await setupTimeReads(page);
 
   await page.route('**/api/v1/projects/', (route) =>
     route.fulfill({
@@ -193,8 +217,8 @@ async function setupNoAssignedWithSearch(page: Page): Promise<void> {
 }
 
 /**
- * Shell v2 has no top-bar "Log time" button. The account menu's "Log time…" opens the same
- * form (search, task list, presets) inside the command palette.
+ * Shell v2 has no top-bar "Log time" button. The account menu's "Log time…" opens the one
+ * log time form, with its task picker.
  */
 async function openLogTime(page: Page) {
   await page.getByRole('button', { name: /^Account/ }).click();
@@ -202,7 +226,7 @@ async function openLogTime(page: Page) {
     .getByRole('dialog', { name: 'User menu' })
     .getByRole('button', { name: 'Log time…' })
     .click();
-  return page.getByRole('dialog', { name: 'Command palette' });
+  return page.getByRole('dialog', { name: 'Log time' });
 }
 
 test.describe('Global quick-log time popover (#1416, ADR-0185 §C)', () => {
@@ -235,20 +259,19 @@ test.describe('Global quick-log time popover (#1416, ADR-0185 §C)', () => {
     const dialog = await openLogTime(page);
     await expect(dialog).toBeVisible();
 
-    // With no assigned tasks the picker names the path forward — not a dead end.
+    // With no recent or assigned tasks the picker names the path forward — not a dead end.
     await expect(
-      dialog.getByText(/search above to log against any task in your projects/i),
+      dialog.getByText('Search to log time to any task in your projects.'),
     ).toBeVisible();
 
     // Type a query → the membership-scoped search surfaces the unassigned task.
-    await dialog.getByRole('textbox', { name: 'Search your tasks or projects' }).fill('pour');
-    const hit = dialog.getByRole('radio', { name: /Help pour the footing/ });
-    await expect(hit).toBeVisible();
-    await expect(hit).toBeChecked();
+    await dialog.getByRole('combobox', { name: 'Task' }).fill('pour');
+    await dialog.getByRole('option', { name: /Help pour the footing/ }).click();
 
     // Log it — the entry POSTs against the searched task.
-    await dialog.getByRole('button', { name: /^Log / }).click();
-    await expect(page.getByText('Logged 1h 00m on Help pour the footing')).toBeVisible();
+    await dialog.getByRole('button', { name: '1h' }).click();
+    await dialog.getByRole('button', { name: 'Log 1:00' }).click();
+    await expect(page.getByText('Logged 1:00 to Help pour the footing')).toBeVisible();
     await expect(dialog).toHaveCount(0);
     expect(posted).toEqual({
       // The entry's own id, made on the device, is what stops it being logged twice.
@@ -290,17 +313,16 @@ test.describe('Global quick-log time popover (#1416, ADR-0185 §C)', () => {
     const dialog = await openLogTime(page);
     await expect(dialog).toBeVisible();
 
-    // The assigned task is present and selected by default.
-    await expect(
-      dialog.getByRole('radio', { name: /PRJ-07 Write the release notes/ }),
-    ).toBeChecked();
+    // The picker comes first, focused, and nothing is chosen for the person (AC4.2).
+    await expect(dialog.getByRole('combobox', { name: 'Task' })).toBeFocused();
+    await dialog.getByRole('option', { name: /Write the release notes/ }).click();
 
     // Pick 30m and log.
     await dialog.getByRole('button', { name: '30m' }).click();
-    await dialog.getByRole('button', { name: 'Log 30m' }).click();
+    await dialog.getByRole('button', { name: 'Log 0:30' }).click();
 
     // Success toast with Undo; popover closes.
-    await expect(page.getByText('Logged 30m on PRJ-07 · Write the release notes')).toBeVisible();
+    await expect(page.getByText('Logged 0:30 to Write the release notes')).toBeVisible();
     await expect(page.getByRole('button', { name: /Undo/ })).toBeVisible();
     await expect(dialog).toHaveCount(0);
 
@@ -382,10 +404,12 @@ test.describe('Global quick-log time popover (#1416, ADR-0185 §C)', () => {
     await page.goto('/me/work');
 
     const dialog = await openLogTime(page);
-    await dialog.getByRole('button', { name: /^Log/ }).click();
+    await dialog.getByRole('option', { name: /Write the release notes/ }).click();
+    await dialog.getByRole('button', { name: '1h' }).click();
+    await dialog.getByRole('button', { name: 'Log 1:00' }).click();
 
-    await expect(
-      page.getByText("You don't have permission to log time on this project."),
-    ).toBeVisible();
+    // The server's own message, in the form, which keeps what was typed (AC4.8).
+    await expect(dialog.getByRole('alert')).toContainText('permission');
+    await expect(dialog.getByRole('textbox', { name: 'Time' })).toHaveValue('1:00');
   });
 });
