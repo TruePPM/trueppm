@@ -148,9 +148,7 @@ export function openingExpandedIds(tasks: readonly Task[], today: string): strin
   if (phases.length === 0) return [];
   const contains = (t: Task) => !!t.start && !!t.finish && t.start <= today && today <= t.finish;
   const current =
-    phases.find(contains) ??
-    phases.find((t) => (t.progress ?? 0) < 100) ??
-    phases.at(-1)!;
+    phases.find(contains) ?? phases.find((t) => (t.progress ?? 0) < 100) ?? phases.at(-1)!;
   const out: string[] = [];
   const walk = (t: Task) => {
     if (!t.isSummary) return;
