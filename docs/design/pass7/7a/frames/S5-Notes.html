@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notes: tools moving a finish</title>
+<link rel="stylesheet" href="../css/p4-shared.css">
+<link rel="stylesheet" href="../css/p5.css">
+<link rel="stylesheet" href="../css/p6.css">
+<link rel="stylesheet" href="../css/p7.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="scr lt" style="width: 760px; height: 1410px; background: var(--surface-1)">
+<div class="notes"><div class="col g4"><span class="t12 tx2">Section 5 · Tools moving a project’s finish · #5674</span><h2>Notes</h2></div>
+<h3>Intent</h3><p class="t13">When a person’s resize moves the project finish, they are asked first. A tool making the same change isn’t stopped. This setting lets an administrator decide that a person has to be behind every such change.</p>
+<h3>Where it lives</h3><p class="t13 tx2">Workspace settings, on the Agents page that already exists. It is one switch for the whole workspace. Approval chains and organization-wide agent policy aren’t part of it.</p>
+<h3>Pins</h3><div class="nl"><span class="ann">1</span><span class="t13">Shown until someone presses Got it, the first time an administrator opens workspace settings after the upgrade. Settings opens on this page that one time, so nobody has to go looking.</span></div><div class="nl"><span class="ann">2</span><span class="t13">On for workspaces that already exist, so nothing breaks. Off for new ones.</span></div><div class="nl"><span class="ann">3</span><span class="t13">Both results are spelled out next to the switch, so the choice doesn’t need the documentation.</span></div><div class="nl"><span class="ann">4</span><span class="t13">The message gives both finish dates and says what to do. Field names here are a suggestion.</span></div><div class="nl"><span class="ann">5</span><span class="t13">Refusals use the record that agent actions already keep.</span></div><div class="nl"><span class="ann">6</span><span class="t13">One note for each request, however many tasks it changed.</span></div>
+<h3>Acceptance</h3><table class="dt" style="width: 100%"><tbody><tr><th scope="row"><span class="mono">AC5.1</span></th><td>Off: a token write to task dates or duration that would move the project finish gets 403 person_required, and nothing in the request is saved.</td></tr><tr><th scope="row"><span class="mono">AC5.2</span></th><td>The refusal is recorded with the token, the person it belongs to and what it tried. Entries are only ever added.</td></tr><tr><th scope="row"><span class="mono">AC5.3</span></th><td>On: the change saves, is marked as made by a tool, and project admins get a note.</td></tr><tr><th scope="row"><span class="mono">AC5.4</span></th><td>Existing workspaces upgrade to on, new ones start off. An administrator sees the current value the first time they open workspace settings after the upgrade.</td></tr><tr><th scope="row"><span class="mono">AC5.5</span></th><td>Every change to the setting is recorded with who and when, and only a person can change it.</td></tr><tr><th scope="row"><span class="mono">AC5.6</span></th><td>Every route that writes task dates follows the setting, including bulk edit and offline sync, with a test that lists those routes.</td></tr><tr><th scope="row"><span class="mono">AC5.7</span></th><td>Documented in administration and API docs, with a changelog entry.</td></tr></tbody></table>
+<h3>Open questions</h3><div class="q"><span class="id">Q5.1</span><span class="t13"><b>How does the server know before saving?</b> The schedule is recalculated after the write. The what-if can check first, for up to 800 tasks (ADR-1485). What happens above that isn’t decided, and would need its own message.</span></div><div class="q"><span class="id">Q5.2</span><span class="t13"><b>What about changes that move the finish without touching a task’s dates?</b> A new dependency or a calendar change can do it. Either the setting covers them, or the card says that it doesn’t. The description on the card says “dates or duration” until this is settled.</span></div><div class="q"><span class="id">Q5.3</span><span class="t13"><b>Does a commitment slip still come first?</b> A tool’s write past a running sprint’s end is already held for the team. Suggested: check this setting first, so a refused write never leaves a request behind.</span></div>
+</div></div>
+</body>
+</html>

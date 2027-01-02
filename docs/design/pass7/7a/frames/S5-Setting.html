@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The setting, in workspace settings</title>
+<link rel="stylesheet" href="../css/p4-shared.css">
+<link rel="stylesheet" href="../css/p5.css">
+<link rel="stylesheet" href="../css/p6.css">
+<link rel="stylesheet" href="../css/p7.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="scr lt" style="width: 1440px; height: 900px">
+<div class="app" style="height: 900px; flex: none"><div class="stripe" style="margin: 8px; border-radius: 10px">Pass 1 · Global rail</div><main class="main">
+<div class="top"><div class="crumbs"><span>Settings</span> <span class="sep">/</span> <span>Workspace</span> <span class="sep">/</span> <b>Agents</b></div><span class="sp"></span><span class="slot" style="background: var(--surface-2)">✓ Synced · 09:40</span></div>
+<div style="display: grid; grid-template-columns: 220px minmax(0, 1fr); flex: 1; min-height: 0"><div class="stripe" style="border-radius: 0; border-width: 0 1px 0 0">Shipped · Settings list</div>
+<div style="padding: 24px 32px; display: flex; flex-direction: column; gap: 16px; min-width: 0">
+<div class="col g4"><h1 class="t20">Agents</h1><p class="t13 tx2">What tools and AI agents may do in this workspace.</p></div>
+<div class="stripe" style="height: 72px; flex: none">Agent read access · shipped, not redrawn</div>
+<section class="card" aria-labelledby="tmf" style="padding: 20px; display: flex; flex-direction: column; gap: 16px; position: relative; max-width: 900px">
+<div class="row" role="status" style="gap: 12px; background: var(--info-tint); border-radius: 6px; padding: 4px 4px 4px 14px"><span class="t13" style="flex: 1"><b>New since your upgrade.</b> It’s on, so your tools work as they did before.</span><button class="btn ghost" type="button">Got it</button></div>
+<div class="row" style="align-items: flex-start; gap: 24px"><div class="col g4" style="flex: 1"><h2 class="t15 b" id="tmf">Tools may move a project’s finish</h2><p class="t13 tx2">Applies to API tokens and AI agents when a change to a task’s dates or duration would move its project’s finish. People aren’t affected: they are asked to review it instead.</p></div><button class="sw on" type="button" role="switch" aria-checked="true" aria-label="Tools may move a project’s finish"><span class="trk"><i></i></span><span class="w">On</span></button></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px"><div class="well" style="padding: 14px 16px"><span class="t13 b">When it’s on</span><p class="t13 tx2" style="margin-top: 6px">The change saves and is marked as made by a tool. Project admins get a note.</p></div><div class="well" style="padding: 14px 16px"><span class="t13 b">When it’s off</span><p class="t13 tx2" style="margin-top: 6px">The change is refused and nothing in it is saved. The attempt is recorded, with the tool and the person it belongs to.</p></div></div>
+<p class="t12 tx2">On since this workspace was upgraded on Jan 12 · <a href="#">History</a></p>
+<span class="ann" style="position: absolute; z-index: 50; top: 24px; left: -11px">1</span><span class="ann" style="position: absolute; z-index: 50; top: 86px; right: 112px">2</span><span class="ann" style="position: absolute; z-index: 50; top: 178px; left: -11px">3</span></section>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: auto">
+<div class="state-card"><span class="state-tag">New workspace</span><div class="row"><span class="t13 b" style="flex: 1">Tools may move a project’s finish</span><button class="sw" type="button" role="switch" aria-checked="false" aria-label="Tools may move a project’s finish"><span class="trk"><i></i></span><span class="w">Off</span></button></div><span class="t12 tx2">Off until someone turns it on.</span></div>
+<div class="state-card"><span class="state-tag">Just turned off</span><div class="toast" role="status" style="position: static; max-width: none"><span>✓</span><span>Tools can’t move a project’s finish now. <a href="#">Undo</a></span></div><span class="t12 tx2">Saves at once. Nothing already saved changes.</span></div>
+<div class="state-card"><span class="state-tag">Not a workspace admin</span><span class="t13">Tools may move a project’s finish: <b>Off</b></span><span class="t12 tx2">Plain text, no switch. “A workspace admin can change this.”</span></div>
+<div class="state-card"><span class="state-tag">Save failed</span><span class="errline"><b>✕</b><span>Still on. The change didn’t save. <a href="#">Try again</a></span></span><span class="t12 tx2">The switch goes back to its real value.</span></div>
+</div></div></div></main></div></div>
+</body>
+</html>

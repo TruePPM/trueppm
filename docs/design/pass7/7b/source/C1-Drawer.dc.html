@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>C1 · #3299 · 0.5 · Drawer and classify popover, replaces Pass 6 · 3B (light)</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/1a7e0cc46b9a5a57bea0ac13f60da47c">
+<link rel="stylesheet" href="/_blob/6be36af4d4dc88422cf7cf54cef0862d">
+<link rel="stylesheet" href="/_blob/30ce43be19fec6e71b12c022e60371f4">
+<link rel="stylesheet" href="/_blob/a835d98618e720f872823040c35068fb">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="scr {{th}}" style="width: 1440px; height: 880px; display: flex; flex-direction: column">
+<div style="height: 610px; flex: none; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 460px">
+<div style="padding: 16px 20px; display: flex; flex-direction: column; position: relative; border-right: 1px solid var(--hairline)">
+<span class="t12 tx3" style="padding-bottom: 8px">Meridian Tower outline · Classify opened from row 2</span>
+<div class="orow b" style="grid-template-columns: 44px minmax(0, 1fr) 96px; background: var(--surface-2)"><span class="mono tx3">2</span><span>Build</span><span class="mode"><b>◐</b>Mixed</span></div>
+<div class="orow" style="grid-template-columns: 44px minmax(0, 1fr) 96px"><span class="mono tx3">2.1</span><span style="padding-left: 16px">Tenant portal stories</span><span class="mode"><b>◷</b>Scrum</span></div>
+<div class="orow sel" style="grid-template-columns: 44px minmax(0, 1fr) 96px"><span class="mono tx3">2.2</span><span style="padding-left: 16px">Elevator vendor install</span><span class="t12 tx3">Waterfall</span></div>
+<div class="menu" role="dialog" aria-label="Classify Build" style="top: 84px; left: 200px; width: 460px; padding: 16px; gap: 12px">
+<div class="row"><span class="t15">Classify Build</span><span class="sp"></span><button class="icb" type="button" aria-label="Close">✕</button></div>
+<div class="cons"><span class="t12 b">Now</span><span class="t12">Delivery mode: <b>Scrum</b> · Governance: <b>Hybrid</b></span><span class="t12">Its 6 tasks: <b>4 Flow · 2 Hybrid</b></span></div>
+<div class="stripe" style="height: 52px; padding: 0">Delivery mode choices · unchanged from Pass 6 · 3B</div>
+<fieldset style="border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 2px"><legend class="lab" style="padding-bottom: 4px">Governance label</legend>
+<label class="mi" style="background: var(--brand-tint)"><input type="radio" name="gv" checked> Keep each task's current label <span class="why">2 stay Hybrid</span></label>
+<label class="mi"><input type="radio" name="gv"> Set all to Flow <span class="why">changes 2</span></label>
+<label class="mi"><input type="radio" name="gv"> Set all to Gated <span class="why">changes 6</span></label></fieldset>
+<p class="t12 tx2">A label only. Dates, progress and the forecast stay the same.</p>
+<div class="row"><span class="sp"></span><button class="btn" type="button">Cancel</button><button class="btn pri" type="button" aria-disabled="true" style="opacity: .55">Apply</button></div></div>
+<span class="ann pin" style="top: 154px; left: 188px">1</span><span class="ann pin" style="top: 316px; left: 188px">2</span></div>
+<aside class="drawer" aria-label="Task details" style="position: relative; width: 460px"><div class="dh"><span class="mono tx3">MT-2.2</span><span class="m5 trunc" style="flex: 1">Elevator vendor install</span><span class="saved">✓ Saved 09:41</span><button class="icb" type="button" aria-label="Close drawer">✕</button></div>
+<div class="db" style="gap: 10px"><div class="stripe" style="height: 96px">Status, owner, dates, delivery mode<br>unchanged from Pass 6 · 3B</div>
+<div class="dlr" style="align-items: start; padding-top: 8px"><span class="t12 tx2" id="gl" style="line-height: 44px">Governance</span><button class="btn focus" type="button" aria-haspopup="listbox" aria-expanded="true" aria-labelledby="gl" style="justify-content: space-between"><span><b>Hybrid</b> <span class="tx3">· a label</span></span><span class="tx3">▴</span></button></div>
+<div role="listbox" aria-labelledby="gl" class="elev" style="margin-left: 132px; border: 1px solid var(--hairline-strong); border-radius: 10px; padding: 6px; background: var(--surface-1)"><button class="mi" role="option" aria-selected="true" type="button" style="align-items: flex-start; padding-top: 10px; padding-bottom: 10px; background: var(--brand-tint)"><span class="col" style="flex: 1"><span class="m5">Hybrid</span><span class="t12 tx2">No longer offered. Pick another to replace it.</span></span><span class="why">✓ Current</span></button><div class="msep"></div><button class="mi" role="option" aria-selected="false" type="button" style="align-items: flex-start; padding-top: 10px; padding-bottom: 10px;"><span class="col" style="flex: 1"><span class="m5">Flow</span><span class="t12 tx2">Work is pulled as the team is ready</span></span></button><button class="mi" role="option" aria-selected="false" type="button" style="align-items: flex-start; padding-top: 10px; padding-bottom: 10px;"><span class="col" style="flex: 1"><span class="m5">Gated</span><span class="t12 tx2">Work follows planned phases and gates</span></span></button></div>
+<p class="t12 tx2">Governance is a label that says which way of working this follows. It blocks nothing and changes no dates. <a href="#">How this differs from a phase gate</a></p>
+<span class="t12 tx3">Set to Hybrid by Priya N. on Nov 18 · <a href="#">History</a></span>
+</div><span class="ann pin" style="top: 236px; right: 8px">3</span><span class="ann pin" style="top: 446px; left: -11px">4</span></aside></div>
+<div style="flex: 1; padding: 16px 28px 20px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; background: var(--surface-1); border-top: 1px solid var(--hairline)">
+<div class="state-card"><span class="state-tag">Any task not already Hybrid</span><div role="listbox" aria-label="Governance" class="col"><button class="mi" role="option" aria-selected="true" type="button" style="align-items: flex-start; padding-top: 10px; padding-bottom: 10px; background: var(--brand-tint)"><span class="col" style="flex: 1"><span class="m5">Flow</span><span class="t12 tx2">Work is pulled as the team is ready</span></span><span class="why">✓ Current</span></button><button class="mi" role="option" aria-selected="false" type="button" style="align-items: flex-start; padding-top: 10px; padding-bottom: 10px;"><span class="col" style="flex: 1"><span class="m5">Gated</span><span class="t12 tx2">Work follows planned phases and gates</span></span></button></div><span class="t12 tx2">Two choices. Hybrid isn't listed.</span></div>
+<div class="state-card"><span class="state-tag">Bulk edit, mixed selection</span><div class="fld"><label for="bg">Governance label</label><select class="inp" id="bg"><option>No change (3 Flow, 2 Hybrid)</option><option>Flow</option><option>Gated</option></select></div><span class="t12 tx2">Hybrid is counted, never offered. To find every one, filter by Governance: Hybrid.</span></div>
+<div class="state-card"><span class="state-tag">New task</span><div class="fld"><label for="ng">Governance label</label><select class="inp" id="ng"><option>Flow (project default)</option><option>Gated</option></select></div><span class="t12 tx2">A new task can't start as Hybrid, even under a Hybrid parent. It takes the project default.</span></div>
+<div class="state-card"><span class="state-tag">Member or Viewer</span><div class="dlr" style="grid-template-columns: 96px minmax(0, 1fr)"><span class="t12 tx2">Governance</span><span><b>Hybrid</b> <span class="tx3">· a label</span></span></div><span class="t12 tx2">Sits under More details, closed by default, because it changes nothing for the person doing the task. Reads as a normal value.</span></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":880}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { th: (this.props.theme ?? 'light') === 'dark' ? 'dk' : 'lt' };
+  }
+}
+</script>
+</body>
+</html>

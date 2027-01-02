@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B1 · #2711 · 0.6 · The opt-in, off by default (light)</title>
+<link rel="stylesheet" href="../css/p4-shared.css">
+<link rel="stylesheet" href="../css/p5.css">
+<link rel="stylesheet" href="../css/p6.css">
+<link rel="stylesheet" href="../css/p7.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="scr lt" style="width: 1440px; height: 920px">
+<div class="app">
+<nav class="rail" aria-label="Global">
+<div class="ws"><span class="mark">N</span><div class="col" style="line-height: 16px; flex: 1"><span class="m5">Northwind</span><span class="t12 tx3">Workspace</span></div></div>
+<a class="ri" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>Home</a>
+<a class="ri" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2 M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"></path></svg>Inbox</a>
+<a class="ri on" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>Work</a>
+<a class="ri" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8"></path></svg>People</a>
+<div class="rl">Pinned</div>
+<a class="ri on" href="#" style="font-weight: 400">Polaris Checkout</a>
+<div class="rfoot"><a class="ri" href="#"><span class="av s">PN</span>Priya N. · PM</a></div>
+</nav>
+<main class="main">
+<div class="top"><div class="crumbs"><span>Work</span><span class="sep">/</span><span>Polaris Checkout</span><span class="sep">/</span><span>Settings</span><span class="sep">/</span><b>Signal privacy</b></div><span class="sp"></span><span class="slot" style="background: var(--surface-2)">✓ Synced · 09:40</span></div>
+<div style="display: grid; grid-template-columns: 220px minmax(0, 1fr); flex: 1; min-height: 0"><nav class="snav" aria-label="Project settings"><span class="rl" style="padding-top: 0">Project</span><a class="ri" href="#">General</a><a class="ri" href="#">Access</a><a class="ri" href="#">Methodology</a><a class="ri" href="#">Workflow &amp; fields</a><a class="ri on" href="#" aria-current="page">Signal privacy</a><a class="ri" href="#">Baselines</a><a class="ri" href="#">Notifications</a></nav><div class="pg" style="gap: 16px; padding: 24px 32px; ">
+<div class="col g4"><h1 class="t24">Signal privacy</h1><p class="t13 tx2" style="max-width: 640px">What this team shares about how it works, and with whom.</p></div>
+<div class="stripe" style="height: 56px; padding: 0">Velocity and retro sharing · shipped, not redrawn</div>
+<section class="card" aria-labelledby="th" style="padding: 20px; display: flex; flex-direction: column; gap: 16px; position: relative; max-width: 860px">
+<div class="row" style="align-items: flex-start; gap: 24px"><div class="col g4" style="flex: 1"><h2 class="t15" id="th">Team hours</h2><p class="t13 tx2">Show one total for the whole team in each sprint: hours logged next to hours planned. Off until someone turns it on.</p></div><button class="sw" type="button" role="switch" aria-checked="false" aria-label="Team hours"><span class="trk"><i></i></span><span class="w">Off</span></button></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+<div class="well" style="padding: 14px 16px"><span class="t12 b">What it shows</span><div class="col" style="gap: 6px; margin-top: 8px"><div class="nl"><span class="tx3">✓</span><span>One logged total and one planned total per sprint</span></div><div class="nl"><span class="tx3">✓</span><span>The same numbers to everyone in this project, updated at most once a day</span></div></div></div>
+<div class="well" style="padding: 14px 16px"><span class="t12 b">What it never shows</span><div class="col" style="gap: 6px; margin-top: 8px"><div class="nl"><span class="tx3">✕</span><span>Any one person's hours, or who has logged</span></div><div class="nl"><span class="tx3">✕</span><span>Hours by day, task or role</span></div><div class="nl"><span class="tx3">✕</span><span>Any total, or change to one, that comes from fewer than 4 people</span></div></div></div></div>
+<p class="t13"><b>Nothing is shown until the Scrum Master agrees.</b> Everyone gets an Inbox note with your name when you ask, and another with the answer. The Scrum Master can turn this off at any time.</p><p class="t12 tx2">Time off and other non-project time are never counted. This doesn't change timesheets: a week you submit is still visible to your own reviewer. Hours logged in Jira aren't counted, and nobody is asked to log them twice.</p>
+<span class="ann pin" style="top: 18px; right: 118px">1</span><span class="ann pin" style="top: 92px; left: 420px">2</span></section>
+<div class="states" style="grid-template-columns: minmax(0, 4fr) minmax(0, 7fr) minmax(0, 4fr) minmax(0, 4fr); margin-top: auto">
+<div class="state-card"><span class="state-tag">On</span><div class="row"><span class="t13 m5" style="flex: 1">Team hours</span><button class="sw on" type="button" role="switch" aria-checked="true" aria-label="Team hours"><span class="trk"><i></i></span><span class="w">On</span></button></div><span class="t12 tx2">Lee K. agreed on Mar 3 · <a href="#">History</a></span></div>
+<div class="state-card"><span class="state-tag">Turning on</span><span class="t12">“Ask Lee K., Scrum Master, to show Polaris Checkout's team total? 8 people will be told.”</span><div class="row"><button class="btn" type="button">Cancel</button><button class="btn pri" type="button">Ask and tell the team</button></div></div>
+<div class="state-card"><span class="state-tag">Below Admin</span><span class="t13">Team hours: <b>Off</b></span><span class="t12 tx2">Plain text, no switch. “The Scrum Master can change this.” The two lists above stay readable.</span></div>
+<div class="state-card"><span class="state-tag">Save failed</span><span class="errline"><b>✕</b><span>Still off. The change didn't save. <a href="#">Try again</a></span></span><span class="t12 tx2">The switch goes back to its real value.</span></div>
+<div class="state-card"><span class="state-tag">Asked</span><span class="t13">Waiting for Lee K.</span><a class="t12" href="#">Withdraw</a></div>
+<div class="state-card"><span class="state-tag">Turned off by the Scrum Master</span><span class="t13">Lee K., Scrum Master, turned this off on Mar 6.</span><span class="t12 tx2">Only the Scrum Master can turn it back on. An Admin sees this line in place of the switch.</span></div></div></div></div>
+</main></div></div>
+</body>
+</html>

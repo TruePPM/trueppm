@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>D2 · #2983 · 0.5 stretch · Starting a held task, and why it is refused (dark)</title>
+<link rel="stylesheet" href="../css/p4-shared.css">
+<link rel="stylesheet" href="../css/p5.css">
+<link rel="stylesheet" href="../css/p6.css">
+<link rel="stylesheet" href="../css/p7.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div style="width: 1280px; height: 900px">
+
+<div class="scr dk" style="width: 1280px; height: 900px">
+<div class="app">
+<nav class="rail" aria-label="Global">
+<div class="ws"><span class="mark">N</span><div class="col" style="line-height: 16px; flex: 1"><span class="m5">Northwind</span><span class="t12 tx3">Workspace</span></div></div>
+<a class="ri" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>Home</a>
+<a class="ri" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2 M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"></path></svg>Inbox</a>
+<a class="ri on" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>Work</a>
+<a class="ri" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8"></path></svg>People</a>
+<div class="rl">Pinned</div>
+<a class="ri on" href="#" style="font-weight: 400">Meridian Tower</a>
+<div class="rfoot"><a class="ri" href="#"><span class="av s">WL</span>Wei L. · Member</a></div>
+</nav>
+<main class="main">
+<div class="top"><div class="crumbs"><span>Work</span><span class="sep">/</span><span>Meridian Tower</span><span class="sep">/</span><b>Deliver</b></div><span class="sp"></span><span class="slot" style="background: var(--surface-2)">✓ Synced · 09:40</span></div>
+<div class="ctx"><div class="ctx-h"><span class="t20">Meridian Tower</span><span class="chip ok"><b>✓</b>On track</span><span class="t12 tx2">Next gate <b>Design gate</b> · Mar 21</span><span class="sp"></span></div><div class="tabs" role="navigation" aria-label="Views"><a class="tab" href="#">Overview</a><a class="tab" href="#">Plan</a><a class="tab on" href="#" aria-current="page">Deliver</a><a class="tab" href="#">Risks</a><a class="tab" href="#">More ▾</a></div></div>
+<div class="toolbar"><div class="stripe" style="flex: 1; height: 36px; padding: 0">Board toolbar · Pass 6 · 1A</div></div>
+<div style="position: relative; flex: 1; overflow: hidden">
+<div class="bhead" style="grid-template-columns: repeat(4, minmax(0, 1fr))"><div class="bh">○ Not started <span class="n">17</span></div><div class="bh">◐ In progress <span class="n">3</span></div><div class="bh">◑ Review <span class="n">1</span></div><div class="bh">✓ Complete <span class="n">9</span></div></div>
+<div class="lane"><button class="tw" type="button" aria-label="Collapse Design" aria-expanded="true">▾</button><span class="m5">Design</span><span class="cnt">5</span><span class="t12 tx3">◇ Design gate · Mar 21 · 2 of 3 deliverables</span><span class="chip out">○ Gate open</span></div>
+<div class="bgrid" style="grid-template-columns: repeat(4, minmax(0, 1fr))"><div class="bcell"></div><div class="bcell"><div class="bc"><span class="m5">Elevator vendor selection</span><span class="ft"><span class="mono">MT-1.3</span><span class="sp"></span><span class="av s">WL</span></span></div></div><div class="bcell"></div><div class="bcell"><div class="bc"><span class="m5">Permit set</span><span class="ft"><span class="mono">MT-1.2</span><span class="sp"></span><span class="av s">WL</span></span></div></div></div>
+<div class="lane"><button class="tw" type="button" aria-label="Collapse Build" aria-expanded="true">▾</button><span class="m5">Build</span><span class="cnt">14</span><span class="chip crit"><b>⊘</b>On hold</span><span class="t12 tx2">Can't start until <a href="#">Design gate</a> passes</span></div>
+<div class="bgrid" style="grid-template-columns: repeat(4, minmax(0, 1fr))"><div class="bcell"><div class="bc" style="outline: 2px solid var(--focus); outline-offset: 2px"><span class="m5">Curtain wall mockup</span><span class="ft"><span class="mono">MT-2.3</span><span class="sp"></span><span class="av s">WL</span></span></div><div class="bc"><span class="m5">Tenant portal stories</span><span class="ft"><span class="mono">MT-2.1</span><span class="sp"></span><span class="av s">SM</span></span></div><div class="bc"><span class="m5">Elevator vendor install</span><span class="ft"><span class="mono">MT-2.2</span><span class="sp"></span><span class="av s">WL</span></span></div></div>
+<div class="bcell"><div style="border: 1.5px dashed var(--text-2); border-radius: 8px; min-height: 62px; display: grid; place-items: center" class="t12 tx2">⊘ On hold. Can't start yet.</div></div><div class="bcell"></div><div class="bcell"></div></div>
+<div class="card elev" role="alert" style="position: absolute; left: 300px; top: 330px; width: 420px; padding: 16px; display: flex; flex-direction: column; gap: 10px; border-color: var(--hairline-strong)">
+<div class="row" style="align-items: flex-start"><span class="crit b" aria-hidden="true">⊘</span><div class="col g4" style="flex: 1"><span class="t15">Curtain wall mockup can't start yet</span><p class="t13">Build is on hold until Design gate passes. One deliverable is still open: Elevator vendor selected.</p></div></div>
+<p class="t12 tx2">The card is back in Not started. Priya N. or a Scheduler can pass the gate or turn off the hold.</p>
+<div class="row"><button class="btn pri" type="button">Open Design gate</button><button class="btn" type="button">Close</button></div></div>
+<span class="ann pin" style="top: 172px; left: 425px">7</span><span class="ann pin" style="top: 318px; left: 290px">8</span></div>
+</main></div></div>
+</div>
+</body>
+</html>

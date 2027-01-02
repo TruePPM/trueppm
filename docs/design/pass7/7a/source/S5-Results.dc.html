@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>What the tool and people see</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/9146d3c4907c14711fc308bcf7169733">
+<link rel="stylesheet" href="/_blob/421feafd188c27d3e24cb9648374a972">
+<link rel="stylesheet" href="/_blob/2f5795a8ff18ab6d64d8ee208016312e">
+<link rel="stylesheet" href="/_blob/80ceadeafbdb4c989944cfe378cb19f3">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="scr {{th}}" style="width: 1440px; height: 960px; padding: 32px; display: grid; grid-template-columns: 500px 400px 390px; justify-content: space-between; align-items: start">
+<div class="col" style="gap: 12px; position: relative"><h2 class="t15 b">Off: what the tool gets</h2>
+<pre class="well mono" style="margin: 0; padding: 14px 16px; font-size: 12px; line-height: 19px; white-space: pre-wrap; color: var(--text-1)">PATCH /api/v1/tasks/{id}/
+{ "duration": 8 }</pre>
+<pre class="well mono" style="margin: 0; padding: 14px 16px; font-size: 12px; line-height: 19px; white-space: pre-wrap; color: var(--text-1)">403 Forbidden
+{
+  "code": "person_required",
+  "detail": "This would move the project finish from
+    Jun 12 to Jun 16. A person has to make this change.",
+  "setting": "tools_may_move_finish"
+}</pre>
+<p class="t13 tx2">Nothing in the request is saved, including fields that have nothing to do with dates.</p>
+<h2 class="t15 b" style="margin-top: 12px">Recorded each time</h2>
+<section class="card" style="padding: 4px 16px"><div class="col g4" style="padding: 12px 0"><span class="t13"><b>Refused</b> · Schedule helper, a token of Priya N.</span><span class="t12 tx2">Facade mockup, 6 d → 8 d. Would move Meridian Tower’s finish Jun 12 → Jun 16.</span><span class="t12 tx2">Jan 14, 10:22</span></div><div class="col g4" style="padding: 12px 0; border-top: 1px solid var(--hairline)"><span class="t13"><b>Setting turned off</b> by Omar K.</span><span class="t12 tx2">Tools may move a project’s finish: on → off</span><span class="t12 tx2">Jan 14, 09:58</span></div></section>
+<p class="t12 tx2">Entries are only ever added.</p><span class="ann" style="position: absolute; z-index: 50; top: 106px; left: -14px">4</span><span class="ann" style="position: absolute; z-index: 50; top: 372px; left: -14px">5</span></div>
+<div class="col" style="gap: 12px; position: relative"><h2 class="t15 b">On: what project admins get</h2>
+<section class="card" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 8px"><div class="row"><span class="t15 b">Inbox</span><span class="t12 tx2">Sarah K. · project admin</span></div><span class="t13"><b>A tool moved Meridian Tower’s finish.</b></span><span class="t13"><span class="tx2">Jun 12 →</span> <b>Jun 16</b></span><span class="t13">Schedule helper, a token of Priya N., made Facade mockup 2 days longer.</span><a href="#" style="min-height: 44px; display: inline-flex; align-items: center; align-self: flex-start">See what moved</a></section>
+<h2 class="t15 b" style="margin-top: 12px">In the task’s history</h2>
+<section class="card" style="padding: 12px 16px; display: flex; flex-direction: column; gap: 4px"><span class="t13"><b>Duration 6 d → 8 d</b></span><span class="t12 tx2">Made by a tool: Schedule helper, a token of Priya N.</span><span class="t12 tx2">Project finish Jun 12 → Jun 16 · 2 later tasks moved</span></section>
+<h2 class="t15 b" style="margin-top: 12px">A tool tries to change the setting</h2>
+<pre class="well mono" style="margin: 0; padding: 14px 16px; font-size: 12px; line-height: 19px; white-space: pre-wrap; color: var(--text-1)">403 Forbidden
+{ "code": "person_required" }</pre>
+<p class="t13 tx2">Only a person can change it, whatever the token’s access.</p><span class="ann" style="position: absolute; z-index: 50; top: 40px; left: -14px">6</span></div>
+<div class="col" style="gap: 10px"><span class="t12 tx2">Phone 390</span><div class="ph"><div style="height: 44px; flex: none"></div><div class="row" style="padding: 0 16px 0 4px; min-height: 52px; border-bottom: 1px solid var(--hairline); flex: none"><button class="btn ghost" type="button" aria-label="Back" style="padding: 0 10px; min-width: 44px">‹</button><div class="col" style="line-height: 16px"><span class="t12 tx2">Workspace settings</span><span class="t13 b">Agents</span></div></div>
+<div style="padding: 16px; display: flex; flex-direction: column; gap: 14px"><div class="stripe" style="height: 64px; flex: none">Agent read access · shipped</div><section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 12px"><div class="row" style="align-items: flex-start"><h3 class="t15 b" style="flex: 1">Tools may move a project’s finish</h3><button class="sw on" type="button" role="switch" aria-checked="true" aria-label="Tools may move a project’s finish"><span class="trk"><i></i></span><span class="w">On</span></button></div><p class="t13 tx2">Applies to API tokens and AI agents when a change to a task’s dates or duration would move its project’s finish. People aren’t affected: they are asked to review it instead.</p><div style="border-top: 1px solid var(--hairline); padding-top: 12px" class="col g4"><span class="t13 b">When it’s on</span><p class="t13 tx2">The change saves and is marked as made by a tool. Project admins get a note.</p></div><div style="border-top: 1px solid var(--hairline); padding-top: 12px" class="col g4"><span class="t13 b">When it’s off</span><p class="t13 tx2">The change is refused and nothing in it is saved. The attempt is recorded, with the tool and the person it belongs to.</p></div><a href="#" style="min-height: 44px; display: inline-flex; align-items: center">History</a></section></div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() { return { th: (this.props.theme ?? 'light') === 'dark' ? 'dk' : 'lt' }; }
+}
+</script>
+</body>
+</html>

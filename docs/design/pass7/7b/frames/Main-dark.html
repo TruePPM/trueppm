@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pass 7B · Index (dark)</title>
+<link rel="stylesheet" href="../css/p4-shared.css">
+<link rel="stylesheet" href="../css/p5.css">
+<link rel="stylesheet" href="../css/p6.css">
+<link rel="stylesheet" href="../css/p7.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div style="width: 1440px; height: 1925px">
+
+<div class="scr dk" style="width: 1440px; height: 1925px; padding: 56px 64px; display: flex; flex-direction: column; gap: 32px">
+<div class="row" style="align-items: flex-end; gap: 40px"><div class="col" style="gap: 6px; flex: 1"><span class="t12 tx3">TruePPM Redesign · Jan 1, 2027</span><h1 class="t32">Pass 7B: statuses, team hours, the governance label, phase gates and leveling</h1></div><p class="t13 tx2" style="max-width: 420px">Follows the four product decisions of Dec 31. Community edition only. Uses the shell, tokens and rules from Passes 1 to 6, with no new color tokens. Hatched blocks are settled designs from earlier passes.</p></div>
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px">
+<a class="card" href="A1-Editor.html" style="padding: 18px; display: flex; flex-direction: column; gap: 8px; color: var(--text-1)"><span class="mono tx3">A · #3165 · 0.6</span><span class="t15">Task statuses</span><span class="t13 tx2">Teams name their own statuses. Each counts as one of five standard ones, so rollups and forecasts don’t change.</span></a>
+<a class="card" href="B1-Setting.html" style="padding: 18px; display: flex; flex-direction: column; gap: 8px; color: var(--text-1)"><span class="mono tx3">B · #2711 · 0.6</span><span class="t15">Team hours</span><span class="t13 tx2">One logged total next to one planned total per sprint. Off by default, never about a person.</span></a>
+<a class="card" href="C1-Drawer.html" style="padding: 18px; display: flex; flex-direction: column; gap: 8px; color: var(--text-1)"><span class="mono tx3">C · #3299 · 0.5</span><span class="t15">Governance label</span><span class="t13 tx2">Flow and Gated are offered. Hybrid still displays where it exists. The label blocks nothing. Replaces Pass 6 · 3B.</span></a>
+<a class="card" href="D1-Gate.html" style="padding: 18px; display: flex; flex-direction: column; gap: 8px; color: var(--text-1)"><span class="mono tx3">D1 · #2983 · 0.5 stretch</span><span class="t15">Phase gates</span><span class="t13 tx2">The PM’s own result on a phase milestone, with an optional hold that stops the next phase from starting.</span></a>
+<a class="card" href="E1-Preview.html" style="padding: 18px; display: flex; flex-direction: column; gap: 8px; color: var(--text-1)"><span class="mono tx3">D2 · #1442 · 0.6</span><span class="t15">Resource leveling</span><span class="t13 tx2">A preview that leads with the finish date, then who was over, then why each task moves.</span></a></div>
+<section class="col" style="gap: 8px"><h2 class="t20">What was already drawn</h2><table class="spec"><thead><tr><th scope="col" style="width: 200px">Section</th><th scope="col" style="width: 520px">Reused, not redrawn</th><th scope="col">New here</th></tr></thead><tbody>
+<tr><th scope="row" class="b">A · Statuses</th><td class="tx2">Board at rest and six columns (Pass 6 · 1A, 1B), filters (6 · 4), save and Undo (6 · 6), import steps (Pass 4 · S7), settings layout (Pass 2)</td><td>Status editor, removing a status, team names on board, grid, drawer and phone, import mapping</td></tr>
+<tr><th scope="row" class="b">B · Team hours</th><td class="tx2">Sprint details and burndown (6 · 1C), timesheets (Pass 3), settings switches (4&nbsp;·&nbsp;1A)</td><td>The opt-in, the sprint card and its hidden states</td></tr>
+<tr><th scope="row" class="b">C · Governance</th><td class="tx2">Everything in 6 · 3B except one control</td><td>The two-choice picker, how an old Hybrid value shows, new copy</td></tr>
+<tr><th scope="row" class="b">D1 · Phase gates</th><td class="tx2">Schedule and board shells (6 · 1A, 3A). Earlier “gates” were plain milestones with no result</td><td>Gate details, the hold, the refusal and its reason, and what the rest of the team sees</td></tr>
+<tr><th scope="row" class="b">D2 · Leveling</th><td class="tx2">Heat map (Pass 1), program allocation (Pass 3)</td><td>Preview, per-person hours before and after, reasons, clearing</td></tr></tbody></table></section>
+<section class="col" style="gap: 8px"><h2 class="t20">Words that must stay apart</h2><table class="spec"><thead><tr><th scope="col" style="width: 200px">Word</th><th scope="col" style="width: 520px">Means</th><th scope="col">Blocks anything?</th></tr></thead><tbody>
+<tr><th scope="row" class="b">Counts as</th><td class="tx2">Which standard status a team’s status belongs to</td><td>No</td></tr>
+<tr><th scope="row" class="b">Gated</th><td class="tx2">A governance label on a task</td><td>No</td></tr>
+<tr><th scope="row" class="b">Phase gate</th><td class="tx2">A milestone with a result: Open, Passed or Failed</td><td>Not by itself</td></tr>
+<tr><th scope="row" class="b">On hold</th><td class="tx2">The phase after a gate can’t start until the gate passes</td><td>Yes. The only one that does</td></tr>
+<tr><th scope="row" class="b">Hybrid</th><td class="tx2">A project methodology. Also an old governance label that is no longer offered</td><td>No</td></tr></tbody></table></section>
+<section class="col" style="gap: 8px"><h2 class="t20">Decided, and drawn</h2><table class="spec"><thead><tr><th scope="col" style="width: 200px">Question</th><th scope="col" style="width: 520px">Decision</th><th scope="col">Why</th></tr></thead><tbody>
+<tr><th scope="row" class="b">A · Status order</th><td class="tx2">Fixed to the standard sequence, free within a standard status</td><td>The board always reads as progress. ADR-1050 needs a line saying so.</td></tr>
+<tr><th scope="row" class="b">B · Changing totals</th><td class="tx2">Hidden until close after dropping below 4. Updates only when 4 or more people’s entries changed</td><td>Comparing two totals could reveal one person’s hours.</td></tr>
+<tr><th scope="row" class="b">D1 · Overlapping phases</th><td class="tx2">The hold stops overlapping work and lists it first. Changed Jan 1: work in a running sprint is excepted</td><td>An optional hold should mean what it says, without surprises.</td></tr>
+<tr><th scope="row" class="b">A · Who edits statuses</th><td class="tx2">Decided Jan 1: the Scrum Master may, and chooses what a new one counts as. Anything that changes what existing tasks count as needs a Scheduler</td><td>The board belongs to the team. ADR-1050 says so.</td></tr> <tr><th scope="row" class="b">B · Who decides</th><td class="tx2">Decided Jan 1: an Admin may ask, the Scrum Master decides</td><td>Sharing a team’s signal is the team’s choice (ADR-0104).</td></tr> <tr><th scope="row" class="b">D1 · Review invite</th><td class="tx2">Decided Jan 1: TruePPM sends it. Who receives it is still open</td><td>ADR-1048 already had it sent. The first version only copied the text.</td></tr> <tr><th scope="row" class="b">D1 · Gate record</th><td class="tx2">Decided Jan 1: every gate keeps a basic record in the Community edition</td><td>It is the PM’s own record. An audit trail across the organization is Enterprise.</td></tr> <tr><th scope="row" class="b">D2 · Own requests</th><td class="tx2">Decided Jan 1: nobody can accept their own request. If nobody else on the team can answer, another Admin does</td><td>One press can touch several teams. ADR-1485 says so.</td></tr> <tr><th scope="row" class="b">D2 · Keeping a task’s dates</th><td class="tx2">A task can keep its dates, then the preview is recalculated. The choice is remembered for next time</td><td>One fixed date shouldn’t force all or nothing. #1442 needs it added.</td></tr></tbody></table></section>
+<section class="col" style="gap: 8px"><h2 class="t20">Changed Jan 1, after a simulated persona review</h2><p class="t13 tx2">No real users were involved. Each change was checked against the code and the decision records first.</p><table class="spec"><thead><tr><th scope="col" style="width: 200px">Section</th><th scope="col" style="width: 520px">What was wrong</th><th scope="col">Now</th></tr></thead><tbody>
+<tr><th scope="row" class="b">D2 · Leveling</th><td class="tx2">It could delay work a team had already committed to in a running sprint</td><td>That work stays put unless the team’s Scrum Master or Product Owner agrees (E6). P80, notes and a lasting record added</td></tr>
+<tr><th scope="row" class="b">D1 · Phase gates</th><td class="tx2">“May slip” gave no size, and a failed gate or a new date told nobody</td><td>The finish and P80 if the gate passes, notes, and an exportable record. A hold no longer stops work a running sprint committed to, unless the team agrees</td></tr>
+<tr><th scope="row" class="b">B · Team hours</th><td class="tx2">An Admin could turn it on by telling the team, not asking</td><td>An Admin can only ask. The Scrum Master decides</td></tr>
+<tr><th scope="row" class="b">A · Statuses</th><td class="tx2">Columns and limits could change without the team knowing</td><td>One daily note, history, and no settings change can complete sprint work</td></tr></tbody></table></section></div>
+</div>
+</body>
+</html>

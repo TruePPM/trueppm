@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A2 · #3165 · 0.6 · Add, remove, and editor states (light)</title>
+<link rel="stylesheet" href="../css/p4-shared.css">
+<link rel="stylesheet" href="../css/p5.css">
+<link rel="stylesheet" href="../css/p6.css">
+<link rel="stylesheet" href="../css/p7.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="scr lt" style="width: 1440px; height: 860px; padding: 28px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: grid; grid-template-columns: 460px 460px 340px; gap: 40px; align-items: start; justify-content: center">
+<div class="col" style="gap: 10px; position: relative"><span class="t12 tx2">Usual case: same standard status</span><div class="dlg elev" role="dialog" aria-modal="true" aria-labelledby="rm-t" style="position: relative; width: 460px">
+<div class="col g4"><h2 class="t20" id="rm-t">Remove UAT?</h2><p class="t13 tx2">2 tasks are in UAT. Choose where they go.</p></div>
+<div class="fld"><label for="rm-to">Move tasks to</label><select class="inp" id="rm-to"><option>QA · counts as Review (default)</option></select><span class="sub">Same standard status, so progress and the forecast don't change.</span></div>
+<div class="cons"><span class="t12"><span class="mono">POL-198</span> Cart totals rounding</span><span class="t12"><span class="mono">POL-203</span> Refund receipt email</span></div>
+<p class="t12 tx2">History keeps the name UAT for past work. Filters that used UAT will show it as a removed status.</p>
+<div class="row" style="justify-content: flex-end"><button class="btn" type="button">Cancel</button><button class="btn pri" type="button">Move 2 tasks and remove</button></div></div><span class="ann pin" style="top: 150px; left: -12px">5</span></div>
+<div class="col" style="gap: 10px; position: relative"><span class="t12 tx2">Destination counts as something else: a Scheduler or above only</span><div class="dlg elev" role="dialog" aria-modal="true" aria-labelledby="rm-u" style="position: relative; width: 460px">
+<div class="col g4"><h2 class="t20" id="rm-u">Remove Building?</h2><p class="t13 tx2">5 tasks are in Building, and it's the default for In progress.</p></div>
+<div class="fld"><label for="rm-v">Move tasks to</label><select class="inp" id="rm-v"><option>Released · counts as Complete</option></select><span class="errline"><b class="risk">◆</b><span>This marks 2 tasks complete at 100% and changes the finish forecast. The other 3 are in Sprint 14, which is running, so they go to Integrating and stay In progress. Only the team completes sprint work.</span></span></div>
+<div class="fld"><label for="rm-w">New default for In progress</label><select class="inp" id="rm-w"><option>Integrating</option></select></div>
+<div class="row" style="justify-content: flex-end"><button class="btn" type="button">Cancel</button><button class="btn pri" type="button">Complete 2 tasks and remove</button></div></div><span class="t12 tx2">A Scrum Master who isn’t a Scheduler is offered only Integrating here, because it also counts as In progress.</span><span class="ann pin" style="top: 150px; left: -12px">6</span></div>
+<div class="col" style="gap: 10px"><span class="t12 tx2">Add</span><div class="dlg elev" role="dialog" aria-modal="true" aria-labelledby="ad-t" style="position: relative; width: 340px; gap: 14px">
+<h2 class="t20" id="ad-t">Add status</h2>
+<div class="fld"><label for="ad-n">Name</label><input class="inp focus" id="ad-n" value="Design review" maxlength="32"><span class="sub num">13 of 32 characters</span></div>
+<div class="fld"><label for="ad-c">Counts as</label><select class="inp" id="ad-c"><option>Review</option></select><span class="sub">Only a Scheduler or above can change this later.</span></div>
+<fieldset style="border: 0; padding: 0; margin: 0"><legend class="lab">Color</legend><div class="row wrap" style="gap: 0"><label class="hit" style="min-width: 41px"><input type="radio" name="col" aria-label="Gray" style="accent-color: #94A3B8; width: 22px; height: 22px; outline: 2px solid #94A3B8; outline-offset: -2px; border-radius: 50%"></label><label class="hit" style="min-width: 41px"><input type="radio" name="col" aria-label="Steel" style="accent-color: #64748B; width: 22px; height: 22px; outline: 2px solid #64748B; outline-offset: -2px; border-radius: 50%"></label><label class="hit" style="min-width: 41px"><input type="radio" name="col" aria-label="Blue" style="accent-color: #3B82F6; width: 22px; height: 22px; outline: 2px solid #3B82F6; outline-offset: -2px; border-radius: 50%"></label><label class="hit" style="min-width: 41px"><input type="radio" name="col" aria-label="Teal" style="accent-color: #0E9AA7; width: 22px; height: 22px; outline: 2px solid #0E9AA7; outline-offset: -2px; border-radius: 50%"></label><label class="hit" style="min-width: 41px"><input type="radio" name="col" aria-label="Purple" checked style="accent-color: #A855F7; width: 22px; height: 22px; outline: 2px solid #A855F7; outline-offset: -2px; border-radius: 50%"></label><label class="hit" style="min-width: 41px"><input type="radio" name="col" aria-label="Pink" style="accent-color: #DB2777; width: 22px; height: 22px; outline: 2px solid #DB2777; outline-offset: -2px; border-radius: 50%"></label><label class="hit" style="min-width: 41px"><input type="radio" name="col" aria-label="Green" style="accent-color: #22C55E; width: 22px; height: 22px; outline: 2px solid #22C55E; outline-offset: -2px; border-radius: 50%"></label></div></fieldset>
+<div class="row" style="justify-content: flex-end"><button class="btn" type="button">Cancel</button><button class="btn pri" type="button">Add status</button></div></div></div></div>
+<div class="states" style="grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: auto">
+<div class="state-card"><span class="state-tag">Loading</span><div class="col" style="gap: 14px"><div class="row" style="gap: 12px"><div class="skel" style="width: 12px"></div><div class="skel" style="width: 180px"></div></div><div class="row" style="gap: 12px"><div class="skel" style="width: 12px"></div><div class="skel" style="width: 140px"></div></div><div class="row" style="gap: 12px"><div class="skel" style="width: 12px"></div><div class="skel" style="width: 210px"></div></div><div class="row" style="gap: 12px"><div class="skel" style="width: 12px"></div><div class="skel" style="width: 160px"></div></div></div><span class="t12 tx2">Rows keep their height, so nothing jumps.</span></div>
+<div class="state-card"><span class="state-tag">New project</span><span class="t13">Backlog, To do, In progress, Review and Done are already here. Rename them, or add your own.</span><span class="t12 tx2">A project always has five, so there is no empty state.</span></div>
+<div class="state-card"><span class="state-tag">Only one left</span><button class="btn" type="button" aria-disabled="true" aria-describedby="only" style="opacity: .55; align-self: flex-start">Remove Released…</button><span class="t12" id="only">Released is the only status that counts as Complete. Add another before removing it.</span></div>
+<div class="state-card"><span class="state-tag">Member or Viewer</span><div class="dlr" style="grid-template-columns: 110px minmax(0, 1fr)"><span><span class="st"><i class="sd" aria-hidden="true" style="background: #A855F7"></i>QA</span></span><span class="t12 tx2">Counts as Review · limit 3</span></div><span class="t12 tx2">Same list as plain text. “The Scrum Master, or a Scheduler or above, can change statuses.”</span></div>
+<div class="state-card"><span class="state-tag">Name already used</span><input class="inp" aria-label="Name" value="QA" aria-invalid="true" style="border-color: var(--text-1)"><span class="errline"><b>✕</b><span>This project already has a status called QA.</span></span></div>
+<div class="state-card"><span class="state-tag">Save failed</span><span class="errline"><b>✕</b><span>WIP limit for QA wasn't saved. The server didn't respond. <a href="#">Try again</a> · <a href="#">Undo change</a></span></span></div>
+<div class="state-card"><span class="state-tag">Couldn’t load</span><span class="t13">Statuses didn't load.</span><button class="btn" type="button" style="align-self: flex-start">Try again</button><span class="t12 tx2">The rest of the page still works.</span></div>
+<div class="state-card"><span class="state-tag">After removing</span><div class="toast" role="status" style="position: static; max-width: none"><span>✓</span><span>UAT removed. 2 tasks moved to QA. <a href="#">Undo</a></span></div><span class="t12 tx2">Undo for 10 s puts the status and its tasks back.</span></div>
+</div></div>
+</body>
+</html>

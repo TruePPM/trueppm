@@ -1,0 +1,511 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-31T21:11:39Z"
+ },
+ "title": "TruePPM Redesign — Pass 7A (0.5 stretch)",
+ "launch": {
+  "view": "canvas",
+  "page": "overview"
+ },
+ "pages": [
+  {
+   "id": "overview",
+   "name": "0 · Overview"
+  },
+  {
+   "id": "s1",
+   "name": "1 · Phone search #2104"
+  },
+  {
+   "id": "s2",
+   "name": "2 · Resize onto weekends #2562"
+  },
+  {
+   "id": "s3",
+   "name": "3 · One backlog #3358a"
+  },
+  {
+   "id": "s4",
+   "name": "4 · One time log #3358b"
+  },
+  {
+   "id": "s5",
+   "name": "5 · Tools moving a finish #5674"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1812,
+   "title": "Pass 7A · Index",
+   "page": "overview"
+  },
+  "S1-Phone.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1300,
+   "h": 960,
+   "title": "1A · #2104 Phone 390: opened, typing online, typing offline (light)",
+   "page": "s1"
+  },
+  "S1-States.dc.html": {
+   "x": 1380,
+   "y": 0,
+   "w": 1300,
+   "h": 960,
+   "title": "1B · #2104 Phone 390: no match, nothing saved, weak signal (light)",
+   "page": "s1"
+  },
+  "S1-Desk.dc.html": {
+   "x": 2760,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "1C · #2104 Desktop 1440: Cmd+K offline, same model (light)",
+   "page": "s1"
+  },
+  "S1-Narrow.dc.html": {
+   "x": 4280,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "1D · #2104 Desktop 1280: Cmd+K online (light)",
+   "page": "s1"
+  },
+  "S1-Notes.dc.html": {
+   "x": 5640,
+   "y": 0,
+   "w": 760,
+   "h": 3338,
+   "title": "1 · Notes, options, acceptance",
+   "page": "s1"
+  },
+  "S1-Phone-dark.dc.html": {
+   "x": 0,
+   "y": 1420,
+   "w": 1300,
+   "h": 960,
+   "title": "1A · dark",
+   "page": "s1"
+  },
+  "S1-States-dark.dc.html": {
+   "x": 1380,
+   "y": 1420,
+   "w": 1300,
+   "h": 960,
+   "title": "1B · dark",
+   "page": "s1"
+  },
+  "S1-Desk-dark.dc.html": {
+   "x": 2760,
+   "y": 1420,
+   "w": 1440,
+   "h": 900,
+   "title": "1C · dark",
+   "page": "s1"
+  },
+  "S1-Narrow-dark.dc.html": {
+   "x": 4280,
+   "y": 1420,
+   "w": 1280,
+   "h": 800,
+   "title": "1D · dark",
+   "page": "s1"
+  },
+  "S2-Drag.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "2A · #2562 Desktop 1440: while dragging onto a Saturday (light)",
+   "page": "s2"
+  },
+  "S2-Popover.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1280,
+   "h": 900,
+   "title": "2B · #2562 Desktop 1280: after the drop (light)",
+   "page": "s2"
+  },
+  "S2-States.dc.html": {
+   "x": 2880,
+   "y": 0,
+   "w": 1280,
+   "h": 1058,
+   "title": "2C · #2562 Desktop 1280: keyboard and states (light)",
+   "page": "s2"
+  },
+  "S2-Phone.dc.html": {
+   "x": 4240,
+   "y": 0,
+   "w": 1300,
+   "h": 960,
+   "title": "2D · #2562 Phone 390: no drag, same rule (light)",
+   "page": "s2"
+  },
+  "S2-Notes.dc.html": {
+   "x": 5620,
+   "y": 0,
+   "w": 760,
+   "h": 6480,
+   "title": "2 · Notes, options, acceptance",
+   "page": "s2"
+  },
+  "S2-Drag-dark.dc.html": {
+   "x": 0,
+   "y": 1518,
+   "w": 1440,
+   "h": 900,
+   "title": "2A · dark",
+   "page": "s2"
+  },
+  "S2-Popover-dark.dc.html": {
+   "x": 1520,
+   "y": 1518,
+   "w": 1280,
+   "h": 900,
+   "title": "2B · dark",
+   "page": "s2"
+  },
+  "S2-States-dark.dc.html": {
+   "x": 2880,
+   "y": 1518,
+   "w": 1280,
+   "h": 1058,
+   "title": "2C · dark",
+   "page": "s2"
+  },
+  "S2-Phone-dark.dc.html": {
+   "x": 4240,
+   "y": 1518,
+   "w": 1300,
+   "h": 960,
+   "title": "2D · dark",
+   "page": "s2"
+  },
+  "S3-Project.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "3A · #3358 Desktop 1440: project backlog on the shared list (light)",
+   "page": "s3"
+  },
+  "S3-Program.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1280,
+   "h": 900,
+   "title": "3B · #3358 Desktop 1280: program backlog on the same list (light)",
+   "page": "s3"
+  },
+  "S3-Detail.dc.html": {
+   "x": 2880,
+   "y": 0,
+   "w": 1280,
+   "h": 869,
+   "title": "3C · #3358 Desktop 1280: one detail panel, two field sets, states (light)",
+   "page": "s3"
+  },
+  "S3-Phone.dc.html": {
+   "x": 4240,
+   "y": 0,
+   "w": 1300,
+   "h": 960,
+   "title": "3D · #3358 Phone 390: project, program, pull (light)",
+   "page": "s3"
+  },
+  "S3-Notes.dc.html": {
+   "x": 5620,
+   "y": 0,
+   "w": 760,
+   "h": 4200,
+   "title": "3 · Notes, options, acceptance",
+   "page": "s3"
+  },
+  "S3-Project-dark.dc.html": {
+   "x": 0,
+   "y": 1420,
+   "w": 1440,
+   "h": 900,
+   "title": "3A · dark",
+   "page": "s3"
+  },
+  "S3-Program-dark.dc.html": {
+   "x": 1520,
+   "y": 1420,
+   "w": 1280,
+   "h": 900,
+   "title": "3B · dark",
+   "page": "s3"
+  },
+  "S3-Detail-dark.dc.html": {
+   "x": 2880,
+   "y": 1420,
+   "w": 1280,
+   "h": 869,
+   "title": "3C · dark",
+   "page": "s3"
+  },
+  "S3-Phone-dark.dc.html": {
+   "x": 4240,
+   "y": 1420,
+   "w": 1300,
+   "h": 960,
+   "title": "3D · dark",
+   "page": "s3"
+  },
+  "S4-Popover.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "4A · #3358 Desktop 1440: from a My Work row, timer running on another task (light)",
+   "page": "s4"
+  },
+  "S4-Timesheet.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1280,
+   "h": 800,
+   "title": "4B · #3358 Desktop 1280: a cell with two entries (light)",
+   "page": "s4"
+  },
+  "S4-States.dc.html": {
+   "x": 2880,
+   "y": 0,
+   "w": 1280,
+   "h": 1381,
+   "title": "4C · #3358 Desktop 1280: states, timer chip (light)",
+   "page": "s4"
+  },
+  "S4-Phone.dc.html": {
+   "x": 4240,
+   "y": 0,
+   "w": 1300,
+   "h": 960,
+   "title": "4D · #3358 Phone 390: whole day, one task, offline (light)",
+   "page": "s4"
+  },
+  "S4-Notes.dc.html": {
+   "x": 5620,
+   "y": 0,
+   "w": 760,
+   "h": 5387,
+   "title": "4 · Notes, options, acceptance",
+   "page": "s4"
+  },
+  "S4-Popover-dark.dc.html": {
+   "x": 0,
+   "y": 1841,
+   "w": 1440,
+   "h": 900,
+   "title": "4A · dark",
+   "page": "s4"
+  },
+  "S4-Timesheet-dark.dc.html": {
+   "x": 1520,
+   "y": 1841,
+   "w": 1280,
+   "h": 800,
+   "title": "4B · dark",
+   "page": "s4"
+  },
+  "S4-States-dark.dc.html": {
+   "x": 2880,
+   "y": 1841,
+   "w": 1280,
+   "h": 1381,
+   "title": "4C · dark",
+   "page": "s4"
+  },
+  "S4-Phone-dark.dc.html": {
+   "x": 4240,
+   "y": 1841,
+   "w": 1300,
+   "h": 960,
+   "title": "4D · dark",
+   "page": "s4"
+  },
+  "S5-Setting.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "5A · #5674 Desktop 1440: the setting and its states (light)",
+   "page": "s5"
+  },
+  "S5-Results.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 960,
+   "title": "5B · #5674 What the tool and people see, and phone 390 (light)",
+   "page": "s5"
+  },
+  "S5-Notes.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 760,
+   "h": 1410,
+   "title": "5 · Notes, acceptance, questions",
+   "page": "s5"
+  },
+  "S5-Setting-dark.dc.html": {
+   "x": 0,
+   "y": 1420,
+   "w": 1440,
+   "h": 900,
+   "title": "5A · dark",
+   "page": "s5"
+  },
+  "S5-Results-dark.dc.html": {
+   "x": 1520,
+   "y": 1420,
+   "w": 1440,
+   "h": 960,
+   "title": "5B · dark",
+   "page": "s5"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "S1-Phone.dc.html",
+  "S1-States.dc.html",
+  "S1-Desk.dc.html",
+  "S1-Narrow.dc.html",
+  "S1-Notes.dc.html",
+  "S1-Phone-dark.dc.html",
+  "S1-States-dark.dc.html",
+  "S1-Desk-dark.dc.html",
+  "S1-Narrow-dark.dc.html",
+  "S2-Drag.dc.html",
+  "S2-Popover.dc.html",
+  "S2-States.dc.html",
+  "S2-Phone.dc.html",
+  "S2-Notes.dc.html",
+  "S2-Drag-dark.dc.html",
+  "S2-Popover-dark.dc.html",
+  "S2-States-dark.dc.html",
+  "S2-Phone-dark.dc.html",
+  "S3-Project.dc.html",
+  "S3-Program.dc.html",
+  "S3-Detail.dc.html",
+  "S3-Phone.dc.html",
+  "S3-Notes.dc.html",
+  "S3-Project-dark.dc.html",
+  "S3-Program-dark.dc.html",
+  "S3-Detail-dark.dc.html",
+  "S3-Phone-dark.dc.html",
+  "S4-Popover.dc.html",
+  "S4-Timesheet.dc.html",
+  "S4-States.dc.html",
+  "S4-Phone.dc.html",
+  "S4-Notes.dc.html",
+  "S4-Popover-dark.dc.html",
+  "S4-Timesheet-dark.dc.html",
+  "S4-States-dark.dc.html",
+  "S4-Phone-dark.dc.html",
+  "S5-Setting.dc.html",
+  "S5-Results.dc.html",
+  "S5-Notes.dc.html",
+  "S5-Setting-dark.dc.html",
+  "S5-Results-dark.dc.html"
+ ],
+ "notes": {
+  "t0": {
+   "x": 0,
+   "y": -300,
+   "text": "0 · Overview",
+   "kind": "title1",
+   "maxW": 1400,
+   "page": "overview"
+  },
+  "t1": {
+   "x": 0,
+   "y": -300,
+   "text": "1 · Phone search #2104",
+   "kind": "title1",
+   "maxW": 1400,
+   "page": "s1"
+  },
+  "t2": {
+   "x": 0,
+   "y": 1190,
+   "text": "Dark",
+   "kind": "title1",
+   "maxW": 1400,
+   "page": "s1"
+  },
+  "t3": {
+   "x": 0,
+   "y": -300,
+   "text": "2 · Resize onto weekends #2562",
+   "kind": "title1",
+   "maxW": 1400,
+   "page": "s2"
+  },
+  "t4": {
+   "x": 0,
+   "y": 1288,
+   "text": "Dark",
+   "kind": "title1",
+   "maxW": 1400,
+   "page": "s2"
+  },
+  "t5": {
+   "x": 0,
+   "y": -300,
+   "text": "3 · One backlog #3358a",
+   "kind": "title1",
+   "maxW": 1400,
+   "page": "s3"
+  },
+  "t6": {
+   "x": 0,
+   "y": 1190,
+   "text": "Dark",
+   "kind": "title1",
+   "maxW": 1400,
+   "page": "s3"
+  },
+  "t7": {
+   "x": 0,
+   "y": -300,
+   "text": "4 · One time log #3358b",
+   "kind": "title1",
+   "maxW": 1400,
+   "page": "s4"
+  },
+  "t8": {
+   "x": 0,
+   "y": 1611,
+   "text": "Dark",
+   "kind": "title1",
+   "maxW": 1400,
+   "page": "s4"
+  },
+  "t9": {
+   "x": 0,
+   "y": -300,
+   "text": "5 · Tools moving a finish #5674",
+   "kind": "title1",
+   "maxW": 1400,
+   "page": "s5"
+  },
+  "t10": {
+   "x": 0,
+   "y": 1190,
+   "text": "Dark",
+   "kind": "title1",
+   "maxW": 1400,
+   "page": "s5"
+  }
+ },
+ "designSystems": []
+}

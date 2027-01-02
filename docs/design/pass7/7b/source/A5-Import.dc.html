@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A5 · #3165 · 0.6 · Import: check how statuses map (light)</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/1a7e0cc46b9a5a57bea0ac13f60da47c">
+<link rel="stylesheet" href="/_blob/6be36af4d4dc88422cf7cf54cef0862d">
+<link rel="stylesheet" href="/_blob/30ce43be19fec6e71b12c022e60371f4">
+<link rel="stylesheet" href="/_blob/a835d98618e720f872823040c35068fb">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="scr {{th}}" style="width: 1440px; height: 1000px">
+<div class="app">
+<nav class="rail" aria-label="Global">
+<div class="ws"><span class="mark">N</span><div class="col" style="line-height: 16px; flex: 1"><span class="m5">Northwind</span><span class="t12 tx3">Workspace</span></div></div>
+<a class="ri" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>Home</a>
+<a class="ri" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2 M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"></path></svg>Inbox</a>
+<a class="ri on" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>Work</a>
+<a class="ri" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8"></path></svg>People</a>
+<div class="rl">Pinned</div>
+<a class="ri" href="#" style="font-weight: 400">Polaris Checkout</a>
+<div class="rfoot"><a class="ri" href="#"><span class="av s">PN</span>Priya N. · PM</a></div>
+</nav>
+<main class="main">
+<div class="top"><div class="crumbs"><span>Work</span><span class="sep">/</span><span>New project</span><span class="sep">/</span><b>Import from Jira</b></div><span class="sp"></span><span class="slot" style="background: var(--surface-2)">✓ Synced</span></div>
+<div class="pg" style="padding: 24px 32px; gap: 16px">
+<div class="col g4"><span class="t12 tx3">Step 3 of 4 · Statuses</span><h1 class="t24">Check how statuses map</h1><p class="t13 tx2" style="max-width: 760px">Your names are kept. TruePPM needs to know which standard status each one counts as. Nothing is imported until you finish step 4.</p></div>
+<div class="row" style="gap: 24px"><span class="t13"><b class="num">143</b> tasks in <span class="mono">storefront-jira.xml</span></span><span class="t13"><b>✓ 5</b> matched by name</span><span class="t13"><b>1</b> you chose</span><span class="t13"><b>? 2</b> need a choice, 11 tasks</span></div>
+<section class="card" style="position: relative" aria-label="Status mapping"><table class="tb roomy"><thead><tr><th scope="col" style="width: 21%">Status in Jira</th><th scope="col" style="width: 8%">Tasks</th><th scope="col" style="width: 21%">Counts as</th><th scope="col" style="width: 21%">Name in TruePPM</th><th scope="col" style="width: 15%">New tasks land here</th><th scope="col" style="width: 14%">Match</th></tr></thead><tbody><tr><th scope="row" style="width: 21%">Backlog</th><td class="num" style="width: 8%">41</td><td style="width: 21%"><select class="inp" aria-label="Backlog counts as"><option selected>Backlog</option><option>Not started</option><option>In progress</option><option>Review</option><option>Complete</option></select></td><td style="width: 21%"><input class="inp" aria-label="Name for Backlog" value="Backlog" maxlength="32"></td><td style="width: 15%"><label class="hit" style="justify-content: flex-start"><input type="radio" name="n-Backlog" checked><span class="t12 tx2">Default</span></label></td><td style="width: 14%"><span class="t12 tx2">✓ Matched</span></td></tr><tr><th scope="row">Selected for Development</th><td class="num">18</td><td><select class="inp" aria-label="Selected for Development counts as"><option>Backlog</option><option selected>Not started</option><option>In progress</option><option>Review</option><option>Complete</option></select></td><td><input class="inp" aria-label="Name for Selected for Development" value="Selected for Development" maxlength="32"></td><td><label class="hit" style="justify-content: flex-start"><input type="radio" name="n-Notstarted" checked><span class="t12 tx2">Default</span></label></td><td><span class="t12 tx2">✓ Matched</span></td></tr><tr><th scope="row">In Development</th><td class="num">9</td><td><select class="inp" aria-label="In Development counts as"><option>Backlog</option><option>Not started</option><option selected>In progress</option><option>Review</option><option>Complete</option></select></td><td><input class="inp" aria-label="Name for In Development" value="In Development" maxlength="32"></td><td><label class="hit" style="justify-content: flex-start"><input type="radio" name="n-Inprogress" checked><span class="t12 tx2">Default</span></label></td><td><span class="t12 tx2">✓ Matched</span></td></tr><tr><th scope="row">Awaiting Legal</th><td class="num">3</td><td><select class="inp" aria-label="Awaiting Legal counts as"><option>Backlog</option><option>Not started</option><option selected>In progress</option><option>Review</option><option>Complete</option></select></td><td><input class="inp" aria-label="Name for Awaiting Legal" value="Awaiting Legal" maxlength="32"></td><td><label class="hit" style="justify-content: flex-start"><input type="radio" name="n-Inprogress"><span class="t12 tx2">Make default</span></label></td><td><span class="t12 tx2">You chose · <a href="#">Reset</a></span></td></tr><tr class="need"><th scope="row">Code Review</th><td class="num">6</td><td><select class="inp focus" aria-label="Code Review counts as" aria-required="true"><option selected>Choose…</option><option>Backlog</option><option>Not started</option><option>In progress</option><option>Review</option><option>Complete</option></select></td><td><input class="inp" aria-label="Name for Code Review" value="Code Review" maxlength="32"></td><td><span class="t12 tx3">After you choose</span></td><td><span class="chip info"><b>?</b>Needs a choice</span></td></tr><tr><th scope="row">In Test</th><td class="num">4</td><td><select class="inp" aria-label="In Test counts as"><option>Backlog</option><option>Not started</option><option>In progress</option><option selected>Review</option><option>Complete</option></select></td><td><input class="inp" aria-label="Name for In Test" value="In Test" maxlength="32"></td><td><label class="hit" style="justify-content: flex-start"><input type="radio" name="n-Review" checked><span class="t12 tx2">Default</span></label></td><td><span class="t12 tx2">✓ Matched</span></td></tr><tr><th scope="row">Done</th><td class="num">57</td><td><select class="inp" aria-label="Done counts as"><option>Backlog</option><option>Not started</option><option>In progress</option><option>Review</option><option selected>Complete</option></select></td><td><input class="inp" aria-label="Name for Done" value="Done" maxlength="32"></td><td><label class="hit" style="justify-content: flex-start"><input type="radio" name="n-Complete" checked><span class="t12 tx2">Default</span></label></td><td><span class="t12 tx2">✓ Matched</span></td></tr><tr class="need"><th scope="row">Won’t Do</th><td class="num">5</td><td><select class="inp" aria-label="Won’t Do counts as" aria-required="true"><option selected>Choose…</option><option>Backlog</option><option>Not started</option><option>In progress</option><option>Review</option><option>Complete</option></select></td><td><input class="inp" aria-label="Name for Won’t Do" value="Won’t Do" maxlength="32"></td><td><span class="t12 tx3">After you choose</span></td><td><span class="chip info"><b>?</b>Needs a choice</span></td></tr></tbody></table><span class="ann pin" style="top: 258px; left: -26px">12</span><span class="ann pin" style="top: 6px; left: 748px">13</span></section>
+<div class="cons" style="background: var(--info-tint); border-color: transparent"><span class="t13"><b>“Counts as” changes the plan.</b> Anything that counts as Complete imports at 100%. If Won’t Do counts as Complete, 5 canceled tasks will look finished. You can skip them instead: <a href="#">Leave out these 5 tasks</a></span></div>
+<div class="row"><span class="t12 tx2" style="flex: 1" id="im-w">Choose what Code Review and Won’t Do count as to continue.</span><button class="btn" type="button">Back</button><button class="btn pri" type="button" aria-disabled="true" aria-describedby="im-w" style="opacity: .55">Continue to review</button></div>
+<div class="states" style="grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: auto">
+<div class="state-card"><span class="state-tag">Reading the file</span><div class="skel" style="width: 70%"></div><span class="t12 tx2">“Reading statuses from 143 tasks…”</span></div>
+<div class="state-card"><span class="state-tag">No statuses in the file</span><span class="t12">“This file has no statuses. All 143 tasks will start as Backlog.”</span></div>
+<div class="state-card"><span class="state-tag">Joining an existing project</span><span class="t12">“Name in TruePPM” becomes a list of that project’s statuses, plus “Add as new”.</span></div>
+<div class="state-card"><span class="state-tag">File can’t be read</span><span class="errline"><b>✕</b><span>This isn’t a Jira XML export. In Jira, use Export › XML. <a href="#">Choose another file</a></span></span></div></div></div>
+</main></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { th: (this.props.theme ?? 'light') === 'dark' ? 'dk' : 'lt' };
+  }
+}
+</script>
+</body>
+</html>

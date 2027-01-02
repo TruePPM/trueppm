@@ -1,0 +1,708 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-31T21:13:53.862Z"
+ },
+ "title": "TruePPM Redesign — Pass 7B",
+ "launch": {
+  "view": "canvas",
+  "page": "overview"
+ },
+ "pages": [
+  {
+   "id": "overview",
+   "name": "0 · Overview"
+  },
+  {
+   "id": "a",
+   "name": "A · Task statuses #3165 · 0.6"
+  },
+  {
+   "id": "b",
+   "name": "B · Team hours #2711 · 0.6"
+  },
+  {
+   "id": "c",
+   "name": "C · Governance label #3299 · 0.5"
+  },
+  {
+   "id": "d",
+   "name": "D1 · Phase gates #2983 · 0.5 stretch"
+  },
+  {
+   "id": "e",
+   "name": "D2 · Resource leveling #1442 · 0.6"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1925,
+   "title": "Pass 7B · Index",
+   "page": "overview"
+  },
+  "Main-dark.dc.html": {
+   "x": 0,
+   "y": 2395,
+   "w": 1440,
+   "h": 1925,
+   "title": "Pass 7B · Index (dark)",
+   "page": "overview"
+  },
+  "A1-Editor.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1000,
+   "title": "A1 · #3165 · 0.6 · Status editor in project settings (light)",
+   "page": "a"
+  },
+  "A1-1280.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1280,
+   "h": 1000,
+   "title": "A1 · #3165 · 0.6 · The same at 1280 (light)",
+   "page": "a"
+  },
+  "A2-Remove.dc.html": {
+   "x": 2880,
+   "y": 0,
+   "w": 1440,
+   "h": 860,
+   "title": "A2 · #3165 · 0.6 · Add, remove, and editor states (light)",
+   "page": "a"
+  },
+  "A3-Board.dc.html": {
+   "x": 4400,
+   "y": 0,
+   "w": 1280,
+   "h": 900,
+   "title": "A3 · #3165 · 0.6 · Board with team statuses at 1280 (light)",
+   "page": "a"
+  },
+  "A4-Grid.dc.html": {
+   "x": 5760,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "A4 · #3165 · 0.6 · Grid and task drawer (light)",
+   "page": "a"
+  },
+  "A5-Import.dc.html": {
+   "x": 7280,
+   "y": 0,
+   "w": 1440,
+   "h": 1000,
+   "title": "A5 · #3165 · 0.6 · Import: check how statuses map (light)",
+   "page": "a"
+  },
+  "A6-Phone.dc.html": {
+   "x": 8800,
+   "y": 0,
+   "w": 1300,
+   "h": 960,
+   "title": "A6 · #3165 · 0.6 · Phone 390: board, change status, edit (light)",
+   "page": "a"
+  },
+  "A-Notes.dc.html": {
+   "x": 10180,
+   "y": 0,
+   "w": 720,
+   "h": 3720,
+   "title": "A · Notes, acceptance, questions",
+   "page": "a"
+  },
+  "A1-Editor-dark.dc.html": {
+   "x": 0,
+   "y": 1560,
+   "w": 1440,
+   "h": 1000,
+   "title": "A1 · #3165 · 0.6 · Status editor in project settings (dark)",
+   "page": "a"
+  },
+  "A1-1280-dark.dc.html": {
+   "x": 1520,
+   "y": 1560,
+   "w": 1280,
+   "h": 1000,
+   "title": "A1 · #3165 · 0.6 · The same at 1280 (dark)",
+   "page": "a"
+  },
+  "A2-Remove-dark.dc.html": {
+   "x": 2880,
+   "y": 1560,
+   "w": 1440,
+   "h": 860,
+   "title": "A2 · #3165 · 0.6 · Add, remove, and editor states (dark)",
+   "page": "a"
+  },
+  "A3-Board-dark.dc.html": {
+   "x": 4400,
+   "y": 1560,
+   "w": 1280,
+   "h": 900,
+   "title": "A3 · #3165 · 0.6 · Board with team statuses at 1280 (dark)",
+   "page": "a"
+  },
+  "A4-Grid-dark.dc.html": {
+   "x": 5760,
+   "y": 1560,
+   "w": 1440,
+   "h": 900,
+   "title": "A4 · #3165 · 0.6 · Grid and task drawer (dark)",
+   "page": "a"
+  },
+  "A5-Import-dark.dc.html": {
+   "x": 7280,
+   "y": 1560,
+   "w": 1440,
+   "h": 1000,
+   "title": "A5 · #3165 · 0.6 · Import: check how statuses map (dark)",
+   "page": "a"
+  },
+  "A6-Phone-dark.dc.html": {
+   "x": 8800,
+   "y": 1560,
+   "w": 1300,
+   "h": 960,
+   "title": "A6 · #3165 · 0.6 · Phone 390: board, change status, edit (dark)",
+   "page": "a"
+  },
+  "B1-Setting.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 920,
+   "title": "B1 · #2711 · 0.6 · The opt-in, off by default (light)",
+   "page": "b"
+  },
+  "B2-Readout.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 1230,
+   "title": "B2 · #2711 · 0.6 · Sprint readout and its states (light)",
+   "page": "b"
+  },
+  "B2-1280.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1280,
+   "h": 1285,
+   "title": "B2 · #2711 · 0.6 · The same at 1280 (light)",
+   "page": "b"
+  },
+  "B3-Phone.dc.html": {
+   "x": 4400,
+   "y": 0,
+   "w": 1300,
+   "h": 960,
+   "title": "B3 · #2711 · 0.6 · Phone 390 (light)",
+   "page": "b"
+  },
+  "B-Notes.dc.html": {
+   "x": 5780,
+   "y": 0,
+   "w": 720,
+   "h": 3010,
+   "title": "B · Notes, acceptance, questions",
+   "page": "b"
+  },
+  "B1-Setting-dark.dc.html": {
+   "x": 0,
+   "y": 1845,
+   "w": 1440,
+   "h": 920,
+   "title": "B1 · #2711 · 0.6 · The opt-in, off by default (dark)",
+   "page": "b"
+  },
+  "B2-Readout-dark.dc.html": {
+   "x": 1520,
+   "y": 1845,
+   "w": 1440,
+   "h": 1230,
+   "title": "B2 · #2711 · 0.6 · Sprint readout and its states (dark)",
+   "page": "b"
+  },
+  "B2-1280-dark.dc.html": {
+   "x": 3040,
+   "y": 1845,
+   "w": 1280,
+   "h": 1285,
+   "title": "B2 · #2711 · 0.6 · The same at 1280 (dark)",
+   "page": "b"
+  },
+  "B3-Phone-dark.dc.html": {
+   "x": 4400,
+   "y": 1845,
+   "w": 1300,
+   "h": 960,
+   "title": "B3 · #2711 · 0.6 · Phone 390 (dark)",
+   "page": "b"
+  },
+  "C1-Drawer.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 880,
+   "title": "C1 · #3299 · 0.5 · Drawer and classify popover, replaces Pass 6 · 3B (light)",
+   "page": "c"
+  },
+  "C1-1280.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1280,
+   "h": 880,
+   "title": "C1 · #3299 · 0.5 · The same at 1280 (light)",
+   "page": "c"
+  },
+  "C2-Phone.dc.html": {
+   "x": 2880,
+   "y": 0,
+   "w": 860,
+   "h": 960,
+   "title": "C2 · #3299 · 0.5 · Phone 390 (light)",
+   "page": "c"
+  },
+  "C-Notes.dc.html": {
+   "x": 3820,
+   "y": 0,
+   "w": 720,
+   "h": 1690,
+   "title": "C · Notes and copy changes",
+   "page": "c"
+  },
+  "C1-Drawer-dark.dc.html": {
+   "x": 0,
+   "y": 1520,
+   "w": 1440,
+   "h": 880,
+   "title": "C1 · #3299 · 0.5 · Drawer and classify popover, replaces Pass 6 · 3B (dark)",
+   "page": "c"
+  },
+  "C1-1280-dark.dc.html": {
+   "x": 1520,
+   "y": 1520,
+   "w": 1280,
+   "h": 880,
+   "title": "C1 · #3299 · 0.5 · The same at 1280 (dark)",
+   "page": "c"
+  },
+  "C2-Phone-dark.dc.html": {
+   "x": 2880,
+   "y": 1520,
+   "w": 860,
+   "h": 960,
+   "title": "C2 · #3299 · 0.5 · Phone 390 (dark)",
+   "page": "c"
+  },
+  "D1-Gate.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "D1 · #2983 · 0.5 stretch · A gate on its milestone (light)",
+   "page": "d"
+  },
+  "D1-1280.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1280,
+   "h": 900,
+   "title": "D1 · #2983 · 0.5 stretch · The same at 1280 (light)",
+   "page": "d"
+  },
+  "D2-Blocked.dc.html": {
+   "x": 2880,
+   "y": 0,
+   "w": 1280,
+   "h": 900,
+   "title": "D2 · #2983 · 0.5 stretch · Starting a held task, and why it is refused (light)",
+   "page": "d"
+  },
+  "D3-States.dc.html": {
+   "x": 4240,
+   "y": 0,
+   "w": 1440,
+   "h": 860,
+   "title": "D3 · #2983 · 0.5 stretch · Passing, failing, and states (light)",
+   "page": "d"
+  },
+  "D4-Phone.dc.html": {
+   "x": 5760,
+   "y": 0,
+   "w": 1300,
+   "h": 960,
+   "title": "D4 · #2983 · 0.5 stretch · Phone 390 (light)",
+   "page": "d"
+  },
+  "D5-Hold.dc.html": {
+   "x": 7140,
+   "y": 0,
+   "w": 1440,
+   "h": 960,
+   "title": "D5 · #2983 · 0.5 stretch · Turning on a hold when phases overlap, desktop and phone (light)",
+   "page": "d"
+  },
+  "D6-Held.dc.html": {
+   "x": 8660,
+   "y": 0,
+   "w": 1440,
+   "h": 1120,
+   "title": "D6 · #2983 · 0.5 stretch · What everyone else sees while a hold is on (light)",
+   "page": "d"
+  },
+  "D-Notes.dc.html": {
+   "x": 10180,
+   "y": 0,
+   "w": 720,
+   "h": 4520,
+   "title": "D1 · Notes, acceptance, questions",
+   "page": "d"
+  },
+  "D1-Gate-dark.dc.html": {
+   "x": 0,
+   "y": 1680,
+   "w": 1440,
+   "h": 900,
+   "title": "D1 · #2983 · 0.5 stretch · A gate on its milestone (dark)",
+   "page": "d"
+  },
+  "D1-1280-dark.dc.html": {
+   "x": 1520,
+   "y": 1680,
+   "w": 1280,
+   "h": 900,
+   "title": "D1 · #2983 · 0.5 stretch · The same at 1280 (dark)",
+   "page": "d"
+  },
+  "D2-Blocked-dark.dc.html": {
+   "x": 2880,
+   "y": 1680,
+   "w": 1280,
+   "h": 900,
+   "title": "D2 · #2983 · 0.5 stretch · Starting a held task, and why it is refused (dark)",
+   "page": "d"
+  },
+  "D3-States-dark.dc.html": {
+   "x": 4240,
+   "y": 1680,
+   "w": 1440,
+   "h": 860,
+   "title": "D3 · #2983 · 0.5 stretch · Passing, failing, and states (dark)",
+   "page": "d"
+  },
+  "D4-Phone-dark.dc.html": {
+   "x": 5760,
+   "y": 1680,
+   "w": 1300,
+   "h": 960,
+   "title": "D4 · #2983 · 0.5 stretch · Phone 390 (dark)",
+   "page": "d"
+  },
+  "D5-Hold-dark.dc.html": {
+   "x": 7140,
+   "y": 1680,
+   "w": 1440,
+   "h": 960,
+   "title": "D5 · #2983 · 0.5 stretch · Turning on a hold when phases overlap, desktop and phone (dark)",
+   "page": "d"
+  },
+  "D6-Held-dark.dc.html": {
+   "x": 8660,
+   "y": 1680,
+   "w": 1440,
+   "h": 1120,
+   "title": "D6 · #2983 · 0.5 stretch · What everyone else sees while a hold is on (dark)",
+   "page": "d"
+  },
+  "E1-Preview.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1040,
+   "title": "E1 · #1442 · 0.6 · Leveling preview, nothing applied yet (light)",
+   "page": "e"
+  },
+  "E1-1280.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1280,
+   "h": 1040,
+   "title": "E1 · #1442 · 0.6 · The same at 1280 (light)",
+   "page": "e"
+  },
+  "E2-Applied.dc.html": {
+   "x": 2880,
+   "y": 0,
+   "w": 1280,
+   "h": 900,
+   "title": "E2 · #1442 · 0.6 · After applying: what moved, and why (light)",
+   "page": "e"
+  },
+  "E3-States.dc.html": {
+   "x": 4240,
+   "y": 0,
+   "w": 1440,
+   "h": 930,
+   "title": "E3 · #1442 · 0.6 · Where it starts, and states (light)",
+   "page": "e"
+  },
+  "E4-Phone.dc.html": {
+   "x": 5760,
+   "y": 0,
+   "w": 1300,
+   "h": 960,
+   "title": "E4 · #1442 · 0.6 · Phone 390 (light)",
+   "page": "e"
+  },
+  "E5-Keep.dc.html": {
+   "x": 7140,
+   "y": 0,
+   "w": 1280,
+   "h": 1260,
+   "title": "E5 · #1442 · 0.6 · One task keeps its dates, recalculated (light)",
+   "page": "e"
+  },
+  "E6-Sprint.dc.html": {
+   "x": 8500,
+   "y": 0,
+   "w": 1440,
+   "h": 960,
+   "title": "E6 · #1442 · 0.6 · Work in a running sprint stays put unless the team agrees (light)",
+   "page": "e"
+  },
+  "E-Notes.dc.html": {
+   "x": 10020,
+   "y": 0,
+   "w": 720,
+   "h": 5170,
+   "title": "D2 · Notes, acceptance, questions",
+   "page": "e"
+  },
+  "E1-Preview-dark.dc.html": {
+   "x": 0,
+   "y": 1820,
+   "w": 1440,
+   "h": 1040,
+   "title": "E1 · #1442 · 0.6 · Leveling preview, nothing applied yet (dark)",
+   "page": "e"
+  },
+  "E1-1280-dark.dc.html": {
+   "x": 1520,
+   "y": 1820,
+   "w": 1280,
+   "h": 1040,
+   "title": "E1 · #1442 · 0.6 · The same at 1280 (dark)",
+   "page": "e"
+  },
+  "E2-Applied-dark.dc.html": {
+   "x": 2880,
+   "y": 1820,
+   "w": 1280,
+   "h": 900,
+   "title": "E2 · #1442 · 0.6 · After applying: what moved, and why (dark)",
+   "page": "e"
+  },
+  "E3-States-dark.dc.html": {
+   "x": 4240,
+   "y": 1820,
+   "w": 1440,
+   "h": 930,
+   "title": "E3 · #1442 · 0.6 · Where it starts, and states (dark)",
+   "page": "e"
+  },
+  "E4-Phone-dark.dc.html": {
+   "x": 5760,
+   "y": 1820,
+   "w": 1300,
+   "h": 960,
+   "title": "E4 · #1442 · 0.6 · Phone 390 (dark)",
+   "page": "e"
+  },
+  "E5-Keep-dark.dc.html": {
+   "x": 7140,
+   "y": 1820,
+   "w": 1280,
+   "h": 1260,
+   "title": "E5 · #1442 · 0.6 · One task keeps its dates, recalculated (dark)",
+   "page": "e"
+  },
+  "E6-Sprint-dark.dc.html": {
+   "x": 8500,
+   "y": 1820,
+   "w": 1440,
+   "h": 960,
+   "title": "E6 · #1442 · 0.6 · Work in a running sprint stays put unless the team agrees (dark)",
+   "page": "e"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Main-dark.dc.html",
+  "A1-Editor.dc.html",
+  "A1-1280.dc.html",
+  "A2-Remove.dc.html",
+  "A3-Board.dc.html",
+  "A4-Grid.dc.html",
+  "A5-Import.dc.html",
+  "A6-Phone.dc.html",
+  "A-Notes.dc.html",
+  "A1-Editor-dark.dc.html",
+  "A1-1280-dark.dc.html",
+  "A2-Remove-dark.dc.html",
+  "A3-Board-dark.dc.html",
+  "A4-Grid-dark.dc.html",
+  "A5-Import-dark.dc.html",
+  "A6-Phone-dark.dc.html",
+  "B1-Setting.dc.html",
+  "B2-Readout.dc.html",
+  "B2-1280.dc.html",
+  "B3-Phone.dc.html",
+  "B-Notes.dc.html",
+  "B1-Setting-dark.dc.html",
+  "B2-Readout-dark.dc.html",
+  "B2-1280-dark.dc.html",
+  "B3-Phone-dark.dc.html",
+  "C1-Drawer.dc.html",
+  "C1-1280.dc.html",
+  "C2-Phone.dc.html",
+  "C-Notes.dc.html",
+  "C1-Drawer-dark.dc.html",
+  "C1-1280-dark.dc.html",
+  "C2-Phone-dark.dc.html",
+  "D1-Gate.dc.html",
+  "D1-1280.dc.html",
+  "D2-Blocked.dc.html",
+  "D3-States.dc.html",
+  "D4-Phone.dc.html",
+  "D5-Hold.dc.html",
+  "D6-Held.dc.html",
+  "D-Notes.dc.html",
+  "D1-Gate-dark.dc.html",
+  "D1-1280-dark.dc.html",
+  "D2-Blocked-dark.dc.html",
+  "D3-States-dark.dc.html",
+  "D4-Phone-dark.dc.html",
+  "D5-Hold-dark.dc.html",
+  "D6-Held-dark.dc.html",
+  "E1-Preview.dc.html",
+  "E1-1280.dc.html",
+  "E2-Applied.dc.html",
+  "E3-States.dc.html",
+  "E4-Phone.dc.html",
+  "E5-Keep.dc.html",
+  "E6-Sprint.dc.html",
+  "E-Notes.dc.html",
+  "E1-Preview-dark.dc.html",
+  "E1-1280-dark.dc.html",
+  "E2-Applied-dark.dc.html",
+  "E3-States-dark.dc.html",
+  "E4-Phone-dark.dc.html",
+  "E5-Keep-dark.dc.html",
+  "E6-Sprint-dark.dc.html"
+ ],
+ "notes": {
+  "t-overview": {
+   "x": 0,
+   "y": -220,
+   "text": "TruePPM Redesign · Pass 7B",
+   "kind": "title1",
+   "maxW": 1440,
+   "page": "overview"
+  },
+  "d-overview": {
+   "x": 0,
+   "y": 2172,
+   "text": "Dark",
+   "kind": "title1",
+   "maxW": 1440,
+   "page": "overview"
+  },
+  "t-a": {
+   "x": 0,
+   "y": -220,
+   "text": "A · Configurable task statuses · #3165 · 0.6",
+   "kind": "title1",
+   "maxW": 1440,
+   "page": "a"
+  },
+  "d-a": {
+   "x": 0,
+   "y": 1337,
+   "text": "Dark",
+   "kind": "title1",
+   "maxW": 1440,
+   "page": "a"
+  },
+  "t-b": {
+   "x": 0,
+   "y": -220,
+   "text": "B · Team hours for a delivery lead · #2711 · 0.6",
+   "kind": "title1",
+   "maxW": 1440,
+   "page": "b"
+  },
+  "d-b": {
+   "x": 0,
+   "y": 1622,
+   "text": "Dark",
+   "kind": "title1",
+   "maxW": 1440,
+   "page": "b"
+  },
+  "t-c": {
+   "x": 0,
+   "y": -220,
+   "text": "C · Governance is a label · #3299 · 0.5 · replaces Pass 6 · 3B",
+   "kind": "title1",
+   "maxW": 1440,
+   "page": "c"
+  },
+  "d-c": {
+   "x": 0,
+   "y": 1297,
+   "text": "Dark",
+   "kind": "title1",
+   "maxW": 1440,
+   "page": "c"
+  },
+  "t-d": {
+   "x": 0,
+   "y": -220,
+   "text": "D1 · Phase gates · #2983 · 0.5 stretch",
+   "kind": "title1",
+   "maxW": 1440,
+   "page": "d"
+  },
+  "d-d": {
+   "x": 0,
+   "y": 1457,
+   "text": "Dark",
+   "kind": "title1",
+   "maxW": 1440,
+   "page": "d"
+  },
+  "t-e": {
+   "x": 0,
+   "y": -220,
+   "text": "D2 · Resource leveling in one program · #1442 · 0.6",
+   "kind": "title1",
+   "maxW": 1440,
+   "page": "e"
+  },
+  "d-e": {
+   "x": 0,
+   "y": 1597,
+   "text": "Dark",
+   "kind": "title1",
+   "maxW": 1440,
+   "page": "e"
+  }
+ },
+ "designSystems": []
+}

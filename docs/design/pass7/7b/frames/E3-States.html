@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E3 · #1442 · 0.6 · Where it starts, and states (light)</title>
+<link rel="stylesheet" href="../css/p4-shared.css">
+<link rel="stylesheet" href="../css/p5.css">
+<link rel="stylesheet" href="../css/p6.css">
+<link rel="stylesheet" href="../css/p7.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="scr lt" style="width: 1440px; height: 930px; padding: 28px; display: flex; flex-direction: column; gap: 20px">
+<section class="card" style="padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; position: relative"><div class="row"><span class="t20">People</span><span class="t12 tx3">Platform Modernization</span><span class="sp"></span><span class="chip risk"><b>◆</b>3 people over capacity, Mar 17 to Apr 11</span><button class="btn pri" type="button">Level resources</button></div><div class="stripe" style="height: 150px">Program heat map · Pass 1 and Pass 3, not redrawn</div><span class="ann pin" style="top: 2px; right: 8px">8</span></section>
+<div class="states" style="grid-template-columns: repeat(4, minmax(0, 1fr))">
+<div class="state-card"><span class="state-tag">Calculating</span><span class="t13 m5">Finding open weeks for 214 tasks…</span><div class="sbar" style="width: 100%"><i style="width: 60%"></i></div><button class="btn" type="button" style="align-self: flex-start">Stop</button><span class="t12 tx2">You can leave this page. An Inbox note says when it's ready.</span></div>
+<div class="state-card"><span class="state-tag">Nobody is over capacity</span><span class="t13">No one in this program is over capacity, so there is nothing to level.</span><span class="t12 tx2">The button stays, and says this when pressed.</span></div>
+<div class="state-card"><span class="state-tag">All within float</span><div class="metric"><span class="m-l">Program finish</span><span class="t20">Apr 30, no change</span></div><span class="t12 tx2">3 tasks move, all inside their float.</span></div>
+<div class="state-card"><span class="state-tag">Plan changed since preview</span><span class="t13">Mei Tanaka changed 2 tasks after this preview was calculated.</span><button class="btn pri" type="button" style="align-self: flex-start">Calculate again</button><span class="t12 tx2">Apply is off until then.</span></div>
+<div class="state-card"><span class="state-tag">Can’t fully resolve</span><span class="t13"><b>1 week is still over capacity.</b> Grace Kim is assigned 60 h to Session migration alone in the week of Mar 24. Moving other work can't fix that.</span><a class="t12" href="#">Open Session migration</a><span class="t12 tx2">The rest can still be applied.</span></div>
+<div class="state-card"><span class="state-tag">Works on another program too</span><span class="t13">Tom Okafor also has work outside this program. Capacity here is 24 h a week.</span><span class="t12 tx2">Uses the availability already set, less hours booked in projects you can see. No other program is changed.</span></div>
+<div class="state-card"><span class="state-tag">Below Scheduler</span><span class="t13">The chip and heat map show. The button doesn't.</span><span class="t12 tx2">“Why did this move?” is readable by everyone who can open the task.</span></div>
+<div class="state-card"><span class="state-tag">Couldn’t calculate</span><span class="errline"><b>✕</b><span>The preview didn't finish. Your plan hasn't changed. <a href="#">Try again</a></span></span></div>
+<div class="state-card"><span class="state-tag">Someone has room</span><span class="t13">Mei Tanaka has 30 h free in this program in the week of Apr 7, and the same role as Tom.</span><span class="t12"><b class="risk">◆</b> Booked 12 h elsewhere that week, so <b>18 h</b> are really free.</span><button class="btn" type="button" style="align-self: flex-start">Add to preview</button><span class="t12 tx2">Collect several, then recalculate once. Nobody is reassigned until Apply.</span></div>
+<div class="state-card"><span class="state-tag">Nobody has room</span><span class="t13">Everyone with this role is full until Apr 28.</span><a class="t12" href="#">What if we add a person?</a><span class="t12 tx2">Opens the what-if already in People, with the role and dates filled in.</span></div>
+<div class="state-card"><span class="state-tag">Forecast after applying</span><div class="metric"><span class="m-l">P80</span><span class="t20">May 20</span><span class="t12 tx2">◐ Updating, as of 09:42</span></div><span class="t12 tx2">Runs by itself after Apply, Undo and Clear.</span></div>
+<div class="state-card"><span class="state-tag">To take to a meeting</span><button class="btn" type="button" style="align-self: flex-start">Export preview</button><span class="t12 tx2">One page: finish and P80, what moves, why, what stays over capacity, and the weekly hours assumed for each person.</span></div></div></div>
+</body>
+</html>
