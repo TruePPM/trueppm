@@ -12,7 +12,7 @@ What it specifies, and where each part landed (status as of 2026-11-24):
 | `p1/p1-system.js` | Token sheet (`P1.TK`), shell notes | Shipped as `--p1-*` in `globals.css` + the `p1` Tailwind namespace (#4742, ADR-1298). Dark tints run at 10% rather than the design's 16% — see the ADR. |
 | `p1/p1-kit.js` | Rail, top bar, status slot, context header, `scurve`, `heat`, sample people/projects | Rail / top / slot / ctx shipped in `features/shell2/` (#4742). `scurve` shipped as the PM home's forecast hero (`homes/ProgramForecastHero.tsx`, #4769). `heat` is the 13-week heat grid in #4802 (open) and the Resource Manager home's team load in #4770 (open). |
 | `p1/p1-homes.js` | Contributor, PM, Resource Manager, Executive homes; shell annotation frame | #4755 (closed). Contributor home #4768 and PM home #4769 shipped in `features/shell2/homes/`. Resource Manager home #4770 and Executive home #4771 are open. |
-| `p1/p1-phones.js` | Phone Contributor home, quick-log sheet, Executive sponsor view, project header | The homes' phone layouts ride with #4768–#4771. Quick-log sheet: #4762 (open; `features/shell2/QuickLogSheet.tsx` exists). |
+| `p1/p1-phones.js` | Phone Contributor home, quick-log sheet, Executive sponsor view, project header | The homes' phone layouts ride with #4768–#4771. Quick-log sheet: #4762 (open; replaced by the whole-day list, `features/timeentry/DayLogSheet.tsx`, #3358). |
 | `p1/p1.css` | Layout and component styles for the frames | Reference only; the app's styles are Tailwind on the `p1` tokens. |
 
 Departures from this design that are deliberate are recorded in ADR-1298 "Consequences"

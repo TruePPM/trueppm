@@ -161,7 +161,7 @@ Work** or the **Log time** button in the top bar.
 The new layout will have no top-bar **Log time** button. The full quick-log form will
 open from **Log time…** in the ⌘K palette or, on a desktop or tablet, in your account
 menu. On a phone, the center **Log time** button will open the
-[quick-log sheet](#what-is-different).
+[whole-day sheet](#what-is-different).
 :::
 
 :::note[Ships in 0.5]
@@ -756,25 +756,30 @@ Other changes you will notice:
   navigation on a phone — and your account menu moves to the top bar. Inside a
   project the tab row and its layout toggles scroll sideways as the lens
   switcher.
-- **A quick-log sheet on the phone.** The center **Log time** button opens a
-  sheet listing your tasks that are due today or overdue, plus your tasks in
-  progress even when they are due later. Each row says which it is, and has a
-  **−** and **+** stepper in half-hour steps. **Today** / **Yesterday** chooses
-  the day the hours are logged on; the sheet opens on **Today**, and hours you
-  have already entered move to the day you choose. The day is fixed when you
-  press **Save**, so an entry saved offline keeps it when it is sent after midnight.
-  Yesterday is refused like any other entry if that week's timesheet is already
-  approved. **Save** logs every task you stepped up in one go; a refused
-  entry stays on screen with the server's reason, and offers to save again only
-  when trying again could work.
+- **The whole day on the phone.** The center **Log time** button opens a sheet
+  listing your tasks that are due today or overdue, plus your tasks in progress
+  even when they are due later. Each row says why it is there and what is already
+  logged on it that day, stopped timers included, and has a time field with **−**
+  and **+** in half-hour steps. Type the time instead if you like; a bare number
+  over 10 asks whether you meant hours or minutes before it can be saved.
+  **Last 1:30** fills in the time you last logged on that task, and nothing counts
+  until you press **Save**, which logs every filled row as its own entry. A
+  refused entry stays on screen with the server's reason, and offers to save again
+  only when trying again could work. **Today** / **Yesterday** chooses the day; the
+  sheet opens on **Today**, and time you have already filled in moves to the day
+  you choose. The day is fixed when you press **Save**, so an entry saved offline
+  keeps it when it is sent after midnight. Yesterday is refused like any other
+  entry if that week's timesheet is already approved. Tap a task's name for the
+  full form, with its note and timer, or **Another task…** for a task that is not
+  listed. From the Friday of a week, the sheet also offers **Submit week**, with
+  the week's total.
   Offline, if the full list has not loaded, the sheet lists what My Work has
-  loaded or last saved on this device, and says some tasks may be missing.
-  Offline, Save queues the entries and the sheet says they will send when you
-  are online. Escape or tapping the dimmed page closes the sheet and returns
-  focus to the button, and **Open full timesheet** takes you to the full editor.
-  Queued entries are saved on the device and sent when you reconnect, even if you
-  close the tab first; signing out deletes any that have not been sent, and so
-  does someone else signing in on the device.
+  loaded or last saved on this device, and says some tasks may be missing. **Save**
+  keeps the entries on the device, says so above the button, and sends them when
+  you reconnect, for up to 7 days; signing out deletes any that have not been sent,
+  and so does someone else signing in on the device. Escape, the **×** or tapping
+  the dimmed page closes the sheet and returns focus to the button, and **Open
+  timesheet** takes you to the week.
 
 Shell v2 also redesigns the content of some pages, and some of them drop view
 options on purpose. They will be revisited only if users ask for them:

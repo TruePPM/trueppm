@@ -5,7 +5,7 @@ import { useCommandPaletteStore } from '@/stores/commandPaletteStore';
 import { ClockIcon, SearchIcon } from '@/components/Icons';
 import { Tooltip } from '@/components/Tooltip';
 import { resolveRailItems } from './railItems';
-import { QuickLogSheet } from './QuickLogSheet';
+import { DayLogSheet } from '@/features/timeentry/DayLogSheet';
 import { HOME_PATH } from './homeModel';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useIntentPrefetch } from '@/hooks/useIntentPrefetch';
@@ -84,7 +84,7 @@ export function BottomBar2() {
         className={`grid shrink-0 ${canLog ? 'grid-cols-5' : 'grid-cols-4'} items-start border-t border-p1-hairline bg-p1-surface-1 px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-1.5`}
       >
         {left.map(tab)}
-        {/* Opens the quick-log sheet; the full editor stays at /me/timesheet, linked from the sheet. */}
+        {/* Opens the whole-day list; the week stays at /me/timesheet, linked from the list. */}
         {canLog && (
           <Tooltip content="Log time" describe={false}>
             <button
@@ -116,15 +116,17 @@ export function BottomBar2() {
           Search
         </button>
       </nav>
-      <QuickLogSheet
-        isOpen={logOpen}
-        onClose={(restoreFocus) => {
-          setLogOpen(false);
-          // BottomSheet leaves close-side focus restoration to the caller (WCAG 2.4.3), but
-          // not when the close navigates away — that would steal focus from the new route.
-          if (restoreFocus) requestAnimationFrame(() => logRef.current?.focus());
-        }}
-      />
+      {/* Mounted only while open: the bar is on every phone route, and the list reads a lot. */}
+      {logOpen && (
+        <DayLogSheet
+          onClose={(restoreFocus) => {
+            setLogOpen(false);
+            // The button takes focus back (WCAG 2.4.3), but not when the close navigates
+            // away: that would steal focus from the new route.
+            if (restoreFocus) requestAnimationFrame(() => logRef.current?.focus());
+          }}
+        />
+      )}
     </>
   );
 }

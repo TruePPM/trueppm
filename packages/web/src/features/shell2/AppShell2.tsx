@@ -142,7 +142,7 @@ export function AppShell2() {
       </div>
 
       <PendingWritesGuard />
-      {/* Drains the persistent offline outbox (ADR-1523 §6): the quick-log sheet queues
+      {/* Drains the persistent offline outbox (ADR-1523 §6): the whole-day list queues
           into it, so a shell without a replayer would leave those entries pending. */}
       <OutboxReplayer />
       <SessionExpiredBanner />

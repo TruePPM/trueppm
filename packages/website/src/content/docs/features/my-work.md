@@ -170,6 +170,21 @@ Each row shows what you've already **logged today**, and the page header keeps a
 In 0.5, every place that logs time will use the same form: a task row, the top bar, **Cmd+K**, the account menu, a board card, the task drawer and **Log time · saves offline**. A plain number will be hours everywhere (`2` is 2:00), `1:30`, `1.5`, `90m` and `1h 30m` will also work, and a plain number over 10 will ask whether you mean hours or minutes before it can be logged. Opened without a task, the form will list up to five tasks you recently logged to and search every project you are in. You will be able to start a timer from it; if another timer is running, it will name that task and the time it will log. On a phone it will open as a bottom sheet.
 :::
 
+### The whole day on a phone *(ships in 0.5)*
+
+:::note[Ships in 0.5]
+In 0.5, the **Log time** button in the phone's bottom bar will open the whole day: your tasks that are due today or overdue, and those in progress, each with a time field and one **Save**.
+
+- Step a row by half an hour with **−** and **+**, or type the time. `1:30`, `1.5` and `90m` all work, and a bare number over 10 will ask whether you meant hours or minutes before it can be saved.
+- Each row will say what is already logged on that day, stopped timers included, and what you add will be a new entry on top of it. **Last 1:30** will fill in the time you last logged on that task; nothing counts until you press **Save**.
+- Choose **Today** or **Yesterday**. Tap a task's name for the full form, with the note and the timer, or **Another task…** to log to a task that is not listed.
+- A row the server refuses will stay, with the reason, while the others are saved.
+- Offline, every row will be saved on the device and sent when you reconnect, for up to 7 days.
+- From the Friday of a week, the sheet will also offer **Submit week**, with the week's total.
+
+The current release has no whole-day sheet.
+:::
+
 ## Working offline
 
 The page is cacheable in the browser. Status taps queue while you're offline and replay when the connection comes back. **Flagging a task blocked works offline too** — open a task with no signal, flag it blocked with a reason and type (or clear the flag), and the write is saved to a durable on-device queue and replays automatically when you reconnect. While it is queued the blocker shows a **Pending** cloud-off badge so you can see it hasn't reached the server yet, and it syncs on reconnect even if you've moved on to another screen. A banner at the top of the page tells you when you're working offline so changes aren't a surprise.

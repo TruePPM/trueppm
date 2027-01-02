@@ -6,6 +6,7 @@ import {
   type ComponentPropsWithRef,
   type FocusEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from 'react';
 import { FOCUS_RING } from '@/components/page2/classes';
 import { formatMinutesAsHm, parseTypedTime } from '@/lib/parseHours';
@@ -24,6 +25,9 @@ type TimeFieldProps = Omit<
   compact?: boolean;
   /** The person picked hours or minutes. Called after `onChange`, so a cell can commit at once. */
   onChoose?: (minutes: number) => void;
+  /** Controls on the input's own line, such as the day list's stepper. Compact layout only. */
+  before?: ReactNode;
+  after?: ReactNode;
 };
 
 const REFUSALS = {
@@ -57,6 +61,8 @@ export function TimeField({
   hideLabel = false,
   compact = false,
   onChoose,
+  before,
+  after,
   id,
   onBlur,
   onKeyDown,
@@ -80,6 +86,10 @@ export function TimeField({
     parsed.kind === 'refused' && (settled || parsed.reason === 'over_a_day')
       ? REFUSALS[parsed.reason]
       : null;
+  const stepped = Boolean(before || after);
+  // Narrow enough to sit between two steppers, and wide enough for "24:00".
+  const size =
+    before || after ? 'w-16 px-1 text-center' : compact ? 'w-20 px-3' : 'w-full pl-3 pr-44';
 
   const description = [
     readBack && readBackId,
@@ -98,13 +108,20 @@ export function TimeField({
   };
 
   return (
-    <div ref={rootRef} className={compact ? 'flex flex-wrap items-center' : undefined}>
+    <div
+      ref={rootRef}
+      // A stepped field sits at a row's end, and stays there when the choices wrap under it.
+      className={
+        compact ? `flex flex-wrap items-center ${stepped ? 'justify-end' : ''}` : undefined
+      }
+    >
       <label
         htmlFor={inputId}
         className={hideLabel ? 'sr-only' : 'mb-1 block text-xs text-p1-text-2'}
       >
         {label}
       </label>
+      {before}
       <div className="relative">
         <input
           {...inputProps}
@@ -127,7 +144,7 @@ export function TimeField({
           }}
           aria-invalid={refusal ? true : inputProps['aria-invalid']}
           aria-describedby={description || undefined}
-          className={`h-11 rounded-md border border-p1-hairline-strong bg-p1-surface-1 px-3 font-mono text-base tabular-nums text-p1-text-1 aria-invalid:border-p1-risk ${compact ? 'w-20' : 'w-full pr-44'} ${FOCUS_RING}`}
+          className={`h-11 rounded-md border border-p1-hairline-strong bg-p1-surface-1 font-mono text-base tabular-nums text-p1-text-1 placeholder:text-p1-text-2 aria-invalid:border-p1-risk ${size} ${FOCUS_RING}`}
         />
         <span
           id={readBackId}
@@ -141,6 +158,7 @@ export function TimeField({
           {readBack}
         </span>
       </div>
+      {after}
       {/* Always mounted: a live region inserted with its text is not reliably announced. */}
       <div aria-live="polite" className={compact && refusal ? 'basis-full' : undefined}>
         {question && (
