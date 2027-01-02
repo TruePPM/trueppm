@@ -570,9 +570,8 @@ test.describe('Timesheet — weekly grid (#1435, ADR-0224)', () => {
     );
     // The cell is now read-only — no editable input remains on a submitted week.
     await expect(monCell.locator('input')).toHaveCount(0);
-    // No cell anywhere in the submitted week gives the multi-entry "edit on My Work"
-    // guidance (there are no multi-entry cells in this seed).
-    await expect(grid.getByRole('gridcell', { name: /edit on My Work/ })).toHaveCount(0);
+    // No cell in this seed holds several entries, so none offers a list.
+    await expect(grid.getByRole('button', { name: /open the list/ })).toHaveCount(0);
   });
 
   test('open tasks scheduled this week with no entries yet are rows of zeros (#4766, #4783)', async ({
