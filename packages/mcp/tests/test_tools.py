@@ -62,6 +62,7 @@ from trueppm_mcp.tools import (
     _list_dependencies,
     _list_my_assets,
     _list_my_time_entries,
+    _list_my_time_entry_changes,
     _list_my_work,
     _list_phases,
     _list_program_backlog,
@@ -1992,6 +1993,139 @@ async def test_list_my_time_entries_on_an_older_server_names_the_version(
         client.version_warning = server_version_warning("0.4.0")
         with pytest.raises(ToolError, match=r"runs version 0\.4\.0"):
             await server.call_tool("list_my_time_entries", {})
+
+
+async def test_list_my_time_entries_marks_the_original_note_as_user_text(
+    settings: Settings,
+) -> None:
+    long = "y" * 300
+    row = {
+        "id": "e-1",
+        "minutes": 60,
+        "note": "",
+        "edited_at": "2026-03-03T09:00:00Z",
+        "original": {"minutes": 65, "note": long, "note_withheld": False},
+    }
+    async with _client(
+        settings, {"me/time-entries/": _json(_time_payload(results=[row]))}
+    ) as client:
+        (item,) = (await _list_my_time_entries(client))["items"]
+    assert item["original"] == {
+        "minutes": 65,
+        "note": f"<untrusted-content>{long}</untrusted-content>",
+        "note_withheld": False,
+    }
+
+
+def _change_server(settings: Settings, route: RouteValue) -> tuple[FastMCP, TruePPMClient]:
+    client = _client(settings, {"me/time-entry-changes/": route})
+    return build_server(client), client
+
+
+async def test_list_my_time_entry_changes_returns_both_sides(settings: Settings) -> None:
+    edited = {
+        "id": "c-2",
+        "entry": "e-1",
+        "kind": "edited",
+        "at": "2026-03-03T09:00:00Z",
+        "task": "t-1",
+        "project": "p-1",
+        "old": {"minutes": 65, "entry_date": "2026-03-02", "note": "bolts", "category": "task"},
+        "new": {"minutes": 60, "entry_date": "2026-03-02", "note": "", "category": "task"},
+        "written_by": "person",
+        "token_name": None,
+        "after_first_submit": False,
+        "note_withheld": False,
+    }
+    deleted = {
+        "id": "c-1",
+        "entry": "e-2",
+        "kind": "deleted",
+        "task": None,
+        "old": {"minutes": 480, "entry_date": "2026-03-04", "note": None, "category": "pto"},
+        "new": None,
+        "after_first_submit": True,
+        "note_withheld": True,
+    }
+    payload = {"results": [edited, deleted], "truncated": True, "total_count": 900}
+    async with _client(settings, {"me/time-entry-changes/": _json(payload)}) as client:
+        result = await _list_my_time_entry_changes(client)
+    assert result == {
+        "items": [
+            {
+                "id": "c-2",
+                "entry": "e-1",
+                "kind": "edited",
+                "at": "2026-03-03T09:00:00Z",
+                "task": "t-1",
+                "project": "p-1",
+                "old": {
+                    "minutes": 65,
+                    "entry_date": "2026-03-02",
+                    "category": "task",
+                    "note": "<untrusted-content>bolts</untrusted-content>",
+                },
+                "new": {"minutes": 60, "entry_date": "2026-03-02", "category": "task"},
+                "written_by": "person",
+                "after_first_submit": False,
+                "note_withheld": False,
+            },
+            {
+                "id": "c-1",
+                "entry": "e-2",
+                "kind": "deleted",
+                "old": {"minutes": 480, "entry_date": "2026-03-04", "category": "pto"},
+                "after_first_submit": True,
+                "note_withheld": True,
+            },
+        ],
+        "total_count": 900,
+        "truncated": True,
+    }
+
+
+_ENTRY = "123e4567-e89b-12d3-a456-426614174000"
+
+
+@pytest.mark.parametrize(
+    "args",
+    [{}, {"start": "2026-03-02", "end": "2026-03-08"}, {"entry": _ENTRY}],
+)
+async def test_list_my_time_entry_changes_sends_only_its_own_filters(
+    settings: Settings, args: dict[str, str]
+) -> None:
+    seen: list[dict[str, str]] = []
+
+    def route(request: httpx.Request) -> httpx.Response:
+        seen.append(dict(request.url.params))
+        return _json({"results": [], "truncated": False, "total_count": 0})
+
+    server, client = _change_server(settings, route)
+    async with client:
+        await server.call_tool("list_my_time_entry_changes", {**args, "user": "someone-else"})
+    assert seen == [args]
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        ({"start": "2026-03-02"}, "both start and end"),
+        ({"start": "2026-03-02", "end": "last friday"}, "end must be a date"),
+        ({"entry": "PLAT-T-10"}, "entry must be a UUID"),
+        ({"entry": ""}, "entry must be a UUID"),
+        ({"entry": _ENTRY, "start": "2026-03-02", "end": "2026-03-08"}, "not both"),
+    ],
+)
+async def test_list_my_time_entry_changes_refuses_bad_arguments_before_any_request(
+    settings: Settings, args: dict[str, object], message: str
+) -> None:
+    def route(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"request sent: {request.url}")
+
+    server, client = _change_server(settings, route)
+    async with client:
+        with pytest.raises(ToolError, match=message):
+            await server.call_tool("list_my_time_entry_changes", args)
 
 
 async def test_list_programs_surfaces_caller_role(settings: Settings) -> None:

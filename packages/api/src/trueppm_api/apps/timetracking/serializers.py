@@ -12,12 +12,14 @@ from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
 from rest_framework import serializers
 
+from trueppm_api.apps.timetracking.changes import is_after_first_submit
 from trueppm_api.apps.timetracking.models import (
     NON_PROJECT_CATEGORIES,
     ActiveTimer,
     TimeEntry,
     TimeEntryCategory,
     TimeEntryChange,
+    TimeEntryChangeKind,
     TimeEntryWriter,
 )
 
@@ -354,6 +356,99 @@ class TimeEntryWeeklySerializer(EntryProvenanceSerializer):
         from trueppm_api.apps.projects.models import format_qualified_task_ref
 
         return format_qualified_task_ref(obj.task) if obj.task_id else None
+
+
+class TimeEntryChangeSideSerializer(serializers.Serializer[Any]):
+    """What an entry said on one side of a change. Describes the schema only."""
+
+    minutes = serializers.IntegerField()
+    entry_date = serializers.DateField()
+    note = serializers.CharField(
+        allow_blank=True, allow_null=True, help_text="Null only when `note_withheld` is true."
+    )
+    category = serializers.ChoiceField(choices=TimeEntryCategory.choices)
+
+
+class TimeEntryChangeSerializer(serializers.Serializer[Any]):
+    """One change to a time entry of the caller's own: an edit or a deletion.
+
+    The view puts three things in the context, each read once for the whole list:
+    ``first_submissions`` (week to first submission), ``for_agent``, and for an agent token
+    ``personal_entries``, the entries whose notes it is not given.
+    """
+
+    id = serializers.UUIDField()
+    entry = serializers.UUIDField(source="entry_id")
+    kind = serializers.ChoiceField(choices=TimeEntryChangeKind.choices)
+    at = serializers.DateTimeField(source="created_at")
+    task = serializers.UUIDField(source="task_id", allow_null=True)
+    project = serializers.UUIDField(source="project_id", allow_null=True)
+    old = serializers.SerializerMethodField(help_text="The entry before the change.")
+    new = serializers.SerializerMethodField(
+        help_text="The entry after the change. Null if it was deleted."
+    )
+    written_by = serializers.ChoiceField(
+        choices=TimeEntryWriter.choices, help_text="Who made the change."
+    )
+    token_name = serializers.SerializerMethodField(
+        help_text=(
+            "The name the API token had when it made the change. Null for any other writer, "
+            "and always null when an agent token is reading."
+        )
+    )
+    after_first_submit = serializers.SerializerMethodField(
+        help_text=(
+            "True when the change was made after a week it touches was first submitted. "
+            "Your reviewer can see only these."
+        )
+    )
+    note_withheld = serializers.SerializerMethodField(
+        help_text=(
+            "True when both notes were left out because the reader is an agent token and the "
+            "entry is, or was, not project work. It does not say whether there was a note."
+        )
+    )
+
+    @extend_schema_field(TimeEntryChangeSideSerializer)
+    def get_old(self, obj: TimeEntryChange) -> dict[str, Any]:
+        return {
+            "minutes": obj.old_minutes,
+            "entry_date": obj.old_date.isoformat(),
+            "note": None if self.get_note_withheld(obj) else obj.old_note,
+            "category": obj.old_category,
+        }
+
+    @extend_schema_field(TimeEntryChangeSideSerializer(allow_null=True))
+    def get_new(self, obj: TimeEntryChange) -> dict[str, Any] | None:
+        if obj.kind == TimeEntryChangeKind.DELETED or obj.new_date is None:
+            return None
+        return {
+            "minutes": obj.new_minutes,
+            "entry_date": obj.new_date.isoformat(),
+            "note": None if self.get_note_withheld(obj) else obj.new_note,
+            "category": obj.new_category,
+        }
+
+    def get_token_name(self, obj: TimeEntryChange) -> str | None:
+        return None if self.context["for_agent"] else obj.token_name or None
+
+    def get_after_first_submit(self, obj: TimeEntryChange) -> bool:
+        return is_after_first_submit(obj, self.context["first_submissions"])
+
+    def get_note_withheld(self, obj: TimeEntryChange) -> bool:
+        return bool(self.context["for_agent"]) and obj.entry_id in self.context["personal_entries"]
+
+
+class RecentTaskSerializer(serializers.Serializer[Any]):
+    """A task the caller logged to lately and still can. Describes the schema only."""
+
+    task = serializers.UUIDField()
+    name = serializers.CharField()
+    ref = serializers.CharField(help_text="The task's citable reference, such as `PLAT-T-10`.")
+    project = serializers.UUIDField()
+    project_name = serializers.CharField()
+    last_minutes = serializers.IntegerField()
+    last_entry_date = serializers.DateField()
 
 
 class ActiveTimerSerializer(serializers.ModelSerializer[ActiveTimer]):

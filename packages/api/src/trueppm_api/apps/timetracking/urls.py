@@ -13,6 +13,8 @@ from trueppm_api.apps.timetracking.review_views import (
     ReportingLineListView,
 )
 from trueppm_api.apps.timetracking.views import (
+    MeRecentTasksView,
+    MeTimeEntryChangesView,
     MeTimeEntryDetailView,
     MeTimeEntryWeeklyView,
     MeTimerStartView,
@@ -35,6 +37,18 @@ urlpatterns = [
         "me/time-entries/",
         MeTimeEntryWeeklyView.as_view(),
         name="me-time-entries",
+    ),
+    # The tasks the caller logged to lately, for the log time form's picker (ADR-1810).
+    path(
+        "me/time-entries/recent-tasks/",
+        MeRecentTasksView.as_view(),
+        name="me-time-entry-recent-tasks",
+    ),
+    # The history of the caller's own entries (ADR-1810 §4).
+    path(
+        "me/time-entry-changes/",
+        MeTimeEntryChangesView.as_view(),
+        name="me-time-entry-changes",
     ),
     # Author-only edit/delete.
     path(

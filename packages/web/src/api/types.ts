@@ -2038,6 +2038,50 @@ export interface TimeEntryProvenance {
   read_only?: boolean;
 }
 
+/** What a time entry said on one side of a change. `note` is null only when withheld from an agent. */
+export interface TimeEntryChangeSide {
+  minutes: number;
+  entry_date: string;
+  note: string | null;
+  category: TimeEntryCategory;
+}
+
+/** One step of the caller's own history: `GET /me/time-entry-changes/` (ADR-1810 §4). */
+export interface TimeEntryChange {
+  id: string;
+  entry: string;
+  /** An open list: tolerate a value not named here. */
+  kind: 'edited' | 'deleted';
+  at: string;
+  task: string | null;
+  project: string | null;
+  old: TimeEntryChangeSide;
+  /** Null for a deletion. */
+  new: TimeEntryChangeSide | null;
+  written_by: TimeEntryWriter;
+  token_name: string | null;
+  after_first_submit: boolean;
+  note_withheld: boolean;
+}
+
+/** `GET /me/time-entry-changes/` — newest first, at most 500. */
+export interface MeTimeEntryChangesResponse {
+  results: TimeEntryChange[];
+  truncated: boolean;
+  total_count: number;
+}
+
+/** `GET /me/time-entries/recent-tasks/` row — a task the caller logged to and still can. */
+export interface RecentTask {
+  task: string;
+  name: string;
+  ref: string;
+  project: string;
+  project_name: string;
+  last_minutes: number;
+  last_entry_date: string;
+}
+
 /** `TimesheetPerson` — a report as the manager's queue names them. */
 export interface TimesheetPerson {
   id: number;

@@ -191,6 +191,7 @@ async def test_server_registers_read_tool_surface(settings: Settings) -> None:
         "list_my_work",
         "list_my_assets",
         "list_my_time_entries",
+        "list_my_time_entry_changes",
         "list_programs",
         "get_program_health",
         "list_program_backlog",

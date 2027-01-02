@@ -255,6 +255,8 @@
 -++++++  GET api/v1/me/reports/<int:user_id>/timesheets/<str:week_start>/::get
 -++++++  GET api/v1/me/search/::get
 -++++++  GET api/v1/me/time-entries/::get
+-++++++  GET api/v1/me/time-entries/recent-tasks/::get
+-++++++  GET api/v1/me/time-entry-changes/::get
 -++++++  GET api/v1/me/timer/::get
 -++++++  GET api/v1/me/work/::get
 --+++++  GET api/v1/programs/<program_pk>/api-token-audit/::get

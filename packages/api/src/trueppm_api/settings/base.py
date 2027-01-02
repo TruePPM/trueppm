@@ -2898,6 +2898,9 @@ SPECTACULAR_SETTINGS = {
         "TimeEntryCategoryEnum": "trueppm_api.apps.timetracking.models.TimeEntryCategory.choices",
         # ADR-1810: the history publishes `written_by` too.
         "TimeEntryWriterEnum": "trueppm_api.apps.timetracking.models.TimeEntryWriter.choices",
+        "TimeEntryChangeKindEnum": (
+            "trueppm_api.apps.timetracking.models.TimeEntryChangeKind.choices"
+        ),
         "TimeEntryWeekLockedCodeEnum": ["time_week_locked"],
         "TimeEntryDeletedCodeEnum": ["entry_deleted"],
         "TimeEntryIdConflictCodeEnum": ["entry_id_conflict"],

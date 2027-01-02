@@ -39,6 +39,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from trueppm_api.apps.access.models import Role
 from trueppm_api.apps.access.permissions import (
     CanLogTime,
     IsProjectNotArchived,
@@ -47,11 +48,17 @@ from trueppm_api.apps.access.permissions import (
 )
 from trueppm_api.apps.idempotency.mixins import IdempotencyMixin
 from trueppm_api.apps.projects.mcp_settings import mcp_visible_project_ids
-from trueppm_api.apps.projects.models import Task, is_agent_token
+from trueppm_api.apps.projects.models import Task, format_qualified_task_ref, is_agent_token
+from trueppm_api.apps.projects.program_rollup import task_is_phase_expr
 from trueppm_api.apps.scheduling.services import project_today, workspace_clock
 from trueppm_api.apps.sync.conflict import parse_base_version
 from trueppm_api.apps.timetracking import entry_ids, review, services
-from trueppm_api.apps.timetracking.changes import author_from_request
+from trueppm_api.apps.timetracking.changes import (
+    author_from_request,
+    first_submissions,
+    own_changes,
+    personal_entry_ids,
+)
 from trueppm_api.apps.timetracking.models import (
     NON_PROJECT_CATEGORIES,
     ActiveTimer,
@@ -63,6 +70,8 @@ from trueppm_api.apps.timetracking.models import (
 )
 from trueppm_api.apps.timetracking.serializers import (
     ActiveTimerSerializer,
+    RecentTaskSerializer,
+    TimeEntryChangeSerializer,
     TimeEntryCreateSerializer,
     TimeEntrySerializer,
     TimeEntryWeeklySerializer,
@@ -411,6 +420,13 @@ def _monday_of(d: date) -> date:
     return d - timedelta(days=d.weekday())
 
 
+def _current_week() -> tuple[date, date]:
+    """Monday and Sunday of this week. It spans projects, so it is the workspace's clock."""
+    start = _monday_of(project_today(None))
+    # engine-boundary-ok: calendar bookkeeping, not schedule math
+    return start, start + timedelta(days=6)
+
+
 def _own_submission_payload(week_start: date, row: Mapping[str, Any] | None) -> dict[str, Any]:
     """The caller's own week state, folded into the weekly GET (ADR-0224, ADR-1495).
 
@@ -606,12 +622,7 @@ class MeTimeEntryWeeklyView(McpReadableViewMixin, IdempotencyMixin, APIView):
         if (from_raw is None) != (to_raw is None):
             raise ValidationError(f"Provide both '{start_name}' and '{end_name}', or neither.")
         if from_raw is None or to_raw is None:
-            # Default to the current ISO week (Monday..Sunday). The week spans
-            # projects, so it is the workspace's clock.
-            today = project_today(None)
-            start = today - timedelta(days=today.weekday())
-            # engine-boundary-ok: calendar bookkeeping, not schedule math
-            end = start + timedelta(days=6)
+            start, end = _current_week()
         else:
             start = _parse_iso_date(from_raw, start_name)
             end = _parse_iso_date(to_raw, end_name)
@@ -733,6 +744,229 @@ class MeTimeEntryWeeklyView(McpReadableViewMixin, IdempotencyMixin, APIView):
         )
         serializer.is_valid(raise_exception=True)
         return _log_entry(request, task=None, data=serializer.validated_data, sent=sent)
+
+
+#: Most steps one history read returns, to a person or an agent.
+TIME_ENTRY_CHANGE_ROWS = 500
+
+#: The longest range one history read covers, in days, counting both ends.
+TIME_ENTRY_CHANGE_MAX_DAYS = 92
+
+
+class MeTimeEntryChangesView(McpReadableViewMixin, APIView):
+    """``GET /api/v1/me/time-entry-changes/`` — the history of the caller's entries.
+
+    ADR-1810 §4. **Only ever the caller's own.** Every row is filtered on the signed-in
+    user's id and no parameter names another person, so a manager or an administrator gets
+    nothing of anyone else's here, and someone else's entry id answers with the same empty
+    list as an id that never existed. A reviewer's narrower view is a different route.
+
+    An agent token (``mcp:read``) reads it by the rules of the weekly read, applied by
+    :func:`own_changes` and :class:`TimeEntryChangeSerializer`: nothing from a project it
+    cannot read, no notes from an entry that is or was not project work, and no token names.
+    """
+
+    # ADR-0678: spans the caller's projects, so ``own_changes`` applies the opt-out itself.
+    mcp_scope = McpScope.AGGREGATE
+    agent_area = "resources"
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "start",
+                OpenApiTypes.DATE,
+                OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "First day (inclusive). Send with `end`; default the current week. A "
+                    "change is in range when the entry's date before or after it is."
+                ),
+            ),
+            OpenApiParameter(
+                "end",
+                OpenApiTypes.DATE,
+                OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Last day (inclusive). Send with `start`. At most "
+                    f"{TIME_ENTRY_CHANGE_MAX_DAYS} days in all."
+                ),
+            ),
+            OpenApiParameter(
+                "entry",
+                OpenApiTypes.UUID,
+                OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Every change to one entry, deleted or not, instead of a date range. An "
+                    "id that is not one of your entries gives an empty list."
+                ),
+            ),
+        ],
+        responses={
+            200: inline_serializer(
+                name="MeTimeEntryChangesResponse",
+                fields={
+                    "results": TimeEntryChangeSerializer(many=True),
+                    "truncated": serializers.BooleanField(
+                        help_text="True when there are more changes than `results` carries."
+                    ),
+                    "total_count": serializers.IntegerField(
+                        help_text="Changes that match, returned or not."
+                    ),
+                },
+            ),
+            400: state_refusal_400(
+                "`start` and `end` were not sent together, are not ISO dates, are in the "
+                f"wrong order or span more than {TIME_ENTRY_CHANGE_MAX_DAYS} days; or `entry` "
+                "is not a UUID or was sent with a date range.",
+                shape="fields",
+            ),
+        },
+    )
+    def get(self, request: Request) -> Response:
+        user = cast("_User", request.user)
+        changes = own_changes(request)
+        entry_id = self._entry_param(request)
+        if entry_id is not None:
+            changes = changes.filter(entry_id=entry_id)
+        else:
+            window = self._window(request)
+            changes = changes.filter(Q(old_date__range=window) | Q(new_date__range=window))
+        steps, cut_total = bounded(changes, ceiling=TIME_ENTRY_CHANGE_ROWS)
+        for_agent = is_agent_token(request.auth)
+        context = {
+            "for_agent": for_agent,
+            "personal_entries": personal_entry_ids(steps) if for_agent else set(),
+            "first_submissions": first_submissions(user.pk, steps),
+        }
+        return Response(
+            {
+                "results": TimeEntryChangeSerializer(steps, many=True, context=context).data,
+                "truncated": cut_total is not None,
+                "total_count": len(steps) if cut_total is None else cut_total,
+            }
+        )
+
+    @staticmethod
+    def _entry_param(request: Request) -> UUID | None:
+        params = request.query_params
+        if "entry" not in params:
+            return None
+        if "start" in params or "end" in params:
+            raise ValidationError({"entry": "Send 'entry' or a date range, not both."})
+        try:
+            return UUID(params["entry"])
+        except ValueError as err:
+            raise ValidationError({"entry": "Must be a UUID."}) from err
+
+    @staticmethod
+    def _window(request: Request) -> tuple[date, date]:
+        params = request.query_params
+        if "start" not in params and "end" not in params:
+            return _current_week()
+        for name, other in (("start", "end"), ("end", "start")):
+            if name not in params:
+                raise ValidationError({name: f"Send '{name}' with '{other}', or neither."})
+        start = _parse_iso_date(params["start"], "start")
+        end = _parse_iso_date(params["end"], "end")
+        if start > end:
+            raise ValidationError({"start": "'start' must be on or before 'end'."})
+        if (end - start).days >= TIME_ENTRY_CHANGE_MAX_DAYS:
+            raise ValidationError(
+                {"end": f"The range can be at most {TIME_ENTRY_CHANGE_MAX_DAYS} days."}
+            )
+        return start, end
+
+
+#: How far back the recent tasks look, and how many they list by default and at most.
+RECENT_TASK_DAYS = 60
+RECENT_TASK_DEFAULT = 5
+RECENT_TASK_MAX = 50
+
+
+class MeRecentTasksView(APIView):
+    """``GET /api/v1/me/time-entries/recent-tasks/`` — what the caller logged to lately.
+
+    Feeds the task picker of the log time form, so it lists only tasks the next entry would
+    be accepted on, by the rules of creating one: Member or above, project not archived or
+    trashed, task not deleted and not a phase. Not opened to agent tokens, which cannot log
+    time.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "limit",
+                OpenApiTypes.INT,
+                OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    f"Most tasks to return, 1 to {RECENT_TASK_MAX}. Default {RECENT_TASK_DEFAULT}."
+                ),
+            )
+        ],
+        responses={
+            200: inline_serializer(
+                name="MeRecentTasksResponse",
+                fields={"results": RecentTaskSerializer(many=True)},
+            ),
+            400: state_refusal_400(
+                f"`limit` is not a whole number from 1 to {RECENT_TASK_MAX}.", shape="fields"
+            ),
+        },
+    )
+    def get(self, request: Request) -> Response:
+        user = cast("_User", request.user)
+        raw = request.query_params.get("limit", str(RECENT_TASK_DEFAULT))
+        # ``isdecimal`` and the length first: ``int`` also takes "+5", "1_0" and " 5 ".
+        if not (raw.isdecimal() and len(raw) <= 3 and 1 <= int(raw) <= RECENT_TASK_MAX):
+            raise ValidationError({"limit": f"Must be a whole number from 1 to {RECENT_TASK_MAX}."})
+        # engine-boundary-ok: calendar bookkeeping, not schedule math
+        since = project_today(None) - timedelta(days=RECENT_TASK_DAYS)
+        last = list(
+            TimeEntry.objects.filter(
+                user=user, is_deleted=False, task__isnull=False, entry_date__gte=since
+            )
+            .order_by("task_id", "-entry_date", "-created_at")
+            .distinct("task_id")
+            .values("task_id", "minutes", "entry_date", "created_at")
+        )
+        # Filtered apart from the entries: ``task_is_phase_expr`` names the task table, so
+        # it cannot sit in a subquery that Django gives an alias.
+        tasks = {
+            task.pk: task
+            for task in Task.objects.filter(
+                pk__in=[row["task_id"] for row in last],
+                is_deleted=False,
+                project__is_deleted=False,
+                project__is_archived=False,
+                project__memberships__user=user,
+                project__memberships__is_deleted=False,
+                project__memberships__role__gte=Role.MEMBER,
+            )
+            .annotate(_is_phase=task_is_phase_expr())
+            .filter(_is_phase=False)
+            .select_related("project")
+        }
+        last.sort(key=lambda row: (row["entry_date"], row["created_at"]), reverse=True)
+        rows = [row for row in last if row["task_id"] in tasks][: int(raw)]
+        return Response({"results": [self._row(tasks[row["task_id"]], row) for row in rows]})
+
+    @staticmethod
+    def _row(task: Task, last: Mapping[str, Any]) -> dict[str, Any]:
+        return {
+            "task": str(task.pk),
+            "name": task.name,
+            "ref": format_qualified_task_ref(task),
+            "project": str(task.project_id),
+            "project_name": task.project.name,
+            "last_minutes": last["minutes"],
+            "last_entry_date": last["entry_date"].isoformat(),
+        }
 
 
 class MeTimesheetSubmitView(APIView):

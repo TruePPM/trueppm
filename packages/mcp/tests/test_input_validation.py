@@ -24,6 +24,7 @@ _UUID = "123e4567-e89b-12d3-a456-426614174000"
 # (tool name, arguments naming every id argument with a placeholder to corrupt)
 _ID_TOOLS: list[tuple[str, dict[str, Any]]] = [
     ("list_my_assets", {"program_id": _UUID}),
+    ("list_my_time_entry_changes", {"entry": _UUID}),
     ("get_project", {"project_id": _UUID}),
     ("list_tasks", {"project_id": _UUID}),
     ("get_task", {"task_id": _UUID}),

@@ -14212,6 +14212,202 @@
                 "summary": "Delete time entry"
             }
         },
+        "/api/v1/me/time-entries/recent-tasks/": {
+            "get": {
+                "operationId": "v1_me_time_entries_recent_tasks_retrieve",
+                "description": "``GET /api/v1/me/time-entries/recent-tasks/`` — what the caller logged to lately.\n\nFeeds the task picker of the log time form, so it lists only tasks the next entry would\nbe accepted on, by the rules of creating one: Member or above, project not archived or\ntrashed, task not deleted and not a phase. Not opened to agent tokens, which cannot log\ntime.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "Most tasks to return, 1 to 50. Default 5."
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MeRecentTasksResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        },
+                        "description": "`limit` is not a whole number from 1 to 50."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Retrieve recent task"
+            }
+        },
+        "/api/v1/me/time-entry-changes/": {
+            "get": {
+                "operationId": "v1_me_time_entry_changes_retrieve",
+                "description": "``GET /api/v1/me/time-entry-changes/`` — the history of the caller's entries.\n\nADR-1810 §4. **Only ever the caller's own.** Every row is filtered on the signed-in\nuser's id and no parameter names another person, so a manager or an administrator gets\nnothing of anyone else's here, and someone else's entry id answers with the same empty\nlist as an id that never existed. A reviewer's narrower view is a different route.\n\nAn agent token (``mcp:read``) reads it by the rules of the weekly read, applied by\n:func:`own_changes` and :class:`TimeEntryChangeSerializer`: nothing from a project it\ncannot read, no notes from an entry that is or was not project work, and no token names.",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "end",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "Last day (inclusive). Send with `start`. At most 92 days in all."
+                    },
+                    {
+                        "in": "query",
+                        "name": "entry",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "description": "Every change to one entry, deleted or not, instead of a date range. An id that is not one of your entries gives an empty list."
+                    },
+                    {
+                        "in": "query",
+                        "name": "start",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        },
+                        "description": "First day (inclusive). Send with `end`; default the current week. A change is in range when the entry's date before or after it is."
+                    }
+                ],
+                "tags": [
+                    "me"
+                ],
+                "security": [
+                    {
+                        "projectApiTokenAuth": []
+                    },
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MeTimeEntryChangesResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                    }
+                                }
+                            }
+                        },
+                        "description": "`start` and `end` were not sent together, are not ISO dates, are in the wrong order or span more than 92 days; or `entry` is not a UUID or was sent with a date range."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Retrieve time entry change"
+            }
+        },
         "/api/v1/me/timer/": {
             "get": {
                 "operationId": "v1_me_timer_retrieve",
@@ -95956,6 +96152,20 @@
                     "velocity"
                 ]
             },
+            "MeRecentTasksResponse": {
+                "type": "object",
+                "properties": {
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RecentTask"
+                        }
+                    }
+                },
+                "required": [
+                    "results"
+                ]
+            },
             "MeReportsResponse": {
                 "type": "object",
                 "properties": {
@@ -96079,6 +96289,30 @@
                     "by_day",
                     "today_minutes",
                     "week_minutes"
+                ]
+            },
+            "MeTimeEntryChangesResponse": {
+                "type": "object",
+                "properties": {
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TimeEntryChange"
+                        }
+                    },
+                    "truncated": {
+                        "type": "boolean",
+                        "description": "True when there are more changes than `results` carries."
+                    },
+                    "total_count": {
+                        "type": "integer",
+                        "description": "Changes that match, returned or not."
+                    }
+                },
+                "required": [
+                    "results",
+                    "total_count",
+                    "truncated"
                 ]
             },
             "MeTimerResponse": {
@@ -117987,6 +118221,46 @@
                     "visited_at"
                 ]
             },
+            "RecentTask": {
+                "type": "object",
+                "description": "A task the caller logged to lately and still can. Describes the schema only.",
+                "properties": {
+                    "task": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "ref": {
+                        "type": "string",
+                        "description": "The task's citable reference, such as `PLAT-T-10`."
+                    },
+                    "project": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "project_name": {
+                        "type": "string"
+                    },
+                    "last_minutes": {
+                        "type": "integer"
+                    },
+                    "last_entry_date": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                "required": [
+                    "last_entry_date",
+                    "last_minutes",
+                    "name",
+                    "project",
+                    "project_name",
+                    "ref",
+                    "task"
+                ]
+            },
             "ReconfirmHealthRequest": {
                 "type": "object",
                 "properties": {
@@ -135866,6 +136140,130 @@
                 "type": "string",
                 "description": "* `task` - Task work\n* `pto` - Paid time off\n* `admin` - Admin\n* `training` - Training",
                 "x-trueppm-enum": "open"
+            },
+            "TimeEntryChange": {
+                "type": "object",
+                "description": "One change to a time entry of the caller's own: an edit or a deletion.\n\nThe view puts three things in the context, each read once for the whole list:\n``first_submissions`` (week to first submission), ``for_agent``, and for an agent token\n``personal_entries``, the entries whose notes it is not given.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "entry": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/TimeEntryChangeKindEnum"
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "task": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "project": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "old": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TimeEntryChangeSide"
+                            }
+                        ],
+                        "readOnly": true,
+                        "description": "The entry before the change."
+                    },
+                    "new": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TimeEntryChangeSide"
+                            }
+                        ],
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The entry after the change. Null if it was deleted."
+                    },
+                    "written_by": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/TimeEntryWriterEnum"
+                            }
+                        ],
+                        "description": "Who made the change.\n\n* `person` - Person\n* `token` - API token\n* `system` - System"
+                    },
+                    "token_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "The name the API token had when it made the change. Null for any other writer, and always null when an agent token is reading."
+                    },
+                    "after_first_submit": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "True when the change was made after a week it touches was first submitted. Your reviewer can see only these."
+                    },
+                    "note_withheld": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "True when both notes were left out because the reader is an agent token and the entry is, or was, not project work. It does not say whether there was a note."
+                    }
+                },
+                "required": [
+                    "after_first_submit",
+                    "at",
+                    "entry",
+                    "id",
+                    "kind",
+                    "new",
+                    "note_withheld",
+                    "old",
+                    "project",
+                    "task",
+                    "token_name",
+                    "written_by"
+                ]
+            },
+            "TimeEntryChangeKindEnum": {
+                "enum": [
+                    "edited",
+                    "deleted"
+                ],
+                "type": "string",
+                "description": "* `edited` - Edited\n* `deleted` - Deleted",
+                "x-trueppm-enum": "open"
+            },
+            "TimeEntryChangeSide": {
+                "type": "object",
+                "description": "What an entry said on one side of a change. Describes the schema only.",
+                "properties": {
+                    "minutes": {
+                        "type": "integer"
+                    },
+                    "entry_date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "note": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Null only when `note_withheld` is true."
+                    },
+                    "category": {
+                        "$ref": "#/components/schemas/TimeEntryCategoryEnum"
+                    }
+                },
+                "required": [
+                    "category",
+                    "entry_date",
+                    "minutes",
+                    "note"
+                ]
             },
             "TimeEntryDeleted": {
                 "type": "object",

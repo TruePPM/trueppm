@@ -196,7 +196,7 @@ If a workspace admin has made you someone's manager, **People › Timesheets** i
 
 The timesheet is a personal, individual-contributor surface: it shows and submits **your** logged time on tasks you can access. It carries no cross-project rollup and no portfolio or governance scope. The one exception, from 0.5, is your reviewer's read of the weeks you submit, described above.
 
-From 0.5 an AI assistant that you connect with your own read-only token will also be able to read your time, and say whether you have submitted the week ([`list_my_time_entries`](/features/mcp-server/#tasks--work)). It will see only your time, and it can't log, edit, or submit any. It won't get the notes on paid time off, admin, or training, or the reason a reviewer gave for returning a week, and time on a project that is closed to agents is left out. To stop it from reading your time at all, turn off **Read** on the agent's [Resources area](/features/agent-oversight/).
+From 0.5 an AI assistant that you connect with your own read-only token will also be able to read your time, and say whether you have submitted the week ([`list_my_time_entries`](/features/mcp-server/#tasks--work)). It will see only your time, and it can't log, edit, or submit any. It won't get the notes on paid time off, admin, or training, or the reason a reviewer gave for returning a week, and time on a project that is closed to agents is left out. The same goes for what you changed or deleted ([`list_my_time_entry_changes`](/features/mcp-server/#tasks--work)). To stop it from reading your time at all, turn off **Read** on the agent's [Resources area](/features/agent-oversight/).
 
 ### If you leave a project, or it's archived
 
@@ -211,6 +211,8 @@ A **running timer** is treated differently from a logged entry, and the archived
 | `GET`/`POST` | `/api/v1/tasks/{task_id}/time-entries/` | Your own entries on a task, plus your `total_logged_minutes`. `POST` creates one. From 0.5 a client can send its own `id`, so [sending the same entry twice](/api/reference/resources/#sending-a-time-entry-once) logs it once. |
 | `PATCH`/`DELETE` | `/api/v1/me/time-entries/{id}/` | Author-only edit or (soft) delete of one entry. From 0.5 an edit can send `X-Base-Version` and is refused with `409` if the entry changed in the meantime. |
 | `GET` | `/api/v1/me/time-entries/?start=&end=` | The weekly cross-project rollup that backs the grid: entries in range plus precomputed daily/cell/week totals and the week's submission marker. From 0.5 the range parameters are `start` and `end`; the older `from` and `to` will keep working, flagged deprecated, until the sunset date announced in the response headers. |
+| `GET` | `/api/v1/me/time-entries/recent-tasks/` | From 0.5: the tasks you logged to lately and still can, for a task picker. |
+| `GET` | `/api/v1/me/time-entry-changes/` | From 0.5: [every edit and deletion](/api/reference/resources/#edit-history) of your own entries. |
 | `POST`/`DELETE` | `/api/v1/me/timesheets/{week_start}/submit/` | Submit or un-submit a week (`week_start` is normalized to its ISO Monday). |
 | `GET` | `/api/v1/me/reports/?week=` | From 0.5: your direct reports and each one's state and total minutes for the week. A draft week shows as `draft` with no minutes (`null`) and no submit time. |
 | `GET` | `/api/v1/me/reports/{user_id}/timesheets/{week_start}/` | From 0.5: one direct report's submitted, approved, or returned week. `404` for a draft week and for anyone who is not your direct report, with the same response. |

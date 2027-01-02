@@ -815,6 +815,8 @@ cross-contributor rollup in the community edition.
 | DELETE | `/api/v1/me/time-entries/{id}/` | Soft-delete an entry — author only |
 | GET | `/api/v1/me/time-entries/?start=&end=` | Weekly cross-project rollup (`results` + `totals.by_day` / `by_cell` / `today_minutes` / `week_minutes`); defaults to the current week. From 0.5 the range parameters are `start` and `end`; `from` and `to` will keep working with `Deprecation` and `Sunset` headers (no `Link`, there is no other route) until the sunset date. From 0.5 an `mcp:read` token will also be able to read it; see [Reading your time as an agent](#reading-your-time-as-an-agent) |
 | POST | `/api/v1/me/time-entries/` | From 0.5: record the caller's own non-project time with no task. `category` is required and must be `pto`, `admin` or `training` (otherwise `400` with a field error on `category`); `minutes`, optional `entry_date`, `note` and [`id`](#sending-a-time-entry-once). Any authenticated user. The entry has `task: null`, belongs to no project, and is in no project's cost, export or sync; on the weekly read its task and project labels are `null` and its `by_cell` key is `"|<date>"` |
+| GET | `/api/v1/me/time-entries/recent-tasks/?limit=` | From 0.5: the tasks the caller logged to in the last 60 days and can still log to, latest first, with the minutes and date of the last entry on each. `limit` is 1 to 50, default 5. Agent tokens (`mcp:read`) are refused with `401` |
+| GET | `/api/v1/me/time-entry-changes/?start=&end=` or `?entry=` | From 0.5: the history of the caller's own entries; see [Edit history](#edit-history) |
 | GET | `/api/v1/me/timer/` | The caller's running timer with server-computed `elapsed_seconds` / `stale`, or `{active: false}` |
 | POST | `/api/v1/me/timer/start/` | Start a timer (`{task, note?}`); Member+ on the task's project, `403` if it's archived. A second start atomically stops and logs the running timer first, returning it as `finalized_entry` — unless *that* timer's own project is archived or your access there has lapsed, in which case it's discarded (`finalized_entry: null`) rather than logged |
 | POST | `/api/v1/me/timer/stop/` | Stop the running timer and log it as a `TimeEntry` (`source: "timer"`); `409` if no timer is running, or if the timer's project is archived or your access there has lapsed — the timer is discarded, never finalized, and never answers `403` (there's no other way to clear a stuck timer) |
@@ -856,6 +858,35 @@ Each entry will also say who wrote it and whether it was edited:
 | `original` | The `minutes`, `entry_date` and `note` it was first saved with, or `null` if it was never edited |
 | `read_only` | `true` on a row that cannot be edited here |
 
+### Edit history
+
+:::note[Ships in 0.5]
+The current release keeps no history: an edit overwrites what the entry said, and the route below
+does not exist.
+:::
+
+From 0.5 every edit and deletion of a time entry will be kept, and nothing will change or remove a
+step afterwards. `GET /api/v1/me/time-entry-changes/` will return the caller's own, newest first. It
+takes `start` and `end` (both or neither, at most 92 days, default the current week), which match a
+change when the entry's date before or after it is in the range; or `entry`, for every change to one
+entry, including a deleted one. Anything else is `400`.
+
+| Field | Meaning |
+|---|---|
+| `entry`, `task`, `project` | Ids at the time of the change. The task or project may be gone since |
+| `kind` | `edited` or `deleted`. More values may be added |
+| `at` | When the change was made |
+| `old`, `new` | `minutes`, `entry_date`, `note` and `category` before and after. `new` is `null` for a deletion |
+| `written_by` | `person`, `token` or `system`. More values may be added |
+| `token_name` | The API token's name when it made the change, or `null` |
+| `after_first_submit` | `true` when the change came after a week it touches was first submitted |
+| `note_withheld` | `true` when the notes were left out for an agent, as described below |
+
+The body also carries `total_count` and `truncated`: at most 500 changes are returned.
+
+Nobody can read another person's changes here, whatever their role: an `entry` that is not the
+caller's gives an empty list, the same as one that never existed.
+
 ### Reading your time as an agent
 
 :::note[Ships in 0.5]
@@ -875,6 +906,14 @@ full-access personal token get the same response as before. For an `mcp:read` to
 | `results[].written_by_token_name` | Always `null`. |
 | `submission.return_reason` | Always blank. `return_reason_withheld: true` is present when there was a reason. |
 | `truncated`, `total_count` | At most 500 entries are returned, oldest first. `truncated` says whether the range holds more and `total_count` how many it holds. When cut, `by_cell` covers the returned entries only; `by_day`, `today_minutes` and `week_minutes` cover the whole range. |
+
+The same token will read `GET /api/v1/me/time-entry-changes/`, with these differences:
+
+| Field | What differs |
+|---|---|
+| `results` | Changes on a project closed to agent reads are left out, and so are changes on a project the owner can no longer open or that was deleted. |
+| `old.note`, `new.note` | Both `null`, with `note_withheld: true`, on every change to an entry that is, or ever was, a `pto`, `admin` or `training` entry, whether or not there was a note. |
+| `token_name` | Always `null`. |
 
 ### Timesheet review
 
