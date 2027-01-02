@@ -2,16 +2,18 @@
  * Phone layout of the weekly timesheet (#1949): one day at a time, one hours field per task.
  *
  * The seven-column grid needs ~50rem, so on a phone it collapses to the selected day's task
- * list. It deliberately reuses `TimesheetCell` so the read-only reasons (multi-entry,
- * submitted, future date), inline server rejections and the hours shorthand parser behave
- * exactly as they do in the grid; only the layout differs.
+ * list. It deliberately reuses `TimesheetCell` so the entry list, the read-only reasons
+ * (submitted, future date), inline server rejections and the typed-time rules behave exactly
+ * as they do in the grid; only the layout differs.
  */
 import { TimesheetCell } from './TimesheetCell';
+import { editedNote } from './entryProvenance';
 import { AddNonProjectRow } from './AddNonProjectRow';
 import { AddTaskRow } from './AddTaskRow';
 import { formatMinutesAsHm } from '@/lib/parseHours';
 import {
   cellAt,
+  cellOpensList,
   groupRows,
   isOverDaily,
   isOverFlag,
@@ -36,6 +38,10 @@ interface TimesheetDayListProps {
   approved?: boolean;
   cellErrors: Record<string, string>;
   onCellSave: (row: TimesheetRow, date: string, minutes: number) => void;
+  /** Show the entries of a cell that is not typed into, or put them away. */
+  onOpenCell: (row: TimesheetRow, date: string) => void;
+  /** The cell whose entries are showing, by `cellKeyOf`. */
+  openCell?: string;
   onAddTask: (meta: CellTaskMeta) => void;
 }
 
@@ -48,6 +54,8 @@ export function TimesheetDayList({
   approved = false,
   cellErrors,
   onCellSave,
+  onOpenCell,
+  openCell,
   onAddTask,
 }: TimesheetDayListProps) {
   const over = isOverDaily(dayTotal);
@@ -57,6 +65,8 @@ export function TimesheetDayList({
   const dayLabel = `${WEEKDAY_LABELS[day.weekday]} ${Number(day.date.slice(8, 10))}`;
   const renderRow = (row: TimesheetRow) => {
     const cell = cellAt(row, day.date);
+    const key = cellKeyOf(row, day.date);
+    const only = cell.entries.length === 1 ? cell.entries[0] : undefined;
     return (
       <div
         key={rowKeyOf(row)}
@@ -78,23 +88,19 @@ export function TimesheetDayList({
         </div>
         <div className="min-h-[44px]">
           <TimesheetCell
+            cellKey={key}
             minutes={cell.minutes}
-            editable={cell.editable && !submitted}
+            editable={cell.editable && !submitted && !row.external}
             entryCount={cell.entries.length}
             isWeekend={day.isWeekend}
             isToday={day.isToday}
             isFuture={day.isFuture}
-            readOnlyReason={
-              !cell.editable
-                ? 'multi-entry'
-                : approved
-                  ? 'approved'
-                  : submitted
-                    ? 'submitted'
-                    : undefined
-            }
+            readOnlyReason={approved ? 'approved' : submitted ? 'submitted' : undefined}
+            onOpenList={cellOpensList(cell) ? () => onOpenCell(row, day.date) : undefined}
+            listOpen={openCell === key}
+            editedNote={(only && editedNote(only)) ?? undefined}
             ariaLabel={`${row.taskShortId} ${row.taskName}, ${dayLabel}`}
-            errorText={cellErrors[cellKeyOf(row, day.date)]}
+            errorText={cellErrors[key]}
             onSave={(minutes) => onCellSave(row, day.date, minutes)}
           />
         </div>

@@ -74,7 +74,7 @@ describe('TimesheetCell', () => {
     expect(alert).toHaveTextContent('Entry date cannot be in the future.');
     const input = screen.getByRole('textbox');
     expect(input).toHaveAttribute('aria-invalid', 'true');
-    expect(input).toHaveAttribute('aria-describedby', alert.id);
+    expect(input.getAttribute('aria-describedby')?.split(' ')).toContain(alert.id);
   });
 
   it('shows no alert when there is no error', () => {
@@ -83,22 +83,24 @@ describe('TimesheetCell', () => {
     expect(screen.getByRole('textbox')).not.toHaveAttribute('aria-invalid');
   });
 
-  it('renders a multi-entry cell read-only (ADR-0224) with an edit-on-My-Work hint', () => {
-    renderCell({ editable: false, entryCount: 3, minutes: 180, readOnlyReason: 'multi-entry' });
+  it('renders a cell with several entries as a button that opens them (ADR-1810)', () => {
+    const onOpenList = vi.fn();
+    renderCell({ editable: false, entryCount: 3, minutes: 180, onOpenList });
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-    const cell = screen.getByRole('gridcell');
-    expect(cell).toHaveAttribute('aria-readonly', 'true');
-    expect(cell).toHaveAccessibleName(/3 entries — edit on My Work/);
-    expect(cell).toHaveTextContent('3:00');
+    const button = screen.getByRole('button', { name: /3:00, 3 entries — open the list/ });
+    expect(button).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(button).toHaveTextContent('3:00· 3');
+    fireEvent.click(button);
+    expect(onOpenList).toHaveBeenCalledOnce();
   });
 
-  it('pluralizes the multi-entry hint by count (never "1 entries")', () => {
-    // A single-entry cell must never reach this branch in the grid, but the label must
-    // still read correctly if it does (#2174 — the grammar bug the batch fixes).
-    renderCell({ editable: false, entryCount: 1, minutes: 60, readOnlyReason: 'multi-entry' });
-    const cell = screen.getByRole('gridcell');
-    expect(cell).toHaveAccessibleName(/1 entry — edit on My Work/);
-    expect(cell).not.toHaveAccessibleName(/1 entries/);
+  it('says "1 entry", with no count, for one entry that cannot be typed over', () => {
+    renderCell({ editable: false, entryCount: 1, minutes: 60, onOpenList: vi.fn() });
+    const button = screen.getByRole('button', { name: /1 entry — open the list/ });
+    expect(button).not.toHaveAccessibleName(/1 entries/);
+    expect(button).toHaveTextContent('1:00');
+    expect(button).not.toHaveTextContent('·');
   });
 
   it('a submitted cell with time names the Withdraw remedy, not My Work (#2174)', () => {
@@ -107,7 +109,9 @@ describe('TimesheetCell', () => {
     const cell = screen.getByRole('gridcell');
     expect(cell).toHaveAttribute('aria-readonly', 'true');
     // Correct remedy, correct value; no "N entries" grammar and no "edit on My Work".
-    expect(cell).toHaveAccessibleName(/5:00 — week submitted, withdraw to edit \(Withdraw, in the banner above\)/);
+    expect(cell).toHaveAccessibleName(
+      /5:00 — week submitted, withdraw to edit \(Withdraw, in the banner above\)/,
+    );
     expect(cell).not.toHaveAccessibleName(/entries/);
     expect(cell).not.toHaveAccessibleName(/My Work/);
     expect(cell).toHaveTextContent('5:00');
@@ -124,6 +128,72 @@ describe('TimesheetCell', () => {
     expect(cell).not.toHaveAccessibleName(/withdraw to edit/);
     // No extra tab stop per blank day on a submitted week.
     expect(cell).not.toHaveAttribute('tabindex');
+  });
+
+  it('asks hours or minutes for 15, saving only what is picked (ADR-1810)', () => {
+    const { onSave } = renderCell({ minutes: 0, entryCount: 0 });
+    const input = screen.getByRole('textbox');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '15' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: '15 hours' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '15 minutes' }));
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(15);
+    expect(input).toHaveValue('0:15');
+  });
+
+  it('offers only minutes for 90, which is more than a day of hours', () => {
+    renderCell({ minutes: 0, entryCount: 0 });
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: '90' } });
+    expect(screen.getByRole('button', { name: '90 minutes' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '90 hours' })).not.toBeInTheDocument();
+  });
+
+  it('keeps an unanswered number unsaved when the cell is left, and saves no blur to a choice', () => {
+    const { onSave } = renderCell({ minutes: 120 });
+    const input = screen.getByRole('textbox');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '15' } });
+    // Tab to a choice: the field has not been left.
+    fireEvent.blur(input, { relatedTarget: screen.getByRole('button', { name: '15 minutes' }) });
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.blur(input);
+    expect(onSave).not.toHaveBeenCalled();
+    expect(input).toHaveValue('15');
+    expect(screen.getByRole('gridcell')).toHaveAttribute(
+      'title',
+      'Not saved: choose hours or minutes',
+    );
+  });
+
+  it.each(['0', ''])('clears the cell on %j', (typed) => {
+    const { onSave } = renderCell({ minutes: 120 });
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: typed } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(0);
+  });
+
+  it.each([
+    ['90m', 90],
+    ['1h 30m', 90],
+    ['1.5', 90],
+    ['2', 120],
+  ])('reads %s like the log time form does', (typed, minutes) => {
+    const { onSave } = renderCell({ minutes: 0, entryCount: 0 });
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: typed } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(minutes);
+  });
+
+  it('says what a single edited entry was before', () => {
+    renderCell({ editedNote: 'edited, was 1:05' });
+    const input = screen.getByRole('textbox');
+    const note = screen.getByText('edited, was 1:05');
+    expect(input.getAttribute('aria-describedby')?.split(' ')).toContain(note.id);
   });
 
   it('renders a future-day cell inert and non-editable (#1926)', () => {

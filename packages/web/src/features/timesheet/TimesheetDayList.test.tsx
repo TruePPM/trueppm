@@ -33,6 +33,7 @@ function renderList(over: Partial<ComponentProps<typeof TimesheetDayList>> = {})
     submitted: false,
     cellErrors: {},
     onCellSave: vi.fn(),
+    onOpenCell: vi.fn(),
     onAddTask: vi.fn(),
     ...over,
   };
@@ -45,7 +46,9 @@ describe('TimesheetDayList', () => {
     renderList();
     const grid = screen.getByRole('grid', { name: 'Timesheet for Fri 19' });
     expect(within(grid).getByText('Foundation pour')).toBeInTheDocument();
-    expect(within(grid).getByRole('textbox', { name: /Foundation pour, Fri 19/ })).toBeInTheDocument();
+    expect(
+      within(grid).getByRole('textbox', { name: /Foundation pour, Fri 19/ }),
+    ).toBeInTheDocument();
     expect(screen.getByTestId('add-task-row')).toBeInTheDocument();
   });
 

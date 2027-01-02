@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   cellKeyOf,
+  cellOpensList,
   rowsToCopy,
   fillAcrossWrites,
   addDaysIso,
@@ -122,6 +123,38 @@ describe('buildRows', () => {
     expect(cell.editable).toBe(true);
     expect(cell.entryId).toBe('solo');
     expect(cell.entries).toHaveLength(1);
+  });
+
+  it('gives a Jira issue with no task its own row, never copied or filled across', () => {
+    const jira = (id: string, key: string) =>
+      entry({
+        id,
+        task: null,
+        task_short_id: null,
+        task_name: null,
+        project: null,
+        project_code: null,
+        project_name: null,
+        source: 'jira',
+        read_only: true,
+        external: { key, title: '', title_withheld: false, url: '' },
+      });
+    const entries = [jira('j1', 'MT-118'), jira('j2', 'MT-119')];
+    const rows = buildRows(entries);
+    expect(rows.map((r) => [r.taskId, r.taskName, r.external])).toEqual([
+      ['jira:MT-118', 'MT-118', true],
+      ['jira:MT-119', 'MT-119', true],
+    ]);
+    expect(Object.values(rows[0].cells)[0].editable).toBe(false);
+    expect(rowsToCopy(entries, new Set())).toEqual([]);
+    expect(fillAcrossWrites(rows[0], weekDays('2026-06-15', '2026-06-19'))).toEqual([]);
+  });
+
+  it('lists a cell that holds a read-only entry instead of typing into it', () => {
+    const [row] = buildRows([entry({ id: 'j1', source: 'jira', read_only: true })]);
+    const cell = Object.values(row.cells)[0];
+    expect(cell.editable).toBe(false);
+    expect(cellOpensList(cell)).toBe(true);
   });
 
   it('marks a multi-entry cell read-only with no single entry id (ADR-0224)', () => {

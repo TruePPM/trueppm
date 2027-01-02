@@ -103,6 +103,10 @@ Monday to Sunday.
 - **Totals update as you type** — a row total per task, a daily total under each day, and the week total in the header. A daily total over eight hours is flagged amber so an over-long day is obvious.
 - **Weekends are shaded** and today's column is tinted, so you can orient at a glance.
 
+:::note[Ships in 0.5]
+In 0.5 a cell will read typed time the way the log time form does: `1.5`, `1:30`, `90m` and `1h 30m` all mean an hour and a half, and `0` or an empty field clears the cell. A bare number over 10, such as `15`, will ask whether you mean hours or minutes, and nothing will be saved until you pick one. The page header will also get a **Log time** button, for time on a task that has no row yet.
+:::
+
 ![The weekly grid header and daily-total row, zoomed: Saturday and Sunday shaded, Sunday's date tinted as today, and the Total column on the right](../../../assets/screenshots/timesheet-grid.webp)
 
 Step between weeks with the `‹ … ›` stepper, and start logging against a task that isn't in the grid yet with **Add project or task**, which lists the tasks assigned to you.
@@ -145,6 +149,10 @@ On a phone-width screen the seven-column grid becomes a **single-day list**: one
 ### Days with more than one entry
 
 If you logged two separate sessions against the same task on the same day, that cell shows the **sum** and is read-only in the grid — a single number can't be split back into the individual entries without losing their notes and provenance. Edit those entries from [My Work](/features/my-work/), where each one is listed on its own.
+
+:::note[Ships in 0.5]
+In 0.5 such a cell will show the total with the number of entries after it (`2:00 · 2`), and opening it will list them. You will be able to change each entry's time, note or date, delete it, or add more time to that day. Each one will say whether it came from a timer or was typed, and an edited entry will say what it was before, such as "edited, was 1:05". A timer entry will also show its clock times, unless the timer ran past its limit. In a submitted or approved week the list will be read-only.
+:::
 
 ## Submitting your week
 

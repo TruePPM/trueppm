@@ -59,6 +59,7 @@ function renderGrid(
     submitted: false,
     cellErrors: {},
     onCellSave: vi.fn(),
+    onOpenCell: vi.fn(),
     onAddTask: vi.fn(),
     onFillAcross: vi.fn(),
     ...overrides,
@@ -123,7 +124,7 @@ describe('TimesheetGrid', () => {
   it('a submitted week points cells to Withdraw, never to My Work (#2174)', () => {
     renderGrid({ submitted: true });
     // The single-entry Monday cell (9:00) is locked by the submission, so its guidance
-    // must name the real remedy — not the multi-entry "edit on My Work" copy.
+    // must name the real remedy.
     const submittedCell = screen
       .getAllByRole('gridcell')
       .find((c) =>
@@ -134,26 +135,49 @@ describe('TimesheetGrid', () => {
       'aria-label',
       expect.stringMatching(/Withdraw, in the banner above/),
     );
-    // No cell in a submitted week should tell the user to edit on My Work unless it is
-    // genuinely a multi-entry cell (none here).
-    const myWorkCells = screen
-      .getAllByRole('gridcell')
-      .filter((c) => /edit on My Work/.test(c.getAttribute('aria-label') ?? ''));
-    expect(myWorkCells).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: /open the list/ })).not.toBeInTheDocument();
   });
 
-  it('a multi-entry cell keeps its My-Work guidance even when the week is submitted (#2174)', () => {
-    // Two entries on the same (task, date) → read-only by ADR-0224; reopening the week
-    // would not unlock it, so the remedy stays My Work regardless of submission.
-    renderGrid({ submitted: true }, [
+  it('a cell with two entries opens its list, in a submitted week too (ADR-1810)', () => {
+    const props = renderGrid({ submitted: true }, [
       entry({ id: 'e1', minutes: 300 }),
       entry({ id: 'e2', minutes: 240 }),
     ]);
-    const multiCell = screen
-      .getAllByRole('gridcell')
-      .find((c) => /2 entries — edit on My Work/.test(c.getAttribute('aria-label') ?? ''));
-    expect(multiCell).toBeDefined();
-    expect(multiCell).not.toHaveAttribute('aria-label', expect.stringMatching(/week submitted/));
+    const cell = screen.getByRole('button', {
+      name: /9:00, 2 entries, week submitted — open the list/,
+    });
+    // The small number after the time is what says "several entries".
+    expect(cell).toHaveTextContent('9:00· 2');
+    fireEvent.click(cell);
+    expect(props.onOpenCell).toHaveBeenCalledWith(
+      expect.objectContaining({ taskId: 't1' }),
+      MONDAY,
+    );
+  });
+
+  it('keeps a Jira issue with no task as its own row that nothing is typed into', () => {
+    renderGrid({ days: weekDays(MONDAY, '2026-06-17') }, [
+      entry({
+        id: 'j1',
+        task: null,
+        task_short_id: null,
+        task_name: null,
+        project: null,
+        project_code: null,
+        project_name: null,
+        minutes: 90,
+        source: 'jira',
+        read_only: true,
+        external: { key: 'MT-118', title: 'Anchor spec', title_withheld: false, url: '' },
+      }),
+    ]);
+    const row = screen.getByRole('row', { name: /Anchor spec/ });
+    expect(within(row).getByText('Jira')).toBeInTheDocument();
+    expect(within(row).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Fill across/ })).not.toBeInTheDocument();
+    expect(
+      within(row).getByRole('button', { name: /MT-118 Anchor spec, Mon 15, 1:30, 1 entry/ }),
+    ).toBeInTheDocument();
   });
 
   it('offers Fill across on an open week with empty past weekdays (#1950)', () => {

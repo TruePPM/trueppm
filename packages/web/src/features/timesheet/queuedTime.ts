@@ -91,17 +91,21 @@ export function applyQueuedTime(
   return { ...week, results, totals: computeTotals(results, localTodayIso()) };
 }
 
+/** Why a change that waits for the person was not saved. */
+export function stoppedReason(e: OutboxEntry): string {
+  return e.state === 'conflict'
+    ? 'Changed on another device. Choose which time to keep on My Work.'
+    : e.state === 'expired'
+      ? 'Not sent. Send or discard it on My Work.'
+      : `Not saved: ${e.error ?? 'The server refused this change.'}`;
+}
+
 /** Why each cell of the week holds time that was not saved, by `cellKeyOf(row, date)`. */
 export function unsentCellNotes(entries: OutboxEntry[], mondayIso: string): Record<string, string> {
   const notes: Record<string, string> = {};
   for (const e of entries.filter(isTimeRow)) {
     if (!needsAttention(e) || !inWeek(e.payload.entryDate, mondayIso)) continue;
-    notes[cellKeyOf(e.payload, e.payload.entryDate)] =
-      e.state === 'conflict'
-        ? 'Changed on another device. Choose which time to keep on My Work.'
-        : e.state === 'expired'
-          ? 'Not sent. Send or discard it on My Work.'
-          : `Not saved: ${e.error ?? 'The server refused this change.'}`;
+    notes[cellKeyOf(e.payload, e.payload.entryDate)] = stoppedReason(e);
   }
   return notes;
 }

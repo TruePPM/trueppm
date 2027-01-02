@@ -125,7 +125,7 @@ export function TimeField({
             if (event.key === 'Enter') setSettled(true);
             onKeyDown?.(event);
           }}
-          aria-invalid={refusal ? true : undefined}
+          aria-invalid={refusal ? true : inputProps['aria-invalid']}
           aria-describedby={description || undefined}
           className={`h-11 rounded-md border border-p1-hairline-strong bg-p1-surface-1 px-3 font-mono text-base tabular-nums text-p1-text-1 aria-invalid:border-p1-risk ${compact ? 'w-20' : 'w-full pr-44'} ${FOCUS_RING}`}
         />

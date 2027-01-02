@@ -1,29 +1,24 @@
 /**
- * One `(task, date)` cell of the weekly timesheet grid (#1435, ADR-0224).
+ * One `(task, date)` cell of the weekly timesheet grid (#1435, ADR-0224, ADR-1810).
  *
- * Editable cells (0 or 1 backing entry) are a keyboard-fast input: type hours in any
- * shorthand, `Enter` (or blur) saves, `Esc` reverts. A cell backed by ≥2 entries is a
- * read-only sum (ADR-0224) — the grid never lets a single number silently overwrite
- * several entries; a subtle dot + tooltip points the contributor to My Work to edit them.
+ * An empty or one-entry cell is typed into with the shared `TimeField`: `Enter` or leaving
+ * the cell saves, `Esc` reverts, and a bare number over 10 saves only once hours or minutes
+ * are picked. A cell with two or more entries, or one read from elsewhere, is a button that
+ * lists them (`EntryList`), so one number never overwrites several entries.
  *
- * A cell can be read-only for two distinct reasons, and the guidance must name the *right*
- * remedy for each (#2174): `multi-entry` (≥2 entries — a single number can't split them,
- * so editing moves to My Work) vs `submitted` (the week carries a submission marker — the
- * remedy is *Withdraw* in the week banner, not My Work). Reopening never re-opens a
- * multi-entry cell, so a multi-entry cell keeps its My-Work guidance even when the week is
- * also submitted.
- *
- * `submitted` is **not** an enforced lock, and nothing here should imply one: ADR-0224
- * ships "no approver, no lock, no return", and the API accepts a PATCH to an entry in a
- * submitted week. Read-only here is a deliberate week-level UI convention that keeps the
- * grid's week total consistent with what was submitted — the page says so in as many
- * words next to the Submitted chip. Approval and a real server-side lock are #100 at 0.5.
+ * `submitted` is **not** an enforced lock, and nothing here should imply one: the API
+ * accepts a change to an entry in a submitted week. Read-only here is a week-level UI
+ * convention that keeps the grid's total consistent with what was submitted, and the page
+ * says so beside the Submitted chip. Only an approved week is refused by the server.
  */
-import { useEffect, useId, useRef, useState } from 'react';
-import { formatMinutesAsHm, parseHoursToMinutes } from '@/lib/parseHours';
+import { useId, useRef } from 'react';
+import { TimeField } from '@/features/timeentry/TimeField';
+import { formatMinutesAsHm } from '@/lib/parseHours';
+import { useTimeDraft } from './useTimeDraft';
 
 interface TimesheetCellProps {
   minutes: number;
+  /** Typed in place. False for a locked week and for a row read from elsewhere. */
   editable: boolean;
   entryCount: number;
   isWeekend: boolean;
@@ -31,15 +26,15 @@ interface TimesheetCellProps {
   /** A day that hasn't happened yet — not loggable (the server rejects a future entry_date,
    *  #1926). Rendered inert regardless of `editable`; future cells never hold entries. */
   isFuture?: boolean;
-  /**
-   * Why a `!editable` cell is read-only, so the guidance names the correct remedy (#2174).
-   * `multi-entry`: ≥2 entries, edit on My Work. `submitted`: the week carries a submission
-   * marker, withdraw it (banner) to edit here. Ignored when the cell is editable.
-   *
-   * Named `readOnlyReason`, not `lockReason`: neither reason is an enforced lock, and the
-   * old name is what let "the week is locked" spread into the guidance copy.
-   */
-  readOnlyReason?: 'multi-entry' | 'submitted' | 'approved';
+  /** The week is submitted (Withdraw, in the banner) or approved (no withdraw). */
+  readOnlyReason?: 'submitted' | 'approved';
+  /** Set when the cell lists its entries instead of being typed into. */
+  onOpenList?: () => void;
+  listOpen?: boolean;
+  /** What the one entry was before it was edited: "edited, was 1:05". */
+  editedNote?: string;
+  /** Set on the cell's element, so the list can hang from it and hand focus back. */
+  cellKey?: string;
   /** Announces day + task for screen readers (a11y — the grid builds it). */
   ariaLabel: string;
   /**
@@ -55,23 +50,67 @@ interface TimesheetCellProps {
 const CELL_BASE =
   'relative h-9 max-md:h-11 w-full text-right tabular-nums text-sm outline-none transition-colors';
 
+const CELL_FOCUS = 'focus:outline-none focus:ring-2 focus:ring-inset focus:ring-brand-primary';
+
+// `TimeField` is drawn for a form. In a cell its input fills the cell, and its choices and
+// its refusal float below, so that a question never stretches a row or a day column.
+const FIELD_IN_CELL = [
+  '[&>div]:h-full [&_.relative]:h-full [&_.relative]:w-full',
+  '[&_input]:h-full [&_input]:w-full [&_input]:rounded-none [&_input]:border-0 [&_input]:px-2',
+  '[&_input]:bg-transparent [&_input]:text-right [&_input]:text-sm [&_input]:text-neutral-text-primary',
+  '[&_input]:placeholder:text-neutral-text-secondary [&_input:focus]:bg-neutral-surface-raised',
+  '[&_input:focus]:ring-2 [&_input:focus]:ring-inset [&_input:focus]:ring-brand-primary',
+  '[&_[role=group]]:absolute [&_[role=group]]:right-0 [&_[role=group]]:top-full [&_[role=group]]:z-30',
+  '[&_[role=group]]:ml-0 [&_[role=group]]:w-max [&_[role=group]]:rounded-control [&_[role=group]]:border',
+  '[&_[role=group]]:border-neutral-border [&_[role=group]]:bg-neutral-surface [&_[role=group]]:p-1',
+  '[&_p:not(.sr-only)]:absolute [&_p:not(.sr-only)]:right-0 [&_p:not(.sr-only)]:top-full',
+  '[&_p:not(.sr-only)]:z-20 [&_p:not(.sr-only)]:w-max [&_p:not(.sr-only)]:max-w-[14rem]',
+  '[&_p:not(.sr-only)]:rounded-control [&_p:not(.sr-only)]:border [&_p:not(.sr-only)]:border-neutral-border',
+  '[&_p:not(.sr-only)]:bg-neutral-surface [&_p:not(.sr-only)]:px-2 [&_p:not(.sr-only)]:py-1',
+].join(' ');
+
+// Opaque, not the translucent tint (web-rule 286): these overhang the neighboring cells,
+// whose digits would otherwise read through.
+const BELOW_CELL =
+  'absolute right-0 top-full z-20 mt-0.5 w-max max-w-[14rem] rounded-control border bg-neutral-surface px-2 py-1 text-left text-xs font-normal leading-tight';
+
 /** Weekend / today tint shared by every cell variant. */
 function surfaceClass(isWeekend: boolean, isToday: boolean): string {
   return isWeekend ? 'bg-neutral-surface-sunken' : isToday ? 'bg-brand-primary/5' : '';
 }
 
-/**
- * A day that hasn't happened yet is not loggable — the server rejects a future
- * entry_date with 400 (#1926). Rendered inert and non-focusable (future cells never
- * hold entries) rather than an editable input that would POST a doomed request.
- */
-function FutureCell({ ariaLabel, surface }: { ariaLabel: string; surface: string }) {
+/** The reason the last save was refused. A popover, so the row and column keep their size. */
+function CellError({ id, text }: { id?: string; text: string }) {
+  return (
+    <span
+      id={id}
+      role="alert"
+      className={`${BELOW_CELL} border-semantic-critical/40 text-semantic-critical`}
+    >
+      {text}
+    </span>
+  );
+}
+
+/** A cell that can never be typed into: a day to come, or a row read from elsewhere. */
+function InertCell({
+  ariaLabel,
+  title,
+  surface,
+  cellKey,
+}: {
+  ariaLabel: string;
+  title: string;
+  surface: string;
+  cellKey?: string;
+}) {
   return (
     <div
       role="gridcell"
+      data-cell={cellKey}
       aria-readonly="true"
-      aria-label={`${ariaLabel} — future date, not loggable`}
-      title="You can't log time for a future date"
+      aria-label={ariaLabel}
+      title={title}
       className={`${CELL_BASE} flex items-center justify-end px-2 text-neutral-text-disabled ${surface}`}
     >
       ·
@@ -80,48 +119,51 @@ function FutureCell({ ariaLabel, surface }: { ariaLabel: string; surface: string
 }
 
 /**
- * The week carries a submission marker — the remedy is *Withdraw* (in the banner), NOT My
- * Work (#2174). The marker is not an enforced lock (ADR-0224); read-only here is a UI
- * convention, and the page states that next to the Submitted chip so the inert grid is
- * not read as the server refusing the edit. Empty submitted cells are rendered inert and
- * non-focusable (like future cells) so a submitted week doesn't add a tab stop per
- * blank day; a cell that carries time stays focusable so the reopen guidance is
- * reachable in a screen reader's focus mode where it actually matters.
+ * The week carries a submission marker — the remedy is *Withdraw* (in the banner) (#2174).
+ * Empty submitted cells are rendered inert and non-focusable (like future cells) so a
+ * submitted week doesn't add a tab stop per blank day; a cell that carries time stays
+ * focusable so the reopen guidance is reachable in a screen reader's focus mode where it
+ * actually matters.
  */
 function SubmittedCell({
   minutes,
   ariaLabel,
   surface,
-  approved = false,
+  approved,
+  editedNote,
+  cellKey,
 }: {
   minutes: number;
   ariaLabel: string;
   surface: string;
   /** An approved week has no withdraw: the server refuses every write into it (ADR-1495 §3). */
-  approved?: boolean;
+  approved: boolean;
+  editedNote?: string;
+  cellKey?: string;
 }) {
   const hasValue = minutes > 0;
+  const remedy = approved
+    ? 'week approved, read-only'
+    : 'week submitted, withdraw to edit (Withdraw, in the banner above)';
+  const title = approved
+    ? 'Week approved · read-only'
+    : 'Week submitted · withdraw to edit (Withdraw, in the banner above)';
   return (
     <div
       role="gridcell"
+      data-cell={cellKey}
       aria-readonly="true"
       tabIndex={hasValue ? 0 : undefined}
       aria-label={
         hasValue
-          ? approved
-            ? `${ariaLabel}, ${formatMinutesAsHm(minutes)} — week approved, read-only`
-            : `${ariaLabel}, ${formatMinutesAsHm(minutes)} — week submitted, withdraw to edit (Withdraw, in the banner above)`
+          ? [`${ariaLabel}, ${formatMinutesAsHm(minutes)} — ${remedy}`, editedNote]
+              .filter(Boolean)
+              .join(', ')
           : `${ariaLabel} — week ${approved ? 'approved' : 'submitted'}`
       }
-      title={
-        approved
-          ? 'Week approved · read-only'
-          : 'Week submitted · withdraw to edit (Withdraw, in the banner above)'
-      }
+      title={[title, editedNote].filter(Boolean).join(' · ')}
       className={`${CELL_BASE} flex items-center justify-end px-2 ${
-        hasValue
-          ? 'text-neutral-text-primary focus:outline-none focus:ring-2 focus:ring-inset focus:ring-brand-primary'
-          : 'text-neutral-text-disabled'
+        hasValue ? `text-neutral-text-primary ${CELL_FOCUS}` : 'text-neutral-text-disabled'
       } ${surface}`}
     >
       {hasValue ? formatMinutesAsHm(minutes) : '·'}
@@ -129,143 +171,138 @@ function SubmittedCell({
   );
 }
 
-/**
- * Read-only summed cell (≥2 entries) — ADR-0224. Reopening the week would not unlock
- * this cell (a single number can't split N entries), so the remedy is always My Work.
- */
-function MultiEntryCell({
+/** Several entries, or one from elsewhere: the number opens the list of them. */
+function ListCell({
   minutes,
   entryCount,
   ariaLabel,
   surface,
+  open,
+  readOnlyReason,
+  errorText,
+  cellKey,
+  onOpen,
 }: {
   minutes: number;
   entryCount: number;
   ariaLabel: string;
   surface: string;
+  open: boolean;
+  readOnlyReason?: 'submitted' | 'approved';
+  errorText?: string;
+  cellKey?: string;
+  onOpen: () => void;
 }) {
-  const entryNoun = entryCount === 1 ? 'entry' : 'entries';
+  const noun = entryCount === 1 ? 'entry' : 'entries';
+  const week = readOnlyReason ? `, week ${readOnlyReason}` : '';
   return (
-    <div
-      role="gridcell"
-      aria-readonly="true"
-      // Focusable so the "why can't I edit this" guidance in the aria-label is reachable
-      // in a screen reader's focus mode (the grid navigates by Tab, not roving tabindex),
-      // not only via the mouse-only title tooltip (web-rule).
-      tabIndex={0}
-      aria-label={`${ariaLabel}, ${formatMinutesAsHm(minutes)}, ${entryCount} ${entryNoun} — edit on My Work`}
-      title={`${entryCount} ${entryNoun} · edit on My Work`}
-      className={`${CELL_BASE} flex items-center justify-end gap-1 px-2 text-neutral-text-primary focus:outline-none focus:ring-2 focus:ring-inset focus:ring-brand-primary ${surface}`}
-    >
-      <span
-        aria-hidden="true"
-        className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-neutral-text-secondary"
-      />
-      {formatMinutesAsHm(minutes)}
+    <div role="gridcell" data-cell={cellKey} className={`${CELL_BASE} ${surface}`}>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`${ariaLabel}, ${formatMinutesAsHm(minutes)}, ${entryCount} ${noun}${week} — open the list`}
+        title={`${entryCount} ${noun}`}
+        onClick={onOpen}
+        className={`flex h-full w-full items-center justify-end gap-1 px-2 tabular-nums text-neutral-text-primary hover:bg-neutral-surface-raised ${CELL_FOCUS}`}
+      >
+        {formatMinutesAsHm(minutes)}
+        {entryCount > 1 && (
+          <span aria-hidden="true" className="text-xs text-neutral-text-secondary">
+            · {entryCount}
+          </span>
+        )}
+      </button>
+      {errorText && <CellError text={errorText} />}
     </div>
   );
 }
 
 /**
- * The editable cell (0 or 1 backing entry): type hours in any shorthand, `Enter`
- * (or blur) saves, `Esc` reverts. Owns the input draft state so the read-only
- * variants above stay pure presentational nodes.
+ * The editable cell (0 or 1 backing entry). Owns the draft so the other variants above stay
+ * pure presentational nodes.
  */
 function EditableCell({
   minutes,
   ariaLabel,
   errorText,
   surface,
+  editedNote,
+  cellKey,
   onSave,
 }: {
   minutes: number;
   ariaLabel: string;
   errorText?: string;
   surface: string;
+  editedNote?: string;
+  cellKey?: string;
   onSave: (minutes: number) => void;
 }) {
-  const committed = minutes > 0 ? formatMinutesAsHm(minutes) : '';
-  const [draft, setDraft] = useState(committed);
-  const [focused, setFocused] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const field = useTimeDraft({ minutes, blankClears: true, onSave });
+  const rootRef = useRef<HTMLDivElement>(null);
   const errorId = useId();
+  const noteId = useId();
   const hasError = Boolean(errorText);
-  // Enter / Esc blur the input to finish editing; this flag stops the blur handler from
-  // committing a second time (Enter already committed; Esc must not save at all).
-  const skipBlurCommit = useRef(false);
-
-  // Keep the draft in sync with the committed value when the cell is not being edited
-  // (e.g. an optimistic update or a refetch changed `minutes` under us).
-  useEffect(() => {
-    if (!focused) setDraft(committed);
-  }, [committed, focused]);
-
-  function commit() {
-    const parsed = parseHoursToMinutes(draft);
-    if (parsed === null) {
-      // Unparseable — revert to the committed value, do not write.
-      setDraft(committed);
-      return;
-    }
-    if (parsed !== minutes) onSave(parsed);
-  }
+  // Left with the question still open: say so in the cell, and put the choices away.
+  const unanswered = field.pending && !field.editing;
+  const showNote = Boolean(editedNote) && field.editing && !field.pending && !hasError;
 
   return (
-    <div role="gridcell" className={`${CELL_BASE} ${surface}`}>
-      <input
-        ref={inputRef}
-        type="text"
-        inputMode="decimal"
+    <div
+      ref={rootRef}
+      role="gridcell"
+      tabIndex={-1}
+      data-cell={cellKey}
+      {...field.wrapper}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        field.revert();
+        field.leave(rootRef.current, true);
+      }}
+      title={unanswered ? 'Not saved: choose hours or minutes' : editedNote}
+      className={`${CELL_BASE} ${FIELD_IN_CELL} ${surface} ${
+        unanswered
+          ? '[&_[role=group]]:hidden [&_input]:ring-2 [&_input]:ring-inset [&_input]:ring-semantic-at-risk'
+          : ''
+      } ${hasError ? '[&_input]:bg-semantic-critical-bg [&_input]:ring-2 [&_input]:ring-inset [&_input]:ring-semantic-critical' : ''}`}
+    >
+      <TimeField
+        compact
+        hideLabel
+        label=""
+        value={field.draft}
+        onChange={field.change}
+        onChoose={field.choose}
         aria-label={ariaLabel}
         aria-invalid={hasError || undefined}
-        aria-describedby={hasError ? errorId : undefined}
-        value={draft}
+        aria-describedby={
+          [hasError && errorId, editedNote && noteId].filter(Boolean).join(' ') || undefined
+        }
         placeholder="·"
-        onChange={(e) => setDraft(e.target.value)}
-        onFocus={(e) => {
-          setFocused(true);
-          e.target.select();
+        onFocus={(event) => event.target.select()}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter') return;
+          event.preventDefault();
+          if (field.pending) return; // The question stays in the field until it is answered.
+          field.commit();
+          field.leave(rootRef.current, true);
         }}
-        onBlur={() => {
-          if (skipBlurCommit.current) {
-            skipBlurCommit.current = false;
-          } else {
-            commit();
-          }
-          setFocused(false);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            commit();
-            skipBlurCommit.current = true; // Enter already saved — don't re-commit on blur.
-            inputRef.current?.blur();
-          } else if (e.key === 'Escape') {
-            e.preventDefault();
-            setDraft(committed);
-            skipBlurCommit.current = true; // Esc discards — never save.
-            inputRef.current?.blur();
-          }
-        }}
-        className={`h-full w-full rounded-none border-0 bg-transparent px-2 text-right tabular-nums text-neutral-text-primary placeholder:text-neutral-text-secondary focus:bg-neutral-surface-raised focus:ring-2 focus:ring-inset focus:ring-brand-primary ${
-          hasError ? 'bg-semantic-critical-bg ring-2 ring-inset ring-semantic-critical' : ''
-        }`}
       />
-      {hasError && (
-        // Popover, not in-flow, so the reason reads at a legible width without
-        // stretching the narrow day column or the row height. A 4xx validation
-        // error is shown here — never through the global sync badge (#1945).
-        // Opaque `bg-neutral-surface`, not the translucent `bg-semantic-critical-bg`
-        // (web-rule 286): it overhangs the neighbouring day cells, whose digits
-        // would otherwise read through the message.
+      {editedNote && (
         <span
-          id={errorId}
-          role="alert"
-          className="absolute right-0 top-full z-20 mt-0.5 w-max max-w-[14rem] rounded-control border border-semantic-critical/40 bg-neutral-surface px-2 py-1 text-left text-xs font-normal leading-tight text-semantic-critical shadow-pop"
+          id={noteId}
+          className={
+            showNote
+              ? `${BELOW_CELL} pointer-events-none border-neutral-border text-neutral-text-secondary`
+              : 'sr-only'
+          }
         >
-          {errorText}
+          {editedNote}
         </span>
       )}
+      {errorText && <CellError id={errorId} text={errorText} />}
     </div>
   );
 }
@@ -277,41 +314,72 @@ export function TimesheetCell({
   isWeekend,
   isToday,
   isFuture = false,
-  readOnlyReason = 'multi-entry',
+  readOnlyReason,
+  onOpenList,
+  listOpen = false,
+  editedNote,
+  cellKey,
   ariaLabel,
   errorText,
   onSave,
 }: TimesheetCellProps) {
   const surface = surfaceClass(isWeekend, isToday);
 
-  if (isFuture) return <FutureCell ariaLabel={ariaLabel} surface={surface} />;
-  if (!editable && (readOnlyReason === 'submitted' || readOnlyReason === 'approved')) {
+  if (isFuture) {
+    return (
+      <InertCell
+        cellKey={cellKey}
+        surface={surface}
+        ariaLabel={`${ariaLabel} — future date, not loggable`}
+        title="You can't log time for a future date"
+      />
+    );
+  }
+  if (onOpenList) {
+    return (
+      <ListCell
+        minutes={minutes}
+        entryCount={entryCount}
+        ariaLabel={ariaLabel}
+        surface={surface}
+        open={listOpen}
+        readOnlyReason={readOnlyReason}
+        errorText={errorText}
+        cellKey={cellKey}
+        onOpen={onOpenList}
+      />
+    );
+  }
+  if (readOnlyReason) {
     return (
       <SubmittedCell
         minutes={minutes}
         ariaLabel={ariaLabel}
         surface={surface}
         approved={readOnlyReason === 'approved'}
+        editedNote={editedNote}
+        cellKey={cellKey}
       />
     );
   }
   if (!editable) {
     return (
-      <MultiEntryCell
-        minutes={minutes}
-        entryCount={entryCount}
-        ariaLabel={ariaLabel}
+      <InertCell
+        cellKey={cellKey}
         surface={surface}
+        ariaLabel={`${ariaLabel} — read-only`}
+        title="Read-only"
       />
     );
   }
-
   return (
     <EditableCell
       minutes={minutes}
       ariaLabel={ariaLabel}
       errorText={errorText}
       surface={surface}
+      editedNote={editedNote}
+      cellKey={cellKey}
       onSave={onSave}
     />
   );

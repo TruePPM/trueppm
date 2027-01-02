@@ -10,7 +10,8 @@
  * banner in the toolbar row carries the manager's words on a returned week.
  *
  * The read reuses `GET /me/time-entries/?start=&end=`; per-cell writes reuse the entry
- * endpoints (create / PATCH / DELETE); the multi-entry cell is read-only (ADR-0224). No
+ * endpoints (create / PATCH / DELETE). A cell with two or more entries opens them as a list
+ * (`EntryList`), and Log time in the header adds one by hand (ADR-1810). No
  * portfolio/governance surface — a contributor reviews and submits *their own* time (OSS).
  */
 import { useMemo, useRef, useState, type ReactNode } from 'react';
@@ -21,6 +22,8 @@ import { PageFrame } from '@/components/page2/PageFrame';
 import { PageTitle } from '@/components/page2/PageTitle';
 import { FOCUS_RING, PAGE_BUTTON } from '@/components/page2/classes';
 import { TimesheetStateTrack } from './TimesheetStateTrack';
+import { EntryList } from '@/features/timeentry/EntryList';
+import { LogTimeButton } from '@/features/timeentry/LogTimeButton';
 import { useTimesheetAssignments } from '@/hooks/useTimesheetAssignments';
 import {
   useFetchWeek,
@@ -111,6 +114,21 @@ export function TimesheetPage() {
   // keyed by `cellKeyOf(row, date)`. Shown inline on the cell — never routed through
   // the global sync badge (#1945).
   const [cellErrors, setCellErrors] = useState<Record<string, string>>({});
+  // The cell whose entries are listed.
+  const [openCell, setOpenCell] = useState<{ rowKey: string; date: string } | null>(null);
+  const openCellKey = openCell ? `${openCell.rowKey}|${openCell.date}` : undefined;
+  // Looked up on every read: the cell is a new element once it changes from a list to a field.
+  const openCellRef = useMemo(
+    () => ({
+      get current() {
+        const cell = Array.from(document.querySelectorAll<HTMLElement>('[data-cell]')).find(
+          (element) => element.dataset.cell === openCellKey,
+        );
+        return cell?.querySelector<HTMLElement>('button, input') ?? cell ?? null;
+      },
+    }),
+    [openCellKey],
+  );
 
   // Phone: collapse the seven-column grid to one day at a time (#1949). `dayIdx` is the
   // Monday-based index of the day shown; it defaults to today in the current week.
@@ -202,6 +220,7 @@ export function TimesheetPage() {
     setMonday(next);
     setExtraTasks([]); // add-row context is per-week
     setCellErrors({}); // inline validation errors are per-week too
+    setOpenCell(null);
     setCopyNote('');
     // A failed submit belongs to the week it failed on: it must not follow you to the next.
     submitMutation.reset();
@@ -209,6 +228,7 @@ export function TimesheetPage() {
 
   // Day stepper (phone). Stepping past either end of the week moves to the adjacent week.
   function stepDay(delta: -1 | 1) {
+    setOpenCell(null);
     const next = dayIdx + delta;
     if (next < 0) {
       stepWeek(-1);
@@ -220,6 +240,15 @@ export function TimesheetPage() {
       setDayIdx(next);
     }
   }
+
+  function toggleCell(row: TimesheetRow, date: string) {
+    const rowKey = rowKeyOf(row);
+    setOpenCell((open) =>
+      open?.rowKey === rowKey && open.date === date ? null : { rowKey, date },
+    );
+  }
+
+  const openRow = openCell ? rows.find((r) => rowKeyOf(r) === openCell.rowKey) : undefined;
 
   function rejectionMessage(err: unknown): string {
     return extractValidationMessage(err, 'That time entry was rejected.');
@@ -454,6 +483,7 @@ export function TimesheetPage() {
               {formatMinutesAsHm(weekTotal)}
             </div>
           </div>
+          <LogTimeButton />
           {!submitted && !returned && (
             <Button
               variant="primary"
@@ -613,6 +643,8 @@ export function TimesheetPage() {
               approved={approved}
               cellErrors={shownErrors}
               onCellSave={handleCellSave}
+              onOpenCell={toggleCell}
+              openCell={openCellKey}
               onAddTask={handleAddTask}
             />
           ) : (
@@ -627,11 +659,25 @@ export function TimesheetPage() {
               cellErrors={shownErrors}
               fillingTaskIds={fillingTaskIds}
               onCellSave={handleCellSave}
+              onOpenCell={toggleCell}
+              openCell={openCellKey}
               onAddTask={handleAddTask}
               onFillAcross={(row) => void handleFillAcross(row)}
             />
           )}
         </>
+      )}
+      {openCell && openRow && (
+        <EntryList
+          key={openCellKey}
+          meta={rowMeta(openRow)}
+          date={openCell.date}
+          entries={cellAt(openRow, openCell.date).entries}
+          locked={approved ? 'approved' : submitted ? 'submitted' : undefined}
+          canAdd={!openRow.external && !isNonProjectRow(openRow)}
+          anchorRef={openCellRef}
+          onClose={() => setOpenCell(null)}
+        />
       )}
     </PageFrame>
   );
