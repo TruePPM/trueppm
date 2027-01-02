@@ -1,4 +1,4 @@
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import type { ApiSprint, SprintState } from '@/types';
 import { useIterationLabel } from '@/hooks/useIterationLabel';
 import { SprintOverflowMenu } from './SprintOverflowMenu';
@@ -38,6 +38,8 @@ interface Props {
   projectId?: string;
   /** SCHEDULER+ may change per-sprint settings; lower roles see them read-only. */
   canEditSprintSettings?: boolean;
+  /** Status control shown before the actions (the cross-project slip badge). */
+  badge?: ReactNode;
 }
 
 const STATE_PILL_STYLE: Record<SprintState, string> = {
@@ -76,6 +78,7 @@ export function SprintHeader({
   menuSprint = null,
   projectId = '',
   canEditSprintSettings = false,
+  badge,
 }: Props) {
   const itl = useIterationLabel();
   const isActive = sprint?.state === 'ACTIVE';
@@ -105,6 +108,7 @@ export function SprintHeader({
       </div>
 
       <div className="flex items-center gap-2 shrink-0 pt-1">
+        {badge}
         <button
           ref={filterButtonRef}
           type="button"

@@ -50,10 +50,11 @@ def _routes(w: dict[str, Any]) -> list[tuple[str, str, str]]:
         (f"/api/v1/projects/{pid}/scheduler-runs/", "status", "SUCCESS"),
         ("/api/v1/agent-actions/", "verdict", "ALLOWED"),
         (f"/api/v1/task-relations/?project={pid}", "relation_type", "friends"),
+        ("/api/v1/dependencies/", "pending_acceptance", "True"),
     ]
 
 
-@pytest.mark.parametrize("index", range(6))
+@pytest.mark.parametrize("index", range(7))
 def test_unknown_vocabulary_value_is_a_400_naming_the_valid_values(
     world: dict[str, Any], index: int
 ) -> None:
@@ -115,7 +116,7 @@ def test_filter_params_are_declared_with_their_enums() -> None:
         },
         "/api/v1/me/recent-projects/": {"limit": False},
         "/api/v1/acceptance-criteria/": {"task": False},
-        "/api/v1/dependencies/": {"pending_for_project": False},
+        "/api/v1/dependencies/": {"pending_for_project": False, "pending_acceptance": True},
         "/api/v1/projects/{id}/schedule/derivation/": {"quantity": True},
         "/api/v1/projects/{project_pk}/board/activity/": {"type": False},
         "/api/v1/projects/health-summary/": {"program__isnull": False},

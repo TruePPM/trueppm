@@ -2127,6 +2127,12 @@ class Project(MethodologyStampedModel):
     show_time_tracking = models.BooleanField(null=True, blank=True)
     show_baselines = models.BooleanField(null=True, blank=True)
     show_monte_carlo = models.BooleanField(null=True, blank=True)
+    # Project default for "Customize views" (ADR-1801, #1593): view keys hidden for
+    # every member who has not made their own choice. NULL = no default (the lens seed
+    # and methodology decide); [] = a default that shows everything. Admin+ write.
+    # Navigation only: it never gates a route or an endpoint, and a person's own
+    # choice always outranks it.
+    default_hidden_views = models.JSONField(null=True, blank=True)
     # Forecast-calibration capture consent (ADR-1511, #4747). Off by default and
     # deliberately NOT inherited from a program or workspace, and not copied by a
     # settings template: it is the project team's own opt-in (ADR-0104 §3 — a

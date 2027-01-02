@@ -138,6 +138,10 @@ where it cannot tell you what.
 
 ## Managing exceptions
 
+> **Implementation status:** exceptions have no web editor. The API below is kept: apart
+> from importing a project, it is the only way to add or change a holiday, and the web
+> calendar and schedule read what it writes.
+
 Exceptions — the holiday and shutdown date ranges that override a calendar's weekly
 pattern — are managed through a nested sub-resource on the calendar. The exceptions
 sub-resource **landed in 0.4**.

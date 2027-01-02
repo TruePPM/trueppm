@@ -702,9 +702,12 @@ workspace-wide `hidden_views` list on `/api/v1/auth/me/profile/`.
 :::
 
 Your own resolved tab set for one project, and why each view is shown or hidden.
-Every route reads and writes **only the caller's own** row; no parameter names
-another user. Any project member (Viewer and up) may call them, archived projects
-included, because they change navigation, not project data. See
+Every route except `views/default/` reads and writes **only the caller's own** row;
+no parameter names another user. Any project member (Viewer and up) may call those,
+archived projects included, because they change navigation, not project data.
+`PUT` and `DELETE views/default/` (ship in 0.5) are the exception: they write the
+project's default, which everyone on the project resolves from. They require Project
+Manager (Admin) or above and return `403` on an archived project. See
 [Customize views](/features/view-focus/).
 
 | Method | Path | Description |
@@ -713,6 +716,8 @@ included, because they change navigation, not project data. See
 | PATCH | `/api/v1/projects/{id}/views/` | Change your view state (body below) |
 | POST | `/api/v1/projects/{id}/views/apply-seed/` | Preview (`dry_run: true`, the default) or apply another lens's suggestions |
 | POST | `/api/v1/projects/{id}/views/reset/` | Restore your current lens's suggestions. No body |
+| PUT | `/api/v1/projects/{id}/views/default/` | Set the project's default view set (Project Manager or above). Ships in 0.5 |
+| DELETE | `/api/v1/projects/{id}/views/default/` | Clear the project default (Project Manager or above). Ships in 0.5 |
 
 The `GET` and `PATCH` response:
 
@@ -742,6 +747,7 @@ Each view's `source` says why it has its visibility:
 | `capability` | The workspace turned the area off |
 | `seed` | Your role lens suggested hiding it (`lens` names which) |
 | `user` | You hid or showed it yourself (`at` is when) |
+| `project` | The project default decided it. Ships in 0.5 |
 | `default` | Shown, with no rule applied |
 
 `seeded_lens` is the lens whose suggestions are in effect, or `null` when none
@@ -755,6 +761,17 @@ asks you to contact an admin. Every other hidden view is `advisory` and still op
 from **More** and by URL. Neither value is authorization; never read
 `visible: false` as forbidden.
 
+Starting in 0.5, the response will also carry `project_default`: the view keys the
+project default hides, or `null` when there is none. A default replaces the lens seed and
+the methodology default for every view; your own entries and the workspace switch still
+outrank it. With a default set, `clear_seed` also records your own "show" for each view
+the default hides.
+
+`PUT …/views/default/` takes `{"hidden_views": ["risk", "reports"]}` (`[]` shows
+everything) and returns your resolved set. It writes nobody's personal choices. It is
+refused with `400 last_plan_layout` when it would hide every Plan layout, and with `403`
+on an archived project.
+
 `PATCH` accepts any of these fields; send at least one:
 
 | Field | Type | Effect |
@@ -763,6 +780,7 @@ from **More** and by URL. Neither value is authorization; never read
 | `seed_line_dismissed` | boolean | Dismiss the "Shown for {lens}" line |
 | `lens_offer_dismissed` | `pm` / `scrum_master` / `unified` | Dismiss the "Apply {lens} suggestions" offer for that lens |
 | `clear_seed` | boolean | **Show all**: drop this project's seed hides, keeping your own choices |
+| `use_project_default` | boolean | Drop your own show/hide choices for this project. Ships in 0.5 |
 | `last_layouts` | object | Remember the last layout per view, at most 8 entries |
 | `board_prefs` | object | How you left the Board, merged key by key: `group` (`phase` / `person` / `none`), `density` (`comfortable` / `compact`), `backlog_open` (boolean), `collapsed_lanes` (lane ids, at most 200; replaces the stored list) |
 | `sprint_card_seen` | UUID | Record that this sprint's card has opened itself once. It joins `sprint_cards_seen`, which keeps the newest 50 |

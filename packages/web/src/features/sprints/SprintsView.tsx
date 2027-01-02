@@ -36,6 +36,7 @@ import { SprintReforecastCard } from './SprintReforecastCard';
 import { SprintDailyDeltaPanel } from './SprintDailyDeltaPanel';
 import { BlockedRollupPanel } from '@/features/blocker/BlockedRollupPanel';
 import { SprintHeader } from './SprintHeader';
+import { SlipConflictBadge } from '@/features/slipConflicts/SlipConflictBadge';
 import { SprintGoalCard } from './SprintGoalCard';
 import { AdvancingToMilestoneCard } from './AdvancingToMilestoneCard';
 import { SprintPlanningBridge } from './SprintPlanningBridge';
@@ -876,6 +877,7 @@ export function SprintsView() {
             menuSprint={selectedSprint}
             projectId={projectId ?? ''}
             canEditSprintSettings={(currentRole ?? -1) >= ROLE_SCHEDULER}
+            badge={activeSprint && <SlipConflictBadge scope={{ sprint: activeSprint.id }} />}
           />
           {/* Popover places itself in fixed coords from the Filter button so it
           stays anchored regardless of horizontal layout overflow. */}

@@ -6134,6 +6134,19 @@
                     },
                     {
                         "in": "query",
+                        "name": "pending_acceptance",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "false",
+                                "true"
+                            ],
+                            "x-trueppm-enum": "open"
+                        },
+                        "description": "Filter by whether the edge is waiting for acceptance. Combine with `involves_project` to read proposed links from either end. Exact; an unknown value is a 400."
+                    },
+                    {
+                        "in": "query",
                         "name": "pending_for_project",
                         "schema": {
                             "type": "string",
@@ -42452,6 +42465,280 @@
                     },
                     "422": {
                         "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/projects/{id}/views/default/": {
+            "put": {
+                "operationId": "v1_projects_views_default_update",
+                "description": "PUT/DELETE ``/projects/{id}/views/default/``: the project's default view set.\n\nAdmin+ only: unlike the rest of ``/views/`` this changes what other members see\nwhen they have made no choice of their own (ADR-1801). It is navigation, not\naccess, and a member's own choice always outranks it. Returns the caller's\nresolved set.",
+                "summary": "Set the project's default view set",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    },
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProjectViewsDefaultRequest"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProjectViewsDefaultRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProjectViewsDefaultRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProjectViewSet"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "anyOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/ProjectViewsError"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "detail": {
+                                                            "allOf": [
+                                                                {
+                                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                                }
+                                                            ],
+                                                            "description": "The refusal's human-readable explanation when the request was refused as a whole. A list or object here is instead the validation errors of a serializer field named ``detail``.",
+                                                            "example": "Request body must be a JSON object."
+                                                        },
+                                                        "code": {
+                                                            "allOf": [
+                                                                {
+                                                                    "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                                }
+                                                            ],
+                                                            "description": "The refusal's stable machine code when the request was refused as a whole — a string, drawn from the vocabulary in the error reference. A list or object here is instead the validation errors of the serializer field named ``code`` (``Program.code``, ``Project.code``).",
+                                                            "example": "invalid_body"
+                                                        }
+                                                    },
+                                                    "additionalProperties": {
+                                                        "$ref": "#/components/schemas/ValidationErrorDetail"
+                                                    }
+                                                }
+                                            ]
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/IdempotencyKeyError"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "`code: last_plan_layout`: the write would leave Plan with no layout. A body that fails validation returns the standard field-error shape instead."
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "401": {
+                        "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthRequiredError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Authenticated, but refused: the caller's role or a permission class does not allow this action, or a cookie-authenticated write failed its CSRF check. The body is DRF's ``detail`` envelope; a refusal may add a stable ``code``.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PermissionDeniedError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "v1_projects_views_default_destroy",
+                "description": "PUT/DELETE ``/projects/{id}/views/default/``: the project's default view set.\n\nAdmin+ only: unlike the rest of ``/views/`` this changes what other members see\nwhen they have made no choice of their own (ADR-1801). It is navigation, not\naccess, and a member's own choice always outranks it. Returns the caller's\nresolved set.",
+                "summary": "Clear the project's default view set",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "required": true,
+                        "description": "Unique identifier of the project."
+                    },
+                    {
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        },
+                        "description": "Optional client-generated key (a UUIDv4 is recommended) that makes a retry of this request safe: a retry with the same key and a byte-identical request replays the stored response instead of repeating the write. Scoped per authenticated user. Reusing a key for a different request is refused with ``422``. See the Idempotency guide."
+                    }
+                ],
+                "tags": [
+                    "projects"
+                ],
+                "security": [
+                    {
+                        "personalApiTokenAuth": []
+                    },
+                    {
+                        "jwtAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProjectViewSet"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Idempotent-Replay": {
+                                "description": "``true`` when this response is a replay of the stored response for the request's ``Idempotency-Key``; absent on a first execution.",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "true"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded. The client is issuing requests faster than the endpoint's throttle allows; retry after the interval in the ``Retry-After`` response header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "Request was throttled. Expected available in 42 seconds."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/IdempotencyKeyConflict"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/IdempotencyKeyTooLong"
                     },
                     "401": {
                         "description": "No credential, or an invalid, expired or revoked one. Sign in again or send a valid token. The body is DRF's ``detail`` envelope.",
@@ -104908,6 +105195,10 @@
                     "clear_seed": {
                         "type": "boolean"
                     },
+                    "use_project_default": {
+                        "type": "boolean",
+                        "description": "Drop your own show/hide choices here so the project default applies."
+                    },
                     "last_layouts": {
                         "type": "object",
                         "additionalProperties": {
@@ -118917,6 +119208,14 @@
                         "type": "string",
                         "nullable": true
                     },
+                    "project_default": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "nullable": true,
+                        "description": "Views the project's default hides, or null when the project has none. Your own choices outrank it."
+                    },
                     "last_layouts": {
                         "type": "object",
                         "additionalProperties": {
@@ -118940,10 +119239,28 @@
                     "last_layouts",
                     "lens",
                     "lens_offer",
+                    "project_default",
                     "seed_line",
                     "seeded_lens",
                     "sprint_cards_seen",
                     "views"
+                ]
+            },
+            "ProjectViewsDefaultRequest": {
+                "type": "object",
+                "description": "``PUT /projects/{id}/views/default/``: the views the project hides by default.",
+                "properties": {
+                    "hidden_views": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectViewsPatchKeyEnum"
+                        },
+                        "description": "Views hidden for members with no choice of their own; [] shows all.",
+                        "maxItems": 12
+                    }
+                },
+                "required": [
+                    "hidden_views"
                 ]
             },
             "ProjectViewsError": {
@@ -120495,10 +120812,11 @@
                     "capability",
                     "seed",
                     "user",
+                    "project",
                     "default"
                 ],
                 "type": "string",
-                "description": "* `always` - always\n* `methodology` - methodology\n* `capability` - capability\n* `seed` - seed\n* `user` - user\n* `default` - default",
+                "description": "* `always` - always\n* `methodology` - methodology\n* `capability` - capability\n* `seed` - seed\n* `user` - user\n* `project` - project\n* `default` - default",
                 "x-trueppm-enum": "open"
             },
             "Resource": {

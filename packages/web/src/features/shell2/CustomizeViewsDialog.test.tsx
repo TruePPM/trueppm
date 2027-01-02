@@ -9,6 +9,11 @@ auditDialogsAfterEach();
 const patch = vi.fn();
 const reset = vi.fn();
 const state = { error: null as unknown, isError: false, pending: false };
+const setDefault = vi.hoisted(() => vi.fn());
+const viewer = vi.hoisted(() => ({ role: 100 as number | null }));
+vi.mock('@/hooks/useCurrentUserRole', () => ({
+  useCurrentUserRole: () => ({ role: viewer.role, isLoading: false }),
+}));
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({ user: { view_badges: false } }),
 }));
@@ -26,6 +31,12 @@ vi.mock('@/hooks/useProjectViews', async (orig) => ({
     isError: state.isError,
   }),
   useResetProjectViews: () => ({ mutate: reset, isPending: false, error: null, isError: false }),
+  useSetProjectDefaultViews: () => ({
+    mutate: setDefault,
+    isPending: false,
+    error: null,
+    isError: false,
+  }),
 }));
 vi.mock('@/lib/featureFlags', () => ({ useFeatureFlag: () => true }));
 vi.mock('@/features/settings/hooks/useWorkspaceSettings', () => ({
@@ -74,12 +85,12 @@ const LABELS: Record<string, string> = {
 };
 const label = (k: string) => LABELS[k] ?? k;
 
-function renderDialog(onClose = vi.fn()) {
+function renderDialog(onClose = vi.fn(), viewSet: ProjectViewSet = SET) {
   render(
     <CustomizeViewsDialog
       projectId="p"
       projectName="Atlas Migration"
-      viewSet={SET}
+      viewSet={viewSet}
       labelFor={label}
       onClose={onClose}
     />,
@@ -178,5 +189,56 @@ describe('CustomizeViewsDialog badge preference (#1465)', () => {
     renderDialog();
     fireEvent.click(screen.getByRole('switch', { name: 'Live-state badges on tabs' }));
     expect(badgeMutate).toHaveBeenCalledWith(true);
+  });
+});
+
+describe('project default (ADR-1801)', () => {
+  const WITH_DEFAULT: ProjectViewSet = {
+    ...SET,
+    views: [
+      v('overview', { source: 'always' }),
+      v('schedule', { source: 'project' }),
+      v('grid', { source: 'project' }),
+      v('board', { visible: false, source: 'project' }),
+      v('assets', { visible: false, source: 'capability', binding: 'enforced' }),
+    ],
+    project_default: ['board'],
+  };
+
+  beforeEach(() => {
+    viewer.role = 100;
+    setDefault.mockClear();
+    patch.mockClear();
+  });
+
+  it('labels rows the default decided', () => {
+    const rows = buildRows(WITH_DEFAULT, label, 'Northwind', fmt);
+    expect(rows.map((r) => r.status).slice(1, 4)).toEqual([
+      'Shown · project default',
+      'Shown · project default',
+      '⊖ Hidden by project default',
+    ]);
+  });
+
+  it('gives a member no shared write, and a way back to the default', () => {
+    renderDialog(vi.fn(), WITH_DEFAULT);
+    expect(screen.queryByRole('button', { name: 'Set my views as default' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Clear default' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Use project default' }));
+    expect(patch).toHaveBeenCalledWith({ use_project_default: true });
+  });
+
+  it('lets an admin set the default from their views, leaving out workspace-off areas', () => {
+    viewer.role = 300;
+    renderDialog(vi.fn(), WITH_DEFAULT);
+    fireEvent.click(screen.getByRole('button', { name: 'Set my views as default' }));
+    expect(setDefault).toHaveBeenLastCalledWith(['board']);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear default' }));
+    expect(setDefault).toHaveBeenLastCalledWith(null);
+  });
+
+  it('shows no default row to a member when there is none', () => {
+    renderDialog();
+    expect(screen.queryByText('Project default')).toBeNull();
   });
 });

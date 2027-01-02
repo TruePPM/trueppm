@@ -668,6 +668,8 @@ export interface TaskLink {
    */
   lag: number;
   isCritical: boolean;
+  /** A proposed cross-project link still awaiting acceptance (ADR-0120 D2): inert, drawn dotted. */
+  pending?: boolean;
   /**
    * Driving link (#2095, #4704): this link binds its successor (the date it imposes
    * is the successor's early date, in the successor's working time) or has zero

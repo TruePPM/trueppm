@@ -756,3 +756,127 @@ def test_profile_get_carries_the_deprecation_and_sunset_headers(cal: Calendar) -
         if line.startswith("#")
     }
     assert anchor in slugs
+
+
+# ── Project default view set (ADR-1801, #1593) ─────────────────────────────
+
+
+def _set_default(client: APIClient, project: Project, hidden: list[str]) -> Any:
+    return client.put(_url(project, "default/"), {"hidden_views": hidden}, format="json")
+
+
+@pytest.mark.django_db
+def test_project_default_replaces_seed_and_methodology_for_other_members(cal: Calendar) -> None:
+    project = _project(cal, methodology="AGILE")
+    admin = _member(project, role=Role.ADMIN, name="adm")
+    sm = _member(project, "scrum_master", name="sm")
+    # AGILE hides calendar and the scrum_master seed hides resources before the default.
+    before = _views(_client(sm).get(_url(project)).json())
+    assert before["resources"]["source"] == "seed"
+
+    resp = _set_default(_client(admin), project, ["risk"])
+
+    assert resp.status_code == 200, resp.content
+    body = _client(sm).get(_url(project)).json()
+    views = _views(body)
+    assert body["project_default"] == ["risk"]
+    assert (views["risk"]["visible"], views["risk"]["source"]) == (False, "project")
+    assert (views["resources"]["visible"], views["resources"]["source"]) == (True, "project")
+    assert (views["calendar"]["visible"], views["calendar"]["source"]) == (True, "project")
+    assert body["seed_line"] is None
+
+
+@pytest.mark.django_db
+def test_own_choice_outranks_the_project_default_both_ways(cal: Calendar) -> None:
+    project = _project(cal)
+    admin = _member(project, role=Role.ADMIN, name="adm")
+    member = _member(project, role=Role.VIEWER, name="mem")
+    _set_default(_client(admin), project, ["risk"])
+    client = _client(member)
+
+    client.patch(_url(project), {"key": "risk", "hidden": False}, format="json")
+    client.patch(_url(project), {"key": "calendar", "hidden": True}, format="json")
+    views = _views(client.get(_url(project)).json())
+    assert (views["risk"]["visible"], views["risk"]["source"]) == (True, "user")
+    assert (views["calendar"]["visible"], views["calendar"]["source"]) == (False, "user")
+
+    resp = client.patch(_url(project), {"use_project_default": True}, format="json")
+    views = _views(resp.json())
+    assert (views["risk"]["visible"], views["risk"]["source"]) == (False, "project")
+    assert (views["calendar"]["visible"], views["calendar"]["source"]) == (True, "project")
+
+
+@pytest.mark.django_db
+def test_show_all_reveals_views_the_project_default_hides(cal: Calendar) -> None:
+    project = _project(cal)
+    admin = _member(project, role=Role.ADMIN, name="adm")
+    member = _member(project, name="mem")
+    _set_default(_client(admin), project, ["risk", "calendar"])
+
+    resp = _client(member).patch(_url(project), {"clear_seed": True}, format="json")
+
+    views = _views(resp.json())
+    assert views["risk"]["visible"] and views["calendar"]["visible"]
+
+
+@pytest.mark.django_db
+def test_clearing_the_default_restores_seeds(cal: Calendar) -> None:
+    project = _project(cal)
+    admin = _member(project, role=Role.ADMIN, name="adm")
+    sm = _member(project, "scrum_master", name="sm")
+    _client(sm).get(_url(project))
+    _set_default(_client(admin), project, [])
+
+    resp = _client(admin).delete(_url(project, "default/"))
+
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["project_default"] is None
+    assert _views(_client(sm).get(_url(project)).json())["resources"]["source"] == "seed"
+
+
+@pytest.mark.django_db
+def test_setting_and_clearing_the_default_announce_project_updated(
+    cal: Calendar, django_capture_on_commit_callbacks: Any
+) -> None:
+    project = _project(cal)
+    client = _client(_member(project, role=Role.ADMIN, name="adm"))
+    pid = str(project.pk)
+
+    with mock.patch.object(services, "broadcast_board_event") as send:
+        for write in (
+            lambda: _set_default(client, project, ["risk"]),
+            lambda: client.delete(_url(project, "default/")),
+        ):
+            send.reset_mock()
+            with django_capture_on_commit_callbacks(execute=True):
+                assert write().status_code == 200
+            send.assert_called_once_with(pid, "project_updated", {"id": pid})
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("role", [Role.VIEWER, Role.MEMBER, Role.SCHEDULER])
+def test_below_admin_cannot_write_the_project_default(cal: Calendar, role: int) -> None:
+    project = _project(cal)
+    client = _client(_member(project, role=role, name="low"))
+
+    assert _set_default(client, project, ["risk"]).status_code == 403
+    assert client.delete(_url(project, "default/")).status_code == 403
+    project.refresh_from_db()
+    assert project.default_hidden_views is None
+
+
+@pytest.mark.django_db
+def test_project_default_refuses_bad_input_and_archived_projects(cal: Calendar) -> None:
+    project = _project(cal)
+    client = _client(_member(project, role=Role.ADMIN, name="adm"))
+
+    refused = _set_default(client, project, ["schedule", "grid", "calendar"])
+    assert refused.status_code == 400
+    assert refused.json()["code"] == "last_plan_layout"
+    assert _set_default(client, project, ["overview"]).status_code == 400
+    assert client.put(_url(project, "default/"), {}, format="json").status_code == 400
+
+    Project.objects.filter(pk=project.pk).update(is_archived=True)
+    assert _set_default(client, project, ["risk"]).status_code == 403
+    project.refresh_from_db()
+    assert project.default_hidden_views is None

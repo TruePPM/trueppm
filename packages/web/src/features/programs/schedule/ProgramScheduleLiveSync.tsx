@@ -141,7 +141,12 @@ interface MemberProjectScheduleChannelProps {
   onRefused: (projectId: string) => void;
   /** Report a schedule-affecting event; the parent's shared debounce coalesces them. */
   onScheduleAffecting: () => void;
+  /** Report an event that changes only the slip-conflict or pending-link lists. */
+  onSideListEvent: (eventType: string) => void;
 }
+
+/** What the shared debounce can refetch: the merged schedule and its two side lists. */
+type RefetchTarget = 'schedule' | 'slip-conflicts' | 'pending-incoming-deps';
 
 /** One socket to a single member project's channel; invalidates the program schedule. */
 function MemberProjectScheduleChannel({
@@ -149,6 +154,7 @@ function MemberProjectScheduleChannel({
   isRefused,
   onRefused,
   onScheduleAffecting,
+  onSideListEvent,
 }: MemberProjectScheduleChannelProps) {
   const accessToken = useAuthStore((s) => s.accessToken);
   const mountedRef = useRef(true);
@@ -174,6 +180,7 @@ function MemberProjectScheduleChannel({
         if (isScheduleAffectingFrame(envelope)) {
           onScheduleAffecting();
         }
+        if (envelope.event_type) onSideListEvent(envelope.event_type);
       } catch {
         // Ignore malformed frames.
       }
@@ -263,7 +270,7 @@ function MemberProjectScheduleChannel({
         ws.close();
       }
     };
-  }, [projectId, accessToken, isRefused, onRefused, onScheduleAffecting]);
+  }, [projectId, accessToken, isRefused, onRefused, onScheduleAffecting, onSideListEvent]);
 
   return null;
 }
@@ -292,27 +299,51 @@ export function ProgramScheduleLiveSync({ programId, projectIds }: ProgramSchedu
   // (<= 200/min at 300 ms), whatever N is. The first event in a window starts the
   // timer and later ones ride along; the refetch fires when the window closes, so
   // it still starts after every event in it.
+  // The slip badge and pending-link lists have their own queries (D2/D4), two per
+  // lane for the links, so they share the window: a frame names what it changed and
+  // the flush refetches each named target once.
+  const pendingRef = useRef<Set<RefetchTarget>>(new Set());
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const onScheduleAffecting = useCallback(() => {
-    if (debounceRef.current !== null) return;
-    debounceRef.current = setTimeout(() => {
-      debounceRef.current = null;
-      void queryClient.invalidateQueries({ queryKey: ['programs', programId, 'schedule'] });
-    }, INVALIDATE_DEBOUNCE_MS);
-  }, [queryClient, programId]);
-  useEffect(
-    () => () => {
+  const queueRefetch = useCallback(
+    (target: RefetchTarget) => {
+      pendingRef.current.add(target);
+      if (debounceRef.current !== null) return;
+      debounceRef.current = setTimeout(() => {
+        debounceRef.current = null;
+        const targets = [...pendingRef.current];
+        pendingRef.current.clear();
+        for (const name of targets) {
+          void queryClient.invalidateQueries({
+            queryKey: name === 'schedule' ? ['programs', programId, 'schedule'] : [name],
+          });
+        }
+      }, INVALIDATE_DEBOUNCE_MS);
+    },
+    [queryClient, programId],
+  );
+  useEffect(() => {
+    const pending = pendingRef.current;
+    return () => {
       if (debounceRef.current !== null) {
         clearTimeout(debounceRef.current);
         debounceRef.current = null;
       }
-    },
-    [programId],
-  );
+      pending.clear();
+    };
+  }, [programId]);
+  const onScheduleAffecting = useCallback(() => queueRefetch('schedule'), [queueRefetch]);
   // Projects whose socket refused this caller (4003) during this page's life. Held
   // here, above the per-project channels, so it survives both a channel's effect
   // re-run and a channel remount when the lane list changes (#4375).
   const refusedRef = useRef<Set<string>>(new Set());
+  const onSideListEvent = useCallback(
+    (eventType: string) => {
+      if (eventType.startsWith('slip_conflict')) queueRefetch('slip-conflicts');
+      else if (eventType.startsWith('dependenc')) queueRefetch('pending-incoming-deps');
+    },
+    [queueRefetch],
+  );
+
   const isRefused = useCallback((projectId: string) => refusedRef.current.has(projectId), []);
   const onRefused = useCallback(
     (projectId: string) => {
@@ -332,6 +363,7 @@ export function ProgramScheduleLiveSync({ programId, projectIds }: ProgramSchedu
           isRefused={isRefused}
           onRefused={onRefused}
           onScheduleAffecting={onScheduleAffecting}
+          onSideListEvent={onSideListEvent}
         />
       ))}
     </>

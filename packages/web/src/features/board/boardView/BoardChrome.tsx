@@ -12,6 +12,7 @@
  */
 import type { ComponentProps, RefObject } from 'react';
 import { BoardScopeInjectionBanner } from '../BoardScopeInjectionBanner';
+import { SlipConflictBadge } from '@/features/slipConflicts/SlipConflictBadge';
 import { BoardSprintHeader } from '../BoardSprintHeader';
 import { ClosedSprintBanner } from '../ClosedSprintBanner';
 import { BoardPrintLayout } from '../export/BoardPrintLayout';
@@ -131,6 +132,10 @@ export function BoardChrome({
           projectId={projectId}
           onOpenStandup={onOpenStandup}
         />
+      )}
+      {/* Cross-project slips threatening the running sprint (ADR-0120 D4). */}
+      {selectedSprint?.state === 'ACTIVE' && boardCadence !== 'continuous' && (
+        <SlipConflictBadge scope={{ sprint: selectedSprint.id }} className="mx-4 my-1 self-start" />
       )}
       {/* Closed-sprint read-only banner (#1141) — below the header, above the
           grid; drag-to-assign is disabled board-wide (see `readOnly`). */}

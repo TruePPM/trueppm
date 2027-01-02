@@ -2182,10 +2182,10 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         """Which views your token's owner sees in a project, and why each hidden one is.
 
         Use it to answer "why can't I see Sprints?". Each view carries ``visible``, a
-        ``source`` (``always``, ``methodology``, ``capability``, ``seed``, ``user`` or
-        ``default``) and a ``binding``. ``advisory`` means the view is only hidden from
-        the tabs and still opens from More or by URL; ``enforced`` means the workspace
-        turned the area off. Never read a hidden view as forbidden. ``hidden`` lists the
+        ``source`` (``always``, ``methodology``, ``capability``, ``seed``, ``user``,
+        ``project`` or ``default``) and a ``binding``. ``advisory`` means the view is only
+        hidden from the tabs and still opens from More or by URL; ``enforced`` means the
+        workspace turned the area off. Never read a hidden view as forbidden. ``hidden`` lists the
         hidden views with their reasons. Before the owner first opens the project in the
         web app, the answer includes the role-lens suggestion that open will apply. It
         is read-only: this call never applies the suggestion or writes anything.

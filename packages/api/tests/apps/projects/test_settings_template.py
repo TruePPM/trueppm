@@ -78,6 +78,7 @@ def source(calendar: Calendar) -> Project:
         public_sharing=True,
         show_reporting=False,
         mc_history_enabled=True,
+        default_hidden_views=["risk"],
     )
 
 

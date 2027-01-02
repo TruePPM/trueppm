@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -12,13 +12,17 @@ vi.mock('@/hooks/useCurrentUser', () => ({
 
 const ID = '11111111-1111-4111-8111-111111111111';
 
-function renderHeader(lifecycle: 'draft' | 'active') {
+const EMPTY = { count: 0, next: null, previous: null, results: [], areas: [] };
+
+function renderHeader(lifecycle: 'draft' | 'active', views: object = EMPTY) {
   get.mockImplementation((url) =>
     Promise.resolve({
       data:
         url === `/projects/${ID}/`
           ? { id: ID, name: 'Atlas', my_role: 100, lifecycle }
-          : { count: 0, next: null, previous: null, results: [], areas: [] },
+          : url === `/projects/${ID}/views/`
+            ? views
+            : EMPTY,
     }),
   );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -44,5 +48,24 @@ describe('project header plan state (#4758)', () => {
     renderHeader('active');
     await screen.findByTestId('shell2-context-title');
     expect(screen.queryByText('Draft')).not.toBeInTheDocument();
+  });
+});
+
+describe('project header More menu (ADR-1478)', () => {
+  it('says a view is hidden by the project default', async () => {
+    renderHeader('active', {
+      views: [
+        {
+          key: 'risk',
+          visible: false,
+          source: 'project',
+          binding: 'advisory',
+          lens: null,
+          at: null,
+        },
+      ],
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }));
+    expect(await screen.findByText('Hidden by project default')).toBeInTheDocument();
   });
 });

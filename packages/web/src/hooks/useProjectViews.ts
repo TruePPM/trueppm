@@ -41,6 +41,7 @@ export interface ProjectViewsPatch {
   seed_line_dismissed?: boolean;
   lens_offer_dismissed?: string;
   clear_seed?: boolean;
+  use_project_default?: boolean;
   last_layouts?: Record<string, string>;
   board_prefs?: BoardPrefs;
   sprint_card_seen?: string;
@@ -69,7 +70,7 @@ export function useUpdateProjectViews(projectId: string | undefined) {
     },
     onSuccess: (data, body) => {
       queryClient.setQueryData(projectViewsKey(projectId), data);
-      if (body.key !== undefined)
+      if (body.key !== undefined || body.clear_seed || body.use_project_default)
         void queryClient.invalidateQueries({ queryKey: ['current-user'] });
     },
   });
@@ -106,6 +107,26 @@ export function useResetProjectViews(projectId: string | undefined) {
       return res.data;
     },
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: projectViewsKey(projectId) }),
+  });
+}
+
+/**
+ * `PUT`/`DELETE …/views/default/` (Admin+): set the project's default view set, or clear it
+ * with `null`. The response is the caller's own resolved set.
+ */
+export function useSetProjectDefaultViews(projectId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    scope: { id: `project-views-${projectId}` },
+    mutationFn: async (hiddenViews: string[] | null) => {
+      const url = `/projects/${projectId}/views/default/`;
+      const res =
+        hiddenViews === null
+          ? await apiClient.delete<ProjectViewSet>(url)
+          : await apiClient.put<ProjectViewSet>(url, { hidden_views: hiddenViews });
+      return res.data;
+    },
+    onSuccess: (data) => queryClient.setQueryData(projectViewsKey(projectId), data),
   });
 }
 

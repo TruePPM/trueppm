@@ -23,7 +23,7 @@ export interface ContextTab {
 
 /** A view hidden from the tabs that still opens from More (ADR-1478 `advisory`). */
 export interface HiddenToggle extends ContextToggle {
-  source: 'seed' | 'user';
+  source: 'seed' | 'user' | 'project';
   lens: string | null;
 }
 
@@ -171,7 +171,7 @@ export function resolveContextTabs(input: ContextTabsInput): ContextTabsModel {
   for (const r of input.resolved ?? []) {
     if (r.visible || !allows(r.key)) continue;
     if (r.binding === 'enforced') off.push(toggle(r.key));
-    else if (r.source === 'seed' || r.source === 'user')
+    else if (r.source === 'seed' || r.source === 'user' || r.source === 'project')
       hidden.push({ ...toggle(r.key), source: r.source, lens: r.lens });
   }
   return { tabs, more, hidden, off };

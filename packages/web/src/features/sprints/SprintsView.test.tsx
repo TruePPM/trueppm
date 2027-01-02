@@ -304,6 +304,13 @@ const ACTIVE = makeSprint({
   committed_points: 47,
 });
 
+// The badge owns its query (and its own tests); here only its scope matters.
+vi.mock('@/features/slipConflicts/SlipConflictBadge', () => ({
+  SlipConflictBadge: (p: { scope: { sprint: string } }) => (
+    <span data-testid="slip-badge">{p.scope.sprint}</span>
+  ),
+}));
+
 describe('SprintsView', () => {
   it('renders breadcrumb and active sprint header on success', () => {
     useSprintsMock.mockReturnValue({ sprints: [ACTIVE], isLoading: false, error: null });
@@ -320,6 +327,8 @@ describe('SprintsView', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: /Sprint 1 — Telemetry & FAT prep/ }),
     ).toBeInTheDocument();
+    // Cross-project slips for the running sprint sit in that header (ADR-0120 D4).
+    expect(screen.getByTestId('slip-badge')).toHaveTextContent('sp-active');
   });
 
   it('renders loading state', () => {

@@ -8,6 +8,7 @@ from rest_framework.routers import DefaultRouter
 from trueppm_api.apps.integrations.views import TaskLinkViewSet
 from trueppm_api.apps.profiles.views import (
     ProjectViewsApplySeedView,
+    ProjectViewsDefaultView,
     ProjectViewsResetView,
     ProjectViewsView,
 )
@@ -220,8 +221,15 @@ urlpatterns = [
         name="calendar-exceptions-detail",
     ),
     # Per-user resolved view set (ADR-1478). Self-scoped: every route reads or writes
-    # only the caller's own ProjectViewState row.
+    # only the caller's own ProjectViewState row, EXCEPT views/default/ (ADR-1801),
+    # whose PUT/DELETE write the project's shared default: Admin+, not on an archived
+    # project.
     path("projects/<pk>/views/", ProjectViewsView.as_view(), name="project-views"),
+    path(
+        "projects/<pk>/views/default/",
+        ProjectViewsDefaultView.as_view(),
+        name="project-views-default",
+    ),
     path(
         "projects/<pk>/views/apply-seed/",
         ProjectViewsApplySeedView.as_view(),

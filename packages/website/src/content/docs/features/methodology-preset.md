@@ -80,7 +80,11 @@ A few rules keep it predictable:
 - Hidden views are not gone: they stay listed in the Views menu and are reachable from the **⌘K command palette** as "Go to {view}". A hidden view's URL still works — hiding is cosmetic, never a permission change.
 - **Reset to {methodology} default** clears your personal hides for the current project and falls back to the methodology layout.
 
-Customize views is **per-user and cosmetic** — it changes only your own navigation, never what teammates see. (An administrator pinning views for everyone is a separate, governance-level capability reserved for TruePPM Enterprise.)
+Your own **Customize views** choices are **per-user and cosmetic**: they change only your own navigation, never what teammates see. (An administrator pinning views for everyone, so that people cannot change them, is a separate, governance-level capability reserved for TruePPM Enterprise.)
+
+:::note[Ships in 0.5]
+A Project Manager or Owner will be able to set a [project default](/features/view-focus/#project-default): a starting set of views that each person can still change. It pins nothing.
+:::
 
 ## Where to find it
 

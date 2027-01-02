@@ -331,4 +331,26 @@ test.describe('Role-seeded project views (ADR-1478)', () => {
     await expect(page.getByRole('group', { name: 'Hidden from your tabs' })).toHaveCount(0);
     await expect(page.getByTestId('views-seed-line')).toHaveCount(0);
   });
+
+  test('an admin sets the project default from their views (ADR-1801)', async ({ page }) => {
+    await setup(page, () => viewSet(SEEDED, { project_default: null }));
+    const puts: unknown[] = [];
+    await page.route(`**/api/v1/projects/${PROJECT_ID}/views/default/`, async (route: Route) => {
+      const body = route.request().postDataJSON() as { hidden_views: string[] };
+      puts.push(body);
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(viewSet(SEEDED, { project_default: body.hidden_views })),
+      });
+    });
+    await page.goto(`/projects/${PROJECT_ID}/grid`);
+    await tabs(page).getByRole('button', { name: 'More' }).click();
+    await page.getByRole('menuitem', { name: 'Customize views…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Views in Atlas' });
+    await dialog.getByRole('button', { name: 'Set my views as default' }).click();
+    await expect(dialog.getByRole('button', { name: 'Clear default' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Use project default' })).toBeVisible();
+    expect(puts).toEqual([{ hidden_views: ['schedule', 'calendar', 'resources'] }]);
+  });
 });

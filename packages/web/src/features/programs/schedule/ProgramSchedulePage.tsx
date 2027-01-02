@@ -14,6 +14,10 @@ import { useRowHeight } from '@/hooks/useRowHeight';
 import type { GanttEngine, GanttScaleData } from '@/features/schedule/engine';
 import { useProgramId } from '@/hooks/useProgramId';
 import { useProgram } from '@/hooks/useProgram';
+import { useCurrentUserRole } from '@/hooks/useCurrentUserRole';
+import { usePendingEdges } from '@/hooks/useCrossProjectReview';
+import { PendingCrossProjectReview } from '@/features/schedule/PendingCrossProjectReview';
+import { SlipConflictBadge } from '@/features/slipConflicts/SlipConflictBadge';
 import {
   useProgramSchedule,
   classifyProgramScheduleError,
@@ -71,10 +75,19 @@ export function ProgramSchedulePage() {
   const mouseRef = useRef({ x: 0, y: 0 });
   const didFitRef = useRef(false);
 
+  // Projects the caller can open: where a proposed link or a sprint slip can be theirs.
+  const accessibleLanes = useMemo(() => (data?.projects ?? []).filter((p) => p.accessible), [data]);
+  const accessibleIds = useMemo(() => accessibleLanes.map((p) => p.id), [accessibleLanes]);
+  const pendingEdges = usePendingEdges(accessibleIds);
+  const projectNames = useMemo(
+    () => new Map(accessibleLanes.map((p) => [p.id, p.name])),
+    [accessibleLanes],
+  );
+
   // Engine input: synthetic lanes + cross-project links. Empty until data loads.
   const { tasks, links } = useMemo(
-    () => (data ? transformProgramSchedule(data) : { tasks: [], links: [] }),
-    [data],
+    () => (data ? transformProgramSchedule(data, pendingEdges) : { tasks: [], links: [] }),
+    [data, pendingEdges],
   );
 
   // External (redacted) tasks by id, for the minimal hover card.
@@ -282,7 +295,8 @@ export function ProgramSchedulePage() {
               programName={programName}
               schedule={data}
               tasks={tasks}
-              links={links}
+              // A proposed link is not part of the schedule, so it is not exported.
+              links={links.filter((link) => !link.pending)}
             />
             <ZoomControl onFit={() => engine?.fitToProject()} />
           </div>
@@ -290,9 +304,23 @@ export function ProgramSchedulePage() {
       </div>
       {!isPhone && data && data.tasks.length > 0 && (
         <div className="mt-2">
-          <ProgramScheduleLegend hasExternalTasks={externalById.size > 0} />
+          <ProgramScheduleLegend
+            hasExternalTasks={externalById.size > 0}
+            hasPendingLinks={links.some((link) => link.pending)}
+          />
         </div>
       )}
+      {programId && (
+        <SlipConflictBadge
+          scope={{ program: programId }}
+          projectNames={projectNames}
+          className="mt-2"
+        />
+      )}
+      {/* Consent for proposed links, per downstream project (ADR-0120 D2/D6). */}
+      {accessibleLanes.map((lane) => (
+        <LanePendingReview key={lane.id} projectId={lane.id} projectName={lane.name} />
+      ))}
       {/* Throttled-refetch notice (#2839). The live region is mounted permanently
           and collapses to `sr-only` when empty (web rule 429, as OfflineBanner):
           a region mounted at the same instant as its text is not reliably
@@ -416,6 +444,14 @@ export function ProgramSchedulePage() {
       {header}
       {body}
     </div>
+  );
+}
+
+/** The project schedule's own review banner, under the caller's role on that project. */
+function LanePendingReview({ projectId, projectName }: { projectId: string; projectName: string }) {
+  const { role } = useCurrentUserRole(projectId);
+  return (
+    <PendingCrossProjectReview projectId={projectId} currentRole={role} projectName={projectName} />
   );
 }
 

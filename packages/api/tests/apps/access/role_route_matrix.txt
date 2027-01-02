@@ -68,6 +68,7 @@
 --+++++  DELETE api/v1/programs/<uuid:program_pk>/members/<uuid:pk>/::destroy
 ------+  DELETE api/v1/programs/<uuid:program_pk>/mention-groups/<uuid:pk>/::destroy
 ---++++  DELETE api/v1/projects/<pk>/board-views/<view_pk>/::delete
+-----++  DELETE api/v1/projects/<pk>/views/default/::delete
 -----++  DELETE api/v1/projects/<project_pk>/api-tokens/<pk>/::destroy
 ------+  DELETE api/v1/projects/<project_pk>/baselines/<pk>/::destroy
 ----+++  DELETE api/v1/projects/<project_pk>/fields/<pk>/::destroy
@@ -750,6 +751,7 @@
 ---++++  PUT api/v1/programs/<program_pk>/backlog-items/<pk>/::update
 -----++  PUT api/v1/programs/<program_pk>/ceremonies/<pk>/::update
 -++++++  PUT api/v1/projects/<pk>/board-config/::put
+-----++  PUT api/v1/projects/<pk>/views/default/::put
 ----+++  PUT api/v1/projects/<project_pk>/fields/<pk>/::update
 -----++  PUT api/v1/projects/<project_pk>/labels/<pk>/::update
 -----++  PUT api/v1/projects/<project_pk>/phases/<pk>/::update

@@ -73,6 +73,15 @@ describe('resolveContextTabs with a server-resolved set (ADR-1478)', () => {
     expect(model.hidden.some((h) => h.view === 'sprints')).toBe(false);
   });
 
+  it('keeps a view the project default hides under More, marked as such', () => {
+    const model = resolveContextTabs({
+      ...base,
+      resolved: views({ risk: { visible: false, source: 'project' } }),
+    });
+    expect(model.tabs.some((t) => t.key === 'risks')).toBe(false);
+    expect(model.hidden.map((h) => [h.view, h.source])).toEqual([['risk', 'project']]);
+  });
+
   it('lists enforced views as off, never as openable', () => {
     const model = resolveContextTabs({
       ...base,

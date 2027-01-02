@@ -334,7 +334,7 @@ class PinReorderSerializer(serializers.Serializer[Any]):
 # Resolved project view set (ADR-1478 §5)
 # ---------------------------------------------------------------------------
 
-VIEW_SOURCE_CHOICES = ["always", "methodology", "capability", "seed", "user", "default"]
+VIEW_SOURCE_CHOICES = ["always", "methodology", "capability", "seed", "user", "project", "default"]
 VIEW_BINDING_CHOICES = ["advisory", "enforced"]
 
 
@@ -397,6 +397,14 @@ class ProjectViewSetSerializer(serializers.Serializer[Any]):
     seed_line = SeedLineSerializer(allow_null=True)
     lens_offer = serializers.CharField(allow_null=True)
     landing = serializers.CharField(allow_null=True)
+    project_default = serializers.ListField(
+        child=serializers.CharField(),
+        allow_null=True,
+        help_text=(
+            "Views the project's default hides, or null when the project has none. "
+            "Your own choices outrank it."
+        ),
+    )
     last_layouts = serializers.DictField(child=serializers.CharField())
     board_prefs = BoardPrefsSerializer()
     sprint_cards_seen = serializers.ListField(
@@ -417,6 +425,10 @@ class ProjectViewsPatchSerializer(serializers.Serializer[Any]):
     seed_line_dismissed = serializers.BooleanField(required=False)
     lens_offer_dismissed = serializers.ChoiceField(choices=RoleContext.choices, required=False)
     clear_seed = serializers.BooleanField(required=False)
+    use_project_default = serializers.BooleanField(
+        required=False,
+        help_text="Drop your own show/hide choices here so the project default applies.",
+    )
     last_layouts = serializers.DictField(child=serializers.CharField(max_length=32), required=False)
     board_prefs = BoardPrefsSerializer(
         required=False, help_text="Merged into the stored preferences key by key."
@@ -436,6 +448,16 @@ class ProjectViewsPatchSerializer(serializers.Serializer[Any]):
         if not attrs:
             raise serializers.ValidationError("Send at least one field.")
         return attrs
+
+
+class ProjectViewsDefaultSerializer(serializers.Serializer[Any]):
+    """``PUT /projects/{id}/views/default/``: the views the project hides by default."""
+
+    hidden_views = serializers.ListField(
+        child=serializers.ChoiceField(choices=sorted(HIDEABLE_VIEW_KEYS)),
+        max_length=len(HIDEABLE_VIEW_KEYS),
+        help_text="Views hidden for members with no choice of their own; [] shows all.",
+    )
 
 
 class ProjectViewsErrorSerializer(serializers.Serializer[Any]):

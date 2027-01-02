@@ -82,8 +82,9 @@ tabs:
   backlog, and an Agile project already hides Calendar. Your focus only narrows that.
   Schedule is always offered in Plan.
 - **Your own choices win.** A view you hid or kept yourself stays that way. **Show all**
-  clears only the suggestions for this project, and **Reset to suggestions** restores
-  them without touching your own choices.
+  clears the suggestions for this project (and any [project default](#project-default)
+  hides), and **Reset to suggestions** restores the suggestions without touching your own
+  choices. Where the project has a default, that button reads **Use project default**.
 - **Switching focus never re-hides anything.** The tabs reorder right away. The project
   then offers *Apply Scrum Master suggestions…*, which shows exactly what it will hide,
   where the project will open, and which of your own choices it keeps, before you confirm.
@@ -97,16 +98,39 @@ tabs:
 
 To see and change every view at once, open **More › Customize views…**. *Views in
 {project}* lists one switch per view with the reason for its state: **■ Always on**,
-**Shown**, **◌ Suggested hidden · {focus}**, **⊖ Hidden by you · {date}**, or **⊘ Off in
-{workspace}**. A view that is off for the workspace can't be switched on here; ask a
-workspace admin. **Reset to {focus} suggestions** and **Show all** sit at the bottom.
+**Shown**, **◌ Suggested hidden · {focus}**, **⊖ Hidden by you · {date}**, **⊘ Off in
+{workspace}**, or, where the project has a default, **Shown · project default** or **⊖ Hidden
+by project default**. A view that is off for the workspace can't be switched on here; ask a
+workspace admin. **Reset to {focus} suggestions** (**Use project default** where the project has one) and
+**Show all** sit at the bottom.
 
 Each view's state comes from the server, with a reason: always on, methodology, your
-focus's suggestion, your own choice, or turned off for the workspace. The API serves it at
+focus's suggestion, the project default, your own choice, or turned off for the workspace. The API serves it at
 `GET /api/v1/projects/{id}/views/`, and AI agents can read it with the
 `get_project_views` MCP tool. The older `hidden_views` preference on your profile keeps
 working through 0.5 (a change to it applies to every project you belong to) and is removed
 in the release after.
+
+## Project default
+
+:::note[Ships in 0.5]
+A project-wide starting set of views is not in the 0.4 release.
+:::
+
+A Project Manager or Owner will be able to give a project a default set of views, so a
+team starts from the same tabs. In **More › Customize views…**, arrange your own switches,
+then choose **Set my views as default**. **Clear default** removes it.
+
+The default will apply only in the new project header (shell v2). The previous layout,
+which you can switch back to until 0.6, will not read it.
+
+- The default will decide every view for anyone who has not chosen otherwise. It
+  replaces the focus suggestions and the methodology's own hides for that project.
+- **Your own choices will still win.** Anyone can show a view the default hides, or hide
+  one it shows. **Use project default** drops your choices for this project, and **Show
+  all** shows every view you have not hidden yourself.
+- A view turned off for the workspace stays off.
+- The default only arranges navigation. It never changes what anyone can open or do.
 
 ## The Today view
 

@@ -247,3 +247,32 @@ describe('transformProgramSchedule', () => {
     expect(projectIdFromLaneId(laneIdFor('proj-a'))).toBe('proj-a');
   });
 });
+
+describe('transformProgramSchedule — proposed links (ADR-0120 D2)', () => {
+  const schedule = {
+    projects: [],
+    tasks: [
+      { id: 'a', project_id: 'p1', is_external: false, name: 'A', duration: 1 },
+      { id: 'b', project_id: 'p2', is_external: false, name: 'B', duration: 1 },
+    ],
+    links: [],
+    critical_path: ['a', 'b'],
+  } as unknown as Parameters<typeof transformProgramSchedule>[0];
+  const edge = { id: 'd1', predecessor: 'a', successor: 'b', depType: 'FS' as const, lag: 0 };
+
+  it('draws a proposed link as pending and never as critical', () => {
+    expect(transformProgramSchedule(schedule, [edge]).links).toEqual([
+      expect.objectContaining({
+        id: 'pending-d1',
+        pending: true,
+        crossProject: true,
+        isCritical: false,
+      }),
+    ]);
+  });
+
+  it('skips a proposed link with an end that is not on the chart', () => {
+    const offChart = { ...edge, successor: 'elsewhere' };
+    expect(transformProgramSchedule(schedule, [offChart]).links).toEqual([]);
+  });
+});
