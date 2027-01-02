@@ -14,7 +14,7 @@
  * (`EntryList`), and Log time in the header adds one by hand (ADR-1810). No
  * portfolio/governance surface — a contributor reviews and submits *their own* time (OSS).
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
 import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
@@ -65,7 +65,33 @@ import { fmtUtcParts } from '@/lib/formatUtcDate';
 import { useUserDateFormat } from '@/hooks/useUserDateFormat';
 import { useOutboxStore } from '@/lib/pwa/outbox';
 import { useSavedMyWork } from '@/features/pwa/useMyWorkWithOfflineSnapshot';
-import { queuedInWeek, unsentCellNotes } from './queuedTime';
+import {
+  queuedInWeek,
+  SUBMIT_NEEDS_CONNECTION,
+  SUBMIT_WAITS_FOR_SYNC,
+  unsentCellNotes,
+} from './queuedTime';
+
+const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+// A held button stays pressable, to say why and to go to the cell, so it takes
+// `aria-disabled` and wears what `disabled` would (rule 486).
+const HELD_BUTTON =
+  'aria-disabled:cursor-default aria-disabled:border-neutral-border/55 aria-disabled:bg-neutral-surface-sunken aria-disabled:text-neutral-text-secondary aria-disabled:hover:bg-neutral-surface-sunken dark:aria-disabled:border-neutral-border/55 dark:aria-disabled:bg-neutral-surface-sunken dark:aria-disabled:text-neutral-text-secondary dark:aria-disabled:hover:bg-neutral-surface-sunken';
+
+/** A typed value still waiting for hours or minutes, and the row that must stay to hold it. */
+interface Unanswered {
+  text: string;
+  date: string;
+  meta: CellTaskMeta;
+}
+
+/** The grid's or the day list's element for a cell, by `cellKeyOf`. */
+function cellElement(cellKey: string | undefined): HTMLElement | undefined {
+  return Array.from(document.querySelectorAll<HTMLElement>('[data-cell]')).find(
+    (element) => element.dataset.cell === cellKey,
+  );
+}
 
 /** "Today · Fri, Nov 27" / "Thu, Nov 26" — the phone day stepper's label. */
 function formatDayLabel(iso: string, isToday: boolean): string {
@@ -128,14 +154,20 @@ export function TimesheetPage() {
   const [cellErrors, setCellErrors] = useState<Record<string, string>>({});
   // The cell whose entries are listed.
   const [openCell, setOpenCell] = useState<{ rowKey: string; date: string } | null>(null);
+  // Typed values that still wait for hours or minutes, by cell. Held here, not in the cell,
+  // so that stepping the day or the week and coming back finds them where they were typed.
+  const [unanswered, setUnanswered] = useState<Record<string, Unanswered>>({});
+  // Submit was pressed while one of them was open, so the reason is on show.
+  const [hinted, setHinted] = useState(false);
+  // A cell to focus once its day is on screen.
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+  const holdId = useId();
   const openCellKey = openCell ? `${openCell.rowKey}|${openCell.date}` : undefined;
   // Looked up on every read: the cell is a new element once it changes from a list to a field.
   const openCellRef = useMemo(
     () => ({
       get current() {
-        const cell = Array.from(document.querySelectorAll<HTMLElement>('[data-cell]')).find(
-          (element) => element.dataset.cell === openCellKey,
-        );
+        const cell = cellElement(openCellKey);
         return cell?.querySelector<HTMLElement>('button, input') ?? cell ?? null;
       },
     }),
@@ -201,9 +233,20 @@ export function TimesheetPage() {
     const open = zeroRowCandidates(assignedTasks(openTasks), monday, today).map(myWorkTaskMeta);
     const base = buildWeekRows(data?.results ?? [], open);
     const present = new Set(base.map(rowKeyOf));
-    const extras = extraTasks.filter((t) => !present.has(rowKeyOf(t))).map(emptyRow);
+    // A row with an unanswered value stays in its week, an added row included.
+    const kept = Object.values(unanswered)
+      .filter((u) => mondayOf(u.date) === monday)
+      .map((u) => u.meta);
+    const extras = [...extraTasks, ...kept]
+      .filter((t) => {
+        const key = rowKeyOf(t);
+        if (present.has(key)) return false;
+        present.add(key);
+        return true;
+      })
+      .map(emptyRow);
     return [...base, ...extras];
-  }, [data, openTasks, extraTasks, monday, today]);
+  }, [data, openTasks, extraTasks, unanswered, monday, today]);
 
   const isCurrentWeek = monday === mondayOf(today);
   const emptyTitle = isCurrentWeek
@@ -228,6 +271,78 @@ export function TimesheetPage() {
   // toolbar row, where the banner stands, rather than only in a toast that fades.
   const submitFailed = submitMutation.isError && submitMutation.variables === true;
 
+  // The first cell of this week that waits for hours or minutes and can still be answered.
+  const question = useMemo(() => {
+    if (submitted) return null;
+    for (const row of rows) {
+      if (row.external) continue;
+      for (const [index, d] of days.entries()) {
+        const key = cellKeyOf(row, d.date);
+        if (!(key in unanswered) || d.isFuture || !cellAt(row, d.date).editable) continue;
+        const day = `${WEEKDAY_LABELS[index]} ${Number(d.date.slice(8, 10))}`;
+        return { key, dayIdx: index, label: `${row.taskName}, ${day}` };
+      }
+    }
+    return null;
+  }, [rows, days, unanswered, submitted]);
+  // Submitting now would leave out what is typed and unanswered, or not yet sent.
+  const questionHold = question ? `Choose hours or minutes for ${question.label} first.` : null;
+  const syncHold = !online ? SUBMIT_NEEDS_CONNECTION : waiting > 0 ? SUBMIT_WAITS_FOR_SYNC : null;
+  const offersSubmit =
+    returned || submitFailed || (!submitted && (weekTotal > 0 || question !== null));
+  const held = offersSubmit && (questionHold !== null || syncHold !== null);
+  const holdNote = (hinted && questionHold) || syncHold;
+
+  // Submit's button goes once the week is submitted, so focus follows the press to what took
+  // its place (or to the button that offers another go), never to the page.
+  const submitPressed = useRef(false);
+  const submittedRef = useRef<HTMLSpanElement>(null);
+  const bannerActionRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!submitPressed.current) return;
+    if (submitMutation.isError) bannerActionRef.current?.focus();
+    else if (status === 'submitted') submittedRef.current?.focus();
+    if (submitMutation.isError || submitMutation.isSuccess) submitPressed.current = false;
+  }, [status, submitMutation.isError, submitMutation.isSuccess]);
+
+  useEffect(() => {
+    if (focusKey === null) return;
+    cellElement(focusKey)?.querySelector('input')?.focus();
+    setFocusKey(null);
+  }, [focusKey]);
+
+  function pressSubmit() {
+    if (submitMutation.isPending) return;
+    if (question) {
+      setHinted(true);
+      setOpenCell(null);
+      setDayIdx(question.dayIdx);
+      setFocusKey(question.key);
+      return;
+    }
+    if (syncHold) return;
+    submitPressed.current = true;
+    submitMutation.mutate(true);
+  }
+
+  // Shared by Submit week, Resubmit and Retry.
+  const submitProps = {
+    onClick: pressSubmit,
+    'aria-disabled': held || submitMutation.isPending || undefined,
+    'aria-describedby': held ? holdId : undefined,
+  };
+
+  function noteUnanswered(row: TimesheetRow, date: string, text: string | null) {
+    const cellKey = cellKeyOf(row, date);
+    setUnanswered((prev) => {
+      if ((prev[cellKey]?.text ?? null) === text) return prev;
+      const next = { ...prev };
+      if (text === null) delete next[cellKey];
+      else next[cellKey] = { text, date, meta: rowMeta(row) };
+      return next;
+    });
+  }
+
   function showWeek(next: string) {
     mondayRef.current = next;
     setMonday(next);
@@ -235,6 +350,7 @@ export function TimesheetPage() {
     setCellErrors({}); // inline validation errors are per-week too
     setOpenCell(null);
     setCopyNote('');
+    setHinted(false);
     // A failed submit belongs to the week it failed on: it must not follow you to the next.
     submitMutation.reset();
   }
@@ -405,7 +521,7 @@ export function TimesheetPage() {
   }
 
   // The banner takes the toolbar row, so chrome stays at three rows (Pass 3).
-  const bannerButton = `inline-flex min-h-[44px] items-center rounded-lg border border-current px-3 text-sm font-medium hover:bg-p1-surface-2 max-md:min-h-[52px] ${FOCUS_RING}`;
+  const bannerButton = `inline-flex min-h-[44px] items-center rounded-lg border border-current px-3 text-sm font-medium hover:bg-p1-surface-2 aria-disabled:cursor-default aria-disabled:text-p1-text-2 aria-disabled:hover:bg-transparent max-md:min-h-[52px] ${FOCUS_RING}`;
   let banner: ReactNode = null;
   if (returned) {
     banner = (
@@ -415,10 +531,11 @@ export function TimesheetPage() {
         data-testid="timesheet-banner-returned"
         action={
           <button
+            key="resubmit"
+            ref={bannerActionRef}
             type="button"
             className={bannerButton}
-            disabled={submitMutation.isPending}
-            onClick={() => submitMutation.mutate(true)}
+            {...submitProps}
           >
             Resubmit
           </button>
@@ -446,10 +563,11 @@ export function TimesheetPage() {
         data-testid="timesheet-banner-error"
         action={
           <button
+            key="retry"
+            ref={bannerActionRef}
             type="button"
             className={bannerButton}
-            disabled={submitMutation.isPending}
-            onClick={() => submitMutation.mutate(true)}
+            {...submitProps}
           >
             Retry
           </button>
@@ -465,7 +583,9 @@ export function TimesheetPage() {
         row="toolbar"
         data-testid="timesheet-banner-submitted"
         action={
+          // Its own key: Resubmit must not turn into Withdraw under a second Enter.
           <button
+            key="withdraw"
             type="button"
             className={bannerButton}
             disabled={submitMutation.isPending}
@@ -475,8 +595,10 @@ export function TimesheetPage() {
           </button>
         }
       >
-        Submitted, waiting for your manager. Submitting doesn&rsquo;t lock your time until it is
-        approved: withdraw to correct it.
+        <span ref={submittedRef} tabIndex={-1} className={`rounded-sm ${FOCUS_RING}`}>
+          Submitted, waiting for your manager. Submitting doesn&rsquo;t lock your time until it is
+          approved: withdraw to correct it.
+        </span>
       </Banner>
     );
   }
@@ -515,15 +637,25 @@ export function TimesheetPage() {
           {!submitted && !returned && (
             <Button
               variant="primary"
-              className={PAGE_BUTTON}
-              onClick={() => submitMutation.mutate(true)}
-              disabled={submitMutation.isPending || weekTotal === 0}
+              className={`${PAGE_BUTTON} ${HELD_BUTTON}`}
+              // With only an unanswered cell typed, it stays pressable to go to that cell.
+              disabled={weekTotal === 0 && !question}
+              {...submitProps}
             >
               Submit week
             </Button>
           )}
         </div>
       </div>
+      {held && (
+        <p
+          id={holdId}
+          data-testid="timesheet-submit-hold"
+          className={holdNote ? 'text-right text-xs text-p1-text-2' : 'sr-only'}
+        >
+          {holdNote || questionHold}
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {/* The stepper is the sole week-navigation affordance, so the glyph buttons meet
             the ≥44px touch target even though the surface is desktop-dense (web-rule). */}
@@ -672,6 +804,8 @@ export function TimesheetPage() {
               submitted={submitted}
               approved={approved}
               cellErrors={shownErrors}
+              unanswered={unanswered}
+              onUnanswered={noteUnanswered}
               onCellSave={handleCellSave}
               onOpenCell={toggleCell}
               openCell={openCellKey}
@@ -687,6 +821,8 @@ export function TimesheetPage() {
               submitted={submitted}
               approved={approved}
               cellErrors={shownErrors}
+              unanswered={unanswered}
+              onUnanswered={noteUnanswered}
               fillingTaskIds={fillingTaskIds}
               onCellSave={handleCellSave}
               onOpenCell={toggleCell}

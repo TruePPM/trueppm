@@ -95,7 +95,8 @@ ticking time is not.
 `parseTypedTime` in `lib/parseHours.ts` returns empty, minutes, a question, or a refusal.
 
 - A time with a unit or a colon is never questioned: `90m`, `1h 30m`, `1:30`.
-- A decimal is hours: `1.5` is 1:30 and `12.5` is 12:30. Nobody types a fraction of a minute.
+- A decimal is hours: `1.5` is 1:30 and `12.5` is 12:30. A decimal comma reads the same as a
+  point (`1,5`). Nobody types a fraction of a minute.
 - A whole number from 1 to 10 is hours. From 11 to 24 it asks hours or minutes. From 25 to 1440
   it offers only minutes, because that many hours is more than a day.
 - Zero parses. The form refuses it, and a timesheet cell takes it as "clear".

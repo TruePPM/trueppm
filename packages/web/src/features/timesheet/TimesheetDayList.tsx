@@ -39,6 +39,9 @@ interface TimesheetDayListProps {
   /** Approved: read-only with no withdraw (ADR-1495 §3). */
   approved?: boolean;
   cellErrors: Record<string, string>;
+  /** Typed values still waiting for hours or minutes, by `cellKeyOf`. */
+  unanswered?: Record<string, { text: string }>;
+  onUnanswered?: (row: TimesheetRow, date: string, text: string | null) => void;
   onCellSave: (row: TimesheetRow, date: string, minutes: number) => void;
   /** Show the entries of a cell that is not typed into, or put them away. */
   onOpenCell: (row: TimesheetRow, date: string) => void;
@@ -55,6 +58,8 @@ export function TimesheetDayList({
   submitted,
   approved = false,
   cellErrors,
+  unanswered = {},
+  onUnanswered,
   onCellSave,
   onOpenCell,
   openCell,
@@ -78,7 +83,10 @@ export function TimesheetDayList({
         className="grid min-h-[44px] grid-cols-[1fr_5.5rem] items-center gap-2 border-b border-neutral-border/60 px-3 py-1.5"
       >
         <div role="rowheader" className="min-w-0">
-          <div className="truncate font-medium text-neutral-text-primary" title={row.taskName}>
+          <div
+            className="line-clamp-2 break-words font-medium text-neutral-text-primary"
+            title={row.taskName}
+          >
             <span className="tppm-mono text-xs text-neutral-text-secondary">{row.taskShortId}</span>{' '}
             {row.taskName}
           </div>
@@ -100,7 +108,9 @@ export function TimesheetDayList({
           )}
         </div>
         <div className="min-h-[44px]">
+          {/* Keyed by day: a value typed for one day must never follow to the next. */}
           <TimesheetCell
+            key={day.date}
             cellKey={key}
             minutes={cell.minutes}
             editable={cell.editable && !submitted && !row.external}
@@ -116,6 +126,8 @@ export function TimesheetDayList({
             ariaLabel={`${row.taskShortId} ${row.taskName}, ${dayLabel}`}
             errorText={cellErrors[key]}
             onSave={(minutes) => onCellSave(row, day.date, minutes)}
+            unansweredText={unanswered[key]?.text}
+            onUnanswered={(text) => onUnanswered?.(row, day.date, text)}
           />
         </div>
       </div>

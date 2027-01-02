@@ -811,3 +811,67 @@ test.describe('Timesheet — phone day list (#1949)', () => {
     );
   });
 });
+
+/** Every write the page sends, as "METHOD /path". */
+function recordWrites(page: Page): string[] {
+  const writes: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() !== 'GET') writes.push(`${r.method()} ${new URL(r.url()).pathname}`);
+  });
+  return writes;
+}
+
+test.describe('Timesheet — a number waiting for hours or minutes (#3358)', () => {
+  test('Submit week holds, goes to the cell, and submits once it is answered', async ({ page }) => {
+    await setupTimesheet(page);
+    const writes = recordWrites(page);
+    await page.goto('/me/timesheet');
+
+    const cell = page.getByRole('textbox', { name: 'RIV-3 Roofing, Wed 17' });
+    await cell.fill('15');
+    await page.getByRole('heading', { level: 1 }).click();
+    await expect(page.getByText('Not saved')).toBeVisible();
+
+    const submit = page.getByRole('button', { name: 'Submit week' });
+    await expect(submit).toHaveAttribute('aria-disabled', 'true');
+    // `force`: Playwright treats aria-disabled as disabled, and a person can still press it.
+    await submit.click({ force: true });
+    await expect(cell).toBeFocused();
+    await expect(cell).toHaveValue('15');
+    await expect(page.getByTestId('timesheet-submit-hold')).toHaveText(
+      'Choose hours or minutes for Roofing, Wed 17 first.',
+    );
+    expect(writes).toEqual([]);
+
+    await page.getByRole('button', { name: '15 minutes' }).click();
+    await expect(page.getByLabel('Week total 11:15')).toBeVisible();
+    await submit.click();
+
+    // Focus follows the press to the line that took the button's place, never to Withdraw.
+    await expect(page.getByText(/^Submitted, waiting for your manager/)).toBeFocused();
+    await expect.poll(() => writes.filter((w) => w.endsWith('/submit/')).length).toBe(1);
+  });
+
+  test.describe('on a phone', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test('the value stays on its own day when the day is stepped', async ({ page }) => {
+      await setupTimesheet(page);
+      const writes = recordWrites(page);
+      await page.goto('/me/timesheet');
+
+      await page.getByRole('textbox', { name: 'RIV-3 Roofing, Fri 19' }).fill('15');
+      await page.getByRole('button', { name: 'Previous day' }).tap();
+
+      const thursday = page.getByRole('textbox', { name: 'RIV-3 Roofing, Thu 18' });
+      await expect(thursday).toHaveValue('');
+      await expect(page.getByRole('button', { name: '15 minutes' })).toHaveCount(0);
+      await thursday.tap();
+      await page.getByRole('button', { name: 'Next day' }).tap();
+
+      await expect(page.getByRole('textbox', { name: 'RIV-3 Roofing, Fri 19' })).toHaveValue('15');
+      await expect(page.getByText('Not saved')).toBeVisible();
+      expect(writes).toEqual([]);
+    });
+  });
+});

@@ -401,6 +401,26 @@ describe('DayLogSheet, submitting the week', () => {
     ).toBeInTheDocument();
   });
 
+  it('moves focus to the submitted line, which takes the button’s place', async () => {
+    vi.setSystemTime(FRIDAY);
+    let status = 'draft';
+    serveWeek({});
+    const draft = server.get.getMockImplementation() as (...args: unknown[]) => Promise<unknown>;
+    server.get.mockImplementation((url: string, ...rest: unknown[]) =>
+      url === '/me/time-entries/' && status === 'submitted'
+        ? draft(url, ...rest).then((response) => {
+            const { data } = response as { data: { submission: object } };
+            return { data: { ...data, submission: { ...data.submission, status } } };
+          })
+        : draft(url, ...rest),
+    );
+    const { user } = renderSheet();
+    const button = await screen.findByRole('button', { name: 'Submit week · 11:45' });
+    status = 'submitted';
+    await user.click(button);
+    await waitFor(() => expect(screen.getByTestId('daylog-submitted')).toHaveFocus());
+  });
+
   it('says a submitted week is submitted instead', async () => {
     vi.setSystemTime(FRIDAY);
     serveWeek({ status: 'submitted' });

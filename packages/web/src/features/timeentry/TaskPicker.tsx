@@ -105,7 +105,10 @@ export function TaskPicker({
     if (searching && search.isError) status = 'The search didn’t work. Try again in a moment.';
     else if (searching && !search.isFetched) status = 'Searching your projects…';
     else if (!online) status = 'You’re offline, and no matching task is saved on this device.';
-    else if (typed) status = `No tasks match “${typed}” in your projects.`;
+    else if (typed.length > 0 && typed.length < SEARCH_MIN_CHARS) {
+      // The search has not run, so nothing can be said about what matches.
+      status = `Type ${SEARCH_MIN_CHARS} or more characters to search your projects.`;
+    } else if (typed) status = `No tasks match “${typed}” in your projects.`;
     else if (loading) status = 'Loading your recent tasks…';
     else status = 'Search to log time to any task in your projects.';
   }
@@ -176,9 +179,9 @@ export function TaskPicker({
             aria-selected={index === active}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onPick(task)}
-            className={`flex min-h-[44px] cursor-pointer items-center justify-between gap-3 px-3 text-sm hover:bg-p1-surface-2 ${index === active ? 'bg-p1-brand-tint' : ''}`}
+            className={`flex min-h-[44px] cursor-pointer items-center justify-between gap-3 px-3 py-1 text-sm hover:bg-p1-surface-2 ${index === active ? 'bg-p1-brand-tint' : ''}`}
           >
-            <span className="min-w-0 truncate text-p1-text-1" title={task.name}>
+            <span className="line-clamp-2 min-w-0 break-words text-p1-text-1" title={task.name}>
               {task.name}
             </span>
             {task.projectName && (

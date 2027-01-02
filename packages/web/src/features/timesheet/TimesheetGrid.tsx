@@ -51,6 +51,9 @@ interface TimesheetGridProps {
   approved?: boolean;
   /** Server validation reason per cell, keyed by `cellKeyOf`, whose last save was rejected (#1945). */
   cellErrors: Record<string, string>;
+  /** Typed values still waiting for hours or minutes, by `cellKeyOf`. */
+  unanswered?: Record<string, { text: string }>;
+  onUnanswered?: (row: TimesheetRow, date: string, text: string | null) => void;
   onCellSave: (row: TimesheetRow, date: string, minutes: number) => void;
   /** Show the entries of a cell that is not typed into, or put them away. */
   onOpenCell: (row: TimesheetRow, date: string) => void;
@@ -94,6 +97,8 @@ export function TimesheetGrid({
   submitted,
   approved = false,
   cellErrors,
+  unanswered = {},
+  onUnanswered,
   onCellSave,
   onOpenCell,
   openCell,
@@ -180,6 +185,8 @@ export function TimesheetGrid({
               ariaLabel={`${row.taskShortId} ${row.taskName}, ${WEEKDAY_LABELS[i]} ${dayOfMonth(d.date)}`}
               errorText={cellErrors[key]}
               onSave={(minutes) => onCellSave(row, d.date, minutes)}
+              unansweredText={unanswered[key]?.text}
+              onUnanswered={(text) => onUnanswered?.(row, d.date, text)}
             />
           );
         })}

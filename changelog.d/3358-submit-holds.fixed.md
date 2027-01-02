@@ -1,0 +1,1 @@
+**Submitting a timesheet waits for unsaved time.** A cell still asking for hours or minutes keeps what you typed on its own day, says it is not saved, and holds Submit, Resubmit and Retry, as do a lost connection and time still syncing. Typed times may use a decimal comma, and long task names wrap to two lines on a phone.

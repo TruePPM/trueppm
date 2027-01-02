@@ -5,7 +5,11 @@ import { FOCUS_RING } from '@/components/page2/classes';
 import { toast } from '@/components/Toast';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { useSavedMyWork } from '@/features/pwa/useMyWorkWithOfflineSnapshot';
-import { queuedInWeek } from '@/features/timesheet/queuedTime';
+import {
+  queuedInWeek,
+  SUBMIT_NEEDS_CONNECTION,
+  SUBMIT_WAITS_FOR_SYNC,
+} from '@/features/timesheet/queuedTime';
 import { mondayOf, submissionStatus } from '@/features/timesheet/weekModel';
 import { useCreateTimeEntry, type LoggedTimeEntry } from '@/hooks/useCreateTimeEntry';
 import { useMyWork, type MyWorkTask } from '@/hooks/useMyWork';
@@ -195,7 +199,10 @@ function DayRow({
           onClick={onOpen}
           className={`flex min-h-[44px] min-w-0 flex-1 flex-col justify-center rounded-md text-left ${FOCUS_RING}`}
         >
-          <span className="w-full truncate text-sm text-p1-text-1" title={task.name}>
+          <span
+            className="line-clamp-2 w-full break-words text-sm text-p1-text-1"
+            title={task.name}
+          >
             {task.name}
           </span>
           {showProject && (
@@ -412,12 +419,24 @@ export function DayLogSheet({ onClose }: DayLogSheetProps) {
     lastWorkingDayReached(monday, today);
   // Submitting now would leave out anything not on the server yet.
   const submitHeld = !online
-    ? 'Submitting needs a connection.'
+    ? SUBMIT_NEEDS_CONNECTION
     : entries.length > 0 || blockedId !== undefined
       ? 'Save what you typed before submitting.'
       : queuedInWeek(outbox, monday) > 0
-        ? 'Time saved on this device is still syncing. Submit once it has.'
+        ? SUBMIT_WAITS_FOR_SYNC
         : null;
+
+  // The Submit button goes once the week is submitted, so focus follows the press to the
+  // line that replaces it, and back to the button if the server refuses.
+  const submitPressed = useRef(false);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const submittedRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!submitPressed.current) return;
+    if (submitWeek.isError) submitRef.current?.focus();
+    else if (status === 'submitted') submittedRef.current?.focus();
+    if (submitWeek.isError || submitWeek.isSuccess) submitPressed.current = false;
+  }, [status, submitWeek.isError, submitWeek.isSuccess]);
 
   function close(restoreFocus: boolean) {
     leaving.current = !restoreFocus;
@@ -774,9 +793,12 @@ export function DayLogSheet({ onClose }: DayLogSheetProps) {
         {offerSubmit && (
           <>
             <button
+              ref={submitRef}
               type="button"
               onClick={() => {
-                if (submitHeld === null && !submitWeek.isPending) submitWeek.mutate(true);
+                if (submitHeld !== null || submitWeek.isPending) return;
+                submitPressed.current = true;
+                submitWeek.mutate(true);
               }}
               aria-disabled={submitHeld !== null || submitWeek.isPending}
               aria-describedby={submitHeld ? `${headingId}-held` : undefined}
@@ -794,7 +816,12 @@ export function DayLogSheet({ onClose }: DayLogSheetProps) {
           </>
         )}
         {status === 'submitted' && (
-          <p className="text-xs text-p1-text-2" data-testid="daylog-submitted">
+          <p
+            ref={submittedRef}
+            tabIndex={-1}
+            className={`rounded-md text-xs text-p1-text-2 ${FOCUS_RING}`}
+            data-testid="daylog-submitted"
+          >
             The week of {shortDate(monday)} is submitted, waiting for approval.
           </p>
         )}

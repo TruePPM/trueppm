@@ -205,3 +205,27 @@ describe('TimesheetCell', () => {
     expect(cell).toHaveAccessibleName(/future date, not loggable/);
   });
 });
+
+describe('TimesheetCell, a number still waiting for hours or minutes', () => {
+  it('says Not saved once focus has left, and describes the field with it', () => {
+    renderCell({ minutes: 0, entryCount: 0 });
+    const input = screen.getByRole('textbox');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '15' } });
+    expect(screen.queryByText(/Not saved/)).not.toBeInTheDocument();
+    fireEvent.blur(input);
+    expect(screen.getByText(/Not saved/)).toBeVisible();
+    expect(input).toHaveAccessibleDescription(/Not saved/);
+  });
+
+  it('puts back a value it is given, and reports it until it is answered', () => {
+    const onUnanswered = vi.fn();
+    renderCell({ minutes: 0, entryCount: 0, unansweredText: '15', onUnanswered });
+    expect(screen.getByRole('textbox')).toHaveValue('15');
+    expect(screen.getByText(/Not saved/)).toBeVisible();
+    expect(onUnanswered).toHaveBeenLastCalledWith('15');
+    fireEvent.click(screen.getByRole('button', { name: '15 minutes' }));
+    expect(onUnanswered).toHaveBeenLastCalledWith(null);
+    expect(screen.queryByText(/Not saved/)).not.toBeInTheDocument();
+  });
+});

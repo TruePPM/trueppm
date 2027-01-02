@@ -137,6 +137,7 @@ export function LogTimeForm({
   const mounted = useRef(true);
   const rootRef = useRef<HTMLFormElement>(null);
   const pickerRef = useRef<HTMLInputElement>(null);
+  const presetRef = useRef<HTMLButtonElement>(null);
   const timeRef = useRef<HTMLInputElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
 
@@ -193,14 +194,15 @@ export function LogTimeForm({
     setPicked(next);
     setRefusal(null);
   };
-  // The picker and the task line replace each other, so focus moves with them.
+  // The picker and the task line replace each other, so focus moves with them. On a phone
+  // a pick lands on the first preset: focusing the field would raise the keyboard over them.
   const pickedId = picked?.id;
   const lastPicked = useRef(pickedId);
   useEffect(() => {
     if (lastPicked.current === pickedId) return;
     lastPicked.current = pickedId;
-    (pickedId ? timeRef : pickerRef).current?.focus();
-  }, [pickedId]);
+    (pickedId ? (phone ? presetRef : timeRef) : pickerRef).current?.focus();
+  }, [pickedId, phone]);
 
   const logged = (target: LogTimeTask, saved: EditableEntry, queued: boolean, savedId: string) => {
     const hm = formatMinutesAsHm(saved.minutes);
@@ -369,7 +371,10 @@ export function LogTimeForm({
   const taskLine = task && (
     <div className="flex items-start justify-between gap-2">
       <div className="min-w-0">
-        <p className="truncate text-sm font-semibold text-p1-text-1" title={task.name}>
+        <p
+          className="line-clamp-2 break-words text-sm font-semibold text-p1-text-1"
+          title={task.name}
+        >
           {task.name}
         </p>
         <p className="truncate text-xs text-p1-text-2">
@@ -449,9 +454,10 @@ export function LogTimeForm({
       ) : (
         <>
           <div role="group" aria-label="Common times" className="mt-3 flex gap-2">
-            {TIME_PRESETS.map((preset) => (
+            {TIME_PRESETS.map((preset, index) => (
               <button
                 key={preset.minutes}
+                ref={index === 0 ? presetRef : undefined}
                 type="button"
                 aria-pressed={minutes === preset.minutes}
                 onClick={() => {
@@ -472,6 +478,7 @@ export function LogTimeForm({
             <TimeField
               ref={timeRef}
               value={text}
+              onFocus={(event) => event.currentTarget.select()}
               onChange={(next) => {
                 setText(next);
                 setRefusal(null);

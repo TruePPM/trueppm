@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { AxiosError } from 'axios';
 import { useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from '@/components/Toast';
 import { buildRows, cellAt, type WeeklyEntry } from '@/features/timesheet/weekModel';
 import { useWeekTimesheet } from '@/hooks/useWeekTimesheet';
 import { setOutboxOwner, useOutboxStore } from '@/lib/pwa/outbox';
@@ -223,6 +224,21 @@ describe('EntryList', () => {
     await user.click(document.body);
     expect(onClose).toHaveBeenCalled();
     await patched('e-hand', { minutes: 60 });
+  });
+
+  it('says a number left without its unit was not saved when the list closes', async () => {
+    const info = vi.spyOn(toast, 'info');
+    const { user, onClose } = await open();
+    await retype(user, 2, '15');
+    await user.click(document.body);
+    expect(onClose).toHaveBeenCalled();
+    await waitFor(() =>
+      expect(info).toHaveBeenCalledWith(
+        'Time of entry 2 wasn’t saved: hours or minutes weren’t chosen.',
+      ),
+    );
+    expect(server.patch).not.toHaveBeenCalled();
+    info.mockRestore();
   });
 
   it('takes back typed text on Escape, and closes on the next one', async () => {

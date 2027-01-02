@@ -63,6 +63,17 @@ function EntryTime({
 }) {
   const field = useTimeDraft({ minutes, blankClears: false, onSave });
   const rootRef = useRef<HTMLDivElement>(null);
+  // Closing the list drops a number still waiting for its unit, so say it was not saved.
+  const unsaved = useRef<string | null>(null);
+  unsaved.current = field.pending ? label : null;
+  useEffect(
+    () => () => {
+      if (unsaved.current) {
+        toast.info(`${unsaved.current} wasn’t saved: hours or minutes weren’t chosen.`);
+      }
+    },
+    [],
+  );
   return (
     <div
       ref={rootRef}
@@ -223,7 +234,7 @@ export function EntryList({
       <div className="-mr-2 -mt-2 flex items-center justify-between gap-2">
         <h2
           id={titleId}
-          className="min-w-0 truncate text-base font-semibold text-p1-text-1"
+          className="line-clamp-2 min-w-0 break-words text-base font-semibold text-p1-text-1"
           title={meta.taskName}
         >
           {meta.taskName}

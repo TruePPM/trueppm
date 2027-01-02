@@ -16,11 +16,13 @@ interface TimeDraftOptions {
   blankClears: boolean;
   /** Called with a new value, 0 to clear. */
   onSave: (minutes: number) => void;
+  /** A typed value that still waited for hours or minutes when the field last went away. */
+  initialDraft?: string;
 }
 
-export function useTimeDraft({ minutes, blankClears, onSave }: TimeDraftOptions) {
+export function useTimeDraft({ minutes, blankClears, onSave, initialDraft }: TimeDraftOptions) {
   const committed = minutes > 0 ? formatMinutesAsHm(minutes) : '';
-  const [draft, setDraft] = useState(committed);
+  const [draft, setDraft] = useState(initialDraft ?? committed);
   const [editing, setEditing] = useState(false);
   // Typed since the last save. Without it, leaving a field after Enter would send again,
   // and would repeat a change the server had just refused.

@@ -37,8 +37,8 @@ function withinDay(minutes: number): TypedTime {
  * Parse a typed time (ADR-1810 §2).
  *
  * A time with a unit or a colon is never questioned (`90m`, `1h 30m`, `1:30`), and a
- * decimal is hours (`1.5` is 1:30). A bare whole number is hours up to 10 and a
- * question above that. Zero parses: a log form refuses it and a timesheet cell takes
+ * decimal is hours, with a point or a comma (`1.5` and `1,5` are 1:30). A bare whole
+ * number is hours up to 10 and a question above that. Zero parses: a log form refuses it and a timesheet cell takes
  * it as "clear", which is why blank is reported separately as `empty`.
  */
 export function parseTypedTime(raw: string): TypedTime {
@@ -63,10 +63,11 @@ export function parseTypedTime(raw: string): TypedTime {
     return withinDay(Number(hoursAndMinutes[1]) * 60 + Number(hoursAndMinutes[2]));
   }
 
-  // Hours: a number with the `h` unit, or a decimal without one.
-  const hours = /^(\d+(?:\.\d+)?|\.\d+)\s*h$/.exec(input) ?? /^(\d+\.\d*|\.\d+)$/.exec(input);
+  // Hours: a number with the `h` unit, or a decimal without one. A decimal comma counts.
+  const hours =
+    /^(\d+(?:[.,]\d+)?|[.,]\d+)\s*h$/.exec(input) ?? /^(\d+[.,]\d*|[.,]\d+)$/.exec(input);
   if (hours) {
-    const typed = Number(hours[1]);
+    const typed = Number(hours[1].replace(',', '.'));
     const minutes = Math.round(typed * 60);
     // A fraction too small to make a minute is not zero, and must not clear a cell.
     if (typed > 0 && minutes === 0) return { kind: 'refused', reason: 'unreadable' };

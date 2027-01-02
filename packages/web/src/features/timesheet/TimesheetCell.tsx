@@ -3,7 +3,8 @@
  *
  * An empty or one-entry cell is typed into with the shared `TimeField`: `Enter` or leaving
  * the cell saves, `Esc` reverts, and a bare number over 10 saves only once hours or minutes
- * are picked. A cell with two or more entries, or one read from elsewhere, is a button that
+ * are picked; left unanswered, the cell says "Not saved" and tells the page, which keeps the
+ * value with its day and holds Submit. A cell with two or more entries, or one read from elsewhere, is a button that
  * lists them (`EntryList`), so one number never overwrites several entries.
  *
  * `submitted` is **not** an enforced lock, and nothing here should imply one: the API
@@ -11,7 +12,7 @@
  * convention that keeps the grid's total consistent with what was submitted, and the page
  * says so beside the Submitted chip. Only an approved week is refused by the server.
  */
-import { useId, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { TimeField } from '@/features/timeentry/TimeField';
 import { jiraShare } from '@/features/timeentry/externalTime';
 import { formatMinutesAsHm } from '@/lib/parseHours';
@@ -48,6 +49,10 @@ interface TimesheetCellProps {
   errorText?: string;
   /** Commit a new minute value for this cell (0 clears it). Only called for editable cells. */
   onSave: (minutes: number) => void;
+  /** A value typed here earlier that still waits for hours or minutes. */
+  unansweredText?: string;
+  /** Told the typed value while it waits for hours or minutes, and null once it doesn't. */
+  onUnanswered?: (text: string | null) => void;
 }
 
 const CELL_BASE =
@@ -243,6 +248,8 @@ function EditableCell({
   editedNote,
   cellKey,
   onSave,
+  unansweredText,
+  onUnanswered,
 }: {
   minutes: number;
   ariaLabel: string;
@@ -251,12 +258,27 @@ function EditableCell({
   editedNote?: string;
   cellKey?: string;
   onSave: (minutes: number) => void;
+  unansweredText?: string;
+  onUnanswered?: (text: string | null) => void;
 }) {
-  const field = useTimeDraft({ minutes, blankClears: true, onSave });
+  const field = useTimeDraft({
+    minutes,
+    blankClears: true,
+    onSave,
+    initialDraft: unansweredText,
+  });
   const rootRef = useRef<HTMLDivElement>(null);
   const errorId = useId();
   const noteId = useId();
+  const unsavedId = useId();
   const hasError = Boolean(errorText);
+  // Reported on change only, and never on unmount: a day step must not lose it.
+  const question = field.pending ? field.draft : null;
+  const report = useRef(onUnanswered);
+  report.current = onUnanswered;
+  useEffect(() => {
+    report.current?.(question);
+  }, [question]);
   // Left with the question still open: say so in the cell, and put the choices away.
   const unanswered = field.pending && !field.editing;
   const showNote = Boolean(editedNote) && field.editing && !field.pending && !hasError;
@@ -291,7 +313,9 @@ function EditableCell({
         aria-label={ariaLabel}
         aria-invalid={hasError || undefined}
         aria-describedby={
-          [hasError && errorId, editedNote && noteId].filter(Boolean).join(' ') || undefined
+          [hasError && errorId, editedNote && noteId, unanswered && !hasError && unsavedId]
+            .filter(Boolean)
+            .join(' ') || undefined
         }
         placeholder="·"
         onFocus={(event) => event.target.select()}
@@ -316,6 +340,15 @@ function EditableCell({
         </span>
       )}
       {errorText && <CellError id={errorId} text={errorText} />}
+      {/* A ring alone reads as saved once focus has gone. The server's refusal says it too. */}
+      {unanswered && !hasError && (
+        <span
+          id={unsavedId}
+          className={`${BELOW_CELL} pointer-events-none border-semantic-at-risk/40 text-semantic-at-risk`}
+        >
+          <span aria-hidden="true">◆ </span>Not saved
+        </span>
+      )}
     </div>
   );
 }
@@ -336,6 +369,8 @@ export function TimesheetCell({
   ariaLabel,
   errorText,
   onSave,
+  unansweredText,
+  onUnanswered,
 }: TimesheetCellProps) {
   const surface = surfaceClass(isWeekend, isToday);
 
@@ -396,6 +431,8 @@ export function TimesheetCell({
       editedNote={editedNote}
       cellKey={cellKey}
       onSave={onSave}
+      unansweredText={unansweredText}
+      onUnanswered={onUnanswered}
     />
   );
 }

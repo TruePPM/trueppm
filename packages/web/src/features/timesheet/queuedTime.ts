@@ -110,6 +110,11 @@ export function unsentCellNotes(entries: OutboxEntry[], mondayIso: string): Reco
   return notes;
 }
 
+/** Why a week can't be submitted yet: the submit would leave out what hasn't arrived. */
+export const SUBMIT_NEEDS_CONNECTION = 'Submitting needs a connection.';
+export const SUBMIT_WAITS_FOR_SYNC =
+  'Time saved on this device is still syncing. Submit once it has.';
+
 /** How many of the week's changes still wait to be sent. */
 export function queuedInWeek(entries: OutboxEntry[], mondayIso: string): number {
   return entries.filter(

@@ -104,7 +104,7 @@ Monday to Sunday.
 - **Weekends are shaded** and today's column is tinted, so you can orient at a glance.
 
 :::note[Ships in 0.5]
-In 0.5 a cell will read typed time the way the log time form does: `1.5`, `1:30`, `90m` and `1h 30m` all mean an hour and a half, and `0` or an empty field clears the cell. A bare number over 10, such as `15`, will ask whether you mean hours or minutes, and nothing will be saved until you pick one. The page header will also get a **Log time** button, for time on a task that has no row yet.
+In 0.5 a cell will read typed time the way the log time form does: `1.5` (or `1,5`), `1:30`, `90m` and `1h 30m` all mean an hour and a half, and `0` or an empty field clears the cell. A bare number over 10, such as `15`, will ask whether you mean hours or minutes, and nothing will be saved until you pick one. A cell you leave without picking will say **◆ Not saved** and keep what you typed on its own day while you look at another day or week, until you leave the page. The page header will also get a **Log time** button, for time on a task that has no row yet.
 :::
 
 ![The weekly grid header and daily-total row, zoomed: Saturday and Sunday shaded, Sunday's date tinted as today, and the Total column on the right](../../../assets/screenshots/timesheet-grid.webp)
@@ -187,6 +187,8 @@ A **banner takes the toolbar row** (the one that holds **Copy last week's rows**
 - **Returned** shows your reviewer's words and **Resubmit**. The reason is the one they typed, and it also reaches your Inbox. The grid stays editable.
 - **Submitted** says the week is waiting for your manager and offers **Withdraw**, which takes it back to draft (the 0.4 button called **Reopen week**).
 - A submit that fails says the week was not submitted, that your hours are saved, and offers **Retry**.
+
+**Submit week**, **Resubmit** and **Retry** will wait until everything you typed has reached your week, and will say which of these is in the way: a cell still asking for hours or minutes (pressing the button will take you to it), no connection, or time saved on this device that is still syncing.
 
 An approved week is read-only and has no Withdraw.
 

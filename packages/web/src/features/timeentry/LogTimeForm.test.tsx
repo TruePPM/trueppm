@@ -64,6 +64,36 @@ describe('LogTimeForm, no task yet', () => {
     expect(screen.getByRole('combobox', { name: 'Task' })).not.toHaveFocus();
   });
 
+  it('lands a pick on the first preset on a phone, leaving the keyboard down', async () => {
+    onPhone();
+    server.recent = RECENT;
+    const { user } = renderForm({ task: undefined });
+    await user.click(await screen.findByRole('option', { name: /Facade mockup/ }));
+    const presets = screen.getByRole('group', { name: 'Common times' });
+    expect(within(presets).getAllByRole('button')[0]).toHaveFocus();
+    expect(timeField()).not.toHaveFocus();
+    // The name gets two lines: a tooltip can't be opened by touch.
+    expect(screen.getByTitle('Facade mockup')).toHaveClass('line-clamp-2', 'break-words');
+  });
+
+  it('asks for two characters before saying nothing matches', async () => {
+    const { user } = renderForm({ task: undefined });
+    await user.type(screen.getByRole('combobox'), 'q');
+    expect(
+      screen.getByText('Type 2 or more characters to search your projects.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No tasks match/)).not.toBeInTheDocument();
+  });
+
+  it('selects the time on focus, so typing replaces it', async () => {
+    const { user } = renderForm();
+    await user.type(timeField(), '2:00');
+    await user.tab();
+    await user.click(timeField());
+    const input = timeField() as HTMLInputElement;
+    await waitFor(() => expect(input.selectionEnd! - input.selectionStart!).toBe(4));
+  });
+
   it('picks with the keyboard, moves to the time, and logs to that task', async () => {
     server.recent = RECENT;
     const { user, onClose } = renderForm({ task: undefined });

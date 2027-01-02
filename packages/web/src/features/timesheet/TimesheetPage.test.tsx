@@ -897,3 +897,185 @@ describe('offline (ADR-1810 §6)', () => {
     useOutboxStore.setState({ entries: [] });
   });
 });
+
+/** Types a bare number over 10 into a cell and leaves it without picking a unit. */
+function leaveUnanswered(name: RegExp, value = '15') {
+  const cell = screen.getByRole('textbox', { name });
+  fireEvent.focus(cell);
+  fireEvent.change(cell, { target: { value } });
+  fireEvent.blur(cell);
+  return cell;
+}
+
+const button = (name: string) => screen.getByRole('button', { name });
+const hold = () => screen.getByTestId('timesheet-submit-hold');
+
+describe('TimesheetPage, a value waiting for hours or minutes', () => {
+  it('stays on the day it was typed when the phone steps to another', () => {
+    mockBreakpoint = 'sm';
+    render(<TimesheetPage />);
+    leaveUnanswered(/Wed 17/);
+    fireEvent.click(button('Previous day'));
+    const tuesday = screen.getByRole('textbox', { name: /Tue 16/ });
+    expect(tuesday).toHaveValue('');
+    expect(screen.queryByRole('button', { name: '15 minutes' })).not.toBeInTheDocument();
+    fireEvent.focus(tuesday);
+    fireEvent.blur(tuesday);
+    fireEvent.click(button('Next day'));
+    expect(screen.getByRole('textbox', { name: /Wed 17/ })).toHaveValue('15');
+    expect(screen.getByText(/Not saved/)).toBeInTheDocument();
+    expect(cellMutate).not.toHaveBeenCalled();
+  });
+
+  it('is still there after stepping a week away and back', () => {
+    render(<TimesheetPage />);
+    leaveUnanswered(/Wed 17/);
+    fireEvent.click(button('Previous week'));
+    expect(screen.getByRole('textbox', { name: /Wed 10/ })).toHaveValue('');
+    fireEvent.click(button('Next week'));
+    expect(screen.getByRole('textbox', { name: /Wed 17/ })).toHaveValue('15');
+  });
+
+  it('holds Submit week, says why, goes to the cell, and lets go once answered', () => {
+    render(<TimesheetPage />);
+    const cell = leaveUnanswered(/Wed 17/);
+    const submit = button('Submit week');
+    expect(submit).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(submit);
+    expect(submitMutate).not.toHaveBeenCalled();
+    expect(cell).toHaveFocus();
+    expect(hold()).toHaveTextContent('Choose hours or minutes for Build the grid, Wed 17 first.');
+    expect(submit).toHaveAccessibleDescription(/Choose hours or minutes/);
+    fireEvent.click(button('15 minutes'));
+    expect(submit).not.toHaveAttribute('aria-disabled');
+    fireEvent.click(submit);
+    expect(submitMutate).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it('turns the phone back to the waiting day before focusing it', () => {
+    mockBreakpoint = 'sm';
+    render(<TimesheetPage />);
+    leaveUnanswered(/Wed 17/);
+    fireEvent.click(button('Previous day'));
+    fireEvent.click(button('Submit week'));
+    expect(submitMutate).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: /Wed 17/ })).toHaveFocus();
+  });
+
+  it('can be pressed to find the cell when nothing else is logged', () => {
+    setWeek({ data: weekData(false, []) });
+    setAssignments([myWorkTask('t1', 'Build the grid')]);
+    render(<TimesheetPage />);
+    expect(button('Submit week')).toBeDisabled();
+    const cell = leaveUnanswered(/Wed 17/);
+    fireEvent.click(button('Submit week'));
+    expect(cell).toHaveFocus();
+    expect(submitMutate).not.toHaveBeenCalled();
+  });
+
+  const returned = () => {
+    const data = weekData(false, [weekEntry(120)]);
+    data.submission = { ...data.submission, status: 'returned', return_reason: 'Short.' };
+    setWeek({ data });
+  };
+  const refused = () =>
+    mockUseSubmit.mockReturnValue({
+      mutate: submitMutate,
+      reset: submitReset,
+      isPending: false,
+      isError: true,
+      variables: true,
+    });
+
+  it.each([
+    ['Resubmit', returned],
+    ['Retry', refused],
+  ])('holds %s the same way', (name, arrange) => {
+    arrange();
+    render(<TimesheetPage />);
+    const cell = leaveUnanswered(/Wed 17/);
+    fireEvent.click(button(name));
+    expect(submitMutate).not.toHaveBeenCalled();
+    expect(cell).toHaveFocus();
+    expect(button(name)).toHaveAccessibleDescription(/Choose hours or minutes/);
+  });
+
+  describe('while time is not on the server yet', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+      act(() => useOutboxStore.setState({ entries: [] }));
+    });
+
+    const offline = () => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const queued = () =>
+      useOutboxStore.setState({
+        entries: [
+          {
+            id: 'q1',
+            kind: 'log_time',
+            userId: '7',
+            createdAt: 1,
+            state: 'pending',
+            attempts: 0,
+            payload: {
+              entryId: 'q1',
+              taskId: 't1',
+              taskName: 'Build the grid',
+              minutes: 60,
+              entryDate: THIS_MONDAY,
+              note: '',
+              idempotencyKey: 'k1',
+            },
+          },
+        ],
+      });
+
+    it.each([
+      ['Submit week', () => undefined],
+      ['Resubmit', returned],
+      ['Retry', refused],
+    ])('holds %s offline, and while time waits to sync', (name, arrange) => {
+      arrange();
+      const spy = offline();
+      const view = render(<TimesheetPage />);
+      fireEvent.click(button(name));
+      expect(hold()).toHaveTextContent('Submitting needs a connection.');
+      expect(button(name)).toHaveAttribute('aria-disabled', 'true');
+      view.unmount();
+
+      spy.mockRestore();
+      queued();
+      render(<TimesheetPage />);
+      fireEvent.click(button(name));
+      expect(hold()).toHaveTextContent('still syncing');
+      expect(button(name)).toHaveAttribute('aria-disabled', 'true');
+      expect(submitMutate).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('TimesheetPage, focus after a submit', () => {
+  it('moves to what took the button’s place', () => {
+    const view = render(<TimesheetPage />);
+    fireEvent.click(button('Submit week'));
+    setWeek({ data: weekData(true, [weekEntry(120)]) });
+    view.rerender(<TimesheetPage />);
+    expect(screen.getByText(/Submitted, waiting for your manager/)).toHaveFocus();
+    // Never onto Withdraw, where a second Enter would take the week back.
+    expect(button('Withdraw')).not.toHaveFocus();
+  });
+
+  it('offers Retry when the submit is refused', () => {
+    const view = render(<TimesheetPage />);
+    fireEvent.click(button('Submit week'));
+    mockUseSubmit.mockReturnValue({
+      mutate: submitMutate,
+      reset: submitReset,
+      isPending: false,
+      isError: true,
+      variables: true,
+    });
+    view.rerender(<TimesheetPage />);
+    expect(button('Retry')).toHaveFocus();
+  });
+});

@@ -70,7 +70,10 @@ export function ExternalTimeLines({ lines }: { lines: JiraLine[] }) {
     <ul aria-label="Time in Jira" className="divide-y divide-p1-hairline">
       {lines.map((line) => (
         <li key={line.key} className="flex min-h-[44px] items-center justify-between gap-3">
-          <span className="min-w-0 truncate text-sm text-p1-text-1" title={line.label}>
+          <span
+            className="line-clamp-2 min-w-0 break-words text-sm text-p1-text-1"
+            title={line.label}
+          >
             {line.label}
           </span>
           <span className="shrink-0 text-xs text-p1-text-2">

@@ -24,6 +24,9 @@ describe('parseTypedTime', () => {
     ['5.', 300],
     ['1:5', 65],
     ['0:15', 15],
+    ['1,5', 90],
+    ['1,5h', 90],
+    [',5', 30],
     [' 2 ', 120],
   ])('reads the variant %s as %i minutes', (raw, expected) => {
     expect(parseTypedTime(raw)).toEqual(minutes(expected));
@@ -79,7 +82,7 @@ describe('parseTypedTime', () => {
     },
   );
 
-  it.each(['abc', '-1', '1:75', '1:', ':30', '1,5', '1.2.3', '.', '1h 90m', '1h30', '0.001'])(
+  it.each(['abc', '-1', '1:75', '1:', ':30', '1,2,3', '1.2.3', '.', ',', '1h 90m', '1h30', '0.001'])(
     'cannot read %s',
     (raw) => {
       expect(parseTypedTime(raw)).toEqual({ kind: 'refused', reason: 'unreadable' });
