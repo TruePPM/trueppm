@@ -166,9 +166,9 @@ export function classificationAnswer(rows: Row[], id: string, params: URLSearchP
     default_delivery_mode: 'waterfall',
     default_governance_class: 'flow',
     governance_counts: {
-      flow: inside.filter((r) => (r.governance_class ?? 'flow') === 'flow').length,
-      gated: inside.filter((r) => r.governance_class === 'gated').length,
-      hybrid: inside.filter((r) => r.governance_class === 'hybrid').length,
+      flow: all.filter((r) => (r.governance_class ?? 'flow') === 'flow').length,
+      gated: all.filter((r) => r.governance_class === 'gated').length,
+      hybrid: all.filter((r) => r.governance_class === 'hybrid').length,
     },
     rolls_up_as: basisOf(all.filter((r) => !parents.has(r.id))),
     mode_counts: { waterfall: count('waterfall'), scrum: count('scrum'), kanban: count('kanban') },

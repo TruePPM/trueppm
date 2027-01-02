@@ -709,9 +709,10 @@ def describe_task_classification(
         "task_id": str(task.pk),
         "delivery_mode": root.delivery_mode,
         "governance_class": root.governance_class,
+        # Every covered row, not only the tasks `mode_counts` counts: keeping the current
+        # label leaves a Hybrid root, phase or milestone Hybrid too (#5688).
         "governance_counts": {
-            g: sum(1 for r in inside if r.delivery_mode in counts and r.governance_class == g)
-            for g in GovernanceClass.values
+            g: sum(1 for r in rows if r.governance_class == g) for g in GovernanceClass.values
         },
         "default_delivery_mode": default_delivery,
         "default_governance_class": default_governance,

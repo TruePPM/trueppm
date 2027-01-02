@@ -41,7 +41,7 @@ export type TaskSourceKind =
 /** Work-item taxonomy (ADR-0105 / #363; tech_debt added ADR-0178 / #1076). */
 export type TaskType = 'epic' | 'story' | 'task' | 'bug' | 'spike' | 'tech_debt';
 
-/** A descriptive label saying which way of working follows a task's subtree (ADR-0036, ADR-1794).
+/** A descriptive label saying which way of working a task's subtree follows (ADR-0036, ADR-1794).
  *  It gates nothing. Distinct from `deliveryMode`, which selects *how* the work executes.
  *  `hybrid` is stored and accepted but no picker offers it. */
 export type GovernanceClass = 'gated' | 'flow' | 'hybrid';

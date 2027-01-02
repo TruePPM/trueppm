@@ -102,8 +102,10 @@ The governance label says which way of working a task, and everything beneath it
 | **Hybrid** | Mixes flow and gated within the same subtree. |
 
 :::note[Ships in 0.5]
-The field will be named **Governance label** on every screen (the API field stays
-`governance_class`). **Filter** on Schedule, Grid and Board will offer **Governance label**,
+The field will be called **Governance label** in the create form, the classification
+popover's choices and bulk edit. The task drawer, the popover's **Now** block,
+history and the filter chip will shorten it to **Governance**. The API field stays
+`governance_class`. **Filter** on Schedule, Grid and Board will offer **Governance label**,
 and `GET /api/v1/tasks/?governance_class=hybrid` will return the same set. To clear
 **Hybrid** from a plan: on Schedule, filter by **Hybrid**, turn on **Only matching rows**,
 select the rows, and set **Governance label** in bulk edit. The list will still hold the
@@ -118,7 +120,7 @@ as the values to use.
 **Hybrid** will no longer be offered when you create or edit a task. A task that already
 holds it will keep showing **Hybrid** until you choose another value, and the API,
 imports and exports will keep accepting it. A built-in template can still set it: the
-Preparation task in **Regulated release** is **Hybrid**.
+**Preparation** phase in **Regulated release** is **Hybrid**.
 :::
 
 ## Delivery mode — how the work executes and rolls up
@@ -164,13 +166,18 @@ different places:
   backlog, so a compliance subtree can be declared without going to the Schedule first.
 
 In 0.5 the popover will open with a **Now** block: the row's own delivery mode and
-governance, then its tasks counted by mode, with milestones left out of the count.
+governance, then its tasks counted by mode, with milestones left out of the count. Where
+**Hybrid** is held anywhere in a branch, the block will also count the row and everything
+under it by governance label, phases and milestones included, and **Keep each row's current
+label** will say how many stay **Hybrid**.
 
 Below it are three choices:
 
 - **Preset** — *Gated*, *Scrum*, or *Flow*. Each writes **both** fields, which covers the
   common case in one click.
-- **Governance** — the `governance_class` values above.
+- **Governance** — `governance_class`. In 0.5 it will be headed **Governance label** and
+  offer **Flow** and **Gated** only. A row that holds **Hybrid** will keep it unless you
+  choose one of those.
 - **Delivery mode** — the `delivery_mode` values above.
 
 Each value will say how many tasks it changes, and **Apply** will stay off until something
@@ -178,7 +185,9 @@ would change.
 
 The two axis rows stay visible under the presets, so a blended team can say
 *flow + kanban* without being routed through Scrum vocabulary. Either axis can be left
-on **Keep each task's current mode** (or class) — the cascade writes only what you name.
+alone, and the cascade writes only what you name: delivery mode on **Keep each task's
+current mode**, and governance on its keep choice, which in 0.5 will read **Keep each row's
+current label**.
 
 ### The footer says what will happen before it happens
 
@@ -213,7 +222,7 @@ that changed nothing says *"0 of 10 rows reclassified"* rather than going quiet.
 Which axes moved is stated separately, at the front of the same sentence
 (*"governance → gated, delivery → scrum"*). Nothing in the receipt counts fields or
 database columns: setting a task's governance label writes two columns rather than one
-(the class, plus whether the task still inherits it), so a column count would be a number
+(the label, plus whether the task still inherits it), so a column count would be a number
 you could not check against anything on screen.
 
 ### An inherit-only cascade still leaves a record

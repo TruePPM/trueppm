@@ -75,7 +75,15 @@ class TestState:
         ).exclude(pk=phase.pk)
         inside.filter(delivery_mode="scrum").update(governance_class="hybrid")
         counts = _get(owner, phase).json()["governance_counts"]
-        assert counts == {"flow": 1, "gated": 0, "hybrid": 2}
+        assert counts == {"flow": 4, "gated": 0, "hybrid": 2}
+
+    def test_counts_a_hybrid_root_phase_and_milestone(self, owner: APIClient, phase: Task) -> None:
+        """Keeping the current label leaves every covered row Hybrid, so all of them count."""
+        Task.objects.filter(project_id=phase.project_id, name__in=["T2", "T2.1", "T2.3"]).update(
+            governance_class="hybrid"
+        )
+        counts = _get(owner, phase).json()["governance_counts"]
+        assert counts == {"flow": 3, "gated": 0, "hybrid": 3}
 
     def test_counts_the_tasks_inside_a_phase(self, owner: APIClient, phase: Task) -> None:
         body = _get(owner, phase).json()

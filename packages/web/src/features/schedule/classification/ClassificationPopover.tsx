@@ -68,7 +68,7 @@ function governanceOptions(
   counts: TaskClassificationState['options']['governance_class'] | undefined,
   stayHybrid: number,
 ): AxisOption<GovernanceChoice>[] {
-  const keep = cascade ? "Keep each task's current label" : 'Keep the current label';
+  const keep = cascade ? "Keep each row's current label" : 'Keep the current label';
   return [
     {
       value: null,
@@ -570,8 +570,12 @@ function NowBlock({
           {gates > 0 && ` (${gates} milestone${pluralSuffix(gates)} not counted)`}
         </p>
       )}
-      {state && state.governance_counts.hybrid > 0 && (
-        <p>Governance of those tasks: {governanceCountsText(state.governance_counts)}</p>
+      {/* Phases and milestones are counted here too, so this does not say "tasks". A row
+          with nothing under it already shows its value on the first line. */}
+      {state && total + gates > 0 && state.governance_counts.hybrid > 0 && (
+        <p>
+          Governance of this row and those under it: {governanceCountsText(state.governance_counts)}
+        </p>
       )}
       {state ? (
         <p className="text-neutral-text-secondary">

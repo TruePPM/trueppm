@@ -162,13 +162,16 @@ describe('ClassificationPopover', () => {
   it.each([
     [1, '(1 stays Hybrid)'],
     [2, '(2 stay Hybrid)'],
-  ])('agrees the verb when %i task keeps Hybrid', (hybrid, words) => {
+  ])('agrees the verb when %i row keeps Hybrid', (hybrid, words) => {
     answer = () => ({
       data: { ...COUNTED, governance_counts: { flow: 6 - hybrid, gated: 0, hybrid } },
     });
     setup();
     expect(screen.getByRole('radio', { name: new RegExp('current label') })).toHaveAccessibleName(
-      `Keep each task's current label ${words}`,
+      `Keep each row's current label ${words}`,
+    );
+    expect(screen.getByTestId('classification-now')).toHaveTextContent(
+      `Governance of this row and those under it: ${6 - hybrid} Flow · ${hybrid} Hybrid`,
     );
   });
 

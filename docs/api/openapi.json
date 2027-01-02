@@ -130908,7 +130908,7 @@
                                 "$ref": "#/components/schemas/TaskGovernanceCounts"
                             }
                         ],
-                        "description": "The same tasks as `mode_counts`, by the governance label each holds now."
+                        "description": "This row and every row under it, by the governance label each holds now. Unlike `mode_counts`, phases and milestones are counted."
                     },
                     "milestones_not_counted": {
                         "type": "integer"
@@ -131597,7 +131597,7 @@
             },
             "TaskGovernanceCounts": {
                 "type": "object",
-                "description": "Tasks per governance label held now. Milestones are left out, as in ``mode_counts``.",
+                "description": "Rows per governance label held now: the row itself and everything under it.",
                 "properties": {
                     "flow": {
                         "type": "integer"

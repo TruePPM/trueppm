@@ -83,6 +83,12 @@ describe('BulkEditSheet — form phase', () => {
     expect(screen.queryByTestId('bulk_governance_class-hybrid')).not.toBeInTheDocument();
   });
 
+  it('counts a mixed selection by governance label, so a Hybrid row is not hidden', () => {
+    const labels = ['flow', 'flow', 'flow', 'hybrid', 'hybrid'] as const;
+    renderSheet({ tasks: labels.map((g, i) => task(`t${i}`, { governanceClass: g })) });
+    expect(screen.getByRole('radio', { name: 'Leave — 3 Flow, 2 Hybrid' })).toBeChecked();
+  });
+
   it('names the selection size in the item noun and says it will not cascade', () => {
     renderSheet();
     const sheet = screen.getByTestId('bulk-edit-sheet');

@@ -1803,7 +1803,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
 
     @tool()
     async def get_task_classification(project_id: str, task_id: str) -> dict[str, Any]:
-        """How one task is delivered and governed, and how its progress rolls up.
+        """One task's delivery mode and governance label, and how its progress rolls up.
 
         ``delivery_mode`` decides how progress is worked out and how the forecast samples
         the work; ``rolls_up_as`` names the result. A phase rolls up from the tasks inside

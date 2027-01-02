@@ -2,8 +2,9 @@
 
 It blocks nothing, so no governance surface may say that it governs, enforces or
 requires anything, or call it by its old name. The verb checks read only text about the
-label: schema text on a governance field, and lines naming governance on the pages that
-describe it (elsewhere "governance" is Enterprise identity or portfolio governance).
+label: schema text on a governance field, and paragraphs that say "govern..." on the pages
+that describe it (elsewhere "governance" is Enterprise identity or portfolio governance).
+MCP tool text is checked beside the tools, in ``packages/mcp/tests``.
 """
 
 from __future__ import annotations
@@ -73,11 +74,12 @@ def test_the_task_field_marks_hybrid_deprecated() -> None:
         "getting-started/hybrid-setup.md",
     ],
 )
-def test_docs_lines_about_governance_never_say_it_acts(page: str) -> None:
-    lines = (REPO / DOCS / page).read_text().splitlines()
-    about = [line for line in lines if re.search("governance", line, re.IGNORECASE)]
+def test_docs_paragraphs_about_governance_never_say_it_acts(page: str) -> None:
+    """By paragraph, so a wrapped sentence is read whole and a bare "governed" counts."""
+    paragraphs = re.split(r"\n\s*\n", (REPO / DOCS / page).read_text())
+    about = [p for p in paragraphs if re.search(r"\bgovern", p, re.IGNORECASE)]
     assert about
-    assert [line for line in about if FORBIDDEN.search(line)] == []
+    assert [p for p in about if FORBIDDEN.search(p)] == []
 
 
 def test_nothing_unreleased_or_live_uses_the_old_name() -> None:

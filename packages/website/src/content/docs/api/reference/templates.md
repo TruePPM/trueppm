@@ -720,8 +720,8 @@ so it could otherwise create rows it was then unable to change. Read
 
 ### Subtree classification
 
-`PATCH /api/v1/projects/{id}/tasks/classification/` declares how a subtree is
-governed and how it is delivered, in one call.
+`PATCH /api/v1/projects/{id}/tasks/classification/` sets a subtree's governance label
+and delivery mode in one call.
 
 **These are two orthogonal fields, not one choice.**
 

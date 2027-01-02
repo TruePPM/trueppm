@@ -10435,7 +10435,7 @@ class TaskModeCountsSerializer(serializers.Serializer[Any]):
 
 
 class TaskGovernanceCountsSerializer(serializers.Serializer[Any]):
-    """Tasks per governance label held now. Milestones are left out, as in ``mode_counts``."""
+    """Rows per governance label held now: the row itself and everything under it."""
 
     flow = serializers.IntegerField()
     gated = serializers.IntegerField()
@@ -10513,7 +10513,10 @@ class TaskClassificationStateSerializer(serializers.Serializer[Any]):
         help_text="The tasks inside this row, by mode. Phases are not counted. All zero on a task."
     )
     governance_counts = TaskGovernanceCountsSerializer(
-        help_text="The same tasks as `mode_counts`, by the governance label each holds now."
+        help_text=(
+            "This row and every row under it, by the governance label each holds now. "
+            "Unlike `mode_counts`, phases and milestones are counted."
+        )
     )
     milestones_not_counted = serializers.IntegerField()
     delivery_mode_changed_by = serializers.CharField(allow_null=True)
