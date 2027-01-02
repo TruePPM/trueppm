@@ -11,7 +11,7 @@ import { HealthCluster } from './HealthCluster';
 import { MethodologyIndicator } from './MethodologyIndicator';
 import { CreateMenu } from './CreateMenu';
 import { TaskRunIndicator } from './TaskRunIndicator';
-import { TimerChip } from '@/features/timer/TimerChip';
+import { TimerChip } from '@/features/timeentry/TimerChip';
 import { QuickLogTime } from '@/features/timeentry/QuickLogTime';
 import { PresenceAvatarStack } from './PresenceAvatarStack';
 import { SyncStatusBadge } from './SyncStatusBadge';

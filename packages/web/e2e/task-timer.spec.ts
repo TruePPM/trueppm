@@ -192,10 +192,22 @@ test.describe('Live running timer (#1415, ADR-0185 §C)', () => {
     await assigned.getByRole('button', { name: 'Start timer on Build the login form' }).click();
 
     // The app-wide header chip appears in the running state.
-    const chip = page.getByRole('status', {
-      name: /Timer running on PRJ-01a · Build the login form/,
-    });
+    const chip = page.getByRole('group', { name: 'Running timer' });
     await expect(chip).toBeVisible();
+    await expect(chip).toContainText('0:24');
+    await expect(page.getByTestId('timer-announcement')).toHaveText(
+      'Timer running on PRJ-01a · Build the login form.',
+    );
+
+    // Pressing the chip opens the log time form on that task; Escape goes back to the chip.
+    const open = chip.getByRole('button', { name: /open the running timer/ });
+    await open.click();
+    const form = page.getByRole('dialog', { name: 'Log time' });
+    await expect(form.getByRole('button', { name: 'Stop and log' })).toBeVisible();
+    await expect(form.getByText('Build the login form')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(form).toHaveCount(0);
+    await expect(open).toBeFocused();
 
     // The row mirrors the running state — the Start control is replaced by a Stop.
     await expect(
@@ -213,6 +225,53 @@ test.describe('Live running timer (#1415, ADR-0185 §C)', () => {
 
     // The chip clears once stopped.
     await expect(chip).toHaveCount(0);
+    await expect(page.getByTestId('timer-announcement')).toHaveText('Timer stopped.');
+  });
+
+  test('on a phone the form is a bottom sheet, with every control at least 44px', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await setupCatchAll(page);
+    await setupWithTask(page);
+    await page.route('**/api/v1/me/timer/', (route) =>
+      route.fulfill({
+        json: { active: true, ...ACTIVE_TIMER, task: 'task-other', task_name: 'Other work' },
+      }),
+    );
+    // The toast's Edit opens the entry form, which has more controls than the timer view.
+    await page.route('**/api/v1/me/timer/stop/', (route) =>
+      route.fulfill({
+        status: 201,
+        json: {
+          id: 'entry-e2e-1',
+          task: 'task-other',
+          minutes: 24,
+          entry_date: new Date().toISOString().slice(0, 10),
+          note: '',
+          source: 'timer',
+          server_version: 1,
+          created_at: new Date().toISOString(),
+        },
+      }),
+    );
+    await page.goto('/me/work');
+    await page.getByRole('button', { name: /Stop timer and log time/ }).click();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+
+    const sheet = page.getByRole('dialog', { name: 'Change time' });
+    await expect(sheet).toBeVisible();
+    await expect(page.getByTestId('bottom-sheet-scrim')).toBeVisible();
+    await expect(sheet.getByRole('textbox', { name: 'Time' })).toHaveValue('0:24');
+    const sizes = await sheet.locator('button, input, a[href]').evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { width, height } = node.getBoundingClientRect();
+        return { name: node.getAttribute('aria-label') ?? node.textContent, width, height };
+      }),
+    );
+    expect(sizes.length).toBeGreaterThan(8);
+    expect(sizes.filter((s) => s.width < 44 || s.height < 44)).toEqual([]);
+    expect(await sheet.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   });
 
   test('a Viewer (403) sees a friendly permission message and no chip', async ({ page }) => {
@@ -235,6 +294,6 @@ test.describe('Live running timer (#1415, ADR-0185 §C)', () => {
     await expect(
       page.getByText("You don't have permission to log time on this project."),
     ).toBeVisible();
-    await expect(page.getByRole('status', { name: /Timer running/ })).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Running timer' })).toHaveCount(0);
   });
 });

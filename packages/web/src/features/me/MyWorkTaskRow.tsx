@@ -85,7 +85,7 @@ function TaskTimerControl({ task }: Props) {
     return (
       <button
         type="button"
-        onClick={() => stopTimer()}
+        onClick={() => void stopTimer()}
         disabled={isStopping}
         aria-label={`Stop timer on ${task.name} and log time`}
         // not a placeholder (rule 122 scope): disabled while the request is pending, or on a complete task (boundary)
@@ -110,7 +110,7 @@ function TaskTimerControl({ task }: Props) {
   return (
     <button
       type="button"
-      onClick={() => startTimer(task.id)}
+      onClick={() => void startTimer(task.id)}
       disabled={isStarting || isComplete}
       aria-label={`Start timer on ${task.name}`}
       title="Start timer"

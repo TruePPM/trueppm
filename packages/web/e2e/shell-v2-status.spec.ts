@@ -121,9 +121,10 @@ test.describe('shell v2 status and top bar parity', () => {
     test('a running timer is in the bar off a project too', async ({ page }) => {
       await setup(page, { timer: true });
       await page.goto('/home');
-      await expect(
-        page.getByRole('status', { name: /Timer running on T-1 · Pour the slab/ }),
-      ).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId('timer-announcement')).toHaveText(
+        /Timer running on T-1 · Pour the slab/,
+        { timeout: 10_000 },
+      );
       await expect(
         page.getByRole('button', { name: 'Stop timer and log time on T-1 · Pour the slab' }),
       ).toBeVisible();

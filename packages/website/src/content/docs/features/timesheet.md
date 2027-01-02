@@ -48,6 +48,18 @@ logs the ceiling rather than thousands of minutes. Once elapsed time passes that
 flips from its running (on-track) tint to a critical tint — a "check me" signal rather than a
 silent overrun — while continuing to run until you stop it.
 
+:::note[Ships in 0.5]
+- The chip will show hours and minutes (`1:24`), and turn **amber** with **Still running?** past
+  the ceiling. Red will stay reserved for critical and blocked work.
+- Pressing the chip will open the **Log time** form on its task. **Stop** will still log at once.
+- The message after a timer stops, or after you log time, will offer **Edit** beside **Undo**, so
+  you can correct the time, date or note right away.
+- Starting and stopping a timer will need a connection. Offline, nothing will change and a message
+  will say so. Typed time will still be saved on your device.
+- If the timer's week was approved while it ran, stopping it will tell you that its time was not
+  logged.
+:::
+
 ## Quick-log
 
 **Log time**, in the TopBar's right cluster next to the timer chip, is the fast path for a chunk of
