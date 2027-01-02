@@ -1339,7 +1339,7 @@ def _build_event_notification_gate(
 #: project matrix is a second, suppress-only gate.** A channel delivers only when the
 #: account toggle allows it AND the recipient's matrix cell for that project allows
 #: it, and they have not paused the project. Quiet hours are not part of this gate
-#: (the comment in ``_build_project_matrix_gate`` says why; open in #5678).
+#: (the comment in ``_build_project_matrix_gate`` says why).
 #: A project cell therefore cannot *enable* what the account toggle turned off — an
 #: ON email cell for ``task_assigned`` still sends nothing until the account-level
 #: ``task.assigned`` email opt-in is on.
@@ -1404,14 +1404,14 @@ def _build_project_matrix_gate(
         if project_id is None:
             return True
         pref = prefs.get((str(user_id), str(project_id)), default_pref)
-        # QUIET-HOURS SWITCH (#5678, provisional). This calls ``_project_routes``, not
+        # QUIET-HOURS SWITCH (ADR-1696 section 3). This calls ``_project_routes``, not
         # ``_preference_allows``, so quiet hours do not apply to these events. Quiet
         # hours drop an email; nothing sends it when the window ends. They are also on
         # by default (20:00-07:00), including for a member who has no row, so applying
         # them here would lose every night-time email of a member who asked for
         # assignment email and never touched this project's settings. Applying them
         # only to saved rows would not help: opening the settings page saves one.
-        # To apply them, call ``_preference_allows`` with the project's timezone.
+        # The plan is to hold the email until the window ends: TODO(#5700).
         return _project_routes(pref, event_type=project_event, channel=channel)
 
     return _allows

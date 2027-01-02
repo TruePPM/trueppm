@@ -1,8 +1,8 @@
 # ADR-1696: The project notification matrix suppresses, it never enables
 
-- **Status:** Proposed
+- **Status:** Accepted (2027-01-02)
 - **Date:** 2026-12-25
-- **Issues:** #3016 (`task_assigned`; §4 adds the risk and sprint rows, 2026-12-31), #2904, #3378, #5678 (the open questions in §3 and §4)
+- **Issues:** #3016 (`task_assigned`; §4 adds the risk and sprint rows, 2026-12-31), #2904, #3378, #5678 (settled §3 and §4), #5700
 - **Relates to:** ADR-0075 (per-user preferences and the email outbox), ADR-0085 (per-user
   email for task events), ADR-0086 and ADR-0204 (forward chain for stored payloads),
   ADR-0212 (mention groups), ADR-0292 (Do Not Disturb), ADR-1463 (web push)
@@ -84,10 +84,11 @@ identical to the seed, and a member who turned in-app off while leaving another 
 reset the same way. The error is visible to them and takes one click to undo, whereas the
 opposite error is invisible, so the reset stands and the docs disclose it.
 
-### 3. Open: quiet hours and assignment email
+### 3. Quiet hours and assignment email
 
-**Not decided.** Tracked in #5678. The first option is built because it is the only one that changes nothing for
-people who already receive this email.
+**Decided 2027-01-02 (#5678): option A for 0.5, then option C (#5700).** Option A changes nothing for people who
+already receive this email. Option B was rejected because it loses email without a sign. Option C is the goal and
+needs its own migration.
 
 | Option | Effect | Cost |
 |---|---|---|
@@ -101,7 +102,7 @@ hours to apply to web push, so it depends on this answer.
 
 ### 4. Risk and sprint rows are opt-in, open to every member
 
-Added 2026-12-31. **The recipient choice is proposed, pending maintainer confirmation** (#5678).
+Added 2026-12-31. The recipient choice was confirmed on 2027-01-02 (#5678).
 
 | Account event | Project row | Trigger |
 |---|---|---|
@@ -125,7 +126,7 @@ Added 2026-12-31. **The recipient choice is proposed, pending maintainer confirm
 - **Written in the caller's transaction**, under a savepoint, not in an `on_commit` callback.
   The notification row is the outbox, so it commits with the event, a retried close leaves no
   duplicate, and only the email-drain nudge is deferred.
-- **No quiet hours**, for as long as §3 is open (#5678).
+- **No quiet hours** until #5700 holds email until the window ends (§3).
 
 Still not delivered when this section was written, and why (all four are decided in ADR-1797):
 

@@ -1,6 +1,6 @@
 # ADR-1802: Durability tiers for external integrations
 
-- **Status:** Proposed
+- **Status:** Accepted (2027-01-02)
 - **Date:** 2027-01-01
 - **Issues:** #666
 - **Relates to:** ADR-0080 (workflow engine), ADR-0049 (integration extension points),
@@ -82,19 +82,19 @@ safe replay. A tier-3 use needs a registry entry that says why the loss is accep
 
 ## Findings (not fixed here)
 
-These break the rules above. Each needs an issue if this ADR is accepted.
+These break the rules above. Each has an open issue.
 
 1. **Most webhook rows are written after commit.** `dispatch_webhooks` asks to be called
    from `on_commit`, and writes `WebhookDelivery` there unless the caller passes
    `enqueue_on_commit=True`. About twenty call sites in `projects` and `resources` are
    inside a callback; nine pass the flag. A process that dies between commit and callback
    loses the event with no record. The on-commit gate lists these helpers as `outbox`, so
-   it does not see this.
+   it does not see this. Tracked in #5701.
 2. **Several notifications are written after commit.** `projects` views defer
    `_notify_event`, which creates the `Notification` rows, to `on_commit`. The same gap
-   applies, to both the inbox entry and its email.
+   applies, to both the inbox entry and its email. Tracked in #5702.
 3. **The account-link notice email has no row.** `sso` sends it from an `on_commit`
-   callback. A mail failure loses a security notice.
+   callback. A mail failure loses a security notice. Tracked in #5703.
 4. **The on-commit baseline is not fully audited.** Its `hole` and `unclassified` entries
    are tracked in #5082; the observability purge dispatch has no drain.
 
