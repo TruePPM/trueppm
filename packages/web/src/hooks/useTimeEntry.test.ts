@@ -86,6 +86,9 @@ beforeEach(() => {
   toastMock.error.mockReset();
 });
 
+/** What a delete says it removed. */
+const DELETED = { minutes: 60, taskId: 't1', taskName: 'Pour slab' };
+
 describe('useCreateTimeEntry', () => {
   it('optimistically adds the entry and recomputes totals, then reconciles', async () => {
     const { qc, wrapper } = makeWrapper();
@@ -143,7 +146,7 @@ describe('project cost refresh', () => {
 
     spy.mockClear();
     const del = renderHook(() => useDeleteTimeEntry(), { wrapper });
-    del.result.current.mutate({ entryId: 'server-1', entryDate: TODAY });
+    del.result.current.mutate({ entryId: 'server-1', entryDate: TODAY, ...DELETED });
     await waitFor(() => expect(del.result.current.isSuccess).toBe(true));
     expect(spy).toHaveBeenCalledWith({ queryKey: ['project-cost'] });
     expect(spy).toHaveBeenCalledWith({ queryKey: ['program-rollup'] });
@@ -160,7 +163,7 @@ describe('useDeleteTimeEntry', () => {
     deleteMock.mockResolvedValue({});
 
     const { result } = renderHook(() => useDeleteTimeEntry(), { wrapper });
-    result.current.mutate({ entryId: 'gone', entryDate: TODAY });
+    result.current.mutate({ entryId: 'gone', entryDate: TODAY, ...DELETED });
 
     await waitFor(() => {
       const cached = qc.getQueryData<WeeklyResponse>(weekTimesheetKey(MONDAY));
@@ -176,7 +179,7 @@ describe('useDeleteTimeEntry', () => {
     deleteMock.mockRejectedValue(new Error('nope'));
 
     const { result } = renderHook(() => useDeleteTimeEntry(), { wrapper });
-    result.current.mutate({ entryId: 'gone', entryDate: TODAY });
+    result.current.mutate({ entryId: 'gone', entryDate: TODAY, ...DELETED });
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     const cached = qc.getQueryData<WeeklyResponse>(weekTimesheetKey(MONDAY));
@@ -194,7 +197,7 @@ describe('useDeleteTimeEntry', () => {
     );
 
     const { result } = renderHook(() => useDeleteTimeEntry(), { wrapper });
-    result.current.mutate({ entryId: 'gone', entryDate: TODAY });
+    result.current.mutate({ entryId: 'gone', entryDate: TODAY, ...DELETED });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(toastMock.info).toHaveBeenCalledWith('Time entry removed.');

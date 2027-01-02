@@ -71,10 +71,18 @@ function withEdit(create: LogTimePayload, edit: EditTimePayload): LogTimePayload
 }
 
 function mergeEdits(first: EditTimePayload, next: EditTimePayload): EditTimePayload {
+  const changes = { ...first.changes, ...next.changes };
   return {
+    // `first` too: a change typed in a cell carries no note, and the move's is still true.
+    ...first,
     ...next,
     baseVersion: first.baseVersion,
-    changes: { ...first.changes, ...next.changes },
+    changes,
+    // The values after both edits. `next` may have been typed over a stopped move from
+    // the day it came from, which is not where the merged change leaves the entry.
+    minutes: changes.minutes ?? next.minutes,
+    entryDate: changes.entry_date ?? next.entryDate,
+    fromDate: first.fromDate ?? next.fromDate,
   };
 }
 
@@ -161,6 +169,8 @@ export function planDelete(
 ): QueueChange {
   const remove: string[] = [];
   const queued = unsettledFor(rows, userId, payload.entryId);
+  // Where the server holds an entry whose queued move is dropped here.
+  let heldOn: string | undefined;
   // A change that never left, or that the server answered, says nothing once the entry
   // is to go.
   while (queued.length > 0) {
@@ -173,6 +183,9 @@ export function planDelete(
     if (!settled) break;
     remove.push(last.id);
     queued.pop();
+    if (last.kind === 'edit_time') {
+      heldOn = last.current?.entry_date ?? last.payload.fromDate ?? heldOn;
+    }
     // Nothing of this entry is on the server: dropping the row is the whole delete. A
     // create that was sent and refused may have landed on an earlier try, so that one
     // is deleted there as well; a 404 is the same answer.
@@ -189,7 +202,7 @@ export function planDelete(
         createdAt: placedAfter(queued.at(-1), now),
         state: 'pending',
         attempts: attempted ? 1 : 0,
-        payload,
+        payload: { ...payload, entryDate: heldOn ?? payload.entryDate },
       },
     ],
     remove,

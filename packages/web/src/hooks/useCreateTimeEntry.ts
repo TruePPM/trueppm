@@ -161,7 +161,13 @@ export function useCreateTimeEntry({
         );
       const remove = () =>
         undo.mutate(
-          { entryId: entry.id, entryDate: vars.entryDate },
+          {
+            entryId: entry.id,
+            entryDate: vars.entryDate,
+            minutes: entry.minutes,
+            taskId: vars.taskId,
+            taskName: payloadOf(vars).taskName,
+          },
           { onSuccess: () => toast.info('Time entry removed.') },
         );
       offer(whenOnline(remove, offer, queued));

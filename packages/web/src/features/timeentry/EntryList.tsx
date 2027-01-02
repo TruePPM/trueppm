@@ -195,6 +195,7 @@ export function EntryList({
         date,
         minutes,
         entryId: entry.id,
+        previousMinutes: entry.minutes,
         baseVersion: entry.server_version || null,
       });
     } catch (error) {

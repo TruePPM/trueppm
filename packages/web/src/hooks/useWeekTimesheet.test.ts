@@ -81,7 +81,13 @@ function response(results: WeeklyEntry[]): WeeklyResponse {
 describe('applyCellEdit (pure optimistic transform)', () => {
   it('patches an existing entry and recomputes totals', () => {
     const prev = response([entry({ id: 'e1', minutes: 60 })]);
-    const vars: CellEditVars = { meta: META, date: '2026-06-15', minutes: 120, entryId: 'e1' };
+    const vars: CellEditVars = {
+      meta: META,
+      date: '2026-06-15',
+      minutes: 120,
+      entryId: 'e1',
+      previousMinutes: 60,
+    };
     const next = applyCellEdit(prev, vars);
     expect(next.results[0].minutes).toBe(120);
     expect(next.totals.week_minutes).toBe(120);
@@ -89,7 +95,13 @@ describe('applyCellEdit (pure optimistic transform)', () => {
 
   it('removes an entry when cleared to 0', () => {
     const prev = response([entry({ id: 'e1', minutes: 60 })]);
-    const next = applyCellEdit(prev, { meta: META, date: '2026-06-15', minutes: 0, entryId: 'e1' });
+    const next = applyCellEdit(prev, {
+      meta: META,
+      date: '2026-06-15',
+      minutes: 0,
+      entryId: 'e1',
+      previousMinutes: 60,
+    });
     expect(next.results).toHaveLength(0);
     expect(next.totals.week_minutes).toBe(0);
   });
@@ -101,6 +113,7 @@ describe('applyCellEdit (pure optimistic transform)', () => {
       date: '2026-06-16',
       minutes: 90,
       entryId: null,
+      previousMinutes: 0,
     });
     expect(next.results).toHaveLength(1);
     expect(next.results[0].minutes).toBe(90);
@@ -111,14 +124,26 @@ describe('applyCellEdit (pure optimistic transform)', () => {
   it('appends a task-less optimistic entry for a non-project row (#5243)', () => {
     const prev = response([]);
     const meta = nonProjectRowMeta('admin');
-    const next = applyCellEdit(prev, { meta, date: '2026-06-16', minutes: 60, entryId: null });
+    const next = applyCellEdit(prev, {
+      meta,
+      date: '2026-06-16',
+      minutes: 60,
+      entryId: null,
+      previousMinutes: 0,
+    });
     expect(next.results[0]).toMatchObject({ task: null, project: null, category: 'admin' });
     expect(next.totals.by_cell['|2026-06-16']).toBe(60);
   });
 
   it('is a no-op creating an empty cell', () => {
     const prev = response([entry({ id: 'e1', minutes: 60 })]);
-    const next = applyCellEdit(prev, { meta: META, date: '2026-06-16', minutes: 0, entryId: null });
+    const next = applyCellEdit(prev, {
+      meta: META,
+      date: '2026-06-16',
+      minutes: 0,
+      entryId: null,
+      previousMinutes: 0,
+    });
     expect(next.results).toHaveLength(1);
   });
 });
@@ -144,7 +169,13 @@ describe('useTimesheetCell endpoint mapping', () => {
   it('PATCHes when an entry exists and minutes > 0', async () => {
     const { Wrapper } = wrapper();
     const { result } = renderHook(() => useTimesheetCell('2026-06-15'), { wrapper: Wrapper });
-    result.current.mutate({ meta: META, date: '2026-06-15', minutes: 120, entryId: 'e1' });
+    result.current.mutate({
+      meta: META,
+      date: '2026-06-15',
+      minutes: 120,
+      entryId: 'e1',
+      previousMinutes: 60,
+    });
     await waitFor(() =>
       expect(patchMock).toHaveBeenCalledWith('/me/time-entries/e1/', { minutes: 120 }, {}),
     );
@@ -155,14 +186,26 @@ describe('useTimesheetCell endpoint mapping', () => {
   it('DELETEs when an entry is cleared to 0', async () => {
     const { Wrapper } = wrapper();
     const { result } = renderHook(() => useTimesheetCell('2026-06-15'), { wrapper: Wrapper });
-    result.current.mutate({ meta: META, date: '2026-06-15', minutes: 0, entryId: 'e1' });
+    result.current.mutate({
+      meta: META,
+      date: '2026-06-15',
+      minutes: 0,
+      entryId: 'e1',
+      previousMinutes: 60,
+    });
     await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('/me/time-entries/e1/', {}));
   });
 
   it('POSTs a new entry when the cell is empty', async () => {
     const { Wrapper } = wrapper();
     const { result } = renderHook(() => useTimesheetCell('2026-06-15'), { wrapper: Wrapper });
-    result.current.mutate({ meta: META, date: '2026-06-16', minutes: 90, entryId: null });
+    result.current.mutate({
+      meta: META,
+      date: '2026-06-16',
+      minutes: 90,
+      entryId: null,
+      previousMinutes: 0,
+    });
     await waitFor(() =>
       expect(postMock).toHaveBeenCalledWith(
         '/tasks/task-a/time-entries/',
@@ -180,6 +223,7 @@ describe('useTimesheetCell endpoint mapping', () => {
       date: '2026-06-16',
       minutes: 480,
       entryId: null,
+      previousMinutes: 0,
     });
     await waitFor(() =>
       expect(postMock).toHaveBeenCalledWith(
@@ -195,7 +239,13 @@ describe('useTimesheetCell endpoint mapping', () => {
     const { qc, Wrapper } = wrapper();
     patchMock.mockRejectedValueOnce(new Error('boom'));
     const { result } = renderHook(() => useTimesheetCell('2026-06-15'), { wrapper: Wrapper });
-    result.current.mutate({ meta: META, date: '2026-06-15', minutes: 999, entryId: 'e1' });
+    result.current.mutate({
+      meta: META,
+      date: '2026-06-15',
+      minutes: 999,
+      entryId: 'e1',
+      previousMinutes: 60,
+    });
     await waitFor(() => expect(toastError).toHaveBeenCalled());
     const cached = qc.getQueryData<WeeklyResponse>(weekTimesheetKey('2026-06-15'));
     expect(cached?.results[0].minutes).toBe(60); // restored
@@ -236,7 +286,13 @@ describe('offline cell writes (#1949, AC4.15)', () => {
     const { result } = renderHook(() => useTimesheetCell('2026-06-15'), { wrapper: made.Wrapper });
     const save = (minutes: number, entryId: string | null) =>
       act(async () => {
-        await result.current.mutateAsync({ meta: META, date: WED, minutes, entryId });
+        await result.current.mutateAsync({
+          meta: META,
+          date: WED,
+          minutes,
+          entryId,
+          previousMinutes: 60,
+        });
       });
     return { qc: made.qc, result, save };
   }
@@ -284,11 +340,27 @@ describe('offline cell writes (#1949, AC4.15)', () => {
     const { qc, result } = setup();
     let answer: (v: unknown) => void = () => {};
     postMock.mockReset().mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
-    act(() => result.current.mutate({ meta: META, date: WED, minutes: 90, entryId: null }));
+    act(() =>
+      result.current.mutate({
+        meta: META,
+        date: WED,
+        minutes: 90,
+        entryId: null,
+        previousMinutes: 0,
+      }),
+    );
     await waitFor(() => expect(postMock).toHaveBeenCalledTimes(1));
     const { id } = postMock.mock.calls[0][1] as { id: string };
     expect(shownCell(qc)[0].id).toBe(id);
-    act(() => result.current.mutate({ meta: META, date: WED, minutes: 120, entryId: id }));
+    act(() =>
+      result.current.mutate({
+        meta: META,
+        date: WED,
+        minutes: 120,
+        entryId: id,
+        previousMinutes: 90,
+      }),
+    );
     await waitFor(() => expect(shownCell(qc)[0].minutes).toBe(120));
     expect(patchMock).not.toHaveBeenCalled();
     act(() => answer({ data: {} }));
@@ -303,10 +375,26 @@ describe('offline cell writes (#1949, AC4.15)', () => {
     let refuse: (e: unknown) => void = () => {};
     postMock.mockReset().mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
     postMock.mockResolvedValue({ data: {} });
-    act(() => result.current.mutate({ meta: META, date: WED, minutes: 90, entryId: null }));
+    act(() =>
+      result.current.mutate({
+        meta: META,
+        date: WED,
+        minutes: 90,
+        entryId: null,
+        previousMinutes: 0,
+      }),
+    );
     await waitFor(() => expect(postMock).toHaveBeenCalledTimes(1));
     const { id } = postMock.mock.calls[0][1] as { id: string };
-    act(() => result.current.mutate({ meta: META, date: WED, minutes: 120, entryId: id }));
+    act(() =>
+      result.current.mutate({
+        meta: META,
+        date: WED,
+        minutes: 120,
+        entryId: id,
+        previousMinutes: 90,
+      }),
+    );
     act(() => refuse(new Error('refused')));
     await waitFor(() => expect(postMock).toHaveBeenCalledTimes(2));
     expect(postMock.mock.calls[1][1]).toMatchObject({ id, minutes: 120 });
@@ -336,7 +424,13 @@ describe('sequential fill-across writes through the real hook (#1950)', () => {
     for (const date of ['2026-06-16', '2026-06-17', '2026-06-18']) {
       await act(async () => {
         try {
-          await result.current.mutateAsync({ meta: META, date, minutes: 120, entryId: null });
+          await result.current.mutateAsync({
+            meta: META,
+            date,
+            minutes: 120,
+            entryId: null,
+            previousMinutes: 0,
+          });
           outcomes.push(true);
         } catch {
           outcomes.push(false);

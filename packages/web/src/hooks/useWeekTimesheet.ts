@@ -208,6 +208,8 @@ export interface CellEditVars {
   minutes: number;
   /** The existing entry id when the cell holds exactly one entry, else null. */
   entryId: string | null;
+  /** That entry's minutes before this change, 0 for a new one: what a delete removed. */
+  previousMinutes: number;
   /** That entry's `server_version` as shown, so a change sent late cannot undo a newer one. */
   baseVersion?: number | null;
 }
@@ -253,7 +255,7 @@ async function saveCell(qc: QueryClient, vars: CellEditVars): Promise<{ queued: 
     const idempotencyKey = mintIdempotencyKey();
     return createTime(qc, { ...payload, note: '', idempotencyKey });
   }
-  if (minutes === 0) return deleteTime(qc, payload);
+  if (minutes === 0) return deleteTime(qc, { ...payload, minutes: vars.previousMinutes });
   // Version 0 is an entry the server has not returned yet: nothing to compare with.
   const shown = vars.baseVersion ?? null;
   const baseVersion = shown === 0 ? null : shown;

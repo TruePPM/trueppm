@@ -93,7 +93,15 @@ function confirmSaved(saved: Saved[], remove: (vars: DeleteTimeEntryVars) => Pro
     : `Logged ${hm} ${only ? 'to' : 'on'} ${what}`;
   const undo = () =>
     void Promise.all(
-      saved.map((s) => remove({ entryId: s.entry.id, entryDate: s.entry.entry_date })),
+      saved.map((s) =>
+        remove({
+          entryId: s.entry.id,
+          entryDate: s.entry.entry_date,
+          minutes: s.entry.minutes,
+          taskId: s.task.id,
+          taskName: s.task.name,
+        }),
+      ),
     ).then(
       () => toast.info(only ? 'Time entry removed.' : `${saved.length} time entries removed.`),
       // The hook has said so.

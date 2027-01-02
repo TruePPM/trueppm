@@ -6,7 +6,7 @@
  * entry the server already returned is recognized and never counted twice.
  */
 import { needsAttention, type LogTimePayload, type OutboxEntry } from '@/lib/pwa/outbox';
-import { byAge, isTimeRow } from '@/lib/pwa/timeQueue';
+import { byAge, isTimeRow, type TimeRow } from '@/lib/pwa/timeQueue';
 import {
   addDaysIso,
   cellKeyOf,
@@ -18,6 +18,16 @@ import {
 
 function inWeek(date: string, mondayIso: string): boolean {
   return date >= mondayIso && date <= addDaysIso(mondayIso, 6);
+}
+
+/** The days a queued change is about: where it puts the time and, for a move, where from. */
+function datesOf(e: TimeRow): string[] {
+  const from = e.kind === 'edit_time' ? e.payload.fromDate : undefined;
+  return from === undefined ? [e.payload.entryDate] : [e.payload.entryDate, from];
+}
+
+function touchesWeek(e: TimeRow, mondayIso: string): boolean {
+  return datesOf(e).some((date) => inWeek(date, mondayIso));
 }
 
 /** The week's row for an entry only this device knows about. */
@@ -52,7 +62,8 @@ export function entryFromPayload(
  *
  * `unsent` also draws changes that stopped and wait for the person, so the cell keeps
  * what they typed; leave it off for a total that says "logged". A delete that stopped is
- * never drawn: the entry is still there.
+ * never drawn: the entry is still there. For the same reason a stopped move also stays on
+ * the day it came from.
  */
 export function applyQueuedTime(
   week: WeeklyResponse,
@@ -71,9 +82,9 @@ export function applyQueuedTime(
     if (e.kind === 'log_time') {
       if (known || !inWeek(e.payload.entryDate, mondayIso)) continue;
       results = [...results, entryFromPayload(id, e.payload, e.serverVersion, e.createdAt)];
-    } else if (known && e.kind === 'delete_time') {
+    } else if (e.kind === 'delete_time') {
       results = results.filter((r) => r.id !== id);
-    } else if (known && e.kind === 'edit_time') {
+    } else if (known) {
       // Once sent, a read at least as new as the edit is the truth.
       const answered = e.serverVersion ?? 0;
       if (e.state === 'synced' && known.server_version >= answered) continue;
@@ -82,9 +93,20 @@ export function applyQueuedTime(
         ...e.payload.changes,
         server_version: Math.max(known.server_version, answered),
       };
-      results = inWeek(next.entry_date, mondayIso)
-        ? results.map((r) => (r.id === id ? next : r))
-        : results.filter((r) => r.id !== id);
+      if (inWeek(next.entry_date, mondayIso)) {
+        results = results.map((r) => (r.id === id ? next : r));
+      } else if (!stopped) {
+        results = results.filter((r) => r.id !== id);
+      }
+    } else {
+      // Moved in from another week, whose read holds the entry: only the queue can draw it
+      // here. A move held behind a stopped create is not logged.
+      const { fromDate, entryDate, note = '' } = e.payload;
+      const movedIn =
+        fromDate !== undefined && !inWeek(fromDate, mondayIso) && inWeek(entryDate, mondayIso);
+      if (!movedIn || (!unsent && e.held)) continue;
+      const moved = { ...e.payload, note, idempotencyKey: '' };
+      results = [...results, entryFromPayload(id, moved, e.serverVersion, e.createdAt)];
     }
   }
   if (results === week.results) return week;
@@ -104,8 +126,10 @@ export function stoppedReason(e: OutboxEntry): string {
 export function unsentCellNotes(entries: OutboxEntry[], mondayIso: string): Record<string, string> {
   const notes: Record<string, string> = {};
   for (const e of entries.filter(isTimeRow)) {
-    if (!needsAttention(e) || !inWeek(e.payload.entryDate, mondayIso)) continue;
-    notes[cellKeyOf(e.payload, e.payload.entryDate)] = stoppedReason(e);
+    if (!needsAttention(e)) continue;
+    for (const date of datesOf(e)) {
+      if (inWeek(date, mondayIso)) notes[cellKeyOf(e.payload, date)] = stoppedReason(e);
+    }
   }
   return notes;
 }
@@ -120,11 +144,7 @@ export const SUBMIT_WAITS_FOR_STOPPED =
 /** How many of the week's changes still wait to be sent. */
 export function queuedInWeek(entries: OutboxEntry[], mondayIso: string): number {
   return entries.filter(
-    (e) =>
-      isTimeRow(e) &&
-      e.state !== 'synced' &&
-      !needsAttention(e) &&
-      inWeek(e.payload.entryDate, mondayIso),
+    (e) => isTimeRow(e) && e.state !== 'synced' && !needsAttention(e) && touchesWeek(e, mondayIso),
   ).length;
 }
 
@@ -136,7 +156,7 @@ export function queuedInWeek(entries: OutboxEntry[], mondayIso: string): number 
 export function unsentSubmitHold(entries: OutboxEntry[], mondayIso: string): string | null {
   if (queuedInWeek(entries, mondayIso) > 0) return SUBMIT_WAITS_FOR_SYNC;
   const stopped = entries.some(
-    (e) => isTimeRow(e) && needsAttention(e) && inWeek(e.payload.entryDate, mondayIso),
+    (e) => isTimeRow(e) && needsAttention(e) && touchesWeek(e, mondayIso),
   );
   return stopped ? SUBMIT_WAITS_FOR_STOPPED : null;
 }

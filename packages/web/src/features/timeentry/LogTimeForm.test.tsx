@@ -1,11 +1,13 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { AxiosError } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axiosRefusal } from '@/test/axiosError';
 import { buildRows, cellAt, mondayOf } from '@/features/timesheet/weekModel';
 import { useTimeRollup } from '@/hooks/useTimeEntry';
 import { useWeekTimesheet } from '@/hooks/useWeekTimesheet';
 import { LogTimeForm, type LogTimeFormProps } from './LogTimeForm';
+import { weekTimesheetKey } from './timeQueryKeys';
 import { goOffline, onPhone, renderLogTime, setUpLogTime, tearDownLogTime } from './logTimeTestKit';
 import { entryPosts, PERMIT_TIMER, postsTo, REVIEW, server, TODAY } from './logTimeTestServer';
 
@@ -347,6 +349,39 @@ describe('LogTimeForm offline', () => {
       { kind: 'log_time', payload: { taskId: REVIEW.id, minutes: 60 } },
     ]);
     expect(screen.getByText(/Saved 1:00 on this device for Structural review/)).toBeInTheDocument();
+  });
+
+  it('queues a changed date with the day the entry came from (#3358)', async () => {
+    goOffline();
+    const entry = { id: 'e1', minutes: 60, date: '2026-04-06', note: '', baseVersion: 3 };
+    const { user } = renderForm({ entry });
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-04-03' } });
+    await user.click(logButton());
+    await waitFor(() =>
+      expect([...device.rows.values()]).toMatchObject([
+        {
+          kind: 'edit_time',
+          payload: {
+            entryDate: '2026-04-03',
+            fromDate: '2026-04-06',
+            changes: { entry_date: '2026-04-03' },
+          },
+        },
+      ]),
+    );
+  });
+
+  it('claims no totals for a week it has no saved copy of (#3358)', async () => {
+    goOffline();
+    server.get.mockImplementation(() => Promise.reject(new AxiosError('Network Error')));
+    const { client } = renderForm();
+    await waitFor(() =>
+      expect(client.getQueryState(weekTimesheetKey('2026-04-06'))?.status).toBe('error'),
+    );
+    // The saved copy is looked for after the read fails.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(screen.queryByText(/· week/)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open timesheet' })).toBeInTheDocument();
   });
 });
 

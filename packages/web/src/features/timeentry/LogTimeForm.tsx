@@ -207,11 +207,19 @@ export function LogTimeForm({
   const logged = (target: LogTimeTask, saved: EditableEntry, queued: boolean, savedId: string) => {
     const hm = formatMinutesAsHm(saved.minutes);
     const undo = () =>
-      void remove.mutateAsync({ entryId: savedId, entryDate: saved.date }).then(
-        () => toast.info('Time entry removed.'),
-        // The hook has said so.
-        () => undefined,
-      );
+      void remove
+        .mutateAsync({
+          entryId: savedId,
+          entryDate: saved.date,
+          minutes: saved.minutes,
+          taskId: target.id,
+          taskName: target.name,
+        })
+        .then(
+          () => toast.info('Time entry removed.'),
+          // The hook has said so.
+          () => undefined,
+        );
     const offer = (onClick: () => void) =>
       toast.action(
         queued
@@ -277,6 +285,7 @@ export function LogTimeForm({
           note: nextNote,
           changes,
           baseVersion: before.baseVersion,
+          ...(entryDate !== before.date ? { fromDate: before.date } : {}),
         },
         mintIdempotencyKey(),
       );
@@ -396,7 +405,7 @@ export function LogTimeForm({
   const totals = (
     <div className="mt-3 flex items-center justify-between gap-3 border-t border-p1-hairline text-xs text-p1-text-2">
       <span>
-        {thisWeek.data?.totals && (
+        {thisWeek.data?.totals && !thisWeek.offlineWithoutCopy && (
           <>
             Today{' '}
             <span className="font-mono tabular-nums">

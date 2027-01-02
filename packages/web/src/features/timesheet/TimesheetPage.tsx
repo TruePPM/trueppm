@@ -405,6 +405,7 @@ export function TimesheetPage() {
         date,
         minutes,
         entryId: cell.entryId,
+        previousMinutes: cell.minutes,
         baseVersion: cell.entries[0]?.server_version ?? null,
       },
       {
@@ -486,6 +487,7 @@ export function TimesheetPage() {
             date: w.date,
             minutes: w.minutes,
             entryId: cellAt(row, w.date).entryId,
+            previousMinutes: cellAt(row, w.date).minutes,
           });
         } catch (err) {
           if (mondayRef.current !== loopMonday) return;

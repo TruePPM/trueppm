@@ -303,6 +303,21 @@ describe('EntryList', () => {
     expect(summary()).toHaveTextContent('2:15');
   });
 
+  it('queues both ways of deleting with the time each entry held (#3358)', async () => {
+    const { user } = await open();
+    setOutboxOwner('7');
+    goOffline();
+    await user.click(within(dialog()).getByRole('button', { name: 'Delete entry 1, 1:15' }));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    await retype(user, 1, '0{Enter}');
+    await waitFor(() =>
+      expect(useOutboxStore.getState().entries.map((e) => e.payload)).toMatchObject([
+        { entryId: 'e-timer', minutes: 75, taskName: 'Structural review' },
+        { minutes: 45, taskName: 'Structural review' },
+      ]),
+    );
+  });
+
   it.each([
     ['submitted', 'Withdraw it to change these.'],
     ['approved', 'This week is approved and read-only.'],

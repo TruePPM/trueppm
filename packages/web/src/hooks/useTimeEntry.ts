@@ -13,7 +13,7 @@ import { toast } from '@/components/Toast';
 import { localTodayIso, mondayOf, type WeeklyEntry } from '@/features/timesheet/weekModel';
 import { invalidateTime, weekTimesheetKey } from '@/features/timeentry/timeQueryKeys';
 import { cachedEntry, restoreEntry, writeWeek } from '@/features/timeentry/weekCache';
-import { useOutboxStore, entryIdFromPlaceholder } from '@/lib/pwa/outbox';
+import { entryIdFromPlaceholder } from '@/lib/pwa/outbox';
 import { deleteTime } from '@/lib/pwa/offlineWrites';
 import { useWeekTimesheet } from './useWeekTimesheet';
 
@@ -41,19 +41,15 @@ export interface DeleteTimeEntryVars {
   entryId: string;
   /** Entry's date — locates the week cache to update optimistically. */
   entryDate: string;
+  /** What is being deleted, so a delete that has to wait can be named and its cell marked. */
+  minutes: number;
+  taskId: string;
+  taskName: string;
 }
 
 interface DeleteCtx {
   mondayIso: string;
   before: WeeklyEntry | undefined;
-}
-
-/** What the queue says about an entry no loaded week holds, so a queued delete can be named. */
-function queuedTarget(entryId: string) {
-  const row = useOutboxStore
-    .getState()
-    .entries.find((e) => e.kind === 'log_time' && e.payload.entryId === entryId);
-  return row?.kind === 'log_time' ? row.payload : undefined;
 }
 
 /**
@@ -69,16 +65,10 @@ export function useDeleteTimeEntry() {
     // Offline, the default would pause this in memory, where a reload loses it; the
     // delete goes to the persistent outbox instead (rule 482).
     networkMode: 'always',
-    mutationFn: async ({ entryId, entryDate }) => {
-      const id = entryIdFromPlaceholder(entryId);
-      const queued = queuedTarget(id);
+    mutationFn: async (vars) => {
       const { missing } = await deleteTime(queryClient, {
-        entryId: id,
-        taskId: queued?.taskId ?? '',
-        taskName: queued?.taskName ?? '',
-        category: queued?.category,
-        minutes: queued?.minutes ?? 0,
-        entryDate,
+        ...vars,
+        entryId: entryIdFromPlaceholder(vars.entryId),
       });
       // The entry was already gone, so retrying could never succeed. It is removed,
       // which is what the user asked for.

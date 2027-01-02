@@ -146,6 +146,11 @@ export interface EditTimePayload extends TimeTarget {
   changes: { minutes?: number; entry_date?: string; note?: string };
   /** The `server_version` the person saw; null when unknown, which skips the check. */
   baseVersion: number | null;
+  /**
+   * The day the entry was on before a queued change moved it. The server holds it there
+   * until that change lands, so both weeks are about this row.
+   */
+  fromDate?: string;
 }
 
 /** `minutes` is what was deleted, for the panel. */
