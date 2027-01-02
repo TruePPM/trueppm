@@ -259,6 +259,20 @@ def test_stop_caps_minutes_at_ceiling(calendar: Calendar, alice: object, setting
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize(("configured", "sent"), [(480, 480), (600, 600), (2000, 1440)])
+def test_weekly_read_says_where_a_timer_is_cut(
+    alice: object, settings: object, configured: int, sent: int
+) -> None:
+    """A client cannot work out when a cut timer started, so it is told the length (AC4.14)."""
+    settings.TIMETRACKING_TIMER_MAX_MINUTES = configured  # type: ignore[attr-defined]
+
+    resp = _client(alice).get("/api/v1/me/time-entries/")
+
+    assert resp.status_code == 200
+    assert resp.data["timer_max_minutes"] == sent
+
+
+@pytest.mark.django_db
 def test_stop_on_archived_project_discards_timer_and_returns_409(
     calendar: Calendar, alice: object
 ) -> None:

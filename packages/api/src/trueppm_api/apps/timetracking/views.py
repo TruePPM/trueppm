@@ -633,6 +633,14 @@ class MeTimeEntryWeeklyView(McpReadableViewMixin, IdempotencyMixin, APIView):
                             f"{external_time.DOUBLE_COUNTED_ROWS}."
                         ),
                     ),
+                    "timer_max_minutes": serializers.IntegerField(
+                        required=False,
+                        help_text=(
+                            "The length at which this server cuts a stopped timer. The start "
+                            "of a timer entry this long or longer cannot be worked out from "
+                            "`created_at` and `minutes`."
+                        ),
+                    ),
                     "truncated": serializers.BooleanField(
                         required=False,
                         help_text=(
@@ -777,6 +785,7 @@ class MeTimeEntryWeeklyView(McpReadableViewMixin, IdempotencyMixin, APIView):
             "submission": submission_payload,
             "external": external.payload() if external is not None else None,
             "double_counted": (external.double_counted(entries) if external is not None else None),
+            "timer_max_minutes": services.timer_limit_minutes(),
         }
         if for_agent:
             payload["submission"] = _agent_submission_payload(submission_payload)

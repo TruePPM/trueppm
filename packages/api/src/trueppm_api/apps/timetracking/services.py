@@ -39,6 +39,15 @@ def _timer_max_minutes() -> int:
     return int(getattr(settings, "TIMETRACKING_TIMER_MAX_MINUTES", 600))
 
 
+def timer_limit_minutes() -> int:
+    """The length a stopped timer is cut to: the stale ceiling, never more than a day.
+
+    Sent with the weekly read, because a client cannot work out when a timer started from
+    an entry that was cut to this length.
+    """
+    return min(_timer_max_minutes(), 1440)
+
+
 def _member_can_still_log_time(user: _User, project_id: Any) -> bool:
     """Role >= Member on ``project_id`` right now, with no ``request`` in hand (#4318).
 
@@ -276,7 +285,7 @@ def _finalize(timer: ActiveTimer, author: EntryAuthor) -> TimeEntry:
     """
     elapsed_seconds = (timezone.now() - timer.started_at).total_seconds()
     minutes = max(1, round(elapsed_seconds / 60))
-    minutes = min(minutes, _timer_max_minutes(), 1440)
+    minutes = min(minutes, timer_limit_minutes())
     entry = TimeEntry(
         user_id=timer.user_id,
         task_id=timer.task_id,

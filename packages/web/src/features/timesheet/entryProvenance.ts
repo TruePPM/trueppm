@@ -6,12 +6,6 @@ import { fmtUtcParts } from '@/lib/formatUtcDate';
 import { formatMinutesAsHm } from '@/lib/parseHours';
 import type { WeeklyEntry } from './weekModel';
 
-/**
- * The server's default for `TRUEPPM_TIMETRACKING_TIMER_MAX_MINUTES`. It is not sent to
- * clients, so an operator who lowers it is not seen here.
- */
-const TIMER_LIMIT_MINUTES = 600;
-
 const HOUR = 3_600_000;
 
 /** "Tue, Apr 7" for a `YYYY-MM-DD` date, in the person's date style. */
@@ -38,13 +32,17 @@ export function editedNote(entry: WeeklyEntry): string | null {
 
 /**
  * When a timer entry ran, as instants. Worked out from `created_at`, which is when the timer
- * stopped, and the first saved length. Null when it hit its limit: the length was cut, so the
- * start cannot be known.
+ * stopped, and the first saved length. Null when it hit `limit`, the server's
+ * `timer_max_minutes`: the length was cut, so the start cannot be known. Null too when the
+ * limit is not known.
  */
-export function timerClockRange(entry: WeeklyEntry): { start: string; end: string } | null {
-  if (entry.source !== 'timer') return null;
+export function timerClockRange(
+  entry: WeeklyEntry,
+  limit: number | undefined,
+): { start: string; end: string } | null {
+  if (entry.source !== 'timer' || limit === undefined) return null;
   const minutes = entry.original?.minutes ?? entry.minutes;
-  if (minutes >= TIMER_LIMIT_MINUTES) return null;
+  if (minutes >= limit) return null;
   const end = Date.parse(entry.created_at);
   if (!Number.isFinite(end)) return null;
   const start = end - minutes * 60_000;
@@ -62,13 +60,14 @@ export function timerClockRange(entry: WeeklyEntry): { start: string; end: strin
 export function provenanceLine(
   entry: WeeklyEntry,
   formatTime: (instant: string) => string,
+  timerLimit: number | undefined,
 ): string {
   const parts: string[] = [];
   if (entry.source === 'jira') {
     parts.push('In Jira');
   } else if (entry.source === 'timer') {
     parts.push('Timer');
-    const range = timerClockRange(entry);
+    const range = timerClockRange(entry, timerLimit);
     if (range) parts.push(`${formatTime(range.start)} to ${formatTime(range.end)}`);
   } else if (entry.written_by === 'token') {
     const name = entry.written_by_token_name;

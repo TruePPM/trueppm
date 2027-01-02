@@ -31,6 +31,8 @@ interface EntryListProps {
   locked?: 'submitted' | 'approved';
   /** Whether the log time form can add to this cell: project work on a task. */
   canAdd: boolean;
+  /** The week's `timer_max_minutes`, without which no clock times are shown. */
+  timerLimit: number | undefined;
   /** The cell. The list hangs from it and hands focus back to it. */
   anchorRef: RefObject<HTMLElement | null>;
   /** `navigate` when the form's timesheet link is leaving the page. */
@@ -104,6 +106,7 @@ export function EntryList({
   entries,
   locked,
   canAdd,
+  timerLimit,
   anchorRef,
   onClose,
 }: EntryListProps) {
@@ -262,7 +265,7 @@ export function EntryList({
           const readOnly = locked !== undefined || entry.read_only === true;
           const issue = entry.external;
           const text = issue ? [issue.key, issue.title].filter(Boolean).join(' ') : entry.note;
-          const line = provenanceLine(entry, formatInstantTime);
+          const line = provenanceLine(entry, formatInstantTime, timerLimit);
           const waiting = queuedState(outbox, entry.id);
           const words = (
             <>

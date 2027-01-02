@@ -686,6 +686,7 @@ export function TimesheetPage() {
           entries={cellAt(openRow, openCell.date).entries}
           locked={approved ? 'approved' : submitted ? 'submitted' : undefined}
           canAdd={!openRow.external && !isNonProjectRow(openRow)}
+          timerLimit={data?.timer_max_minutes}
           anchorRef={openCellRef}
           onClose={() => setOpenCell(null)}
         />

@@ -77,6 +77,8 @@ export interface WeeklyResponse {
   /** Time read from Jira; null when it was never turned on, absent before 0.5. */
   external?: ExternalTimeSummary | null;
   double_counted?: DoubleCounted[] | null;
+  /** The length at which the server cuts a stopped timer. Absent on a copy saved before 0.5. */
+  timer_max_minutes?: number;
 }
 
 /** A single day column of the grid. */

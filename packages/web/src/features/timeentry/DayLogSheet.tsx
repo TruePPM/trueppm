@@ -562,6 +562,7 @@ export function DayLogSheet({ onClose }: DayLogSheetProps) {
         entries={entriesOn(reviewed.id)}
         locked={approved ? 'approved' : status === 'submitted' ? 'submitted' : undefined}
         canAdd
+        timerLimit={week.data?.timer_max_minutes}
         anchorRef={noAnchor}
         onClose={finishReview}
       />

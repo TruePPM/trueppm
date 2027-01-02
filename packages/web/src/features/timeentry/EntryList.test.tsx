@@ -65,6 +65,7 @@ const HAND: WeeklyEntry = {
 };
 
 let store: WeeklyEntry[] = [];
+let timerLimit: number | undefined = 600;
 const idIn = (url: string) => url.split('/')[3];
 
 beforeEach(() => {
@@ -73,6 +74,7 @@ beforeEach(() => {
   useOutboxStore.setState({ entries: [] });
   setOutboxOwner(null);
   store = [TIMER, HAND];
+  timerLimit = 600;
   const fallback = server.get.getMockImplementation() as (
     url: string,
     config?: { params?: Record<string, string> },
@@ -84,6 +86,7 @@ beforeEach(() => {
             results: store,
             totals: { by_day: {}, by_cell: {}, today_minutes: 0, week_minutes: 0 },
             submission: { week_start: config?.params?.start, submitted: false, submitted_at: null },
+            timer_max_minutes: timerLimit,
           },
         })
       : fallback(url, config),
@@ -116,6 +119,7 @@ function Cell({ locked, onClose }: { locked?: 'submitted' | 'approved'; onClose:
           entries={cellAt(row, TODAY).entries}
           locked={locked}
           canAdd
+          timerLimit={data?.timer_max_minutes}
           anchorRef={anchorRef}
           onClose={() => {
             setOpen(false);
@@ -163,6 +167,17 @@ describe('EntryList', () => {
     expect(rows()[1]).toHaveTextContent('No note');
     expect(rows()[1]).toHaveTextContent('Logged by hand');
     expect(rows()[1]).not.toHaveTextContent('edited');
+  });
+
+  it.each([
+    ['a lower server limit cut it', 480, { minutes: 480, original: null, edited_at: null }],
+    ['the server does not say its limit', undefined, { original: null, edited_at: null }],
+  ])('shows no clock times when %s (AC4.14)', async (_when, limit, over) => {
+    timerLimit = limit;
+    store = [{ ...TIMER, ...over }, HAND];
+    await open();
+    expect(rows()[0]).toHaveTextContent('Timer');
+    expect(rows()[0]).not.toHaveTextContent(/\d to \d/);
   });
 
   it.each([

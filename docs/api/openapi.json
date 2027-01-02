@@ -97557,6 +97557,10 @@
                         "nullable": true,
                         "description": "Tasks and days with time both here and in the other system. Both are in the totals. Null when `external` is null. At most 500."
                     },
+                    "timer_max_minutes": {
+                        "type": "integer",
+                        "description": "The length at which this server cuts a stopped timer. The start of a timer entry this long or longer cannot be worked out from `created_at` and `minutes`."
+                    },
                     "truncated": {
                         "type": "boolean",
                         "description": "Agent tokens only: true when the range holds more entries than `results` and `totals.by_cell` carry. The other totals still cover the whole range."

@@ -826,6 +826,10 @@ A manual `entry_date` cannot be in the future, nor older than the backdate windo
 ceiling (`TRUEPPM_TIMETRACKING_TIMER_MAX_MINUTES`, default 600) is flagged `stale: true`, and
 on stop its logged minutes are capped at the ceiling rather than the raw elapsed time. Both settings ship under the `TRUEPPM_` prefix in 0.5; 0.4 reads them without the prefix (`TIMETRACKING_BACKDATE_DAYS`, `TIMETRACKING_TIMER_MAX_MINUTES`).
 
+In 0.5 `GET /api/v1/me/time-entries/` will send that ceiling as `timer_max_minutes` (at most
+1440). A `timer` entry this long or longer was cut, so its start cannot be worked out from
+`created_at` and `minutes`.
+
 ### Sending a time entry once
 
 :::note[Ships in 0.5]
