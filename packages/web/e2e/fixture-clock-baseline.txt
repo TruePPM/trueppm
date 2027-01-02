@@ -36,7 +36,6 @@ shell-v2-role-homes-content.spec.ts
 status-update-share.spec.ts
 status-updates-v2.spec.ts
 task-collaboration.spec.ts
-task-drawer-redesign.spec.ts
 task-notes.spec.ts
 task-recurrence.spec.ts
 today-view-mobile.spec.ts
