@@ -77,7 +77,7 @@ const disconnectMutate = vi.fn();
 const connectMutate = vi.fn();
 const setPollMutate = vi.fn();
 const setReadTimeMutate = vi.fn();
-const awaitFirstRead = vi.fn();
+const awaitFirstRead = vi.fn<(source: string, waiting: boolean) => void>();
 vi.mock('@/hooks/useExternalConnection', () => ({
   useExternalConnection: (source: string, enabled?: boolean) =>
     useExternalConnection(source, enabled),
