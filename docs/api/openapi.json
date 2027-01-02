@@ -130904,7 +130904,7 @@
                     "governance_counts": {
                         "allOf": [
                             {
-                                "$ref": "#/components/schemas/TaskGovernanceOptionCounts"
+                                "$ref": "#/components/schemas/TaskGovernanceCounts"
                             }
                         ],
                         "description": "The same tasks as `mode_counts`, by the governance label each holds now."
@@ -131593,6 +131593,26 @@
                 "type": "string",
                 "description": "* `keep` - Keep percent-complete\n* `prorate` - Prorate percent-complete\n* `confirm` - Confirm percent-complete (client prompt)",
                 "x-trueppm-enum": "open"
+            },
+            "TaskGovernanceCounts": {
+                "type": "object",
+                "description": "Tasks per governance label held now. Milestones are left out, as in ``mode_counts``.",
+                "properties": {
+                    "flow": {
+                        "type": "integer"
+                    },
+                    "gated": {
+                        "type": "integer"
+                    },
+                    "hybrid": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "flow",
+                    "gated",
+                    "hybrid"
+                ]
             },
             "TaskGovernanceOptionCounts": {
                 "type": "object",

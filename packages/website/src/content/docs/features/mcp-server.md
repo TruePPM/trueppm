@@ -163,7 +163,7 @@ Planned for 0.5: `get_project` will return the server's own `health_band` (`on_t
 
 | Tool | Arguments | Returns |
 |------|-----------|---------|
-| `list_tasks` | `project_id`, and optional `status` (`BACKLOG`, `NOT_STARTED`, `IN_PROGRESS`, `REVIEW`, `ON_HOLD`, `COMPLETE`; `ON_HOLD` is legacy and matches only older rows, since the API refuses it on write), `sprint`, `is_critical`, `type` (`epic`, `story`, `task`, `bug`, `spike`, `tech_debt`). From 0.5 it will also take the [shared filter keys](/api/reference/tasks/#filters): `q`, `owner` (`me` or resource UUIDs), `label`, `due` (`overdue`), `epic`, `critical` and `blocked`; and `status`, `owner` and `label` will accept several comma-separated values. | A project's tasks, filtered and compacted, including the agent-task fields `executor_kind`, `agent_state`, `agent_refusal_reason` and `on_behalf_of`. `status` and `type` are exact, case-sensitive matches. |
+| `list_tasks` | `project_id`, and optional `status` (`BACKLOG`, `NOT_STARTED`, `IN_PROGRESS`, `REVIEW`, `ON_HOLD`, `COMPLETE`; `ON_HOLD` is legacy and matches only older rows, since the API refuses it on write), `sprint`, `is_critical`, `type` (`epic`, `story`, `task`, `bug`, `spike`, `tech_debt`). From 0.5 it will also take the [shared filter keys](/api/reference/tasks/#filters): `q`, `owner` (`me` or resource UUIDs), `label`, `governance_class`, `due` (`overdue`), `epic`, `critical` and `blocked`; and `status`, `owner`, `label` and `governance_class` will accept several comma-separated values. | A project's tasks, filtered and compacted, including the agent-task fields `executor_kind`, `agent_state`, `agent_refusal_reason` and `on_behalf_of`. `status` and `type` are exact, case-sensitive matches. |
 | `get_task` | `task_id` | Full detail for one task (dates, assignee, acceptance criteria, sprint, and the agent-task fields `executor_kind`, `agent_state`, `agent_refusal_reason` and `on_behalf_of`), plus a compact `why` — whether the task is on the critical path and how much total float it has. |
 | `get_board_state` | `project_id` | The board's columns and their task cards for one project. |
 | `list_my_work` | — | Your assigned tasks across every project you belong to. |
@@ -172,13 +172,13 @@ Planned for 0.5: `get_project` will return the server's own `health_band` (`on_t
 
 In 0.5, a blank filter value will be refused before any request is made: each
 `list_tasks` text filter (`status`, `sprint`, `type`, `q`, `owner`, `label`,
-`due`, `epic`), and an empty `resource_ids` list on `get_resource_allocation` and
+`governance_class`, `due`, `epic`), and an empty `resource_ids` list on `get_resource_allocation` and
 `get_resource_contention`. The server reads a blank value as not given, so the
 answer would otherwise cover everything. Omit the argument (or send null) to leave
 a filter off.
 
-The `list_tasks` keys `q`, `owner`, `label`, `due`, `epic`, `critical` and `blocked`
-will need a server from the release that ships them, 0.5. An older server will ignore
+The `list_tasks` keys `q`, `owner`, `label`, `governance_class`, `due`, `epic`,
+`critical` and `blocked` will need a server from the release that ships them, 0.5. An older server will ignore
 them and return unfiltered results. `owner` other than `me` will need Resources read,
 and `blocked` will need Dependencies read. Each `blocked` match will have `is_blocked`
 true (an unfinished predecessor) or `blocked_since` set (flagged by a person).

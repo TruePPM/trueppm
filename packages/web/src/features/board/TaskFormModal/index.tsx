@@ -54,7 +54,7 @@ import {
   governanceClassGroups,
   type TaxonomyGroups,
 } from '@/lib/taskClassificationDefaults';
-import { GOVERNANCE_HELP } from '@/lib/taskClassification';
+import { GOVERNANCE_DESCRIPTION, GOVERNANCE_HELP } from '@/lib/taskClassification';
 
 export interface TaskFormModalProps {
   /** Project the task is created in. */
@@ -126,8 +126,8 @@ const TYPE_OPTIONS: Array<TaxonomyOption<TaskType>> = [
 // groups the methodology-consistent value(s) first instead (see
 // `governanceClassGroups` / `deliveryModeGroups`).
 const GOVERNANCE_OPTIONS: Array<TaxonomyOption<GovernanceClass>> = [
-  { value: 'flow', label: 'Flow', desc: 'A label for agile, sprint or kanban work.' },
-  { value: 'gated', label: 'Gated', desc: 'A label for phase-gated waterfall work.' },
+  { value: 'flow', label: 'Flow', desc: GOVERNANCE_DESCRIPTION.flow },
+  { value: 'gated', label: 'Gated', desc: GOVERNANCE_DESCRIPTION.gated },
 ];
 
 const DELIVERY_OPTIONS: Array<TaxonomyOption<DeliveryMode>> = [

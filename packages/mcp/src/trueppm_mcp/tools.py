@@ -636,6 +636,7 @@ def _task_params(
     q: str | None = None,
     owner: str | None = None,
     label: str | None = None,
+    governance_class: str | None = None,
     due: str | None = None,
     epic: str | None = None,
     critical: bool | None = None,
@@ -648,7 +649,14 @@ def _task_params(
     ``critical`` and ``blocked`` only ever narrow, so ``False`` means "not filtering".
     """
     params: dict[str, Any] = {"project": project_id}
-    shared = {"q": q, "owner": owner, "label": label, "due": due, "epic": epic}
+    shared = {
+        "q": q,
+        "owner": owner,
+        "label": label,
+        "governance_class": governance_class,
+        "due": due,
+        "epic": epic,
+    }
     params.update({key: value for key, value in shared.items() if value is not None})
     params.update({key: "1" for key, on in (("critical", critical), ("blocked", blocked)) if on})
     if status is not None:
@@ -1701,15 +1709,17 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
         epic: str | None = None,
         critical: bool | None = None,
         blocked: bool | None = None,
+        governance_class: str | None = None,
     ) -> dict[str, Any]:
         """List a project's tasks, optionally filtered.
 
-        Filters combine: a task must match every one given. ``status``, ``owner`` and
-        ``label`` take several comma-separated values and match any of them.
+        Filters combine: a task must match every one given. ``status``, ``owner``,
+        ``label`` and ``governance_class`` take several comma-separated values and
+        match any of them.
 
-        ``q``, ``owner``, ``label``, ``due``, ``epic``, ``critical`` and ``blocked``
-        need a TruePPM server from the release that ships them. An older server
-        ignores them and returns unfiltered results.
+        ``q``, ``owner``, ``label``, ``governance_class``, ``due``, ``epic``,
+        ``critical`` and ``blocked`` need a TruePPM server from the release that ships
+        them. An older server ignores them and returns unfiltered results.
 
         Returns an ``{items, total_count}`` envelope; ``truncated: true`` is added
         when more tasks match than were returned — narrow with a filter to see the
@@ -1734,6 +1744,9 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
             owner: ``me`` or resource UUIDs (``resource_id`` in ``assignments``).
                 Anyone other than ``me`` needs Resources read.
             label: Label UUIDs.
+            governance_class: Governance label, one of ``flow``, ``gated``, ``hybrid``.
+                A label only: it blocks nothing. ``hybrid`` is deprecated as a value to
+                set; filter by it to find the tasks that still hold it.
             due: ``overdue``: finish before today in the project, and not complete.
             epic: UUID of the epic the tasks belong to.
             critical: Only critical-path tasks when true.
@@ -1749,6 +1762,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
             q=q,
             owner=owner,
             label=label,
+            governance_class=governance_class,
             due=due,
             epic=epic,
         )
@@ -1762,6 +1776,7 @@ def register_tools(server: FastMCP[TruePPMClient], client: TruePPMClient) -> Non
             q=q,
             owner=owner,
             label=label,
+            governance_class=governance_class,
             due=due,
             epic=epic,
             critical=critical,

@@ -229,6 +229,7 @@ BOARD_VIEW_V4_DEFAULTS: dict[str, Any] = {
     "home_view": "board",
     "filter_q": "",
     "filter_status": [],
+    "filter_governance": [],
     "filter_sprint": None,
     "filter_epic": None,
     "filter_critical": False,

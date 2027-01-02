@@ -10434,6 +10434,14 @@ class TaskModeCountsSerializer(serializers.Serializer[Any]):
     kanban = serializers.IntegerField()
 
 
+class TaskGovernanceCountsSerializer(serializers.Serializer[Any]):
+    """Tasks per governance label held now. Milestones are left out, as in ``mode_counts``."""
+
+    flow = serializers.IntegerField()
+    gated = serializers.IntegerField()
+    hybrid = serializers.IntegerField()
+
+
 class TaskGovernanceOptionCountsSerializer(serializers.Serializer[Any]):
     """Rows a cascade to each governance class would change."""
 
@@ -10504,7 +10512,7 @@ class TaskClassificationStateSerializer(serializers.Serializer[Any]):
     mode_counts = TaskModeCountsSerializer(
         help_text="The tasks inside this row, by mode. Phases are not counted. All zero on a task."
     )
-    governance_counts = TaskGovernanceOptionCountsSerializer(
+    governance_counts = TaskGovernanceCountsSerializer(
         help_text="The same tasks as `mode_counts`, by the governance label each holds now."
     )
     milestones_not_counted = serializers.IntegerField()
@@ -12847,6 +12855,9 @@ class BoardSavedViewSerializer(serializers.ModelSerializer[BoardSavedView]):
             "filter_q": query,
             "filter_status": self._validate_facet_list(
                 value, "filter_status", frozenset(TaskStatus.values)
+            ),
+            "filter_governance": self._validate_facet_list(
+                value, "filter_governance", frozenset(GovernanceClass.values)
             ),
             "filter_sprint": self._validate_optional_id(value, "filter_sprint"),
             "filter_epic": self._validate_optional_id(value, "filter_epic"),

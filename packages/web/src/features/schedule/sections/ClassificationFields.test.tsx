@@ -91,13 +91,28 @@ describe('for the person who plans the work', () => {
 
   it('does not offer Hybrid to a task that does not hold it (ADR-1794)', () => {
     setup();
-    expect(screen.queryByRole('option', { name: 'Hybrid' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Hybrid/ })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['flow', 'Flow', 'Work is pulled as the team is ready'],
+    ['gated', 'Gated', 'Work follows planned phases and gates'],
+  ] as const)('says under the field what %s means', (governanceClass, name, meaning) => {
+    setup({ governanceClass });
+    expect(screen.getByRole('combobox', { name: 'Governance' })).toHaveAccessibleDescription(
+      meaning,
+    );
+    expect(screen.getByRole('option', { name })).toBeInTheDocument();
   });
 
   it('shows a stored Hybrid as itself and writes nothing until it is changed', async () => {
     setup({ governanceClass: 'hybrid' });
     const governance = screen.getByRole('combobox', { name: 'Governance' });
     expect(governance).toHaveValue('hybrid');
+    expect(screen.getByRole('option', { name: 'Hybrid · a label' })).toHaveProperty(
+      'selected',
+      true,
+    );
     expect(screen.queryByRole('option', { name: /Unknown/ })).not.toBeInTheDocument();
     expect(mutate).not.toHaveBeenCalled();
     expect(
@@ -180,5 +195,11 @@ describe('for everyone else', () => {
     expect(screen.getByText(/^Waterfall/)).toHaveTextContent('Waterfall · project default');
     expect(screen.getByText('Gated')).toBeInTheDocument();
     expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
+  it('reads a stored Hybrid as a label in the read-only view', async () => {
+    setup({ governanceClass: 'hybrid' }, ROLE_VIEWER, false);
+    await userEvent.click(screen.getByRole('button', { name: /^Planning details/ }));
+    expect(screen.getByText('Hybrid · a label')).toBeInTheDocument();
   });
 });

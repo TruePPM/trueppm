@@ -15,7 +15,8 @@ import { ROLE_ADMIN } from '@/lib/roles';
 import {
   DELIVERY_MODE_DOC,
   GOVERNANCE_HELP,
-  HYBRID_NOT_OFFERED,
+  governanceHint,
+  governanceValueText,
   TASK_TYPES,
   WORK_MODES,
   governanceChoices,
@@ -119,6 +120,7 @@ function EditableFields({ task, projectId }: ClassificationFieldsProps) {
   const governance: string | undefined = governanceWrite?.value ?? task.governanceClass;
   const isPhase = task.isSummary;
   const counts = state && modeCountsText(state.mode_counts);
+  const hint = governanceHint(governance);
 
   function commit(
     field: 'type' | 'delivery_mode' | 'governance_class',
@@ -239,7 +241,7 @@ function EditableFields({ task, projectId }: ClassificationFieldsProps) {
           <select
             id={`${ids}-governance`}
             aria-describedby={
-              [described, governance === 'hybrid' && `${ids}-governance-hybrid`]
+              [described, hint && `${ids}-governance-hint`]
                 .filter(Boolean)
                 .join(' ') || undefined
             }
@@ -256,7 +258,7 @@ function EditableFields({ task, projectId }: ClassificationFieldsProps) {
           >
             {governanceChoices(task.governanceClass, governance).map((g) => (
               <option key={g} value={g}>
-                {governanceLabel(g)}
+                {governanceValueText(g)}
               </option>
             ))}
             <UnknownOption
@@ -266,9 +268,9 @@ function EditableFields({ task, projectId }: ClassificationFieldsProps) {
           </select>
         )}
       >
-        {governance === 'hybrid' && (
-          <p id={`${ids}-governance-hybrid`} className="mt-1 text-xs text-neutral-text-secondary">
-            {HYBRID_NOT_OFFERED}
+        {hint && (
+          <p id={`${ids}-governance-hint`} className="mt-1 text-xs text-neutral-text-secondary">
+            {hint}
           </p>
         )}
         <FieldWriteStatus write={governanceWrite} inputId={`${ids}-governance`} className="mt-1" />
@@ -397,7 +399,7 @@ function PlanningFacts({ task, projectId }: ClassificationFieldsProps) {
         )}
         <dt className="text-neutral-text-secondary">Governance</dt>
         <dd title={governanceClass}>
-          {governanceClass ? governanceLabel(governanceClass) : 'Loading…'}
+          {governanceClass ? governanceValueText(governanceClass) : 'Loading…'}
         </dd>
       </dl>
       <div className="mt-2">

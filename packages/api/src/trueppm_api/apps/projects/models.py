@@ -7151,6 +7151,7 @@ class BoardSavedView(models.Model):
         home_view:        "board" | "grid" | "schedule" | "backlog"  -- where it was saved
         filter_q:         str
         filter_status:    list[TaskStatus]
+        filter_governance: list["flow" | "gated" | "hybrid"]
         filter_sprint:    str | None  -- sprint id or "none"
         filter_epic:      str | None
         filter_critical, filter_blocked, filter_leaf: bool

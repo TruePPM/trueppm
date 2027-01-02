@@ -43,6 +43,7 @@ const KEYS: Record<SavedViewPage, readonly string[]> = {
 const KEY_LABEL: Record<string, string> = {
   owner: 'Owner',
   status: 'Status',
+  governance_class: 'Governance label',
   due: 'Overdue',
   sprint: 'Sprint',
   epic: 'Epic',
@@ -69,6 +70,7 @@ export function savedFilterParams(saved: ApiViewConfig): FilterParams {
       ['owner', assignees.filter((v) => v !== UNASSIGNED).join(',')],
       ['status', saved.filter_status?.join(',')],
       ['label', saved.filter_labels?.join(',')],
+      ['governance_class', saved.filter_governance?.join(',')],
       ['due', due.includes('overdue') && 'overdue'],
       ['sprint', saved.filter_sprint],
       ['epic', saved.filter_epic],
@@ -154,6 +156,7 @@ export function toSavedConfig(here: SavedViewPage, filters: FilterParams): ApiVi
     home_view: here,
     filter_q: filters.q ?? '',
     filter_status: list('status'),
+    filter_governance: list('governance_class'),
     filter_sprint: filters.sprint ?? null,
     filter_epic: filters.epic ?? null,
     filter_critical: filters.critical === '1',

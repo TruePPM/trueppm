@@ -96,5 +96,23 @@ export const GOVERNANCE_HELP =
 
 export const HYBRID_NOT_OFFERED = 'Hybrid is no longer offered. Pick another to replace it.';
 
+/** What each label a picker offers means. */
+export const GOVERNANCE_DESCRIPTION = {
+  flow: 'Work is pulled as the team is ready',
+  gated: 'Work follows planned phases and gates',
+} as const;
+
+/** The line under a chosen label: what it means, or why Hybrid is not a choice. */
+export function governanceHint(value: string | undefined): string | undefined {
+  if (value === 'hybrid') return HYBRID_NOT_OFFERED;
+  if (value === 'flow' || value === 'gated') return GOVERNANCE_DESCRIPTION[value];
+  return undefined;
+}
+
+/** A stored label as the task drawer reads it: Hybrid also says it is only a label. */
+export function governanceValueText(value: string): string {
+  return value === 'hybrid' ? `${GOVERNANCE_LABEL.hybrid} · a label` : governanceLabel(value);
+}
+
 export const DELIVERY_MODE_DOC =
   'features/task-classification/#delivery-mode--how-the-work-executes-and-rolls-up';

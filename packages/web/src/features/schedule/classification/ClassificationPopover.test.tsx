@@ -159,6 +159,19 @@ describe('ClassificationPopover', () => {
     expect(screen.getByRole('radio', { name: /to Gated/ })).toBeInTheDocument();
   });
 
+  it.each([
+    [1, '(1 stays Hybrid)'],
+    [2, '(2 stay Hybrid)'],
+  ])('agrees the verb when %i task keeps Hybrid', (hybrid, words) => {
+    answer = () => ({
+      data: { ...COUNTED, governance_counts: { flow: 6 - hybrid, gated: 0, hybrid } },
+    });
+    setup();
+    expect(screen.getByRole('radio', { name: new RegExp('current label') })).toHaveAccessibleName(
+      `Keep each task's current label ${words}`,
+    );
+  });
+
   it('disables the milestone delivery mode — a cascade cannot create gates', () => {
     setup();
     expect(screen.getByRole('radio', { name: 'Milestone' })).toBeDisabled();

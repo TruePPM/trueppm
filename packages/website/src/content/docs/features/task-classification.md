@@ -46,7 +46,10 @@ including one that is still on the project's default. On a phone they are the sa
   this from the tasks inside it, lists them by mode, and reads *A mix, each task by its own
   mode* when they differ. Its own delivery mode decides nothing
   about its percent.
-- **Governance** is a separate field and a label. It doesn't block anything.
+- **Governance** is a separate field and a label. It doesn't block anything. A line under it
+  will say what the chosen label means: **Flow**, work is pulled as the team is ready;
+  **Gated**, work follows planned phases and gates. A task that still holds Hybrid will read
+  **Hybrid · a label**.
 
 Under each field a line will say who last changed it and when, with a link to the task's
 history. A field nobody has changed since the task was created has no such line.

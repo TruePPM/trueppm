@@ -563,12 +563,6 @@ function isActiveSprint(sprints: ApiSprint[], id: string | null): boolean {
   return !!id && sprints.some((s) => s.id === id && s.state === 'ACTIVE');
 }
 
-/**
- * "Leave" alone, or "Leave — Mixed" / "Leave — flow" once the rows have a say.
- * `sharedValue` returns the literal `'mixed'` for a disagreeing selection, which
- * widens to `string` here — the comparison is still the only one that can match,
- * since no `GovernanceClass` or `DeliveryMode` member is spelled "mixed".
- */
 /** What the selection holds now. A mixed one is counted, so a Hybrid row is never hidden. */
 function governanceSuffix(tasks: Task[]): string | null {
   const counts: Record<GovernanceClass, number> = { flow: 0, gated: 0, hybrid: 0 };
@@ -578,6 +572,12 @@ function governanceSuffix(tasks: Task[]): string | null {
   return shared === null ? null : governanceLabel(shared);
 }
 
+/**
+ * "Leave" alone, or "Leave — Mixed" / "Leave — flow" once the rows have a say.
+ * `sharedValue` returns the literal `'mixed'` for a disagreeing selection, which
+ * widens to `string` here — the comparison is still the only one that can match,
+ * since no `GovernanceClass` or `DeliveryMode` member is spelled "mixed".
+ */
 function mixedSuffix(shared: string | null): string | null {
   if (shared === 'mixed') return 'Mixed';
   return shared;

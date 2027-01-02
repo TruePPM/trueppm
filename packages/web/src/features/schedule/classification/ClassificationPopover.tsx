@@ -72,7 +72,10 @@ function governanceOptions(
   return [
     {
       value: null,
-      label: cascade && stayHybrid > 0 ? `${keep} (${stayHybrid} stay Hybrid)` : keep,
+      label:
+        cascade && stayHybrid > 0
+          ? `${keep} (${stayHybrid} ${stayHybrid === 1 ? 'stays' : 'stay'} Hybrid)`
+          : keep,
     },
     // These are writes to apply, so no current value is passed: a `hybrid` task shows it
     // in the Now block, and "Keep the current label" leaves it alone.

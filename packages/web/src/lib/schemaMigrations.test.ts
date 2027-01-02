@@ -13,6 +13,7 @@ const V4 = {
   home_view: 'board',
   filter_q: '',
   filter_status: [],
+  filter_governance: [],
   filter_sprint: null,
   filter_epic: null,
   filter_critical: false,

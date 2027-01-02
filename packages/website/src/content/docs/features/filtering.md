@@ -21,6 +21,7 @@ on as you move between the three views of a project.
 | Owner | `owner` | tasks assigned to any of the people you pick; `me` is you |
 | Status | `status` | any of the statuses you pick |
 | Label | `label` | any of the labels you pick |
+| Governance label | `governance_class` | any of the governance labels you pick, Hybrid included |
 | Overdue | `due=overdue` | finish date before today in the project calendar, and not done |
 | Sprint | `sprint` | one sprint, or no sprint |
 | Epic | `epic` | tasks under one epic |

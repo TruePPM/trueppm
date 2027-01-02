@@ -81,6 +81,7 @@ FROZEN_MCP_TOOLS: dict[str, frozenset[str]] = {
             "critical=",
             "due=",
             "epic=",
+            "governance_class=",
             "is_critical=",
             "label=",
             "owner=",
