@@ -25,7 +25,18 @@ const PROJECT_DETAIL = {
   estimation_mode: 'open',
   agile_features: true,
   methodology: 'HYBRID',
+  // Draft so the overview states it in words once this response is on screen.
+  lifecycle: 'draft',
 };
+
+/**
+ * Waits for the overview to draw what both of its reads returned: the draft note
+ * comes from the project detail, the tiles from `/overview/`.
+ */
+async function expectOverviewData(page: Page): Promise<void> {
+  await expect(page.getByTestId('overview2-draft')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('overview2-tiles')).toBeVisible();
+}
 
 async function setupAuth(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -127,10 +138,18 @@ async function mockShell(page: Page): Promise<void> {
     }),
   );
   await page.route('**/api/v1/projects/*/attention/', (r) =>
-    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) }),
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: [] }),
+    }),
   );
   await page.route('**/api/v1/projects/*/my-tasks/', (r) =>
-    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tasks: [] }) }),
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ tasks: [] }),
+    }),
   );
   await page.route('**/api/v1/projects/*/members/**', (r) => {
     const url = new URL(r.request().url());
@@ -169,9 +188,11 @@ test.describe('Project last-visited ping (#1182, ADR-0150)', () => {
 
     // The ping fires once on mount…
     await expect.poll(() => visits.length, { timeout: 10_000 }).toBe(1);
-    // …and stays singular. Force the shell to re-render with a navigation inside the
-    // same project, so an effect that re-fires on every render fails here instead of
-    // sliding through a `>= 1` assertion.
+    // …and stays singular. A ping keyed on data rather than on the project id would
+    // fire only once that data arrives, so wait for it first. Then force the shell to
+    // re-render with a navigation inside the same project, so an effect that re-fires on
+    // every render fails here instead of sliding through a `>= 1` assertion.
+    await expectOverviewData(page);
     await page.evaluate(() => {
       window.history.pushState({}, '', `${window.location.pathname}?again=1`);
       window.dispatchEvent(new PopStateEvent('popstate'));
@@ -192,7 +213,8 @@ test.describe('Project last-visited ping (#1182, ADR-0150)', () => {
     await page.goto(`/projects/${PROJECT_ID}/overview`);
     await page.waitForURL(new RegExp(`/projects/${PROJECT_ID}/overview`), { timeout: 10_000 });
 
-    // The shell still renders its project-scoped chrome despite the failed ping.
+    // The overview still draws its data despite the failed ping.
+    await expectOverviewData(page);
     await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_ID}/overview`));
   });
 });
