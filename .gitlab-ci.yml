@@ -1188,6 +1188,8 @@ lint:repo-static:
     - bash scripts/ci/step.sh demo:readonly-posture bash scripts/check-demo-compose-secrets.sh
     - bash scripts/ci/step.sh scripts:sigpipe-readers bash scripts/check-sigpipe-readers.sh --self-test
     - bash scripts/ci/step.sh scripts:sigpipe-readers bash scripts/check-sigpipe-readers.sh
+    - bash scripts/ci/step.sh lint:zap-suppressions bash scripts/check-zap-suppressions.sh --self-test
+    - bash scripts/ci/step.sh lint:zap-suppressions bash scripts/check-zap-suppressions.sh
     - bash scripts/ci/step.sh lint:sonar-exclusions bash scripts/check-sonar-exclusions.sh
     - bash scripts/ci/step.sh lint:sonar-exclusions bash scripts/check-sonar-exclusions.sh --self-test
     - bash scripts/ci/step.sh lint:curl-hardening bash scripts/check-curl-hardening.sh --self-test
@@ -1586,6 +1588,8 @@ docs:static:
     - apk add --no-cache bash grep sed findutils python3 perl-utils git nodejs
     - git fetch --quiet --depth=1 origin '+refs/tags/*:refs/tags/*'
   script:
+    - bash scripts/ci/step.sh docs:roadmap-sync python3 scripts/sync-roadmap-issues.py --self-test
+    - bash scripts/ci/step.sh docs:roadmap-sync bash scripts/ci/roadmap-sync-mr.sh --self-test
     - bash scripts/ci/step.sh docs:internal-links python3 scripts/check-docs-internal-links.py --self-test
     - bash scripts/ci/step.sh docs:internal-links python3 scripts/check-docs-internal-links.py
     # docs:frozen-versions: every frozen docs version equals its tag. Reads the
@@ -1755,6 +1759,73 @@ tracker:drift-report:
     - apk add --no-cache bash curl jq grep sed gawk git coreutils
   script:
     - bash scripts/tracker-drift-report.sh
+
+docs:roadmap-sync:
+  extends: .fast-job
+  # Weekly refresh of the roadmap's collapsed issue lists (docs/harness/roadmap-sync.md).
+  # Rides the nightly schedule and acts on Mondays. Skips, and says so, until a
+  # maintainer creates ROADMAP_SYNC_TOKEN. Never runs on an MR or a push: the
+  # lists track the live tracker, which no commit controls.
+  stage: lint
+  image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SONAR_SCHEDULED == "true"'
+  # ROADMAP_SYNC_TOKEN is scoped to this environment, so no other job on a
+  # protected ref receives it. `prepare` records no deployment.
+  environment: {name: roadmap-sync, action: prepare}
+  timeout: 30m
+  before_script:
+    - apk add --no-cache bash curl jq git python3 coreutils
+  script:
+    - bash scripts/ci/roadmap-sync-mr.sh
+
+api:zap:
+  # Nightly passive (baseline) OWASP ZAP scan of a seeded API stack, driven by
+  # the OpenAPI schema (docs/harness/dast.md). The sibling of api:fuzz: that one
+  # looks for 500s and schema drift, this one for what a response gives away.
+  # Findings are gated by .zap/api-scan.conf; every suppression there needs a
+  # reason (lint:zap-suppressions). allow_failure until the promotion rule in
+  # the doc is met.
+  stage: test
+  image: ghcr.io/zaproxy/zaproxy:stable@sha256:fe2488fefce791fb4cb8588a19b0a3b055f50c66fb6fb729e0f91e3a2c9d88d8
+  services:
+    - name: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
+      alias: postgres
+      command: ["postgres", "-c", "max_connections=300"]
+    - name: valkey/valkey:8-alpine@sha256:081c2f5cb575efc901aa80ff9cdbd1ec6a301682fd35e1ebb4b0990a4a4a8507
+      alias: valkey
+  needs: []
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SONAR_SCHEDULED == "true"'
+  allow_failure: true
+  timeout: 40m
+  variables:
+    DJANGO_SETTINGS_MODULE: trueppm_api.settings.dev
+    TRUEPPM_ALLOW_DEV_SETTINGS: "1"
+    DATABASE_URL: "postgres://trueppm:trueppm@postgres/trueppm_test"
+    REDIS_URL: "redis://valkey:6379"
+    SECRET_KEY: "ci-zap-secret-not-for-production"
+    EMAIL_BACKEND: "django.core.mail.backends.locmem.EmailBackend"
+    INTEGRATION_USER_EMAIL: "ci@trueppm.test"
+    INTEGRATION_USER_PASSWORD: "ci-zap-pw"
+    TRUEPPM_THROTTLE_LOGIN_ACCOUNT_RATE: "1000/min"
+    # As api:fuzz: without this most requests stop at the throttle.
+    TRUEPPM_RATE_LIMIT_ENABLED: "false"
+    TRUEPPM_RATE_LIMIT_DISABLE_ACK: "i-understand-this-disables-abuse-protection"
+    ZAP_MIN_OK_URLS: "25"
+  script:
+    - bash scripts/ci/zap-api-scan.sh
+  artifacts:
+    when: always
+    # The project is public; an untriaged finding must not be.
+    access: developer
+    expire_in: 30 days
+    paths:
+      - zap-report.json
+      - zap-coverage.json
+      - zap-scan.log
+      - zap-migrate.log
+      - uvicorn-zap.log
 
 ci:build-api-image:
   # Rebuild and push the custom ci-api image used by the .api / .api-no-db

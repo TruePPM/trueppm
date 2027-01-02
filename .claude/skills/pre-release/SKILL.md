@@ -351,7 +351,7 @@ Run all agents above in 3 parallel waves **with gate checks between waves**. A g
 **Wave 3** (docs + ecosystem) — Opus: `enterprise-check` · Sonnet: `docs-writer`, `api-design`, `dependency`, `regression-check`, `test-strategy`:
 - docs-writer, api-design (audit mode), dependency, enterprise-check, regression-check, test-strategy (coverage audit mode — report only, no scaffold generation)
 
-`regression-check` in pre-release mode scopes to code merged since the last release tag — the per-MR day-to-day `regression-check` already gates the rest; full-suite static cross-referencing was the worst ROI of the 2026-06-09 run (171k tokens → 5 🟡).
+`regression-check` in pre-release mode scopes to code merged since the last release tag — per-branch reads are narrower (`regression-check/SKILL.md` § When the full read runs), so this cross-MR pass is where interactions between merged MRs are caught; full-suite static cross-referencing was the worst ROI of the 2026-06-09 run (171k tokens → 5 🟡).
 
 ---
 

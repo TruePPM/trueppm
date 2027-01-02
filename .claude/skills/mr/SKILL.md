@@ -175,6 +175,9 @@ fast-path exemption (see its gate-yield signal).
 
 Rules:
 
+- **`regression-check` is conditional.** When the full read is not triggered, write
+  `- gate: regression-check/stale-mocks — <N> findings` for the mechanical check instead
+  (`.claude/skills/regression-check/SKILL.md` § When the full read runs).
 - **One line per gate that ran**, using the gate's skill name exactly (`regression-check`,
   `security-review`, `rbac-check`, `perf-check`, `broadcast-check`, `migration-check`,
   `architect`, `ux-design`, `ux-review`, `voc`, `test-scaffold`, `enterprise-check`,

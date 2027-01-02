@@ -315,7 +315,10 @@ For each workstream, state the **gate chain it will trigger** (from CLAUDE.md's 
 table) so the user sees the real cost up front. Examples:
 - New full-stack feature → `voice-of-customer` → `architect` → `ux-design` → implement → pre-MR gate cluster → `ux-review` → `test-scaffold` → `changelog` → `/mr`
 - Backend-only endpoint → `architect` → pre-MR gate cluster → `test-scaffold` → `changelog` → `/mr`
-- Settings sub-page wiring → `ux-review` → `rbac-check`+`security-review`+`regression-check` → `test-scaffold` → `changelog` → `/mr`
+- Settings sub-page wiring → `ux-review` → `rbac-check`+`security-review`+`regression-check` (full read, since both fire) → `test-scaffold` → `changelog` → `/mr`
+- On every other row, `regression-check` means the form `.claude/skills/regression-check/SKILL.md`
+  § When the full read runs picks: the full read only with `rbac-check`/`security-review` or on a
+  rigor-floor path, otherwise the mechanical stale-mock check
 
 Do **not** run any of those gates here — `dotplanning` only **names** the chain each
 workstream will need. Running them is the development work that follows this plan.

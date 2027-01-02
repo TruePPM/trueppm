@@ -239,7 +239,9 @@ named. Include:
   `packages/web/CLAUDE.md` for `packages/web/**`, the same way.
 - The specific files or symbols to start from, if the issue names them.
 - The exact gates that apply to this diff (from the `CLAUDE.md` fast-path table),
-  and which are `n/a`, so the agent does not run the whole battery.
+  and which are `n/a`, so the agent does not run the whole battery. For
+  `regression-check`, say which form applies (full read or the mechanical stale-mock
+  check): `.claude/skills/regression-check/SKILL.md` § When the full read runs.
 - The scoped test command — the affected test files, not the whole suite. "Affected"
   is wider than the file named for the change, because the files that redden an MR
   pipeline are usually the cross-cutting ones nobody named (2026-11-10: three

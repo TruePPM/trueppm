@@ -537,6 +537,18 @@ def self_test():
         )[0]
         == [],
     )
+    expect(
+        "the mechanical stale-mock line does not stand in for the full regression read",
+        check(
+            body(
+                swap(
+                    "- gate: regression",
+                    "- gate: regression-check/stale-mocks — 0 findings",
+                )
+            )
+        )[0]
+        == ["`gate: regression-check` needs a completed run or skipped (<reason>)"],
+    )
     got = check(
         body(
             swap("- gate: security", "- gate: security-review — skipped (user said so)")

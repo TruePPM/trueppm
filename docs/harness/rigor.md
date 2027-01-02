@@ -11,7 +11,8 @@ blueprint (#4874) with one level instead of three.
   `resolve-prev-web-image.sh`, the scripts a tag-pipeline job executes (publish, image push and
   signing helpers, registry and Docker Hub auth, wheel and asset smoke checks) and the scripts
   `release.sh` calls, security-gate inputs (`osv-scanner.toml`, `.trivyignore.yaml`,
-  `.semgrep/**`, `.gitleaks.toml`, the license and suppression checks), SBOM attestation,
+  `.semgrep/**`, `.gitleaks.toml`, the license and suppression checks, and the ZAP scan's
+  `.zap/**`, scan script and suppression check), SBOM attestation,
   `.gitlab/ci-images/**`, Claude Code settings and hooks, and the checker with its config and
   its two libraries (`ledger_lines.py`, `forge_http.py`).
 - `tag_jobs`: in a CI file, only a change to a job a tag pipeline runs, or to a block it
@@ -53,6 +54,9 @@ rigor: strict (floor: <path>)
 
 - `completeness-check`, `regression-check` and `security-review` must have run. `n/a` and
   `incomplete` do not count, and a round-2 line does not stand in for round 1.
+- Off the floor, the full `regression-check` is conditional and other branches record
+  `regression-check/stale-mocks` (`.claude/skills/regression-check/SKILL.md` § When the full
+  read runs). That line does not satisfy this requirement: a floor MR still runs the full read.
 - Every `completeness-check` and `/fix-diff` run is on Opus. The check cannot infer a model, so
   the line must say it, and it reads the model from the first field of the parenthetical (a
   leading `round N` is skipped): `gate: completeness-check/fix-diff — <N> findings (opus)`. A bare
