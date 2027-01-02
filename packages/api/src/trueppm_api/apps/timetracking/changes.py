@@ -216,7 +216,7 @@ def reviewer_week_changes(
     )
     if not steps:
         return []
-    personal = personal_entry_ids(steps)
+    personal = personal_entry_ids(step.entry_id for step in steps)
     tasks = {
         pk: (name, project_id)
         for pk, name, project_id in Task.objects.filter(
