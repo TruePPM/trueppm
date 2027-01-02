@@ -71,6 +71,7 @@ never earlier, and the gap widens the more the team's sprint-to-sprint velocity 
 week-to-week throughput) varies. The product says so next to every affected number —
 look for the "a floor, not a percentile" qualifier and its help icon on the backlog
 forecast, the sprint release-horizon chips, and the board's flow analytics card.
+Release 0.5 will also show it in the project header, beside a **Team forecast:** date.
 
 :::note[Ships in 0.5]
 The current release shows that "a floor, not a percentile" qualifier on every

@@ -55,6 +55,33 @@ describe('useTaskDelete', () => {
     await waitFor(() => expect(cached()).toEqual(['t2']));
   });
 
+  it.each([
+    ['first delete first', [0, 1]],
+    ['second delete first', [1, 0]],
+  ])('puts two refused deletes back in list order, %s', async (_name, order) => {
+    const refuse: (() => void)[] = [];
+    api.delete.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          refuse.push(() => reject(refusal(403, { detail: 'No.' })));
+        }),
+    );
+    // Neighbors: the second delete's own snapshot never held the first one's row.
+    const { result, cached } = setup([row('a'), row('b'), row('c'), row('d')]);
+    act(() => result.current.deleteTasks([row('b')]));
+    await waitFor(() => expect(refuse).toHaveLength(1));
+    act(() => result.current.deleteTasks([row('c')]));
+    await waitFor(() => expect(refuse).toHaveLength(2));
+    expect(cached()).toEqual(['a', 'd']);
+    for (const i of order) {
+      await act(async () => {
+        refuse[i]();
+        await Promise.resolve();
+      });
+    }
+    await waitFor(() => expect(cached()).toEqual(['a', 'b', 'c', 'd']));
+  });
+
   it('sends one task to DELETE and several to one bulk call', async () => {
     const { result } = setup();
     act(() => result.current.deleteTasks([row('t1')]));

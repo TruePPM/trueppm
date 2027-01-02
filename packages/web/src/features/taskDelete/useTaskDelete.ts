@@ -1,3 +1,4 @@
+import { beginRowRemoval, refetchAfterRefusal } from '@/lib/optimisticWrites';
 import { refusedOffline, whenOnline } from '@/lib/offlineUndo';
 import { useCallback, useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -74,7 +75,7 @@ async function sendDelete(projectId: string, targets: DeleteTarget[]): Promise<D
 }
 
 /** `ids` and everything under them, by the parent links the views draw from. */
-function withDescendants(tasks: Task[], ids: Iterable<string>): Set<string> {
+function withDescendants(tasks: readonly Task[], ids: Iterable<string>): Set<string> {
   const gone = new Set(ids);
   let grew = true;
   while (grew) {
@@ -101,9 +102,12 @@ export function useTaskDelete(projectId: string | null) {
   const queryClient = useQueryClient();
 
   const refresh = useCallback(
-    (project: string, taskIds: string[]) => {
+    (project: string, taskIds: string[], refused = false) => {
+      const tasksKey = ['tasks', project];
+      // A refused delete must not fetch over a drag the server is still recalculating.
+      if (refused) refetchAfterRefusal(queryClient, tasksKey);
+      else void queryClient.invalidateQueries({ queryKey: tasksKey });
       for (const key of [
-        ['tasks', project],
         ['tasks-trash', project],
         ['dependencies', project],
         // A delete or its undo changes the sprint totals.
@@ -125,26 +129,21 @@ export function useTaskDelete(projectId: string | null) {
       sendDelete(project, targets),
     onMutate: async ({ project, targets }) => {
       await queryClient.cancelQueries({ queryKey: ['tasks', project] });
-      const before = queryClient.getQueryData<Task[]>(['tasks', project]);
-      if (Array.isArray(before)) {
-        const gone = withDescendants(
-          before,
+      const write = beginRowRemoval<Task>(queryClient, ['tasks', project], (rows) =>
+        withDescendants(
+          rows,
           targets.map((t) => t.id),
-        );
-        queryClient.setQueryData<Task[]>(
-          ['tasks', project],
-          before.filter((t) => !gone.has(t.id)),
-        );
-      }
-      return { before };
+        ),
+      );
+      return { write };
     },
-    onError: (_error, { project }, context) => {
-      if (context?.before) queryClient.setQueryData(['tasks', project], context.before);
-    },
-    onSettled: (_data, _error, { project, targets }) =>
+    onSuccess: (_data, _vars, context) => context?.write.commit(),
+    onError: (_error, _vars, context) => context?.write.rollback(),
+    onSettled: (_data, error, { project, targets }) =>
       refresh(
         project,
         targets.map((t) => t.id),
+        error !== null,
       ),
   });
 
@@ -152,10 +151,11 @@ export function useTaskDelete(projectId: string | null) {
     mutationFn: async (entry: UndoableDelete) => {
       await apiClient.post('/tasks/restore/', { undo_token: entry.receipt.undo_token });
     },
-    onSettled: (_data, _error, entry) =>
+    onSettled: (_data, error, entry) =>
       refresh(
         entry.projectId,
         entry.receipt.deleted.map((t) => t.id),
+        error !== null,
       ),
   });
 

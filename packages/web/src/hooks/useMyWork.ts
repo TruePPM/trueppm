@@ -9,6 +9,7 @@
  * ``X-Source: my_work`` (see ``useMyWorkStatusUpdate`` below). Updates
  * are optimistic; rollback on failure with a toast.
  */
+import { beginOptimisticWrite, refetchAfterRefusal } from '@/lib/optimisticWrites';
 import {
   useMutation,
   useQueryClient,
@@ -21,7 +22,7 @@ import { toApiRelativePath } from '@/api/pagination';
 import type { MetricDefinitions, TaskStatus } from '@/types';
 import type { BlockerType } from '@/lib/blocker';
 import type { ExternalSyncOutcome } from '@/features/integrations/syncOutcome';
-import { invalidateMyWork } from '@/hooks/myWorkQueryKeys';
+import { TIMESHEET_ASSIGNMENTS_KEY, invalidateMyWork } from '@/hooks/myWorkQueryKeys';
 import { browserOffline, queueStatusOffline, shouldQueueAfter } from '@/lib/pwa/offlineWrites';
 
 export type DueSource = 'actual' | 'planned' | 'estimated' | 'sprint' | null;
@@ -407,22 +408,39 @@ export function useMyWorkStatusUpdate() {
     },
     onMutate: async ({ taskId, next }) => {
       await queryClient.cancelQueries({ queryKey: ['me', 'work'] });
-      const snapshot = queryClient.getQueryData<InfiniteData<MyWorkPage>>(['me', 'work']);
-      queryClient.setQueryData<InfiniteData<MyWorkPage>>(['me', 'work'], (old) =>
-        applyStatusToPages(old, taskId, next),
+      const write = beginOptimisticWrite<{ status: TaskStatus }>(
+        queryClient,
+        {
+          queryKey: ['me', 'work'],
+          rowId: taskId,
+          read: () =>
+            queryClient
+              .getQueryData<InfiniteData<MyWorkPage>>(['me', 'work'])
+              ?.pages.flatMap((page) => page.results)
+              .find((t) => t.id === taskId),
+          write: ({ status }) =>
+            queryClient.setQueryData<InfiniteData<MyWorkPage>>(['me', 'work'], (old) =>
+              status === undefined ? old : applyStatusToPages(old, taskId, status),
+            ),
+        },
+        { status: next },
       );
-      return { snapshot };
+      return { write };
     },
-    onError: (_err, _vars, ctx) => {
-      // Restore the prior cache; a toast layer surfaces the failure to the user.
-      if (ctx?.snapshot) {
-        queryClient.setQueryData(['me', 'work'], ctx.snapshot);
-      }
-    },
-    onSettled: () => {
+    onSuccess: (_data, _vars, ctx) => {
+      ctx?.write.commit();
       // Refresh once the server confirms — keeps due_today_count and
       // active_sprints in sync (the patch may have closed a sprint task etc.).
       invalidateMyWork(queryClient);
+    },
+    // A toast layer surfaces the failure to the user.
+    onError: (_err, _vars, ctx) => {
+      // Asked before the rollback, so that the two share one refetch; the rollback alone
+      // asks for none when the entry was not loaded.
+      refetchAfterRefusal(queryClient, ['me', 'work']);
+      ctx?.write.rollback();
+      // The timesheet's copy of the feed is its own entry.
+      void queryClient.invalidateQueries({ queryKey: TIMESHEET_ASSIGNMENTS_KEY });
     },
   });
 }

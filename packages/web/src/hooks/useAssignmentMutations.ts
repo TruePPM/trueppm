@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
+import { refetchAfterRefusal } from '@/lib/optimisticWrites';
 import { toast } from '@/components/Toast/toast';
 import type { TaskAssignment } from '@/types';
 import type { AssignmentCheck, ResourceKind } from '@/api/types';
@@ -207,9 +208,10 @@ export function useUpdateAssignment(taskId: string, projectId: string) {
           : "Couldn't replace the resource — try again.",
       );
     },
-    onSettled: () => {
+    onSettled: (_data, error) => {
       void queryClient.invalidateQueries({ queryKey: ['task-assignments', taskId] });
-      void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
+      if (error) refetchAfterRefusal(queryClient, ['tasks', projectId]);
+      else void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
     },
   });
 }
@@ -243,9 +245,10 @@ export function useRemoveAssignment(taskId: string, projectId: string) {
       }
       toast.error("Couldn't remove the resource — try again.");
     },
-    onSettled: () => {
+    onSettled: (_data, error) => {
       void queryClient.invalidateQueries({ queryKey: ['task-assignments', taskId] });
-      void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
+      if (error) refetchAfterRefusal(queryClient, ['tasks', projectId]);
+      else void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
     },
   });
 }

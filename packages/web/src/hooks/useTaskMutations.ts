@@ -21,7 +21,6 @@ import {
   commitmentSlipMessage,
   handleSyncConflict,
   isSlipReasonRequired,
-  isSyncConflict,
 } from '@/api/conflict';
 import { requestSlipReason } from '@/stores/slipReasonPromptStore';
 import { toast } from '@/components/Toast';
@@ -34,6 +33,7 @@ import {
   scheduleDatesFromUpdatePayload,
   withdrawSchedulePreview,
 } from '@/features/schedule/reconcile/fromMutation';
+import { beginRowWrite, holdRefetch, releaseRefetch } from '@/lib/optimisticWrites';
 import { captureDemoOverlayEntry, type DemoOverlayEntry } from '@/stores/demoOverlayStore';
 import type { Task, TaskType, GovernanceClass, DeliveryMode } from '@/types';
 
@@ -367,33 +367,21 @@ export function useUpdateTask() {
       // Cancel in-flight fetches so a late response can't clobber the optimistic data.
       await queryClient.cancelQueries({ queryKey: ['tasks', projectId] });
       const snapshot = queryClient.getQueryData<Task[]>(['tasks', projectId]);
-      const patch = optimisticTaskPatch(variables);
-      queryClient.setQueryData<Task[]>(['tasks', projectId], (old) =>
-        old ? old.map((t) => (t.id === id ? { ...t, ...patch } : t)) : old,
+      const write = beginRowWrite<Task>(
+        queryClient,
+        ['tasks', projectId],
+        id,
+        optimisticTaskPatch(variables),
       );
       // ADR-0784: the milestone date popover and build-mode date edits write
       // through here, not through useRescheduleTask. Register from the AUTHORED
       // planned_start — `patch` carries `plannedStart` (the SNET constraint) and
       // never `start`, the value the row renders.
       recordSchedulePreview(snapshot, id, scheduleDatesFromUpdatePayload(variables));
-      return { snapshot };
+      return { write };
     },
     onError: (err, variables, context) => {
-      if (context?.snapshot) {
-        if (variables.fieldWrite) {
-          // Fields commit one by one, so several PATCHes overlap. Put back only what this
-          // one changed: restoring the whole snapshot would undo its neighbors.
-          const before = context.snapshot.find((t) => t.id === variables.id);
-          const undo = Object.fromEntries(
-            Object.keys(optimisticTaskPatch(variables)).map((k) => [k, before?.[k as keyof Task]]),
-          );
-          queryClient.setQueryData<Task[]>(['tasks', variables.projectId], (old) =>
-            old?.map((t) => (t.id === variables.id ? { ...t, ...undo } : t)),
-          );
-        } else {
-          queryClient.setQueryData(['tasks', variables.projectId], context.snapshot);
-        }
-      }
+      context?.write.rollback();
       // ADR-1197 D4 — same branch as `useRescheduleTask`: the milestone date popover
       // and build-mode date edits write through HERE, so a demo visitor who moves a
       // milestone must see it hold too. Non-date edits fall through to the ordinary
@@ -433,11 +421,8 @@ export function useUpdateTask() {
           error: err,
           mutate: (payload) => mutateRef.current?.(payload),
         });
-        // The field itself shows the conflict. Refetch so that Revert lands on the value
-        // that won, not on the one this client last saw.
-        if (isSyncConflict(err)) {
-          void queryClient.invalidateQueries({ queryKey: ['tasks', variables.projectId] });
-        }
+        // The field itself shows a conflict, and the rollback's refetch brings in the value
+        // that won for its Revert.
         return;
       }
       // ADR-0784: surface the refusal instead of reverting the row in silence.
@@ -453,7 +438,8 @@ export function useUpdateTask() {
         void queryClient.invalidateQueries({ queryKey: ['tasks', variables.projectId] });
       });
     },
-    onSuccess: (data, variables) => {
+    onSuccess: (data, variables, context) => {
+      context?.write.commit();
       settleFieldWrite(variables, { kind: 'saved', serverVersion: data?.server_version });
       void queryClient.invalidateQueries({ queryKey: ['tasks', variables.projectId] });
       // The Product Backlog reads its rows, scores and readiness from its own query.
@@ -558,6 +544,63 @@ const DEGRADED_WS_REFETCH_MS = 3000;
 /** How many more times that wait may repeat while a recalculation is still running. */
 const MAX_RECALC_WAITS = 10;
 
+interface RecalcWait {
+  timer: ReturnType<typeof setTimeout>;
+  /** The optimistic rows the server accepted since the wait began. */
+  written: Task[];
+}
+
+/** One wait per task list, however many drags the server accepts during it. */
+const recalcWaits = new WeakMap<QueryClient, Map<string, RecalcWait>>();
+
+/**
+ * Keep an accepted drag on screen until the recalculation has had time to land, then
+ * refetch at most once. Until then the server still answers with the old dates, so the
+ * refetch another write's refusal owes is held back too.
+ *
+ * With the socket live the pushed events carry the new dates, and the refetch happens only
+ * if a row still shows the dates written here (the server moved nothing, so it pushed
+ * nothing) or a refusal asked for one. Dates that equal the written ones cost one needless
+ * read, which is better than keeping a wrong date.
+ *
+ * A later accepted drag restarts the wait, because its own recalculation starts later. The
+ * wait belongs to the query client, not to the component: the view that started it can be
+ * gone, and the cached list still has to be corrected.
+ */
+function awaitRecalculation(
+  queryClient: QueryClient,
+  projectId: string,
+  written: Task | undefined,
+): void {
+  const queryKey = ['tasks', projectId];
+  let waits = recalcWaits.get(queryClient);
+  if (!waits) recalcWaits.set(queryClient, (waits = new Map<string, RecalcWait>()));
+  const open = waits;
+  const earlier = open.get(projectId);
+  if (earlier) clearTimeout(earlier.timer);
+  const rows = [...(earlier?.written ?? []), ...(written ? [written] : [])];
+  holdRefetch(queryClient, queryKey);
+
+  const wait = (repeats: number) => {
+    const timer = setTimeout(() => {
+      const live = useWsConnectionStore.getState().state === 'live';
+      // Reading before the run lands would draw the pre-CPM dates.
+      if (live && useSchedulerStore.getState().isRecalculating && repeats < MAX_RECALC_WAITS) {
+        wait(repeats + 1);
+        return;
+      }
+      open.delete(projectId);
+      const unanswered = rows.some((row) => {
+        const now = cachedTask(queryClient, projectId, row.id);
+        return now !== undefined && sameDates(now, row);
+      });
+      releaseRefetch(queryClient, queryKey, !live || unanswered);
+    }, DEGRADED_WS_REFETCH_MS);
+    open.set(projectId, { timer, written: rows });
+  };
+  wait(0);
+}
+
 /**
  * PATCH /api/v1/tasks/{id}/ for drag/resize — applies an optimistic cache update
  * so the Gantt reflects the new position instantly. Does not invalidate the tasks cache on
@@ -598,40 +641,34 @@ export function useRescheduleTask() {
       await queryClient.cancelQueries({ queryKey: ['tasks', projectId] });
       const snapshot = queryClient.getQueryData<Task[]>(['tasks', projectId]);
       const todayIso = new Date().toISOString().slice(0, 10);
-      queryClient.setQueryData<Task[]>(['tasks', projectId], (old) =>
-        old
-          ? old.map((t) => {
-              if (t.id !== id) return t;
-              // Mirror the server's date-gated NOT_STARTED → IN_PROGRESS rule (#336)
-              // so the board doesn't flicker after a today-drag round-trip. Applied
-              // only when the caller didn't explicitly include a status of its own.
-              const willPromote =
-                t.status === 'NOT_STARTED' &&
-                optimistic.status === undefined &&
-                planned_start != null &&
-                planned_start <= todayIso;
-              return {
-                ...t,
-                // #4079: a dropped milestone is held by its new SNET, at the start
-                // of the day, until the recompute lands.
-                ...(planned_start != null ? { milestoneAtDayEnd: false } : {}),
-                ...optimistic,
-                ...(willPromote ? { status: 'IN_PROGRESS' as const } : {}),
-                // The server variance was measured from the finish this drag just
-                // moved. Clear it: a later CPM delta whose finish equals this
-                // optimistic one would otherwise keep it, and this hook does not
-                // re-fetch. The WebSocket handler re-fetches a baselined row left
-                // without a value (#4203). A drop held in place moved no finish and
-                // brings no delta to refetch on, so its value stays.
-                baselineFinishVarianceDays:
-                  optimistic.finish === t.finish &&
-                  Boolean(optimistic.milestoneAtDayEnd) === Boolean(t.milestoneAtDayEnd)
-                    ? t.baselineFinishVarianceDays
-                    : undefined,
-              };
-            })
-          : old,
-      );
+      const write = beginRowWrite<Task>(queryClient, ['tasks', projectId], id, (t) => {
+        // Mirror the server's date-gated NOT_STARTED → IN_PROGRESS rule (#336)
+        // so the board doesn't flicker after a today-drag round-trip. Applied
+        // only when the caller didn't explicitly include a status of its own.
+        const willPromote =
+          t.status === 'NOT_STARTED' &&
+          optimistic.status === undefined &&
+          planned_start != null &&
+          planned_start <= todayIso;
+        const patch: Partial<Task> = {
+          // #4079: a dropped milestone is held by its new SNET, at the start
+          // of the day, until the recompute lands.
+          ...(planned_start != null ? { milestoneAtDayEnd: false } : {}),
+          ...optimistic,
+          ...(willPromote ? { status: 'IN_PROGRESS' as const } : {}),
+        };
+        // The server variance was measured from the finish this drag just
+        // moved. Clear it: a later CPM delta whose finish equals this
+        // optimistic one would otherwise keep it, and this hook does not
+        // re-fetch. The WebSocket handler re-fetches a baselined row left
+        // without a value (#4203). A drop held in place moved no finish and
+        // brings no delta to refetch on, so its value stays.
+        const held =
+          optimistic.finish === t.finish &&
+          Boolean(optimistic.milestoneAtDayEnd) === Boolean(t.milestoneAtDayEnd);
+        if (!held) patch.baselineFinishVarianceDays = undefined;
+        return patch;
+      });
       // ADR-0784: register the optimistic dates so the polled/pushed
       // authoritative values can be compared against what the planner authored.
       // Done HERE rather than at each call site so drag, resize, the
@@ -639,14 +676,12 @@ export function useRescheduleTask() {
       // without touching them. A future write path that bypasses this hook
       // silently opts out of reconciliation — there is no gate for that.
       recordSchedulePreview(snapshot, id, optimistic);
-      return { snapshot, optimisticRow: cachedTask(queryClient, projectId, id) };
+      return { write, optimisticRow: cachedTask(queryClient, projectId, id) };
     },
     onError: (err, payload, context) => {
-      const { id, projectId } = payload;
+      const { id } = payload;
       // Roll back on API error
-      if (context?.snapshot) {
-        queryClient.setQueryData(['tasks', projectId], context.snapshot);
-      }
+      context?.write.rollback();
       // ADR-1197 D4: in the read-only demo the dropped bar STAYS where the visitor
       // put it. The cache rollback above is untouched — the overlay is an explicit
       // layer above it — and the rejection strip below is skipped, because "the
@@ -681,33 +716,12 @@ export function useRescheduleTask() {
       );
     },
     onSuccess: (_data, { id, projectId }, context) => {
-      // Deliberately no immediate ['tasks'] invalidation — it would snap the bar back
-      // to the pre-CPM value. With the socket live the pushed CPM event refreshes the
-      // dependents; otherwise (only the 30 s fallback poll would) refetch once after
-      // the recompute has had time to land (#2062). Task-history is a separate
-      // key with no optimistic state, so refreshing the dragged task's Activity
-      // feed here is safe (#1867).
+      // Before the commit, so that a refusal this write was the last to wait for does not
+      // refetch at once: that would snap the bar back to the pre-CPM dates.
+      awaitRecalculation(queryClient, projectId, context?.optimisticRow);
+      context?.write.commit();
+      // Task-history has no optimistic state, so the Activity feed refreshes now (#1867).
       void queryClient.invalidateQueries({ queryKey: ['task-history', projectId, id] });
-      // A write the server holds, or one on done work, moves nothing and pushes no event
-      // that would correct the optimistic dates, so with the socket live the check is
-      // whether the row still carries the dates written here. Server dates that equal
-      // them cost one needless read, which is better than keeping a wrong date.
-      const settle = (waits: number) => {
-        setTimeout(() => {
-          if (useWsConnectionStore.getState().state === 'live') {
-            const row = cachedTask(queryClient, projectId, id);
-            const written = context?.optimisticRow;
-            if (!row || !written || !sameDates(row, written)) return;
-            // Reading before the run lands would draw the pre-CPM dates.
-            if (useSchedulerStore.getState().isRecalculating && waits < MAX_RECALC_WAITS) {
-              settle(waits + 1);
-              return;
-            }
-          }
-          void queryClient.invalidateQueries({ queryKey: ['tasks', projectId] });
-        }, DEGRADED_WS_REFETCH_MS);
-      };
-      settle(0);
     },
   });
 
@@ -866,41 +880,33 @@ export function usePromoteTask() {
     onMutate: async ({ id, projectId, planned_start, status, sprint }) => {
       // Cancel in-flight fetches so they don't clobber the optimistic patch.
       await queryClient.cancelQueries({ queryKey: ['tasks', projectId] });
-      const snapshot = queryClient.getQueryData<Task[]>(['tasks', projectId]);
       const todayIso = new Date().toISOString().slice(0, 10);
-      queryClient.setQueryData<Task[]>(['tasks', projectId], (old) =>
-        old
-          ? old.map((t) => {
-              if (t.id !== id) return t;
-              // When the caller sends no explicit status (To Do path), mirror the
-              // server's date-gated NOT_STARTED → IN_PROGRESS rule so the row
-              // doesn't flicker after the round-trip. When the caller IS explicit
-              // (#318 backlog promote → NOT_STARTED), honor it and skip the bump.
-              const willPromote =
-                status === undefined && t.status === 'NOT_STARTED' && planned_start <= todayIso;
-              return {
-                ...t,
-                plannedStart: planned_start,
-                // A new SNET moves the finish; onSuccess re-fetches the value (#4203).
-                baselineFinishVarianceDays: undefined,
-                ...(status !== undefined ? { status: status as Task['status'] } : {}),
-                ...(willPromote ? { status: 'IN_PROGRESS' as const } : {}),
-                // Keep the card visible on a sprint-scoped board the instant it's
-                // promoted (#2170) — otherwise the refetch briefly hides it.
-                ...(sprint !== undefined ? { sprintId: sprint } : {}),
-              };
-            })
-          : old,
-      );
-      return { snapshot };
+      const write = beginRowWrite<Task>(queryClient, ['tasks', projectId], id, (t) => {
+        // When the caller sends no explicit status (To Do path), mirror the
+        // server's date-gated NOT_STARTED → IN_PROGRESS rule so the row
+        // doesn't flicker after the round-trip. When the caller IS explicit
+        // (#318 backlog promote → NOT_STARTED), honor it and skip the bump.
+        const willPromote =
+          status === undefined && t.status === 'NOT_STARTED' && planned_start <= todayIso;
+        return {
+          plannedStart: planned_start,
+          // A new SNET moves the finish; onSuccess re-fetches the value (#4203).
+          baselineFinishVarianceDays: undefined,
+          ...(status !== undefined ? { status: status as Task['status'] } : {}),
+          ...(willPromote ? { status: 'IN_PROGRESS' as const } : {}),
+          // Keep the card visible on a sprint-scoped board the instant it's
+          // promoted (#2170) — otherwise the refetch briefly hides it.
+          ...(sprint !== undefined ? { sprintId: sprint } : {}),
+        };
+      });
+      return { write };
     },
-    onError: (_err, { projectId }, context) => {
-      // Roll back to the pre-mutation snapshot — the chip returns to its section.
-      if (context?.snapshot) {
-        queryClient.setQueryData(['tasks', projectId], context.snapshot);
-      }
+    onError: (_err, _variables, context) => {
+      // The chip returns to its section.
+      context?.write.rollback();
     },
-    onSuccess: (_data, variables) => {
+    onSuccess: (_data, variables, context) => {
+      context?.write.commit();
       void queryClient.invalidateQueries({ queryKey: ['tasks', variables.projectId] });
       // Refresh the promoted task's Activity feed (#1867).
       void queryClient.invalidateQueries({
@@ -1799,30 +1805,26 @@ export function useToggleComplete() {
     },
     onMutate: async ({ id, projectId, previousStatus }) => {
       await queryClient.cancelQueries({ queryKey: ['tasks', projectId] });
-      const snapshot = queryClient.getQueryData<Task[]>(['tasks', projectId]);
       const nextStatus = previousStatus === 'COMPLETE' ? 'NOT_STARTED' : 'COMPLETE';
-      queryClient.setQueryData<Task[]>(['tasks', projectId], (old) =>
-        old
-          ? old.map((t) => {
-              if (t.id !== id) return t;
-              // Match the server's COMPLETE coercion (`progress` is the TS-side
-              // mirror of API `percent_complete` — useScheduleTasks line 135) so
-              // the row settles to its final state immediately, no green-flash
-              // → snap-back when the server confirms (~150 ms typical).
-              return nextStatus === 'COMPLETE'
-                ? { ...t, status: nextStatus, progress: 100, isComplete: true }
-                : { ...t, status: nextStatus };
-            })
-          : old,
+      // Match the server's COMPLETE coercion (`progress` is the TS-side
+      // mirror of API `percent_complete` — useScheduleTasks line 135) so
+      // the row settles to its final state immediately, no green-flash
+      // → snap-back when the server confirms (~150 ms typical).
+      const write = beginRowWrite<Task>(
+        queryClient,
+        ['tasks', projectId],
+        id,
+        nextStatus === 'COMPLETE'
+          ? { status: nextStatus, progress: 100, isComplete: true }
+          : { status: nextStatus },
       );
-      return { snapshot };
+      return { write };
     },
-    onError: (_err, { projectId }, context) => {
-      if (context?.snapshot) {
-        queryClient.setQueryData(['tasks', projectId], context.snapshot);
-      }
+    onError: (_err, _variables, context) => {
+      context?.write.rollback();
     },
-    onSuccess: (_data, variables) => {
+    onSuccess: (_data, variables, context) => {
+      context?.write.commit();
       void queryClient.invalidateQueries({ queryKey: ['tasks', variables.projectId] });
       void queryClient.invalidateQueries({ queryKey: ['sprints', variables.projectId] });
       // Refresh the toggled task's Activity feed (#1867).

@@ -14,6 +14,7 @@ import { apiClient } from '@/api/client';
 import type { MyCommitmentRequests } from '@/api/types';
 import { toast } from '@/components/Toast/toast';
 import { invalidateMyWork } from '@/hooks/myWorkQueryKeys';
+import { refetchAfterRefusal } from '@/lib/optimisticWrites';
 
 export const MY_COMMITMENT_REQUESTS_KEY = ['me', 'commitment-requests'] as const;
 
@@ -51,10 +52,16 @@ export function staleSlipDetail(error: unknown): string | null {
 /** Accept or decline one request in place. */
 export function useDecideCommitmentRequest() {
   const queryClient = useQueryClient();
-  function invalidate() {
+  function invalidate(refused = false) {
     void queryClient.invalidateQueries({ queryKey: MY_COMMITMENT_REQUESTS_KEY });
     void queryClient.invalidateQueries({ queryKey: ['sprints'] });
-    void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+    // A refusal must not refetch a task list under a drag still waiting for its dates,
+    // and that wait is kept per list, so each cached list is asked for by its own key.
+    if (refused) {
+      for (const query of queryClient.getQueryCache().findAll({ queryKey: ['tasks'] })) {
+        refetchAfterRefusal(queryClient, query.queryKey);
+      }
+    } else void queryClient.invalidateQueries({ queryKey: ['tasks'] });
     invalidateMyWork(queryClient);
   }
   return useMutation({
@@ -71,7 +78,7 @@ export function useDecideCommitmentRequest() {
       if (stale) {
         // The server closed the stale row, so the list must refresh either way.
         toast.error(stale);
-        invalidate();
+        invalidate(true);
         return;
       }
       toast.error("Couldn't record the decision. Try again.");

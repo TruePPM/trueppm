@@ -166,6 +166,45 @@ describe('useMyWorkStatusUpdate', () => {
     expect(spy).toHaveBeenCalledWith({ queryKey: ['timesheet', 'assignments'] });
   });
 
+  it.each([
+    ['older first', [0, 1]],
+    ['newer first', [1, 0]],
+  ])('returns to the confirmed status when two writes are refused, %s', async (_name, order) => {
+    const refuse: (() => void)[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      patchMock.mockReturnValueOnce(
+        new Promise((_resolve, reject) => {
+          refuse.push(() => reject(Object.assign(new Error('400'), { response: { status: 400 } })));
+        }),
+      );
+    }
+    // The row sits on the second page: the adapter has to find it across pages.
+    qc.setQueryData(['me', 'work'], {
+      pages: [{ ...firstPage, results: [] }, firstPage],
+      pageParams: [null, 'next'],
+    });
+    const status = () =>
+      qc.getQueryData<{ pages: MyWorkPage[] }>(['me', 'work'])?.pages[1].results[0].status;
+    const { result } = renderHook(() => useMyWorkStatusUpdate(), { wrapper: makeWrapper(qc) });
+    const runs: Promise<unknown>[] = [];
+    for (const [i, next] of (['REVIEW', 'COMPLETE'] as const).entries()) {
+      runs.push(
+        result.current
+          .mutateAsync({ taskId: 'task-1', next, previous: 'IN_PROGRESS' })
+          .catch(() => undefined),
+      );
+      await waitFor(() => expect(patchMock).toHaveBeenCalledTimes(i + 1));
+    }
+    expect(status()).toBe('COMPLETE');
+    for (const i of order) {
+      refuse[i]();
+      await act(async () => {
+        await runs[i];
+      });
+    }
+    expect(status()).toBe('IN_PROGRESS');
+  });
+
   it('optimistically updates the cached My Work pages', async () => {
     // Seed cache with a known page.
     const seeded = { pages: [firstPage], pageParams: [null] };

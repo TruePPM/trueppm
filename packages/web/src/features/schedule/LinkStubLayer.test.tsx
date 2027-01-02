@@ -138,6 +138,38 @@ describe('planLinkStubs by link type', () => {
     expect(covers(group(new Map([['1', { start: was, finish: was }]])))).toBe(false);
   });
 
+  const markedMilestone = (start: string, was: string, moved: boolean) => {
+    const ms = task('1', start, start, { isMilestone: true });
+    const far = task('2', '2027-01-04', '2027-01-08');
+    const ghost = milestoneX(was, ms.milestoneAtDayEnd, scales);
+    const stub = planLinkStubs({
+      tasks: [ms, far],
+      links: [link('l', '2', '1')],
+      scales,
+      viewportPx: 900,
+      drawn: all,
+      baselineDates: new Map([['1', { start: was, finish: was }]]),
+      baselineMoves: {
+        byTask: new Map(moved ? [['1', { start: 3, finish: 3 }]] : []),
+        all: false,
+      },
+    }).groups.find((g) => g.near.id === '1')!;
+    return { ghost, stub };
+  };
+
+  it('keeps no room for a diamond the chart does not draw', () => {
+    const { stub: unmarked } = markedMilestone('2026-03-05', '2026-03-03', false);
+    const { ghost, stub: marked } = markedMilestone('2026-03-05', '2026-03-03', true);
+    expect(unmarked.left).toBeGreaterThan(marked.left);
+    expect(marked.left + marked.width).toBeLessThan(ghost);
+  });
+
+  it('shrinks a stub against the diamond near the left end of the chart', () => {
+    const { ghost, stub } = markedMilestone('2026-01-13', '2026-01-09', true);
+    expect(stub.left + stub.width).toBeLessThan(ghost - 8);
+    expect(stub.width).toBeLessThan(STUB_LABELED_PX);
+  });
+
   it('measures the span between the edges the link meets', () => {
     // Two bars 100 days long and 90 apart: 900 px finish to start, 2,900 start to finish.
     const a = task('1', '2026-01-05', '2026-04-14');
